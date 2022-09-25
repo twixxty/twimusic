@@ -106,7 +106,7 @@ fun HomeSongList(
                 )
 
                 Item(
-                    iconId = R.drawable.calendar,
+                    iconId = R.drawable.time,
                     sortBy = SongSortBy.DateAdded
                 )
 
