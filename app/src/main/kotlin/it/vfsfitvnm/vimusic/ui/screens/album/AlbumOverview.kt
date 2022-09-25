@@ -68,7 +68,7 @@ import it.vfsfitvnm.vimusic.utils.thumbnail
 @ExperimentalAnimationApi
 @ExperimentalFoundationApi
 @Composable
-fun AlbumSongList(
+fun AlbumOverview(
     browseId: String,
     viewModel: AlbumOverviewViewModel = viewModel(
         key = browseId,
