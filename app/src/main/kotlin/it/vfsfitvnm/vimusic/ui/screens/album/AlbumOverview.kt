@@ -6,7 +6,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,7 +65,6 @@ import it.vfsfitvnm.vimusic.utils.produceSaveableState
 import it.vfsfitvnm.vimusic.utils.secondary
 import it.vfsfitvnm.vimusic.utils.semiBold
 import it.vfsfitvnm.vimusic.utils.thumbnail
-import it.vfsfitvnm.vimusic.utils.toMediaItem
 import it.vfsfitvnm.youtubemusic.YouTube
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -101,16 +98,16 @@ fun AlbumOverview(
                                 shareUrl = youtubeAlbum.url,
                                 timestamp = System.currentTimeMillis()
                             ),
-                            youtubeAlbum.items?.mapIndexedNotNull { position, albumItem ->
-                                albumItem.toMediaItem(browseId, youtubeAlbum)?.let { mediaItem ->
-                                    Database.insert(mediaItem)
+                            youtubeAlbum.songs
+                                ?.map(YouTube.Item.Song::asMediaItem)
+                                ?.onEach(Database::insert)
+                                ?.mapIndexed { position, mediaItem ->
                                     SongAlbumMap(
                                         songId = mediaItem.mediaId,
                                         albumId = browseId,
                                         position = position
                                     )
-                                }
-                            } ?: emptyList()
+                                } ?: emptyList()
                         )
 
                         null
@@ -298,11 +295,6 @@ fun AlbumOverview(
         } ?: albumResult?.exceptionOrNull()?.let {
             Box(
                 modifier = Modifier
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-//                            viewModel.fetch(browseId)
-                        }
-                    }
                     .align(Alignment.Center)
                     .fillMaxSize()
             ) {
