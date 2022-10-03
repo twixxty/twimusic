@@ -39,8 +39,8 @@ import kotlinx.coroutines.flow.flowOn
 @Composable
 fun ArtistLocalSongsList(
     browseId: String,
-    thumbnailContent: @Composable ColumnScope.() -> Unit,
     headerContent: @Composable (textButton: (@Composable () -> Unit)?) -> Unit,
+    thumbnailContent: @Composable ColumnScope.() -> Unit,
 ) {
     val binder = LocalPlayerServiceBinder.current
     val (colorPalette) = LocalAppearance.current
