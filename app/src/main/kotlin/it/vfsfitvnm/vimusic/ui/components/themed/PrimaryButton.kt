@@ -5,8 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -16,11 +14,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import it.vfsfitvnm.vimusic.LocalPlayerAwarePaddingValues
 import it.vfsfitvnm.vimusic.ui.styling.LocalAppearance
 
 @Composable
-fun BoxScope.PrimaryButton(
+fun PrimaryButton(
     onClick: () -> Unit,
     @DrawableRes iconId: Int,
     modifier: Modifier = Modifier,
@@ -30,9 +27,6 @@ fun BoxScope.PrimaryButton(
 
     Box(
         modifier = modifier
-            .align(Alignment.BottomEnd)
-            .padding(all = 16.dp)
-            .padding(LocalPlayerAwarePaddingValues.current)
             .clip(RoundedCornerShape(16.dp))
             .clickable(enabled = isEnabled, onClick = onClick)
             .background(colorPalette.background2)
