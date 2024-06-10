@@ -16,7 +16,7 @@ import app.vitune.compose.routing.RouteHandler
 fun MoodScreen(mood: Mood) {
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    PersistMapCleanup(prefix = "playlist/$DEFAULT_BROWSE_ID")
+    PersistMapCleanup(prefix = "playlist/mood/")
 
     RouteHandler(listenToGlobalEmitter = true) {
         GlobalRoutes()
