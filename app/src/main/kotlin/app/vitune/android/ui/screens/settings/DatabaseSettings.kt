@@ -119,7 +119,7 @@ fun DatabaseSettings() = with(DataPreferences) {
 
                     if (error != null) context.toast(error)
                     else {
-                        context.stopService(context.intent<PlayerService>())
+                        context.stopService(android.content.Intent(context, PlayerService::class.java))
                         exitProcess(0)
                     }
                 }
