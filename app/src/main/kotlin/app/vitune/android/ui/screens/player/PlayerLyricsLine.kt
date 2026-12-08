@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -856,11 +857,13 @@ private fun LyricsLane(
                     positionedKey = chunk.key
                 } else {
                     positionedKey = chunk.key
-                    // Slides exactly as fast as the wipe of this word, so the text and the line move
-                    // together (and the newest word is in place by the time it is fully lit).
                     offsetX.animateTo(
                         target,
-                        tween(remaining.coerceAtLeast(40), easing = LinearEasing)
+                        spring(
+                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                            // Keep up with fast lyrics so the newest word is never clipped on the right edge.
+                            stiffness = (150000f / wordMs.coerceIn(80L, 600L)).coerceIn(200f, 1800f)
+                        )
                     )
                 }
             }
