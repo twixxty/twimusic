@@ -236,13 +236,7 @@ class CoverHeroState {
         val miniTarget = if (mini > 0f) miniRect() else null
         if (miniTarget != null) {
             val ease = HeroEasing.transform(mini)
-            // Square up first so the art is never stretched on the way.
-            val side = min(window.width, window.height)
-            val squared = Rect(
-                window.center.x - side / 2f, window.center.y - side / 2f,
-                window.center.x + side / 2f, window.center.y + side / 2f
-            )
-            window = lerp(lerp(window, squared, min(1f, mini * 3f)), miniTarget, ease)
+            window = lerp(window, miniTarget, ease)
             radius = lerp(radius, miniRadius(), ease)
         }
 

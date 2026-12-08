@@ -790,7 +790,10 @@ fun Player(
                 with(heroDensity) {
                     val side = MiniCoverSize.toPx()
                     val left = heroStart.toPx()
-                    val top = room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
+                    // This node moves down with the sheet, so add that travel: the target is then
+                    // a fixed spot on screen and the cover flies straight to it.
+                    val sheetShift = (layoutState.value - layoutState.collapsedBound).toPx()
+                    val top = sheetShift + room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
                     androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
                 }
             }
