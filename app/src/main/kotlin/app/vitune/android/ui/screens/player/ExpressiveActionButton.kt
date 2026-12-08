@@ -56,10 +56,10 @@ fun RowScope.ExpressiveActionButton(
         label = "action-weight"
     )
 
-    val outer = 26.dp
+    val outer = 32.dp
     val inner = 8.dp
-    val pressedCorner = 22.dp
-    val spec = spring<Dp>(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
+    val pressedCorner = 28.dp
+    val spec = spring<Dp>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)
     // Corners: outer ends of the group are round, inner ones small. A pressed segment morphs round.
     val startCorner by animateDpAsState(
         if (pressed) pressedCorner else if (index == 0) outer else inner, spec, label = "start"
@@ -74,12 +74,12 @@ fun RowScope.ExpressiveActionButton(
 
     val container by animateColorAsState(
         if (active) activeColor else idleContainer,
-        spring(stiffness = Spring.StiffnessMediumLow),
+        spring(stiffness = Spring.StiffnessHigh),
         label = "container"
     )
     val content by animateColorAsState(
         if (active) onActiveColor else idleContent,
-        spring(stiffness = Spring.StiffnessMediumLow),
+        spring(stiffness = Spring.StiffnessHigh),
         label = "content"
     )
 
@@ -98,7 +98,7 @@ fun RowScope.ExpressiveActionButton(
             painter = painterResource(icon),
             contentDescription = null,
             colorFilter = ColorFilter.tint(content),
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(26.dp)
         )
     }
 }

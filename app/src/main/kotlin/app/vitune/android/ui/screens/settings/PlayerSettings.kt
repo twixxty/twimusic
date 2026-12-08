@@ -141,6 +141,23 @@ fun PlayerSettings() = with(PlayerPreferences) {
 
         }
 
+        SettingsGroup(title = "Miniplayer") {
+            var radiusSlider by remember(PlayerPreferences.miniPlayerCornerRadius) {
+                mutableFloatStateOf(PlayerPreferences.miniPlayerCornerRadius.toFloat())
+            }
+            SliderSettingsEntry(
+                title = stringResource(R.string.mini_player_corner_radius),
+                text = stringResource(R.string.mini_player_corner_radius_description),
+                state = radiusSlider,
+                onSlide = { radiusSlider = it },
+                onSlideComplete = { PlayerPreferences.miniPlayerCornerRadius = radiusSlider.toInt().coerceIn(0, 32) },
+                toDisplay = { "${it.toInt()} dp" },
+                range = 0f..32f,
+                steps = 31,
+                showTicks = false
+            )
+        }
+
         SettingsGroup(title = stringResource(R.string.player_bottom_bar_buttons)) {
             var showBottomBarEditor by rememberSaveable { mutableStateOf(false) }
 

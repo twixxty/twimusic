@@ -463,6 +463,13 @@
     <string name="lyrics_use_app_font_description">Show lyrics in the font chosen above instead of the system font</string>
     <string name="lyrics_player_line">Lyrics line in player</string>
     <string name="lyrics_player_line_description">Show the current lyric line, word by word, above the song title while the lyrics page is closed</string>
+    <string name="lyrics_line_sync">Lyric line sync</string>
+    <string name="lyrics_line_sync_description">How the active lyric line follows the song: word by word, a whole line at a time, or the plain text with no animation</string>
+    <string name="lyrics_line_sync_word">Word synced</string>
+    <string name="lyrics_line_sync_line">Line synced</string>
+    <string name="lyrics_line_sync_static">Not synced</string>
+    <string name="mini_player_corner_radius">Miniplayer corner radius</string>
+    <string name="mini_player_corner_radius_description">The cover rounds along with it</string>
     <string name="lyrics_player_line_blur">Blur finished line in player</string>
     <string name="lyrics_player_line_blur_description">Blur and dim the line that just ended. Turn off to simply fade it out instead</string>
     <string name="lyrics_glow">Lyrics text glow</string>

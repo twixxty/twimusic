@@ -166,6 +166,13 @@ class CoverHeroState {
      */
     var lyricsProgress: () -> Float = { 0f }
 
+    /** Closing the player: 0 = open, 1 = collapsed into the miniplayer. Draw phase only. */
+    var miniProgress: () -> Float = { 0f }
+
+    /** Where the cover lands in the miniplayer (root coordinates), or null when unknown. */
+    var miniRect: () -> Rect? = { null }
+    var miniRadius: () -> Float = { 0f }
+
     /** Side of the (square) lyrics header cover in px, or null when there is none. */
     fun headerSidePx(): Float? = headerRect()?.let { min(it.width, it.height) }
 
@@ -184,7 +191,7 @@ class CoverHeroState {
 
     /** Alpha of the real cover in the lyrics header: hard swap right before the flight lands. */
     fun headerArtAlpha() =
-        if (!hasSourceSlot() || (lyricsProgress() >= HandoffThreshold && headerImageReady())) 1f else 0f
+        if (!hasSourceSlot() || (lyricsProgress() >= HandoffThreshold && headerImageReady() && miniProgress() <= 0.001f)) 1f else 0f
 
     /**
      * Alpha of a canvas video that lives *inside* the cover (square canvas). It fades to the
@@ -223,9 +230,25 @@ class CoverHeroState {
             radius = lerp(radius, headerRadius, lyrics)
         }
 
+        // Closing the player: the cover (from the cover slot, the canvas or the lyrics header)
+        // flies on into the miniplayer's cover.
+        val mini = miniProgress()
+        val miniTarget = if (mini > 0f) miniRect() else null
+        if (miniTarget != null) {
+            val ease = HeroEasing.transform(mini)
+            // Square up first so the art is never stretched on the way.
+            val side = min(window.width, window.height)
+            val squared = Rect(
+                window.center.x - side / 2f, window.center.y - side / 2f,
+                window.center.x + side / 2f, window.center.y + side / 2f
+            )
+            window = lerp(lerp(window, squared, min(1f, mini * 3f)), miniTarget, ease)
+            radius = lerp(radius, miniRadius(), ease)
+        }
+
         // How much of the window currently shows the canvas video.
         val canvasVisibility = if (morph) canvasWeight * (1f - lyrics) else canvasWeight
-        val handedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
+        val handedOff = morph && lyrics >= HandoffThreshold && headerImageReady() && mini <= 0.001f
 
         return Frame(
             window = window,
