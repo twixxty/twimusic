@@ -399,7 +399,10 @@ fun Player(
         backHandlerEnabled = !menuState.isDisplayed,
         collapsedContent = { innerModifier ->
             val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-            val cardShape = RoundedCornerShape(FloatingPlayerCornerRadius)
+            val cardRadius = FloatingPlayerCornerRadius
+            val cardShape = RoundedCornerShape(cardRadius)
+            // Concentric with the card: the cover sits 8dp inside it.
+            val miniCoverRadius = (cardRadius - 8.dp).coerceAtLeast(6.dp)
             // The bar floats: it keeps a margin from the screen edges (and the system bars) and is
             // rounded all the way round, so it never looks boxy on round-cornered devices.
             Box(
@@ -449,12 +452,10 @@ fun Player(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(Dimensions.items.collapsedPlayerHeight)
-                    .padding(horizontal = 6.dp)
             ) {
-                Spacer(modifier = Modifier.width(2.dp))
-
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.height(Dimensions.items.collapsedPlayerHeight)
@@ -464,9 +465,10 @@ fun Player(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .clip(thumbnailCornerSize.coerceAtMost(ThumbnailRoundness.Heavy.dp).roundedShape)
+                            .padding(start = MiniCoverInset)
+                            .clip(RoundedCornerShape(miniCoverRadius))
                             .background(colorPalette.background0)
-                            .size(48.dp)
+                            .size(MiniCoverSize)
                     )
                 }
 
@@ -605,7 +607,7 @@ fun Player(
             mediaItem?.mediaId?.let { id ->
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .height(lyricsRoom)
                         .padding(horizontal = 14.dp)
@@ -615,7 +617,7 @@ fun Player(
                         mediaId = id,
                         enabled = true,
                         compact = true,
-                        modifier = Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)
+                        modifier = Modifier.wrapContentHeight(align = Alignment.CenterVertically, unbounded = true)
                     )
                 }
             }
@@ -657,7 +659,7 @@ fun Player(
         if (isShowingLyricsDialog) LyricsDialog(onDismiss = { isShowingLyricsDialog = false })
 
         val playerBottomSheetState = rememberBottomSheetState(
-            dismissedBound = 64.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
+            dismissedBound = 92.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
             expandedBound = layoutState.expandedBound
         )
 
@@ -772,6 +774,27 @@ fun Player(
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.morphEnabled = coverMorphTransitions
+            // Where the cover lands in the floating bar (in this node's coordinates, which move
+            // with the sheet) so it flies into the miniplayer when the player closes.
+            val heroDensity = LocalDensity.current
+            val heroLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
+                FloatingPlayerMargin + MiniCoverInset
+            val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
+            hero.miniProgress = { (1f - layoutState.progress).coerceIn(0f, 1f) }
+            hero.miniRect = {
+                val room = (
+                    layoutState.collapsedBound - heroBottomInset - FloatingPlayerMargin -
+                        Dimensions.items.collapsedPlayerHeight
+                    ).coerceAtLeast(0.dp)
+                with(heroDensity) {
+                    val side = MiniCoverSize.toPx()
+                    val left = heroStart.toPx()
+                    val top = room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
+                    androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
+                }
+            }
+            hero.miniRadius = { with(heroDensity) { (FloatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx() } }
         }
         val isCoverInteractive by remember { derivedStateOf { canvasProgress.value < 0.5f } }
         val heroCoverRadius = with(LocalDensity.current) { thumbnailCornerSize.toPx() }
@@ -2059,7 +2082,9 @@ private fun FullscreenArtworkOverlay(
 
 /** Gap between the floating mini player and the screen edges / system bars. */
 internal val FloatingPlayerMargin = 10.dp
-internal val FloatingPlayerCornerRadius = 26.dp
+internal val FloatingPlayerCornerRadius: Dp get() = PlayerPreferences.miniPlayerCornerRadius.dp
+internal val MiniCoverSize = 48.dp
+internal val MiniCoverInset = 8.dp
 
 /**
  * Clip window for the expanded player while it morphs from / to the floating bar. At progress 0 it
