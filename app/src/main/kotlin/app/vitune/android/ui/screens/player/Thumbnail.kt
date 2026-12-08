@@ -204,8 +204,19 @@ fun Thumbnail(
                     exit = fadeOut(tween(300))
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        // A fixed request size: with the layout-derived default the size changes while
+                        // the cover flies to the lyrics header, which asked Coil for the artwork
+                        // again (placeholder flash) the first time, until that size was cached.
+                        val artworkSizePx = (Dimensions.thumbnails.player.song - 64.dp).px
+                        val artworkContext = androidx.compose.ui.platform.LocalContext.current
+                        val artworkRequest = remember(artworkUri, artworkSizePx) {
+                            coil3.request.ImageRequest.Builder(artworkContext)
+                                .data(artworkUri?.thumbnail(artworkSizePx))
+                                .size(artworkSizePx)
+                                .build()
+                        }
                         AsyncImage(
-                            model = artworkUri?.thumbnail((Dimensions.thumbnails.player.song - 64.dp).px),
+                            model = artworkRequest,
                             placeholder = painterResource(id = app.vitune.android.preferences.AppearancePreferences.appLogo.iconDrawableRes),
                             error = painterResource(id = app.vitune.android.preferences.AppearancePreferences.appLogo.iconDrawableRes),
                             contentDescription = null,

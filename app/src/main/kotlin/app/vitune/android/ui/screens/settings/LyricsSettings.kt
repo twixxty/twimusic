@@ -62,127 +62,6 @@ fun LyricsSettings() = with(PlayerPreferences) {
     val (colorPalette, typography) = LocalAppearance.current
 
     SettingsCategoryScreen(title = stringResource(R.string.lyrics)) {
-        SettingsGroup(title = stringResource(R.string.lyrics_priority_mode)) {
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.lyrics_priority_mode),
-                selectedValue = LyricsPreferences.lyricsPriorityMode,
-                onValueSelect = { LyricsPreferences.lyricsPriorityMode = it },
-                valueText = { mode ->
-                    when (mode) {
-                        LyricsPriorityMode.Quality -> stringResource(R.string.lyrics_priority_quality)
-                        LyricsPriorityMode.Fast -> stringResource(R.string.lyrics_priority_fast)
-                        LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom)
-                    }
-                }
-            )
-
-            BasicText(
-                text = when (LyricsPreferences.lyricsPriorityMode) {
-                    LyricsPriorityMode.Quality -> stringResource(R.string.lyrics_priority_quality_description)
-                    LyricsPriorityMode.Fast -> stringResource(R.string.lyrics_priority_fast_description)
-                    LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom_description)
-                },
-                style = typography.xxs.secondary.medium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
-        }
-
-        SettingsGroup(
-            title = stringResource(R.string.lyrics_providers),
-            description = stringResource(R.string.lyrics_providers_description)
-        ) {
-            var currentOrder by remember(LyricsPreferences.lyricsProviderOrder) {
-                mutableStateOf(LyricsProviderRegistry.deserializeProviderOrder(LyricsPreferences.lyricsProviderOrder))
-            }
-
-            var enabledVersion by remember { mutableStateOf(0) }
-
-            fun moveItem(from: Int, to: Int) {
-                if (from !in currentOrder.indices || to !in currentOrder.indices || from == to) return
-                val mutable = currentOrder.toMutableList()
-                val moved = mutable.removeAt(from)
-                mutable.add(to, moved)
-                currentOrder = mutable
-                LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(mutable)
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                currentOrder.forEachIndexed { index, providerName ->
-                    val isEnabled = remember(providerName, enabledVersion) {
-                        LyricsPreferences.isProviderEnabled(providerName)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colorPalette.background1)
-                            .clickable {
-                                LyricsPreferences.setProviderEnabled(providerName, !isEnabled)
-                                enabledVersion++
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                icon = R.drawable.chevron_up,
-                                color = if (index > 0) colorPalette.text else colorPalette.textDisabled,
-                                onClick = { moveItem(index, index - 1) },
-                                enabled = index > 0,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            IconButton(
-                                icon = R.drawable.chevron_down,
-                                color = if (index < currentOrder.size - 1) colorPalette.text else colorPalette.textDisabled,
-                                onClick = { moveItem(index, index + 1) },
-                                enabled = index < currentOrder.size - 1,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            BasicText(
-                                text = providerName,
-                                style = typography.xs.semiBold
-                            )
-                            BasicText(
-                                text = "#${index + 1} Priority",
-                                style = typography.xxs.secondary.medium
-                            )
-                        }
-
-                        Switch(
-                            isChecked = isEnabled
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    SecondaryTextButton(
-                        text = stringResource(R.string.reset),
-                        onClick = {
-                            val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
-                            currentOrder = defaultOrder
-                            LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(defaultOrder)
-                        }
-                    )
-                }
-            }
-        }
-
         SettingsGroup(title = stringResource(R.string.appearance)) {
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.lyrics_animation_style),
@@ -234,29 +113,6 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 isChecked = lyricsUseAppFont,
                 onCheckedChange = { lyricsUseAppFont = it }
             )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_player_line),
-                text = stringResource(R.string.lyrics_player_line_description),
-                isChecked = lyricsPlayerLine,
-                onCheckedChange = { lyricsPlayerLine = it }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_player_line_blur),
-                text = stringResource(R.string.lyrics_player_line_blur_description),
-                isChecked = lyricsPlayerLineBlur,
-                onCheckedChange = { lyricsPlayerLineBlur = it }
-            )
-
-            AnimatedVisibility(visible = lyricsPlayerLine && lyricsPlayerLineBlur) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.lyrics_player_line_optimised_blur),
-                    text = stringResource(R.string.lyrics_player_line_optimised_blur_description),
-                    isChecked = lyricsPlayerLineOptimisedBlur,
-                    onCheckedChange = { lyricsPlayerLineOptimisedBlur = it }
-                )
-            }
 
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_glow),
@@ -354,6 +210,158 @@ fun LyricsSettings() = with(PlayerPreferences) {
                     isChecked = LyricsPreferences.lyricsPreloadWifiOnly,
                     onCheckedChange = { LyricsPreferences.lyricsPreloadWifiOnly = it }
                 )
+            }
+        }
+
+
+        SettingsGroup(title = stringResource(R.string.lyrics_player_line_group)) {
+            SwitchSettingsEntry(
+                title = stringResource(R.string.lyrics_player_line),
+                text = stringResource(R.string.lyrics_player_line_description),
+                isChecked = lyricsPlayerLine,
+                onCheckedChange = { lyricsPlayerLine = it }
+            )
+
+            SwitchSettingsEntry(
+                title = stringResource(R.string.lyrics_mini_player),
+                text = stringResource(R.string.lyrics_mini_player_description),
+                isChecked = lyricsMiniPlayer,
+                onCheckedChange = { lyricsMiniPlayer = it }
+            )
+
+            AnimatedVisibility(visible = lyricsPlayerLine || lyricsMiniPlayer) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_player_line_blur),
+                    text = stringResource(R.string.lyrics_player_line_blur_description),
+                    isChecked = lyricsPlayerLineBlur,
+                    onCheckedChange = { lyricsPlayerLineBlur = it }
+                )
+            }
+        }
+
+        SettingsGroup(title = stringResource(R.string.lyrics_priority_mode)) {
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(R.string.lyrics_priority_mode),
+                selectedValue = LyricsPreferences.lyricsPriorityMode,
+                onValueSelect = { LyricsPreferences.lyricsPriorityMode = it },
+                valueText = { mode ->
+                    when (mode) {
+                        LyricsPriorityMode.Quality -> stringResource(R.string.lyrics_priority_quality)
+                        LyricsPriorityMode.Fast -> stringResource(R.string.lyrics_priority_fast)
+                        LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom)
+                    }
+                }
+            )
+
+            BasicText(
+                text = when (LyricsPreferences.lyricsPriorityMode) {
+                    LyricsPriorityMode.Quality -> stringResource(R.string.lyrics_priority_quality_description)
+                    LyricsPriorityMode.Fast -> stringResource(R.string.lyrics_priority_fast_description)
+                    LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom_description)
+                },
+                style = typography.xxs.secondary.medium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
+        // The manual order only matters (and is only shown) in Custom priority mode.
+        AnimatedVisibility(visible = LyricsPreferences.lyricsPriorityMode == LyricsPriorityMode.Custom) {
+            Column {
+        SettingsGroup(
+            title = stringResource(R.string.lyrics_providers),
+            description = stringResource(R.string.lyrics_providers_description)
+        ) {
+            var currentOrder by remember(LyricsPreferences.lyricsProviderOrder) {
+                mutableStateOf(LyricsProviderRegistry.deserializeProviderOrder(LyricsPreferences.lyricsProviderOrder))
+            }
+
+            var enabledVersion by remember { mutableStateOf(0) }
+
+            fun moveItem(from: Int, to: Int) {
+                if (from !in currentOrder.indices || to !in currentOrder.indices || from == to) return
+                val mutable = currentOrder.toMutableList()
+                val moved = mutable.removeAt(from)
+                mutable.add(to, moved)
+                currentOrder = mutable
+                LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(mutable)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                currentOrder.forEachIndexed { index, providerName ->
+                    val isEnabled = remember(providerName, enabledVersion) {
+                        LyricsPreferences.isProviderEnabled(providerName)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colorPalette.background1)
+                            .clickable {
+                                LyricsPreferences.setProviderEnabled(providerName, !isEnabled)
+                                enabledVersion++
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                icon = R.drawable.chevron_up,
+                                color = if (index > 0) colorPalette.text else colorPalette.textDisabled,
+                                onClick = { moveItem(index, index - 1) },
+                                enabled = index > 0,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            IconButton(
+                                icon = R.drawable.chevron_down,
+                                color = if (index < currentOrder.size - 1) colorPalette.text else colorPalette.textDisabled,
+                                onClick = { moveItem(index, index + 1) },
+                                enabled = index < currentOrder.size - 1,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            BasicText(
+                                text = providerName,
+                                style = typography.xs.semiBold
+                            )
+                            BasicText(
+                                text = "#${index + 1} Priority",
+                                style = typography.xxs.secondary.medium
+                            )
+                        }
+
+                        Switch(
+                            isChecked = isEnabled
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    SecondaryTextButton(
+                        text = stringResource(R.string.reset),
+                        onClick = {
+                            val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
+                            currentOrder = defaultOrder
+                            LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(defaultOrder)
+                        }
+                    )
+                }
+            }
+        }
             }
         }
     }

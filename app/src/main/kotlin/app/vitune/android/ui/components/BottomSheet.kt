@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.MutatePriority
@@ -127,14 +126,18 @@ fun BottomSheet(
 class BottomSheetState
 @Suppress("LongParameterList")
 internal constructor(
-    density: Density,
+    private val density: Density,
     initialValue: Dp,
     private val coroutineScope: CoroutineScope,
     private val onAnchorChanged: (Anchor) -> Unit,
     val dismissedBound: Dp,
-    val collapsedBound: Dp,
+    initialCollapsedBound: Dp,
     val expandedBound: Dp
 ) : DraggableState {
+    /** Can change while the sheet is collapsed (e.g. the mini player grows to fit a lyric line). */
+    var collapsedBound by mutableStateOf(initialCollapsedBound)
+        private set
+
     private val animatable = Animatable(
         initialValue = initialValue,
         typeConverter = Dp.VectorConverter
@@ -153,56 +156,80 @@ internal constructor(
     override fun dispatchRawDelta(delta: Float) = draggableState.dispatchRawDelta(delta)
 
     val dismissed by derivedStateOf { value == dismissedBound }
-    val collapsed by derivedStateOf { value == collapsedBound }
+    // A little tolerance: the collapsed bound may move a frame ahead of the sheet.
+    val collapsed by derivedStateOf { (value - collapsedBound).value.let { it < 4f && it > -4f } }
     val expanded by derivedStateOf { value == expandedBound }
     val collapsing by derivedStateOf {
         animatable.targetValue == collapsedBound || animatable.targetValue == dismissedBound
     }
-    val progress by derivedStateOf { 1f - (expandedBound - value) / (expandedBound - collapsedBound) }
+    val progress by derivedStateOf {
+        (1f - (expandedBound - value) / (expandedBound - collapsedBound)).coerceAtLeast(0f)
+    }
+
+    /** Moves the collapsed bound; a collapsed sheet follows it so the mini player can resize. */
+    fun updateCollapsedBound(newBound: Dp) {
+        val old = collapsedBound
+        if (old == newBound) return
+        collapsedBound = newBound
+        if (animatable.targetValue == old && !animatable.isRunning) snapTo(newBound)
+        else if (animatable.targetValue == old) deferAnimateTo(newBound, spring())
+    }
+
+    // Physics: a slightly under-damped spring that inherits the speed of the finger, so letting go
+    // of the player carries it (momentum) down to the bar instead of easing to a stop. Damping is
+    // high enough that the bar only settles, it does not visibly bounce.
+    private fun sheetSpring() = spring<Dp>(
+        dampingRatio = 0.9f,
+        stiffness = 380f,
+        visibilityThreshold = 0.1.dp
+    )
 
     private fun deferAnimateTo(
         newValue: Dp,
-        spec: AnimationSpec<Dp> = spring()
+        spec: AnimationSpec<Dp> = spring(),
+        velocity: Float = 0f
     ) = coroutineScope.launch {
-        animatable.animateTo(newValue, spec)
+        // Velocity comes in px/s (up is positive), the animation runs in dp.
+        val dpPerSecond = (velocity / density.density).dp
+        animatable.animateTo(newValue, spec, initialVelocity = dpPerSecond)
     }
 
-    private fun collapse(spec: AnimationSpec<Dp> = spring()) {
+    private fun collapse(spec: AnimationSpec<Dp> = sheetSpring(), velocity: Float = 0f) {
         onAnchorChanged(Anchor.Collapsed)
-        deferAnimateTo(collapsedBound, spec)
+        deferAnimateTo(collapsedBound, spec, velocity)
     }
 
-    private fun expand(spec: AnimationSpec<Dp> = spring()) {
+    private fun expand(spec: AnimationSpec<Dp> = sheetSpring(), velocity: Float = 0f) {
         onAnchorChanged(Anchor.Expanded)
-        deferAnimateTo(expandedBound, spec)
+        deferAnimateTo(expandedBound, spec, velocity)
     }
 
-    private fun dismiss(spec: AnimationSpec<Dp> = spring()) {
+    private fun dismiss(spec: AnimationSpec<Dp> = sheetSpring(), velocity: Float = 0f) {
         onAnchorChanged(Anchor.Dismissed)
-        deferAnimateTo(dismissedBound, spec)
+        deferAnimateTo(dismissedBound, spec, velocity)
     }
 
     fun collapse(progress: Float) {
         snapTo(expandedBound - progress * (expandedBound - collapsedBound))
     }
 
-    fun collapseSoft() = collapse(tween(300))
-    fun expandSoft() = expand(tween(300))
-    fun dismissSoft() = dismiss(tween(300))
+    fun collapseSoft() = collapse()
+    fun expandSoft() = expand()
+    fun dismissSoft() = dismiss()
 
     fun snapTo(value: Dp) = coroutineScope.launch {
         animatable.snapTo(value)
     }
 
     fun fling(velocity: Float, onDismiss: (() -> Unit)?) = when {
-        velocity > 250 -> expand()
+        velocity > 250 -> expand(velocity = velocity)
 
         velocity < -250 -> {
             if (value < collapsedBound && onDismiss != null) {
-                dismiss()
+                dismiss(velocity = velocity)
                 onDismiss()
             } else {
-                collapse()
+                collapse(velocity = velocity)
             }
         }
 
@@ -213,16 +240,16 @@ internal constructor(
             when (value) {
                 in dismissedBound..l1 -> {
                     if (onDismiss != null) {
-                        dismiss()
+                        dismiss(velocity = velocity)
                         onDismiss()
                     } else {
-                        collapse()
+                        collapse(velocity = velocity)
                     }
                 }
 
-                in l1..l2 -> collapse()
+                in l1..l2 -> collapse(velocity = velocity)
 
-                in l2..expandedBound -> expand()
+                in l2..expandedBound -> expand(velocity = velocity)
 
                 else -> Unit
             }
@@ -310,13 +337,13 @@ fun rememberBottomSheetState(
         mutableStateOf(initialAnchor)
     }
 
-    return remember(key, dismissedBound, expandedBound, collapsedBound, coroutineScope) {
+    val state = remember(key, dismissedBound, expandedBound, coroutineScope) {
         BottomSheetState(
             density = density,
             onAnchorChanged = { previousAnchor = it },
             coroutineScope = coroutineScope,
             dismissedBound = dismissedBound.coerceAtMost(expandedBound),
-            collapsedBound = collapsedBound,
+            initialCollapsedBound = collapsedBound,
             expandedBound = expandedBound,
             initialValue = when (previousAnchor) {
                 BottomSheetState.Anchor.Dismissed -> dismissedBound
@@ -326,4 +353,9 @@ fun rememberBottomSheetState(
             }
         )
     }
+
+    // The collapsed bound can change without rebuilding the sheet (and losing its animation).
+    androidx.compose.runtime.SideEffect { state.updateCollapsedBound(collapsedBound) }
+
+    return state
 }

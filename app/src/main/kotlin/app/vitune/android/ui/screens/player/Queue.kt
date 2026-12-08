@@ -258,7 +258,7 @@ fun Queue(
             Box(
                 modifier = Modifier
                     .clip(effectiveShape)
-                    .then(collapsedBarBackground)
+                    .then(if (customActionsContent == null) collapsedBarBackground else Modifier)
                     .fillMaxSize()
                     .then(innerModifier)
                     .padding(horizontalBottomPaddingValues)
@@ -281,9 +281,19 @@ fun Queue(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .let { if (PlayerPreferences.showQueueSwipeIndicator) it.padding(top = 10.dp) else it },
+                        .let {
+                            if (customActionsContent != null) {
+                                it.padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = if (PlayerPreferences.showQueueSwipeIndicator) 20.dp else 8.dp,
+                                    bottom = 8.dp
+                                )
+                            } else if (PlayerPreferences.showQueueSwipeIndicator) it.padding(top = 10.dp) else it
+                        },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    horizontalArrangement = if (customActionsContent != null) Arrangement.spacedBy(4.dp)
+                    else Arrangement.SpaceEvenly
                 ) {
                     if (customActionsContent != null) {
                         customActionsContent()

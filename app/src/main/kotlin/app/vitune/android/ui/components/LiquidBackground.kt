@@ -108,7 +108,10 @@ private fun LiquidLayers(assets: LiquidAssets, isPlaying: Boolean) {
         label = "liquidRotO"
     )
 
-    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    // The layers are already blurred when rendered; the extra live blur is skipped with "Optimised blur".
+    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
+    ) {
         Modifier.blur(48.dp)
     } else {
         Modifier

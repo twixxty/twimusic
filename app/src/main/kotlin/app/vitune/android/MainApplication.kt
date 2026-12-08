@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -88,6 +89,8 @@ import app.vitune.android.ui.screens.albumRoute
 import app.vitune.android.ui.screens.artistRoute
 import app.vitune.android.ui.screens.home.HomeScreen
 import app.vitune.android.ui.screens.player.Player
+import app.vitune.android.ui.screens.player.FloatingPlayerMargin
+import app.vitune.android.ui.screens.player.MiniPlayerLyricsState
 import app.vitune.android.ui.screens.player.PlayerLyricsLine
 import app.vitune.android.ui.screens.player.Thumbnail
 import app.vitune.android.ui.screens.playlistRoute
@@ -326,10 +329,17 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 label = ""
             )
 
+            // The mini player floats above the bottom edge and grows when it shows a lyric line.
+            val miniLyricsExtra by animateDpAsState(
+                targetValue = if (MiniPlayerLyricsState.shows) MiniPlayerLyricsState.extraHeight else 0.dp,
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+                label = "miniLyricsExtra"
+            )
             val playerBottomSheetState = rememberBottomSheetState(
                 key = vm.binder,
                 dismissedBound = 0.dp,
-                collapsedBound = Dimensions.items.collapsedPlayerHeight + bottomDp,
+                collapsedBound = Dimensions.items.collapsedPlayerHeight + bottomDp +
+                    FloatingPlayerMargin + miniLyricsExtra,
                 expandedBound = maxHeight
             )
 
