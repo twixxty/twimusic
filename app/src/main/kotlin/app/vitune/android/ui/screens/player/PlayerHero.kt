@@ -235,7 +235,8 @@ class CoverHeroState {
         val mini = miniProgress()
         val miniTarget = if (mini > 0f) miniRect() else null
         if (miniTarget != null) {
-            val ease = HeroEasing.transform(mini)
+            // Starts slow and gathers speed: the cover must not race away at the first touch.
+            val ease = mini * mini * (1.4f - 0.4f * mini)
             window = lerp(window, miniTarget, ease)
             radius = lerp(radius, miniRadius(), ease)
         }
@@ -257,7 +258,7 @@ class CoverHeroState {
                 canvasWeight > 0f -> 1f - lyrics
                 else -> 0f
             },
-            atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f,
+            atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
             cover = coverBounds,
             canvas = canvasBounds
         )
@@ -276,6 +277,11 @@ class CoverHeroState {
             scope.alpha = ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
             return
         }
+        if (miniProgress() > 0.0005f && overlayActive) {
+            // The overlay (drawn above all controls) takes over while the player closes.
+            scope.alpha = 0f
+            return
+        }
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius)
         if (frame == null) {
             // Not measured yet (or not a portrait layout): behave like a plain fade.
@@ -283,6 +289,32 @@ class CoverHeroState {
             return
         }
 
+        scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha)
+    }
+
+    /** `true` while the above-everything cover overlay is composed. */
+    var overlayActive: Boolean = false
+
+    /** Un-transformed cover slot in root coordinates (for the overlay's layout). */
+    fun coverBounds(): Rect? = coverRect()
+
+    /** Layer block of the overlay cover: only visible while the player is closing. */
+    fun applyOverlayLayer(
+        scope: GraphicsLayerScope,
+        lyricsProgress: Float,
+        canvasProgress: Float,
+        coverRadius: Float,
+        headerRadius: Float
+    ) {
+        if (!morphEnabled || miniProgress() <= 0.0005f) {
+            scope.alpha = 0f
+            return
+        }
+        val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius)
+        if (frame == null) {
+            scope.alpha = 0f
+            return
+        }
         scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha)
     }
 

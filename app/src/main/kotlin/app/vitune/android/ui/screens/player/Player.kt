@@ -122,6 +122,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.drawBehind
@@ -465,6 +467,7 @@ fun Player(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
+                            .graphicsLayer { alpha = if (layoutState.collapsed) 1f else 0f }
                             .padding(start = MiniCoverInset)
                             .clip(RoundedCornerShape(miniCoverRadius))
                             .background(colorPalette.background0)
@@ -1632,6 +1635,53 @@ fun Player(
                                 1.0f to Color.Transparent
                             )
                         )
+                )
+            }
+
+            // Closing the player: the flying cover is drawn here, above every control, so it
+            // never slides underneath the buttons or the title on its way to the miniplayer.
+            val overlayContext = androidx.compose.ui.platform.LocalContext.current
+            val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
+            val overlayArtwork = metadata?.artworkUri
+            val overlayRequest = remember(overlayArtwork, overlaySizePx) {
+                coil3.request.ImageRequest.Builder(overlayContext)
+                    .data(overlayArtwork?.thumbnail(overlaySizePx))
+                    .size(overlaySizePx)
+                    .build()
+            }
+            androidx.compose.runtime.DisposableEffect(hero) {
+                hero.overlayActive = true
+                onDispose { hero.overlayActive = false }
+            }
+            Box(
+                modifier = Modifier
+                    .layout { measurable, _ ->
+                        val bounds = hero.coverBounds()
+                        val w = bounds?.width?.roundToInt() ?: 0
+                        val h = bounds?.height?.roundToInt() ?: 0
+                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                        layout(w, h) {
+                            placeable.place(
+                                bounds?.left?.roundToInt() ?: 0,
+                                bounds?.top?.roundToInt() ?: 0
+                            )
+                        }
+                    }
+                    .graphicsLayer {
+                        hero.applyOverlayLayer(
+                            scope = this,
+                            lyricsProgress = lyricsProgress.value,
+                            canvasProgress = canvasProgress.value,
+                            coverRadius = heroCoverRadius,
+                            headerRadius = heroHeaderRadius
+                        )
+                    }
+            ) {
+                AsyncImage(
+                    model = overlayRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
