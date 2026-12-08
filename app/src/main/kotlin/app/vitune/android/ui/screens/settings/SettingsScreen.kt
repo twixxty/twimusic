@@ -56,7 +56,7 @@ import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.NumberFieldDialog
-import app.vitune.android.ui.components.themed.PrimaryActionButton
+import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.vitune.android.ui.components.themed.Scaffold
 import app.vitune.android.ui.components.themed.Slider
 import app.vitune.android.ui.components.themed.Switch
@@ -77,9 +77,13 @@ object SettingsNavigation {
     var pendingTabIndex: Int? = null
 }
 
+/** The scroll state of the settings page that is currently shown, so the floating buttons can follow it. */
+val LocalSettingsScrollState = compositionLocalOf<ScrollState?> { null }
+
 @Route
 @Composable
 fun SettingsScreen() {
+    val scrollStates = List(10) { rememberScrollState() }
     val saveableStateHolder = rememberSaveableStateHolder()
     val [tabIndex, onTabChanged] = rememberSaveable { mutableIntStateOf(0) }
     var isSearchPageOpen by rememberSaveable { mutableStateOf(false) }
@@ -127,6 +131,9 @@ fun SettingsScreen() {
                         }
                     ) { currentTabIndex ->
                         saveableStateHolder.SaveableStateProvider(currentTabIndex) {
+                            CompositionLocalProvider(
+                                LocalSettingsScrollState provides scrollStates[currentTabIndex.coerceIn(0, 9)]
+                            ) {
                             when (currentTabIndex) {
                                 0 -> AppearanceSettings()
                                 1 -> PlayerSettings()
@@ -142,16 +149,16 @@ fun SettingsScreen() {
                                 8 -> RichPresenceSettings()
                                 9 -> About()
                             }
+                            }
                         }
                     }
 
-                    PrimaryActionButton(
+                    // Same floating buttons as the home page: the search button shrinks while scrolling
+                    // down and a "back to top" button appears.
+                    FloatingActionsContainerWithScrollToTop(
+                        scrollState = scrollStates[tabIndex.coerceIn(0, 9)],
                         icon = R.drawable.search,
-                        onClick = { isSearchPageOpen = true },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 16.dp)
-                            .padding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues())
+                        onClick = { isSearchPageOpen = true }
                     )
                 }
             }
@@ -490,7 +497,7 @@ fun SettingsCategoryScreen(
     title: String,
     modifier: Modifier = Modifier,
     description: String? = null,
-    scrollState: ScrollState? = rememberScrollState(),
+    scrollState: ScrollState? = LocalSettingsScrollState.current ?: rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val (colorPalette, typography) = LocalAppearance.current

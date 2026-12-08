@@ -453,8 +453,8 @@
     <string name="lyrics_location_center">Center</string>
     <string name="lyrics_line_blur">Blur inactive lyric lines</string>
     <string name="lyrics_line_blur_description">Apply distance depth blur on inactive lyric lines (disable for best performance)</string>
-    <string name="lyrics_optimized_android_12">Optimize lyrics blur (Android 12+)</string>
-    <string name="lyrics_optimized_android_12_description">Pre-blur the lyric text once and reuse it instead of a live GPU blur, for smoother 60/120fps scrolling</string>
+    <string name="lyrics_optimized_android_12">Optimised blur</string>
+    <string name="lyrics_optimized_android_12_description">Blur once on the CPU and reuse the result instead of a live GPU blur. Used for the lyrics page, the player lyric line and the player background</string>
     <string name="lyrics_shine">Lyrics text shine</string>
     <string name="lyrics_shine_description">Apply vibrant blend-mode lighting highlight on active singing lyrics</string>
     <string name="lyrics_fade">Lyrics word lift &amp; fade</string>
@@ -688,6 +688,7 @@
     <string name="scroll_to_top">Back to top</string>
     <string name="lyrics_bounce">Long word bounce</string>
     <string name="lyrics_bounce_description">Swell and bounce long held words in the player lyrics line</string>
-    <string name="lyrics_player_line_optimised_blur">Optimised blur</string>
-    <string name="lyrics_player_line_optimised_blur_description">Use cached off-thread blur (disable for smooth live GPU blur)</string>
+    <string name="lyrics_mini_player">Lyrics in miniplayer</string>
+    <string name="lyrics_mini_player_description">Show the active lyric line inside the miniplayer, making it taller while lyrics are available</string>
+    <string name="lyrics_player_line_group">Player lyric line</string>
 </resources>

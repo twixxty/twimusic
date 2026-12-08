@@ -1050,7 +1050,12 @@ internal fun MetrolistBlurredArtworkBackground(
             pendingScrimAlpha = pendingScrimAlpha,
             cropOverride = cropOverride,
         )
-    val renderer = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ArtworkShaderRenderer() else null }
+    // One "Optimised blur" switch: when it is on (or the device has no native blur) the artwork is
+    // blurred once on the CPU and drawn as a plain image instead of running a live GPU blur.
+    val useCpuBlur = !supportsNativeBlur()
+    val renderer = remember(useCpuBlur) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !useCpuBlur) ArtworkShaderRenderer() else null
+    }
     val bitmap =
         remember(artwork) {
             artwork.asAndroidBitmap().let {
@@ -1063,7 +1068,7 @@ internal fun MetrolistBlurredArtworkBackground(
         }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && renderer?.available == true) {
         Canvas(modifier.fillMaxSize()) { renderer.draw(this, bitmap, null, 1f, 0L, style) }
-    } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && style.blurRadiusPx > 0f) {
+    } else if (useCpuBlur && style.blurRadiusPx > 0f) {
         BoxWithConstraints(modifier) {
             val density = LocalDensity.current
             val cropHeight =
@@ -1083,7 +1088,9 @@ internal fun MetrolistBlurredArtworkBackground(
             LegacyArtworkBackground(
                 blurred ?: artwork,
                 Modifier.fillMaxSize(),
-                if (blurred == null) style.copy(scrimAlpha = style.pendingScrimAlpha) else style,
+                // The bitmap is already blurred, so no live blur on top of it.
+                if (blurred == null) style.copy(scrimAlpha = style.pendingScrimAlpha, blurRadiusPx = 0f)
+                else style.copy(blurRadiusPx = 0f),
             )
         }
     } else {
@@ -1156,7 +1163,9 @@ private fun LegacyArtworkBackground(
     }
 }
 
-internal fun supportsNativeBlur(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+/** True when a live GPU blur may be used: Android 12+ and "Optimised blur" is switched off. */
+internal fun supportsNativeBlur(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
 
 private const val PROGRESSIVE_BLUR_HORIZONTAL_H_SKSL = """
 uniform shader content;
@@ -1257,7 +1266,7 @@ internal fun Modifier.artworkHorizontalProgressiveBlur(
     maxRadius: Dp,
     enabled: Boolean = true,
 ): Modifier {
-    if (!enabled) return this
+    if (!enabled || !supportsNativeBlur()) return this
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         return artworkHorizontalProgressiveBlurTiramisu(
             leftStartFraction,

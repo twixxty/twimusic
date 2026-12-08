@@ -72,7 +72,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsBounce by boolean(true)
     var lyricsPlayerLine by boolean(true)
     var lyricsPlayerLineBlur by boolean(true)
-    var lyricsPlayerLineOptimisedBlur by boolean(true)
+    var lyricsMiniPlayer by boolean(true)
     var lyricsUseAppFont by boolean(true)
     var lyricsBouncyScroll by boolean(true)
     var lyricsShowTranslation by boolean(true)

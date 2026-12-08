@@ -66,6 +66,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -164,6 +165,8 @@ fun SettingsSearchScreen(
         PlayerPreferences.lyricsGlow,
         PlayerPreferences.lyricsPlayerLine,
         PlayerPreferences.lyricsPlayerLineBlur,
+        PlayerPreferences.lyricsMiniPlayer,
+        PlayerPreferences.lyricsOptimizedAndroid12,
         PlayerPreferences.lyricsBouncyScroll,
         PlayerPreferences.lyricsShowTranslation,
         PlayerPreferences.hideLyricsFullscreenButton,
@@ -607,12 +610,20 @@ fun SettingsSearchScreen(
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsPlayerLineBlur) }
             ),
             SearchSettingEntry(
-                title = "Optimised Blur (Player Lyrics)",
-                description = "Use cached off-thread blur (disable for smooth live GPU blur)",
+                title = "Lyrics in Miniplayer",
+                description = "Show the active lyric line inside the miniplayer",
                 categoryName = "Lyrics",
                 tabIndex = 2,
-                onInteract = { PlayerPreferences.lyricsPlayerLineOptimisedBlur = !PlayerPreferences.lyricsPlayerLineOptimisedBlur },
-                trailingContent = { Switch(isChecked = PlayerPreferences.lyricsPlayerLineOptimisedBlur) }
+                onInteract = { PlayerPreferences.lyricsMiniPlayer = !PlayerPreferences.lyricsMiniPlayer },
+                trailingContent = { Switch(isChecked = PlayerPreferences.lyricsMiniPlayer) }
+            ),
+            SearchSettingEntry(
+                title = "Optimised Blur",
+                description = "Blur once on the CPU instead of a live GPU blur: lyrics page, player lyric line and player background (Android 12+)",
+                categoryName = "Lyrics",
+                tabIndex = 2,
+                onInteract = { PlayerPreferences.lyricsOptimizedAndroid12 = !PlayerPreferences.lyricsOptimizedAndroid12 },
+                trailingContent = { Switch(isChecked = PlayerPreferences.lyricsOptimizedAndroid12) }
             ),
             SearchSettingEntry(
                 title = "Lyrics Glow Animation",
@@ -778,16 +789,52 @@ fun SettingsSearchScreen(
         )
     }
 
-    val trimmedQuery = textFieldValue.text.trim()
-    val filteredSettings = remember(trimmedQuery, allSettings) {
-        if (trimmedQuery.isEmpty()) emptyList()
-        else {
-            val terms = trimmedQuery.lowercase().split("\\s+".toRegex()).filter { it.isNotBlank() }
-            allSettings.filter { setting ->
-                val fullText = "${setting.title} ${setting.description.orEmpty()} ${setting.categoryName}".lowercase()
-                terms.all { term -> fullText.contains(term) }
+    // Every setting of the category pages, found by the search even if it cannot be toggled here.
+    val context = LocalContext.current
+    val searchableSettings = remember(allSettings) {
+        val tabNames = mapOf(
+            0 to "Appearance", 1 to "Player", 2 to "Lyrics", 3 to "Cache", 4 to "Database",
+            5 to "Sync", 6 to "Other", 8 to "Discord", 9 to "About"
+        )
+        val indexed = SettingsSearchIndex.mapNotNull { item ->
+            val title = context.getString(item.title)
+            val text = item.text?.let(context::getString)?.takeIf { '%' !in it }
+            val group = item.group?.let(context::getString)
+            val tabName = tabNames[item.tab] ?: return@mapNotNull null
+            // Settings that can already be changed from the results are not listed twice.
+            if (allSettings.any { it.tabIndex == item.tab && looksLikeSameSetting(it.title, title) }) {
+                return@mapNotNull null
             }
+            SearchSettingEntry(
+                title = title,
+                description = text,
+                categoryName = if (group != null && !group.equals(title, ignoreCase = true) &&
+                    !group.equals(tabName, ignoreCase = true)
+                ) "$tabName · $group" else tabName,
+                tabIndex = item.tab,
+                onInteract = { onNavigateToCategory(item.tab) },
+                trailingContent = {
+                    Image(
+                        painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            )
         }
+        (allSettings + indexed).distinctBy { "${it.tabIndex}|${it.title}|${it.categoryName}" }
+    }
+    val searchDocs = remember(searchableSettings) {
+        searchableSettings.mapIndexed { index, entry ->
+            SearchDoc(index, entry.title, entry.description, entry.categoryName)
+        }
+    }
+
+    val trimmedQuery = textFieldValue.text.trim()
+    val filteredSettings = remember(trimmedQuery, searchableSettings, searchDocs) {
+        if (trimmedQuery.isEmpty()) emptyList()
+        else searchSettings(trimmedQuery, searchDocs).map { searchableSettings[it] }
     }
 
     val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { innerTextField ->
@@ -892,7 +939,7 @@ fun SettingsSearchScreen(
                             Image(
                                 painter = painterResource(getAppIcon(R.drawable.search)),
                                 contentDescription = null,
-                                colorFilter = ColorFilter.tint(colorPalette.textDisabled.copy(alpha = 0.5f)),
+                                colorFilter = ColorFilter.tint(colorPalette.textSecondary.copy(alpha = 0.5f)),
                                 modifier = Modifier.size(56.dp)
                             )
                             Spacer(Modifier.height(12.dp))
@@ -927,7 +974,7 @@ fun SettingsSearchScreen(
             } else {
                 items(
                     items = filteredSettings,
-                    key = { it.title + it.categoryName }
+                    key = { "${it.tabIndex}|${it.title}|${it.categoryName}" }
                 ) { item ->
                     val cardShape = RoundedCornerShape(if (isExpressive) 20.dp else 12.dp)
                     Card(
