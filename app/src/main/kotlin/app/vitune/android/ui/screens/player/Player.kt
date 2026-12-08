@@ -771,13 +771,13 @@ fun Player(
         )
         // Bleed and the portrait Wide canvas share the translucent controls + bottom bar styling.
         val usesTranslucentUi = isBleedVisible || (!isLandscape && isWideReady)
+        val heroDensity = LocalDensity.current
+        val heroLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.morphEnabled = coverMorphTransitions
             // Where the cover lands in the floating bar (in this node's coordinates, which move
             // with the sheet) so it flies into the miniplayer when the player closes.
-            val heroDensity = LocalDensity.current
-            val heroLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 FloatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
