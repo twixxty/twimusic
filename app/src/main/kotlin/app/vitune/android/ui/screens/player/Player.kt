@@ -1638,8 +1638,10 @@ fun Player(
                 )
             }
 
-            // Closing the player: the flying cover is drawn here, above every control, so it
-            // never slides underneath the buttons or the title on its way to the miniplayer.
+        }
+
+            // Closing the player: the flying cover is drawn here, outside the clipped player window and
+            // above every control, so it travels straight across the screen to the miniplayer.
             val overlayContext = androidx.compose.ui.platform.LocalContext.current
             val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
             val overlayArtwork = metadata?.artworkUri
@@ -1681,10 +1683,18 @@ fun Player(
                     model = overlayRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // Same shrunk-on-pause size the real cover has, easing back to full as
+                            // the cover leaves, so it never pops bigger when the drag begins.
+                            val s = 1f + (staticCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .clip(RoundedCornerShape(thumbnailCornerSize))
                 )
             }
-        }
 
         var audioDialogOpen by rememberSaveable { mutableStateOf(false) }
 
