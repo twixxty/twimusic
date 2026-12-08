@@ -222,6 +222,15 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsPlayerLine = it }
             )
 
+            AnimatedVisibility(visible = lyricsPlayerLine || lyricsMiniPlayer) {
+                EnumValueSelectorSettingsEntry(
+                    title = stringResource(R.string.lyrics_line_sync),
+                    selectedValue = lyricsPlayerLineSync,
+                    onValueSelect = { lyricsPlayerLineSync = it },
+                    valueText = { it.displayName() }
+                )
+            }
+
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_mini_player),
                 text = stringResource(R.string.lyrics_mini_player_description),

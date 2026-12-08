@@ -157,7 +157,7 @@ internal constructor(
 
     val dismissed by derivedStateOf { value == dismissedBound }
     // A little tolerance: the collapsed bound may move a frame ahead of the sheet.
-    val collapsed by derivedStateOf { (value - collapsedBound).value.let { it < 4f && it > -4f } }
+    val collapsed by derivedStateOf { (value - collapsedBound).value.let { it < 16f && it > -16f } }
     val expanded by derivedStateOf { value == expandedBound }
     val collapsing by derivedStateOf {
         animatable.targetValue == collapsedBound || animatable.targetValue == dismissedBound
@@ -179,8 +179,8 @@ internal constructor(
     // of the player carries it (momentum) down to the bar instead of easing to a stop. Damping is
     // high enough that the bar only settles, it does not visibly bounce.
     private fun sheetSpring() = spring<Dp>(
-        dampingRatio = 0.9f,
-        stiffness = 380f,
+        dampingRatio = 0.78f,
+        stiffness = 320f,
         visibilityThreshold = 0.1.dp
     )
 
