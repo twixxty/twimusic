@@ -120,6 +120,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -394,9 +396,11 @@ fun Player(
         },
         backHandlerEnabled = !menuState.isDisplayed,
         collapsedContent = { innerModifier ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+            val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val cardShape = RoundedCornerShape(FloatingPlayerCornerRadius)
+            // The bar floats: it keeps a margin from the screen edges (and the system bars) and is
+            // rounded all the way round, so it never looks boxy on round-cornered devices.
+            Box(
                 modifier = Modifier
                     .let { modifier ->
                         if (horizontalSwipeToClose) modifier.onSwipe(
@@ -409,7 +413,15 @@ fun Player(
                         ) else modifier
                     }
                     .fillMaxSize()
-                    .clip(shape)
+                    .padding(
+                        start = horizontalBottomPaddingValues.calculateStartPadding(layoutDirection) +
+                            FloatingPlayerMargin,
+                        end = horizontalBottomPaddingValues.calculateEndPadding(layoutDirection) +
+                            FloatingPlayerMargin,
+                        bottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
+                    )
+                    .shadow(elevation = 8.dp, shape = cardShape, clip = false)
+                    .clip(cardShape)
                     .background(
                         if (colorPalette.isDark) {
                             androidx.compose.ui.graphics.lerp(colorPalette.background0, colorPalette.background1, 0.40f)
@@ -430,7 +442,14 @@ fun Player(
                         )
                     }
                     .then(innerModifier)
-                    .padding(horizontalBottomPaddingValues)
+            ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Dimensions.items.collapsedPlayerHeight)
+                    .padding(horizontal = 6.dp)
             ) {
                 Spacer(modifier = Modifier.width(2.dp))
 
@@ -572,6 +591,32 @@ fun Player(
                 }
 
                 Spacer(modifier = Modifier.width(2.dp))
+            }
+
+            // The active lyric line lives in the extra height the bar grows by.
+            val lyricsRoom = (
+                layoutState.collapsedBound -
+                    horizontalBottomPaddingValues.calculateBottomPadding() -
+                    FloatingPlayerMargin -
+                    Dimensions.items.collapsedPlayerHeight
+                ).coerceAtLeast(0.dp)
+            mediaItem?.mediaId?.let { id ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(lyricsRoom)
+                        .padding(horizontal = 14.dp)
+                        .clipToBounds()
+                ) {
+                    PlayerLyricsLine(
+                        mediaId = id,
+                        enabled = true,
+                        compact = true,
+                        modifier = Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)
+                    )
+                }
+            }
             }
         }
     ) {
@@ -961,7 +1006,30 @@ fun Player(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(shape)
+                .let { base ->
+                    val morphDensity = LocalDensity.current
+                    val morphLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+                    val morphStart = horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) +
+                        FloatingPlayerMargin
+                    val morphEnd = horizontalBottomPaddingValues.calculateEndPadding(morphLayoutDirection) +
+                        FloatingPlayerMargin
+                    val morphBottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
+                    // The expanded player is clipped to a window that is the floating bar when
+                    // collapsed and grows into the full sheet: the edges and the bottom lift away
+                    // as it opens, so the morph from the bar never shows a square slab.
+                    base.graphicsLayer {
+                        clip = true
+                        this.shape = FloatingMorphShape(
+                            progress = layoutState.progress.coerceIn(0f, 1f),
+                            sheetHeightPx = with(morphDensity) { layoutState.value.toPx() },
+                            startInsetPx = with(morphDensity) { morphStart.toPx() },
+                            endInsetPx = with(morphDensity) { morphEnd.toPx() },
+                            bottomInsetPx = with(morphDensity) { morphBottom.toPx() },
+                            cardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() },
+                            topRadiusPx = with(morphDensity) { shape.topStart.toPx(Size.Zero, morphDensity) }
+                        )
+                    }
+                }
                 .heroRoot(hero)
                 .onPlaced { playerRootCoordinates = it }
                 .onSizeChanged { playerRootHeightPx = it.height.toFloat() }
@@ -1696,30 +1764,32 @@ fun Player(
 
                 // Build a custom collapsed bar row from the user's configured action list
                 val customActionsContent: @Composable RowScope.() -> Unit = {
-                    activeActions.forEach { bottomAction ->
-                        val iconColor = when (bottomAction) {
-                            PlayerPreferences.PlayerBottomAction.Lyrics ->
-                                if (isShowingLyrics) colorPalette.accent else barBaseColor
-                            PlayerPreferences.PlayerBottomAction.Repeat ->
-                                if (trackLoopEnabled) colorPalette.accent else barBaseColor
-                            PlayerPreferences.PlayerBottomAction.Like ->
-                                if (likedAt != null) colorPalette.favoritesIcon else barBaseColor
-                            PlayerPreferences.PlayerBottomAction.SleepTimer ->
-                                if (sleepTimerMillisLeft > 0L) colorPalette.accent else barBaseColor
-                            PlayerPreferences.PlayerBottomAction.StatsForNerds ->
-                                if (isShowingStatsForNerds) colorPalette.accent else barBaseColor
-                            PlayerPreferences.PlayerBottomAction.CanvasToggle ->
-                                if (enableCanvas) colorPalette.accent else barBaseColor
-                            else -> barBaseColor
+                    activeActions.forEachIndexed { actionIndex, bottomAction ->
+                        val isActive = when (bottomAction) {
+                            PlayerPreferences.PlayerBottomAction.Lyrics -> isShowingLyrics
+                            PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
+                            PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
+                            PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
+                            PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
+                            PlayerPreferences.PlayerBottomAction.CanvasToggle -> enableCanvas
+                            else -> false
                         }
+                        val activeColor = if (bottomAction == PlayerPreferences.PlayerBottomAction.Like)
+                            colorPalette.favoritesIcon else colorPalette.accent
                         val iconRes = when (bottomAction) {
                             PlayerPreferences.PlayerBottomAction.Like ->
                                 if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
                             else -> bottomAction.icon
                         }
-                        IconButton(
+                        ExpressiveActionButton(
                             icon = iconRes,
-                            color = iconColor,
+                            index = actionIndex,
+                            count = activeActions.size,
+                            active = isActive,
+                            activeColor = activeColor,
+                            onActiveColor = colorPalette.onAccent,
+                            idleContainer = barBaseColor.copy(alpha = 0.12f),
+                            idleContent = barBaseColor,
                             onClick = {
                                 when (bottomAction) {
                                     PlayerPreferences.PlayerBottomAction.Lyrics -> {
@@ -1807,8 +1877,6 @@ fun Player(
                                 }
                             },
                             modifier = Modifier
-                                .padding(vertical = 8.dp)
-                                .size(20.dp)
                         )
                     }
                 }
@@ -1984,5 +2052,51 @@ private fun FullscreenArtworkOverlay(
                 modifier = Modifier.fillMaxSize()
             )
         }
+    }
+}
+
+/** Gap between the floating mini player and the screen edges / system bars. */
+internal val FloatingPlayerMargin = 10.dp
+internal val FloatingPlayerCornerRadius = 26.dp
+
+/**
+ * Clip window for the expanded player while it morphs from / to the floating bar. At progress 0 it
+ * is exactly the bar (inset from the sides, lifted off the bottom, fully rounded); at 1 it is the
+ * whole sheet with the usual rounded top.
+ */
+private data class FloatingMorphShape(
+    val progress: Float,
+    val sheetHeightPx: Float,
+    val startInsetPx: Float,
+    val endInsetPx: Float,
+    val bottomInsetPx: Float,
+    val cardRadiusPx: Float,
+    val topRadiusPx: Float
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline {
+        val inverse = 1f - progress
+        val left = startInsetPx * inverse
+        val right = size.width - endInsetPx * inverse
+        val top = 0f
+        val bottom = (sheetHeightPx - bottomInsetPx * inverse).coerceIn(top, size.height)
+        val topRadius = cardRadiusPx + (topRadiusPx - cardRadiusPx) * progress
+        val bottomRadius = cardRadiusPx * inverse
+        val maxRadius = ((bottom - top) / 2f).coerceAtLeast(0f)
+        return androidx.compose.ui.graphics.Outline.Rounded(
+            androidx.compose.ui.geometry.RoundRect(
+                left = left,
+                top = top,
+                right = right.coerceAtLeast(left),
+                bottom = bottom,
+                topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(topRadius, maxRadius)),
+                topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(topRadius, maxRadius)),
+                bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(bottomRadius, maxRadius)),
+                bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(bottomRadius, maxRadius))
+            )
+        )
     }
 }

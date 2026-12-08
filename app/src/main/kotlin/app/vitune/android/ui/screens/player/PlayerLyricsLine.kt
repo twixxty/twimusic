@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -339,9 +340,14 @@ fun PlayerLyricsLine(
     mediaId: String,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    ignorePreference: Boolean = false
+    ignorePreference: Boolean = false,
+    /** A single small line for the mini player (no background vocals, no second lane). */
+    compact: Boolean = false
 ) {
-    val active = enabled && (ignorePreference || PlayerPreferences.lyricsPlayerLine)
+    val active = enabled && (
+        ignorePreference ||
+            if (compact) PlayerPreferences.lyricsMiniPlayer else PlayerPreferences.lyricsPlayerLine
+        )
     val (_, typography) = LocalAppearance.current
 
     val lyrics by produceState<Lyrics?>(initialValue = null, mediaId, active) {
@@ -382,6 +388,14 @@ fun PlayerLyricsLine(
         }
     }
 
+    if (compact) {
+        val hasLines = active && parsed != null
+        DisposableEffect(hasLines, mediaId) {
+            MiniPlayerLyricsState.available = hasLines
+            onDispose { MiniPlayerLyricsState.available = false }
+        }
+    }
+
     AnimatedVisibility(
         visible = active && parsed != null,
         enter = fadeIn(tween(200)) + expandVertically(tween(150, easing = FastOutSlowInEasing)),
@@ -389,11 +403,22 @@ fun PlayerLyricsLine(
         modifier = modifier
     ) {
         parsed?.let { pair ->
+            if (compact) {
+                CompactLyrics(
+                    pair = pair,
+                    startTime = startTime,
+                    active = active,
+                    mediaId = mediaId,
+                    style = typography.xs.semiBold
+                )
+                return@let
+            }
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 // The background-vocals row keeps its height for the whole song, so the player
                 // layout never jumps when a background line starts or ends.
                 val blur = PlayerPreferences.lyricsPlayerLineBlur
-                val optimisedBlur = PlayerPreferences.lyricsPlayerLineOptimisedBlur
+                val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+                    PlayerPreferences.lyricsOptimizedAndroid12
                 val glowEnabled = PlayerPreferences.lyricsGlow
                 val bounceEnabled = PlayerPreferences.lyricsBounce
                 val endAlpha = if (blur) 0.4f else 0f
@@ -417,6 +442,29 @@ fun PlayerLyricsLine(
                 var primaryVisible by remember(mediaId, pair.main) { mutableStateOf(false) }
                 var secondaryVisible by remember(mediaId, pair.secondary) { mutableStateOf(false) }
                 val bothVisible = secondaryVisible && primaryVisible
+                // Which lane holds the newer line. The older line sits on top; when it finishes
+                // the newer one rises into its place and the next line enters from below, so two
+                // overlapping lines read as one continuous upward swap.
+                var lowerIsSecondary by remember(mediaId, pair.main) { mutableStateOf(true) }
+                val primaryPos = remember(mediaId, pair.main) { Animatable(0f) }
+                val secondaryPos = remember(mediaId, pair.main) { Animatable(0f) }
+                LaunchedEffect(primaryVisible, secondaryVisible, lowerIsSecondary) {
+                    val both = primaryVisible && secondaryVisible
+                    val swapSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 420f)
+                    val primaryTarget = if (!both) 0f else if (lowerIsSecondary) -1f else 1f
+                    val secondaryTarget = if (!both) 0f else if (lowerIsSecondary) 1f else -1f
+                    coroutineScope {
+                        launch {
+                            // A newcomer starts below its slot so it rises into place.
+                            if (both && !lowerIsSecondary && primaryPos.value == 0f) primaryPos.snapTo(1.9f)
+                            primaryPos.animateTo(primaryTarget, swapSpring)
+                        }
+                        launch {
+                            if (both && lowerIsSecondary && secondaryPos.value == 0f) secondaryPos.snapTo(1.9f)
+                            secondaryPos.animateTo(secondaryTarget, swapSpring)
+                        }
+                    }
+                }
                 val splitProgress by animateFloatAsState(
                     targetValue = if (bothVisible) 1f else 0f,
                     animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
@@ -459,11 +507,14 @@ fun PlayerLyricsLine(
                         bounceEnabled = bounceEnabled,
                         fastVanish = secondaryVisible,
                         laneModifier = Modifier.graphicsLayer {
-                            translationY = -splitOffsetPx * splitProgress
+                            translationY = splitOffsetPx * primaryPos.value
                             scaleX = dualTextScale
                             scaleY = dualTextScale
                         },
-                        onActiveChanged = { primaryVisible = it }
+                        onActiveChanged = {
+                            primaryVisible = it
+                            if (it && secondaryVisible) lowerIsSecondary = false
+                        }
                     )
                     if (pair.secondary != null) {
                         LyricsLane(
@@ -484,17 +535,62 @@ fun PlayerLyricsLine(
                             bounceEnabled = bounceEnabled,
                             fastVanish = true,
                             laneModifier = Modifier.graphicsLayer {
-                                translationY = splitOffsetPx * splitProgress
+                                translationY = splitOffsetPx * secondaryPos.value
                                 scaleX = dualTextScale
                                 scaleY = dualTextScale
                                 alpha = secondaryAlpha
                             },
-                            onActiveChanged = { secondaryVisible = it }
+                            onActiveChanged = {
+                                secondaryVisible = it
+                                if (it && primaryVisible) lowerIsSecondary = true
+                            }
                         )
                     }
                 }
             }
         }
+    }
+}
+
+/** Lets the mini player know whether there is a lyric line to make room for. */
+object MiniPlayerLyricsState {
+    var available by androidx.compose.runtime.mutableStateOf(false)
+    val shows get() = available && PlayerPreferences.lyricsMiniPlayer
+    val extraHeight = 30.dp
+}
+
+@Composable
+private fun CompactLyrics(
+    pair: ParsedPair,
+    startTime: Long,
+    active: Boolean,
+    mediaId: String,
+    style: TextStyle
+) {
+    val blur = PlayerPreferences.lyricsPlayerLineBlur
+    val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+        PlayerPreferences.lyricsOptimizedAndroid12
+    Box(
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+        modifier = Modifier.fillMaxWidth().height(26.dp)
+    ) {
+        LyricsLane(
+            lines = pair.main,
+            startTime = startTime,
+            active = active,
+            mediaId = mediaId,
+            style = style,
+            laneHeight = 26.dp,
+            laneAlpha = 0.9f,
+            ghostEndAlpha = if (blur) 0.4f else 0f,
+            ghostVanishMs = 600,
+            doneHoldMs = 0,
+            blurEnabled = blur,
+            optimisedBlur = optimisedBlur,
+            showGapLoader = false,
+            glowEnabled = false,
+            bounceEnabled = false
+        )
     }
 }
 
@@ -744,7 +840,7 @@ private fun LyricsLane(
                         spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
                             // Keep up with fast lyrics so the newest word is never clipped on the right edge.
-                            stiffness = (180000f / wordMs.coerceIn(60L, 500L)).coerceIn(220f, 3000f)
+                            stiffness = (150000f / wordMs.coerceIn(80L, 600L)).coerceIn(200f, 1800f)
                         )
                     )
                 }
