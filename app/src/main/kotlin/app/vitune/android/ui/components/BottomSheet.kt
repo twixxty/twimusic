@@ -224,7 +224,16 @@ internal constructor(
         return coroutineScope.launch {
             try {
                 // Velocity comes in px/s (up is positive), the animation runs in dp.
-                val dpPerSecond = (velocity / density.density).dp
+                // A tiny swipe leaves almost no speed, which made the sheet crawl away at an even
+                // pace. Always start with a little momentum towards the target so it tumbles:
+                // slow at first, then faster as it falls.
+                val distance = newValue - animatable.value
+                val launch = when {
+                    distance < (-20).dp -> velocity.coerceAtMost(-MinSettleSpeed)
+                    distance > 20.dp -> velocity.coerceAtLeast(MinSettleSpeed)
+                    else -> velocity
+                }
+                val dpPerSecond = (launch / density.density).dp
                 animatable.animateTo(newValue, spec, initialVelocity = dpPerSecond)
             } finally {
                 if (settlingTo == newValue) settlingTo = null
@@ -414,3 +423,6 @@ fun rememberBottomSheetState(
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
 internal val MaxSheetBounce = 18.dp
+
+/** Minimum launch speed (px/s) of a settle towards a distant anchor. */
+private const val MinSettleSpeed = 1100f
