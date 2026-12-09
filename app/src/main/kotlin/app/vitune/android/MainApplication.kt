@@ -52,16 +52,26 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.vitune.core.ui.LocalIsTelevision
+import app.vitune.core.ui.LocalTvMiniPlayerFocusRequester
+import app.vitune.core.ui.isTelevisionDevice
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.credentials.CredentialManager
@@ -285,6 +295,12 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
         BoxWithConstraints(
             modifier = Modifier.background(appearance.colorPalette.background0) then modifier.fillMaxSize()
         ) {
+            val tvConfiguration = LocalConfiguration.current
+            val isTelevision = remember(this@MainActivity, tvConfiguration.uiMode) {
+                isTelevisionDevice()
+            }
+            val tvMiniPlayerFocusRequester = remember { FocusRequester() }
+
             CompositionLocalProvider(
                 LocalAppearance provides appearance,
                 LocalPlayerServiceBinder provides vm.binder,
@@ -294,7 +310,9 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 LocalShimmerTheme provides shimmerTheme(),
                 LocalLayoutDirection provides LayoutDirection.Ltr,
                 LocalPersistMap provides Dependencies.application.persistMap,
-                LocalMonetCompat provides monet
+                LocalMonetCompat provides monet,
+                LocalIsTelevision provides isTelevision,
+                LocalTvMiniPlayerFocusRequester provides if (isTelevision) tvMiniPlayerFocusRequester else null
             ) {
                 app.vitune.android.ui.theme.Material3ExpressiveTheme(
                     appearance = appearance,
@@ -319,6 +337,8 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     .asPaddingValues()
             )
         ) {
+            val isTelevision = LocalIsTelevision.current
+            val tvMiniPlayerFocusRequester = LocalTvMiniPlayerFocusRequester.current
             val density = LocalDensity.current
             val bottomDp = with(density) { windowInsets.getBottom(density).toDp() }
 
@@ -338,8 +358,12 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             val playerBottomSheetState = rememberBottomSheetState(
                 key = vm.binder,
                 dismissedBound = 0.dp,
-                collapsedBound = Dimensions.items.collapsedPlayerHeight + bottomDp +
-                    FloatingPlayerMargin + miniLyricsExtra,
+                collapsedBound = if (isTelevision) {
+                    2.dp
+                } else {
+                    Dimensions.items.collapsedPlayerHeight + bottomDp +
+                        FloatingPlayerMargin + miniLyricsExtra
+                },
                 expandedBound = maxHeight
             )
 
@@ -350,22 +374,32 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 }
             }
 
+            val topMiniPlayerInset = if (isTelevision && !playerBottomSheetState.dismissed && !playerBottomSheetState.expanded) {
+                Dimensions.items.tvCollapsedPlayerHeight + 18.dp
+            } else 0.dp
+
             val playerAwareWindowInsets = remember(
                 bottomDp,
                 animatedBottomDp,
                 playerBottomSheetState.value,
                 imeVisible,
-                imeBottomDp
+                imeBottomDp,
+                isTelevision,
+                topMiniPlayerInset
             ) {
-                val bottom =
-                    if (imeVisible) imeBottomDp.coerceAtLeast(playerBottomSheetState.value)
-                    else playerBottomSheetState.value.coerceIn(
+                val bottom = when {
+                    imeVisible -> imeBottomDp.coerceAtLeast(
+                        if (isTelevision) animatedBottomDp else playerBottomSheetState.value
+                    )
+                    isTelevision -> animatedBottomDp
+                    else -> playerBottomSheetState.value.coerceIn(
                         animatedBottomDp..playerBottomSheetState.collapsedBound
                     )
+                }
 
                 windowInsets
                     .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
-                    .add(WindowInsets(bottom = bottom))
+                    .add(WindowInsets(top = topMiniPlayerInset, bottom = bottom))
             }
 
             val pip = isInPip(
@@ -417,7 +451,26 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 ) {
                     val isDownloading by downloadState.collectAsState()
 
-                    Box {
+                    Box(
+                        modifier = if (isTelevision && tvMiniPlayerFocusRequester != null) {
+                            Modifier.onKeyEvent { keyEvent ->
+                                if (
+                                    keyEvent.type == KeyEventType.KeyDown &&
+                                    keyEvent.key == Key.DirectionUp &&
+                                    !playerBottomSheetState.expanded &&
+                                    !playerBottomSheetState.dismissed &&
+                                    currentMediaItem != null
+                                ) {
+                                    runCatching { tvMiniPlayerFocusRequester.requestFocus() }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        } else {
+                            Modifier
+                        }
+                    ) {
                         HomeScreen()
                     }
 
@@ -461,7 +514,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     ) {
                         Player(
                             layoutState = playerBottomSheetState,
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
 

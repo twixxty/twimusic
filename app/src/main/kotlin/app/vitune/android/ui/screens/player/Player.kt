@@ -99,6 +99,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.shadow
 import app.vitune.android.preferences.AppearancePreferences
 import androidx.compose.foundation.shape.CircleShape
@@ -198,6 +199,7 @@ import app.vitune.compose.persist.PersistMapCleanup
 import app.vitune.compose.routing.OnGlobalRoute
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
+import app.vitune.core.ui.LocalIsTelevision
 import app.vitune.core.ui.ThumbnailRoundness
 import app.vitune.core.ui.collapsedPlayerProgressBar
 import app.vitune.core.ui.utils.isLandscape
@@ -390,18 +392,26 @@ fun Player(
     val horizontalBottomPaddingValues = windowInsets
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         .asPaddingValues()
+    val isTelevision = LocalIsTelevision.current
 
     OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
 
-    if (mediaItem != null) BottomSheet(
+    if (mediaItem != null) Box(modifier = modifier.fillMaxSize()) {
+        BottomSheet(
         state = layoutState,
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxSize()
+            .graphicsLayer {
+                if (isTelevision && layoutState.collapsed) alpha = 0f
+            },
         onDismiss = {
             binder?.let { onDismiss(it) }
             layoutState.dismissSoft()
         },
         backHandlerEnabled = !menuState.isDisplayed,
         collapsedContent = { innerModifier ->
+            if (!isTelevision) {
             val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
             val cardRadius = FloatingPlayerCornerRadius
             val cardShape = RoundedCornerShape(cardRadius)
@@ -414,7 +424,21 @@ fun Player(
             // The bar floats: it keeps a margin from the screen edges (and the system bars) and is
             // rounded all the way round, so it never looks boxy on round-cornered devices.
             Box(
+                contentAlignment = Alignment.BottomCenter,
                 modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = horizontalBottomPaddingValues.calculateStartPadding(layoutDirection) +
+                            FloatingPlayerMargin,
+                        end = horizontalBottomPaddingValues.calculateEndPadding(layoutDirection) +
+                            FloatingPlayerMargin,
+                        bottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
+                    )
+            ) {
+            Box(
+                modifier = Modifier
+                    .then(if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier)
+                    .fillMaxSize()
                     .let { modifier ->
                         if (horizontalSwipeToClose) modifier.onSwipe(
                             animateOffset = true,
@@ -425,7 +449,6 @@ fun Player(
                             }
                         ) else modifier
                     }
-                    .fillMaxSize()
                     .graphicsLayer {
                         // Dipping below the resting place (bounce / pulling down) squashes the bar
                         // a little, anchored to the bottom edge.
@@ -441,13 +464,6 @@ fun Player(
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                         }
                     }
-                    .padding(
-                        start = horizontalBottomPaddingValues.calculateStartPadding(layoutDirection) +
-                            FloatingPlayerMargin,
-                        end = horizontalBottomPaddingValues.calculateEndPadding(layoutDirection) +
-                            FloatingPlayerMargin,
-                        bottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
-                    )
                     .let {
                         if (PlayerPreferences.floatingMiniPlayer) {
                             it.shadow(elevation = 8.dp, shape = cardShape, clip = false)
@@ -649,20 +665,38 @@ fun Player(
                 }
             }
             }
+            }
+            }
         }
     ) {
         var isShowingStatsForNerds by rememberSaveable { mutableStateOf(false) }
         var isShowingLyricsDialog by rememberSaveable { mutableStateOf(false) }
         var isLyricsFullscreen by rememberSaveable { mutableStateOf(false) }
         var openLyricsMenu by remember { mutableStateOf<(() -> Unit)?>(null) }
+        var audioDialogOpen by rememberSaveable { mutableStateOf(false) }
+        var boostDialogOpen by rememberSaveable { mutableStateOf(false) }
 
-        BackHandler(enabled = isShowingLyrics) {
+        val activeLyricsShowing = if (isLandscape) isShowingLyricsInLandscape else isShowingLyrics
+        val toggleActiveLyrics: () -> Unit = {
+            if (isLandscape) {
+                isShowingLyricsInLandscape = !isShowingLyricsInLandscape
+            } else {
+                if (isShowingLyrics) {
+                    isLyricsFullscreen = false
+                    isShowingLyrics = false
+                } else {
+                    isShowingLyrics = true
+                }
+            }
+        }
+
+        BackHandler(enabled = !isLandscape && isShowingLyrics) {
             isLyricsFullscreen = false
             isShowingLyrics = false
         }
 
-        LaunchedEffect(isShowingLyrics) {
-            if (!isShowingLyrics) {
+        LaunchedEffect(isShowingLyrics, isLandscape) {
+            if (!isShowingLyrics || isLandscape) {
                 isLyricsFullscreen = false
             }
         }
@@ -694,7 +728,7 @@ fun Player(
         val allowCanvas = PlayerPreferences.enableCanvas
         val isMobileBlocked = PlayerPreferences.canvasLoadOnlyWifi && context.isMobileData()
         val preferCover = PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.Cover
-        val preferSquareCanvas = preferCover || (isFullscreenArtworkStyle && isLandscape)
+        val preferSquareCanvas = preferCover
 
         val artworkSquareVideo = canvasArtwork?.animated ?: canvasArtwork?.videoUrl
         val artworkTallVideo = canvasArtwork?.animatedTall
@@ -720,12 +754,17 @@ fun Player(
 
         // Wide / Bleed + "style for covers without canvas": every canvas (also square ones, e.g.
         // when a track only has a square loop) is shown in that style instead of inside the cover box.
+        // In Bleed mode, active canvases always render in Bleed rather than staying trapped in the cover box.
         val showsEveryCanvas = (isWideStyle || isFullscreenArtworkStyle) && staticUsesCanvasStyle
-        val shouldShowInCover = !showsEveryCanvas && (
-            preferCover || (!artworkSquareVideo.isNullOrBlank() && artworkTallVideo.isNullOrBlank() && canvasVideoUrl == artworkSquareVideo)
+        val shouldShowInCover = preferCover || (
+            !isFullscreenArtworkStyle &&
+                !showsEveryCanvas &&
+                !artworkSquareVideo.isNullOrBlank() &&
+                artworkTallVideo.isNullOrBlank() &&
+                canvasVideoUrl == artworkSquareVideo
         )
 
-        var isSquareCanvas by remember(canvasVideoUrl, shouldShowInCover, showsEveryCanvas) {
+        var isSquareCanvas by remember(canvasVideoUrl, shouldShowInCover, showsEveryCanvas, isFullscreenArtworkStyle, preferCover) {
             mutableStateOf(shouldShowInCover)
         }
         val isBleedActive = isFullscreenArtworkStyle && (staticUsesCanvasStyle || (isCanvasActive && !isSquareCanvas))
@@ -739,7 +778,7 @@ fun Player(
             )
         }
 
-        // Shared artwork morph: cover <-> wide canvas <-> lyrics header (see PlayerHero.kt). Both
+        // Shared artwork morph: cover <-> wide/bleed canvas <-> lyrics header (see PlayerHero.kt). Both
         // progress values are only ever read in the draw phase, so animating them is free of
         // recomposition and layout work.
         val hero = remember { CoverHeroState() }
@@ -752,14 +791,14 @@ fun Player(
                 if (bitmap != null && wideCanvasFrame == null) wideCanvasFrame = bitmap.asImageBitmap()
             }
         }
-        val isWideCanvasPresent = !isBleedActive && !isLandscape && isCanvasActive && !isSquareCanvas
+        val isWideCanvasPresent = !isBleedActive && isCanvasActive && !isSquareCanvas
         val isWideCanvasActive = !isBleedActive && isCanvasActive && !isSquareCanvas && isVideoReady
         val isSquareCanvasActive = !isBleedActive && isCanvasActive && isSquareCanvas
         // Wide + "canvas style for covers without canvas": the wide layer also exists for static
         // covers (and sits under a canvas that is still loading, so nothing shrinks back and forth).
-        val isWideStaticLayer = isWideStyle && staticUsesCanvasStyle && !isLandscape &&
-            (!isCanvasActive || !isSquareCanvas)
+        val isWideStaticLayer = isWideStyle && staticUsesCanvasStyle && (!isCanvasActive || !isSquareCanvas)
         val isWideLayerPresent = isWideCanvasPresent || isWideStaticLayer
+        val isPortraitWideLayerPresent = !isLandscape && isWideLayerPresent
         val isWideReady = if (isWideStaticLayer) true else isWideCanvasPresent && isVideoReady
         val wideCanvasFadeMillis = if (isWideStaticLayer) 400 else 0
 
@@ -768,7 +807,7 @@ fun Player(
         val isCoverPlaybackStalled = !isPlayingState || PlayerScrubState.isScrubbing
         val shouldShrinkStaticCover = !isBleedVisible &&
             isCoverPlaybackStalled &&
-            !isShowingLyrics &&
+            !activeLyricsShowing &&
             !isShowingStatsForNerds &&
             !isWideReady &&
             !isWideCanvasActive
@@ -778,15 +817,14 @@ fun Player(
             label = "staticCoverScale"
         )
         val lyricsProgress = animateFloatAsState(
-            targetValue = if (isShowingLyrics) 1f else 0f,
+            targetValue = if (!isLandscape && isShowingLyrics) 1f else 0f,
             animationSpec = tween(HeroLyricsDurationMillis, easing = HeroEasing),
             label = "heroLyricsProgress"
         )
         // Grows the cover into the canvas once its first frame is ready. If the canvas goes away
         // (e.g. next track without one) there is nothing left to animate, so snap back.
-        // Portrait Bleed uses the very same morph: the cover box grows into the Bleed window once the
-        // canvas is ready (or is already there when static covers use the Bleed style too).
-        val isBleedHero = isFullscreenArtworkStyle && !isLandscape && coverMorphTransitions
+        // Bleed uses the very same morph in portrait and landscape: the cover box grows into the Bleed window.
+        val isBleedHero = isFullscreenArtworkStyle && coverMorphTransitions
         val canvasProgress = animateFloatAsState(
             targetValue = if (isWideReady || (isBleedHero && isBleedVisible)) 1f else 0f,
             animationSpec = if (isWideLayerPresent || (isBleedHero && isBleedActive)) {
@@ -796,20 +834,19 @@ fun Player(
             },
             label = "heroCanvasProgress"
         )
-        // Bleed and the portrait Wide canvas share the translucent controls + bottom bar styling.
-        val usesTranslucentUi = isBleedVisible || (!isLandscape && isWideReady)
+        // Bleed and Wide share the translucent controls + white typography styling.
+        val usesTranslucentUi = isBleedVisible || isWideReady
         val heroDensity = LocalDensity.current
         val heroLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.morphEnabled = coverMorphTransitions
-            // Where the cover lands in the floating bar (in this node's coordinates, which move
-            // with the sheet) so it flies into the miniplayer when the player closes.
+            // Disable miniplayer-to-player cover morph completely in landscape.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 FloatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
-            hero.miniProgress = { (1f - layoutState.progress).coerceIn(0f, 1f) }
-            hero.miniRect = {
+            hero.miniProgress = if (isLandscape) ({ 0f }) else ({ (1f - layoutState.progress).coerceIn(0f, 1f) })
+            hero.miniRect = if (isLandscape) ({ null }) else ({
                 val room = (
                     layoutState.collapsedBound - heroBottomInset - FloatingPlayerMargin -
                         Dimensions.items.collapsedPlayerHeight
@@ -822,8 +859,8 @@ fun Player(
                     val top = barTop + room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
                     androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
                 }
-            }
-            hero.miniShift = { with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } }
+            })
+            hero.miniShift = if (isLandscape) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
             hero.miniRadius = {
                 with(heroDensity) {
                     if (PlayerPreferences.floatingMiniPlayer) {
@@ -894,9 +931,9 @@ fun Player(
                 ) {
                     BackgroundVideoView(
                         videoUrl = videoUrl,
-                        isPlaying = !layoutState.collapsed && !layoutState.dismissed && !isShowingLyrics && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
+                        isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
                         // In portrait the cover -> canvas crossfade is driven by the hero morph / FullscreenThumbnailBackground,
-                        // and in landscape it is driven by canvasLandscapeProgress / FullscreenThumbnailBackground.
+                        // and in landscape it is driven by canvasProgress / FullscreenThumbnailBackground.
                         fadeInDurationMillis = wideCanvasFadeMillis,
                         onVideoReady = { isVideoReady = it },
                         onVideoSizeChanged = { width, height ->
@@ -905,8 +942,9 @@ fun Player(
                                 // Cover style always keeps the canvas inside the cover square (it is cropped
                                 // to fill it, whatever the video's proportions are).
                                 isSquareCanvas = when {
-                                    showsEveryCanvas -> false
                                     preferCover -> true
+                                    isFullscreenArtworkStyle -> false
+                                    showsEveryCanvas -> false
                                     else -> aspectRatio in 0.82f..1.22f
                                 }
                                 isTallCanvasVideo = aspectRatio < 0.85f
@@ -923,14 +961,14 @@ fun Player(
             }
         }
 
-        val thumbnailContent: @Composable (modifier: Modifier) -> Unit = { innerModifier ->
+        val landscapeAwareThumbnailContent: @Composable (modifier: Modifier, onCoverTap: (() -> Unit)?) -> Unit = { innerModifier, onCoverTap ->
             Pip(
                 numerator = 1,
                 denominator = 1,
                 modifier = innerModifier
             ) {
                 Thumbnail(
-                    isShowingLyrics = isShowingLyrics,
+                    isShowingLyrics = if (isLandscape) false else isShowingLyrics,
                     onShowLyrics = { isShowingLyrics = it },
                     isShowingStatsForNerds = isShowingStatsForNerds,
                     onShowStatsForNerds = { isShowingStatsForNerds = it },
@@ -938,10 +976,11 @@ fun Player(
                     likedAt = likedAt,
                     setLikedAt = { likedAt = it },
                     squareCanvasUrl = if (isCanvasActive && isSquareCanvas) canvasVideoUrl else null,
-                    isPlaying = !layoutState.collapsed && !layoutState.dismissed && !isShowingLyrics && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
+                    isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
                     squareCanvasAlpha = { hero.squareCanvasAlpha() },
                     coverScale = { staticCoverScale },
                     isCoverInteractive = isCoverInteractive,
+                    onCoverTap = onCoverTap,
                     modifier = Modifier
                         .nestedScroll(layoutState.preUpPostDownNestedScrollConnection)
                         .pinchToToggle(
@@ -949,7 +988,7 @@ fun Player(
                             direction = PinchDirection.Out,
                             threshold = 1.05f,
                             onPinch = {
-                                if (isShowingLyrics) isShowingLyricsDialog = true
+                                if (activeLyricsShowing) isShowingLyricsDialog = true
                             }
                         )
                         .pinchToToggle(
@@ -963,12 +1002,14 @@ fun Player(
                 )
             }
         }
+        val thumbnailContent: @Composable (modifier: Modifier) -> Unit = { innerModifier ->
+            landscapeAwareThumbnailContent(innerModifier, null)
+        }
 
         val sampleBitmap = binder.collectProvidedBitmapAsState(mediaItem?.mediaId ?: Unit)
         val appearance = LocalAppearance.current
-        // Bleed and the portrait wide canvas use translucent white controls; they cross-fade
-        // to / from the normal palette (e.g. when lyrics open) instead of switching abruptly.
-        val useWhiteFullscreenControls = usesTranslucentUi && !isShowingLyrics
+        // Bleed and Wide use translucent white controls / text styling.
+        val useWhiteFullscreenControls = usesTranslucentUi && (isLandscape || !isShowingLyrics)
         val whiteControlsProgress by animateFloatAsState(
             targetValue = if (useWhiteFullscreenControls) 1f else 0f,
             animationSpec = tween(350, easing = FastOutSlowInEasing),
@@ -1018,16 +1059,9 @@ fun Player(
                     setLikedAt = { likedAt = it },
                     shouldBePlaying = shouldBePlaying,
                     position = position,
-                    isShowingLyrics = isShowingLyrics,
-                    isLyricsFullscreen = isLyricsFullscreen,
-                    onToggleLyrics = {
-                        if (isShowingLyrics) {
-                            isLyricsFullscreen = false
-                            isShowingLyrics = false
-                        } else {
-                            isShowingLyrics = true
-                        }
-                    },
+                    isShowingLyrics = activeLyricsShowing,
+                    isLyricsFullscreen = if (isLandscape) false else isLyricsFullscreen,
+                    onToggleLyrics = toggleActiveLyrics,
                     hero = hero,
                     onOpenLyricsMenu = openLyricsMenu,
                     mediaInfoModifier = mediaInfoBoundsModifier,
@@ -1046,8 +1080,12 @@ fun Player(
                     mediaId = currentMedia.mediaId,
                     isDisplayed = true,
                     onDismiss = {
-                        isLyricsFullscreen = false
-                        isShowingLyrics = false
+                        if (isLandscape) {
+                            isShowingLyricsInLandscape = false
+                        } else {
+                            isLyricsFullscreen = false
+                            isShowingLyrics = false
+                        }
                     },
                     ensureSongInserted = { Database.insert(currentMedia) },
                     mediaMetadataProvider = { currentMedia.mediaMetadata },
@@ -1057,11 +1095,15 @@ fun Player(
                     shouldShowSynchronizedLyrics = isShowingSynchronizedLyrics,
                     setShouldShowSynchronizedLyrics = { isShowingSynchronizedLyrics = it },
                     showControls = true,
-                    isFullscreen = isLyricsFullscreen,
-                    onToggleFullscreen = { isLyricsFullscreen = !isLyricsFullscreen },
-                    onSetFullscreen = { isLyricsFullscreen = it },
+                    isFullscreen = if (isLandscape) false else isLyricsFullscreen,
+                    onToggleFullscreen = if (isLandscape) null else {
+                        { isLyricsFullscreen = !isLyricsFullscreen }
+                    },
+                    onSetFullscreen = if (isLandscape) null else {
+                        { isLyricsFullscreen = it }
+                    },
                     onMenuActionReady = { openLyricsMenu = it },
-                    isActive = isShowingLyrics && layoutState.expanded
+                    isActive = activeLyricsShowing && layoutState.expanded
                 )
             }
         }
@@ -1070,27 +1112,31 @@ fun Player(
             modifier = Modifier
                 .fillMaxSize()
                 .let { base ->
-                    val morphDensity = LocalDensity.current
-                    val morphLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-                    val morphStart = horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) +
-                        FloatingPlayerMargin
-                    val morphEnd = horizontalBottomPaddingValues.calculateEndPadding(morphLayoutDirection) +
-                        FloatingPlayerMargin
-                    val morphBottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
-                    // The expanded player is clipped to a window that is the floating bar when
-                    // collapsed and grows into the full sheet: the edges and the bottom lift away
-                    // as it opens, so the morph from the bar never shows a square slab.
-                    base.graphicsLayer {
-                        clip = true
-                        this.shape = FloatingMorphShape(
-                            progress = layoutState.progress.coerceIn(0f, 1f),
-                            sheetHeightPx = with(morphDensity) { layoutState.value.toPx() },
-                            startInsetPx = with(morphDensity) { morphStart.toPx() },
-                            endInsetPx = with(morphDensity) { morphEnd.toPx() },
-                            bottomInsetPx = with(morphDensity) { morphBottom.toPx() },
-                            cardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() },
-                            topRadiusPx = with(morphDensity) { shape.topStart.toPx(Size.Zero, morphDensity) }
-                        )
+                    if (isLandscape) {
+                        base.clip(shape)
+                    } else {
+                        val morphDensity = LocalDensity.current
+                        val morphLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+                        val morphStart = horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) +
+                            FloatingPlayerMargin
+                        val morphEnd = horizontalBottomPaddingValues.calculateEndPadding(morphLayoutDirection) +
+                            FloatingPlayerMargin
+                        val morphBottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
+                        // The expanded player is clipped to a window that is the floating bar when
+                        // collapsed and grows into the full sheet: the edges and the bottom lift away
+                        // as it opens, so the morph from the bar never shows a square slab.
+                        base.graphicsLayer {
+                            clip = true
+                            this.shape = FloatingMorphShape(
+                                progress = layoutState.progress.coerceIn(0f, 1f),
+                                sheetHeightPx = with(morphDensity) { layoutState.value.toPx() },
+                                startInsetPx = with(morphDensity) { morphStart.toPx() },
+                                endInsetPx = with(morphDensity) { morphEnd.toPx() },
+                                bottomInsetPx = with(morphDensity) { morphBottom.toPx() },
+                                cardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() },
+                                topRadiusPx = with(morphDensity) { shape.topStart.toPx(Size.Zero, morphDensity) }
+                            )
+                        }
                     }
                 }
                 .heroRoot(hero)
@@ -1098,30 +1144,32 @@ fun Player(
                 .onSizeChanged { playerRootHeightPx = it.height.toFloat() }
         ) {
             val darkOverlayAlpha by animateFloatAsState(
-                targetValue = if (isShowingLyrics) 0.55f else 0.35f,
+                targetValue = if (activeLyricsShowing) 0.55f else 0.35f,
                 label = "coverArtOverlayAlpha"
             )
 
-            // In Bleed mode, opening lyrics cleanly fades the Bleed artwork/canvas layer out and pauses
-            // the composed BackgroundVideoView rather than running a hero transition to the lyrics header.
+            // In portrait Bleed mode, opening lyrics cleanly fades the Bleed artwork/canvas layer out and pauses
+            // the composed BackgroundVideoView; in landscape Bleed stays visible alongside the right-side lyrics.
             val bleedPresence = animateFloatAsState(
-                targetValue = if (isBleedVisible && !isShowingLyrics) 1f else 0f,
+                targetValue = if (isBleedVisible && (isLandscape || !isShowingLyrics)) 1f else 0f,
                 animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
                 label = "fullscreenThumbnailBgAlpha"
             )
             // Portrait Bleed: the blurred backdrop follows the hero morph and is gone before the
-            // artwork has landed in the lyrics header. Landscape keeps the plain fade.
+            // artwork has landed in the lyrics header. Landscape Bleed fades with canvasProgress.
             val fullscreenBgAlpha: () -> Float = {
                 if (isBleedHero) {
-                    // Leaves quickly when the lyrics open, but only returns once the artwork has
-                    // (almost) landed again, so no second cover shows where it is flying to.
-                    val span = if (isShowingLyrics) 0.6f else 0.03f
-                    canvasProgress.value * (1f - (lyricsProgress.value / span).coerceIn(0f, 1f))
+                    if (isLandscape) {
+                        canvasProgress.value
+                    } else {
+                        val span = if (isShowingLyrics) 0.6f else 0.03f
+                        canvasProgress.value * (1f - (lyricsProgress.value / span).coerceIn(0f, 1f))
+                    }
                 } else {
                     bleedPresence.value
                 }
             }
-            val canvasHiddenByLyrics by remember { derivedStateOf { isShowingLyrics } }
+            val canvasHiddenByLyrics by remember { derivedStateOf { !isLandscape && isShowingLyrics } }
 
             // The Bleed background is fully opaque, so while it is shown the (animated, shader
             // based) player background underneath would only burn GPU time: hide it, but keep it
@@ -1213,7 +1261,7 @@ fun Player(
                 )
             }
 
-            if (isWideLayerPresent) {
+            if (isPortraitWideLayerPresent) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // The slot itself never moves, only the layer inside it does: that keeps the
                     // measured "natural" bounds stable while the video is morphing.
@@ -1316,215 +1364,67 @@ fun Player(
                 )
             }
 
-            if (isLandscape) BoxWithConstraints(
-                modifier = Modifier
-                    .padding(windowInsets.only(WindowInsetsSides.Horizontal).asPaddingValues())
-                    .fillMaxSize()
-            ) {
-                val totalWidth = maxWidth
-                val landscapeTopPadding by animateDpAsState(
-                    targetValue = if (isShowingLyrics && isLyricsFullscreen) 12.dp else 24.dp,
-                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                    label = "playerLandscapeTopPadding"
-                )
-                val maxCoverArtHeight = (maxHeight - landscapeTopPadding - 16.dp).coerceAtLeast(0.dp)
-                val coverArtTargetSize = remember(totalWidth, maxCoverArtHeight) {
-                    val sizeFromWidth = (totalWidth * (0.66f / 1.66f)) - 32.dp
-                    if (maxCoverArtHeight > 0.dp && sizeFromWidth > maxCoverArtHeight) maxCoverArtHeight else sizeFromWidth
-                }
-
-                val leftWeight by animateFloatAsState(
-                    targetValue = if (isLyricsFullscreen) 1f else 1.35f,
-                    animationSpec = tween(350, easing = FastOutSlowInEasing),
-                    label = "playerLandscapeLeftWeight"
-                )
-                val rightWeight by animateFloatAsState(
-                    targetValue = if (isLyricsFullscreen) 0.0001f else 1f,
-                    animationSpec = tween(350, easing = FastOutSlowInEasing),
-                    label = "playerLandscapeRightWeight"
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+            if (isLandscape) {
+                LandscapePlayerContent(
+                    binder = binder,
+                    mediaItem = mediaItem,
+                    media = mediaItem?.toUiMedia(duration),
+                    position = position,
+                    duration = duration,
+                    shouldBePlaying = shouldBePlaying,
+                    likedAt = likedAt,
+                    setLikedAt = { likedAt = it },
+                    trackLoopEnabled = trackLoopEnabled,
+                    onToggleTrackLoop = { trackLoopEnabled = !trackLoopEnabled },
+                    isShowingLyricsInLandscape = isShowingLyricsInLandscape,
+                    onToggleLyrics = toggleActiveLyrics,
+                    isShowingStatsForNerds = isShowingStatsForNerds,
+                    onShowStatsForNerds = { isShowingStatsForNerds = it },
+                    isShowingLyricsDialog = isShowingLyricsDialog,
+                    openLyricsMenu = openLyricsMenu,
+                    onShowLyricsDialog = { isShowingLyricsDialog = true },
+                    onOpenAudioDialog = { audioDialogOpen = true },
+                    onOpenMoreMenu = {
+                        val b = binder ?: return@LandscapePlayerContent
+                        val item = mediaItem ?: return@LandscapePlayerContent
+                        menuState.display {
+                            PlayerMenu(
+                                onDismiss = menuState::hide,
+                                mediaItem = item,
+                                binder = b,
+                                onShowSpeedDialog = { audioDialogOpen = true },
+                                onShowNormalizationDialog = {
+                                    boostDialogOpen = true
+                                }.takeIf { volumeNormalization }
+                            )
+                        }
+                    },
+                    onOpenQueue = { playerBottomSheetState.expandSoft() },
+                    onEnterPip = { pipHandler.enterPictureInPictureMode() },
+                    isExpanded = layoutState.expanded,
+                    isQueueExpanded = !playerBottomSheetState.collapsed,
+                    isBleedActive = isBleedActive,
+                    isBleedVisible = isBleedVisible,
+                    isWideStyle = isWideStyle,
+                    isCanvasActive = isCanvasActive,
+                    isSquareCanvas = isSquareCanvas,
+                    isVideoReady = isVideoReady,
+                    staticUsesCanvasStyle = staticUsesCanvasStyle,
+                    usesTranslucentUi = usesTranslucentUi,
+                    staticCoverScale = staticCoverScale,
+                    isCoverInteractive = isCoverInteractive,
+                    hero = hero,
+                    canvasProgress = canvasProgress.value,
+                    heroCoverRadius = heroCoverRadius,
+                    heroHeaderRadius = heroHeaderRadius,
+                    bottomCollapsedBound = playerBottomSheetState.collapsedBound,
+                    windowInsets = windowInsets,
+                    nestedScrollConnection = layoutState.preUpPostDownNestedScrollConnection,
+                    thumbnailContent = landscapeAwareThumbnailContent,
+                    canvasContent = canvasContent,
+                    lyricsContent = lyricsContent,
                     modifier = Modifier.fillMaxSize()
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(leftWeight)
-                            .fillMaxHeight()
-                    ) {
-                        val artworkLandscapeAlpha by animateFloatAsState(
-                            targetValue = if (!isShowingLyrics) 1f else 0f,
-                            animationSpec = tween(350, easing = FastOutSlowInEasing),
-                            label = "artworkLandscapeAlpha"
-                        )
-                        val lyricsLandscapeAlpha by animateFloatAsState(
-                            targetValue = if (isShowingLyrics) 1f else 0f,
-                            animationSpec = tween(350, easing = FastOutSlowInEasing),
-                            label = "lyricsLandscapeAlpha"
-                        )
-                        val isWideLandscapeLayer = isWideStyle && staticUsesCanvasStyle
-                        val canvasLandscapeProgress by animateFloatAsState(
-                            targetValue = if (isCanvasActive && !isSquareCanvas && isVideoReady) 1f else 0f,
-                            animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
-                            label = "canvasLandscapeProgress"
-                        )
-
-                        // Wide + "style for covers without canvas": the static cover already sits in the
-                        // canvas' place, so a canvas just fades in over it.
-                        val coverScale = 1f + 0.12f * canvasLandscapeProgress
-                        val coverAlpha = artworkLandscapeAlpha * (1f - canvasLandscapeProgress).coerceIn(0f, 1f)
-                        // The right-hand fade comes in together with the canvas instead of popping in
-                        // (or is there from the start when the static cover already uses the wide layout).
-                        val landscapeMaskStrength: () -> Float = {
-                            if (isWideLandscapeLayer) 1f else canvasLandscapeProgress
-                        }
-
-                        if (isBleedVisible) {
-                            if (artworkLandscapeAlpha > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer { alpha = artworkLandscapeAlpha }
-                                ) {
-                                    FullscreenArtworkOverlay(
-                                        binder = binder,
-                                        isShowingLyrics = isShowingLyrics,
-                                        onShowLyrics = { isShowingLyrics = it },
-                                        isShowingStatsForNerds = isShowingStatsForNerds,
-                                        onShowStatsForNerds = { isShowingStatsForNerds = it },
-                                        likedAt = likedAt,
-                                        setLikedAt = { likedAt = it },
-                                        nestedScrollConnection = layoutState.preUpPostDownNestedScrollConnection,
-                                        isShowingLyricsDialog = isShowingLyricsDialog,
-                                        onShowLyricsDialog = { isShowingLyricsDialog = true },
-                                        onEnterPip = { pipHandler.enterPictureInPictureMode() },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
-                        } else {
-                            if (isWideLandscapeLayer) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            alpha = artworkLandscapeAlpha
-                                            compositingStrategy = CompositingStrategy.Offscreen
-                                        }
-                                        .drawWithContent {
-                                            drawContent()
-                                            drawRect(
-                                                brush = Brush.horizontalGradient(
-                                                    0.55f to Color.Black,
-                                                    1.0f to Color.Black.copy(alpha = 1f - landscapeMaskStrength())
-                                                ),
-                                                blendMode = BlendMode.DstIn
-                                            )
-                                        }
-                                ) {
-                                    Crossfade(
-                                        targetState = mediaItem?.mediaMetadata?.artworkUri,
-                                        animationSpec = tween(350),
-                                        label = "wideLandscapeStaticArtwork",
-                                        modifier = Modifier.fillMaxSize()
-                                    ) { uri ->
-                                        AsyncImage(
-                                            model = uri?.thumbnail(1280),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                }
-                            } else if (coverAlpha > 0f) {
-                                Box(
-                                    modifier = Modifier.graphicsLayer {
-                                        alpha = coverAlpha
-                                        scaleX = coverScale
-                                        scaleY = coverScale
-                                    }
-                                ) {
-                                    thumbnailContent(Modifier.size(coverArtTargetSize))
-                                }
-                            }
-
-                            if (isCanvasActive && !isSquareCanvas) {
-                                val canvasAlpha = artworkLandscapeAlpha * canvasLandscapeProgress
-                                val canvasScale = 1.10f - 0.10f * canvasLandscapeProgress
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            alpha = canvasAlpha
-                                            scaleX = canvasScale
-                                            scaleY = canvasScale
-                                            compositingStrategy = CompositingStrategy.Offscreen
-                                        }
-                                        .drawWithContent {
-                                            drawContent()
-                                            drawRect(
-                                                brush = Brush.horizontalGradient(
-                                                    0.55f to Color.Black,
-                                                    1.0f to Color.Black.copy(alpha = 1f - landscapeMaskStrength())
-                                                ),
-                                                blendMode = BlendMode.DstIn
-                                            )
-                                        }
-                                ) {
-                                    canvasContent(Modifier.fillMaxSize(), null)
-                                }
-                            }
-
-                            if ((isWideLandscapeLayer || (isCanvasActive && !isSquareCanvas)) && !isShowingLyrics) {
-                                FullscreenArtworkOverlay(
-                                    binder = binder,
-                                    isShowingLyrics = isShowingLyrics,
-                                    onShowLyrics = { isShowingLyrics = it },
-                                    isShowingStatsForNerds = isShowingStatsForNerds,
-                                    onShowStatsForNerds = { isShowingStatsForNerds = it },
-                                    likedAt = likedAt,
-                                    setLikedAt = { likedAt = it },
-                                    nestedScrollConnection = layoutState.preUpPostDownNestedScrollConnection,
-                                    isShowingLyricsDialog = isShowingLyricsDialog,
-                                    onShowLyricsDialog = { isShowingLyricsDialog = true },
-                                    onEnterPip = { pipHandler.enterPictureInPictureMode() },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-
-                        if (lyricsLandscapeAlpha > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(top = landscapeTopPadding)
-                                    .graphicsLayer { alpha = lyricsLandscapeAlpha }
-                            ) {
-                                lyricsContent(Modifier.fillMaxSize().padding(horizontal = 16.dp))
-                            }
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = !isLyricsFullscreen,
-                        enter = expandHorizontally(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)) +
-                                fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)),
-                        exit = shrinkHorizontally(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
-                                fadeOut(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)),
-                        modifier = Modifier
-                            .weight(rightWeight)
-                            .fillMaxHeight()
-                            .padding(top = landscapeTopPadding, bottom = playerBottomSheetState.collapsedBound)
-                    ) {
-                        controlsContent(
-                            Modifier
-                                .padding(vertical = 8.dp)
-                                .fillMaxSize()
-                        )
-                    }
-                }
+                )
             } else BoxWithConstraints(
                 modifier = containerModifier.fillMaxSize()
             ) {
@@ -1672,63 +1572,63 @@ fun Player(
 
         }
 
-            // Closing the player: the flying cover is drawn here, outside the clipped player window and
-            // above every control, so it travels straight across the screen to the miniplayer.
-            val overlayContext = androidx.compose.ui.platform.LocalContext.current
-            val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
-            val overlayArtwork = metadata?.artworkUri
-            val overlayRequest = remember(overlayArtwork, overlaySizePx) {
-                coil3.request.ImageRequest.Builder(overlayContext)
-                    .data(overlayArtwork?.thumbnail(overlaySizePx))
-                    .size(overlaySizePx)
-                    .build()
-            }
-            androidx.compose.runtime.DisposableEffect(hero) {
-                hero.overlayActive = true
-                onDispose { hero.overlayActive = false }
-            }
-            Box(
-                modifier = Modifier
-                    .layout { measurable, _ ->
-                        val bounds = hero.coverBounds()
-                        val w = bounds?.width?.roundToInt() ?: 0
-                        val h = bounds?.height?.roundToInt() ?: 0
-                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                        layout(w, h) {
-                            placeable.place(
-                                bounds?.left?.roundToInt() ?: 0,
-                                bounds?.top?.roundToInt() ?: 0
+            if (!isLandscape) {
+                // Closing the player: the flying cover is drawn here, outside the clipped player window and
+                // above every control, so it travels straight across the screen to the miniplayer.
+                val overlayContext = androidx.compose.ui.platform.LocalContext.current
+                val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
+                val overlayArtwork = metadata?.artworkUri
+                val overlayRequest = remember(overlayArtwork, overlaySizePx) {
+                    coil3.request.ImageRequest.Builder(overlayContext)
+                        .data(overlayArtwork?.thumbnail(overlaySizePx))
+                        .size(overlaySizePx)
+                        .build()
+                }
+                androidx.compose.runtime.DisposableEffect(hero) {
+                    hero.overlayActive = true
+                    onDispose { hero.overlayActive = false }
+                }
+                Box(
+                    modifier = Modifier
+                        .layout { measurable, _ ->
+                            val bounds = hero.coverBounds()
+                            val w = bounds?.width?.roundToInt() ?: 0
+                            val h = bounds?.height?.roundToInt() ?: 0
+                            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                            layout(w, h) {
+                                placeable.place(
+                                    bounds?.left?.roundToInt() ?: 0,
+                                    bounds?.top?.roundToInt() ?: 0
+                                )
+                            }
+                        }
+                        .graphicsLayer {
+                            hero.applyOverlayLayer(
+                                scope = this,
+                                lyricsProgress = lyricsProgress.value,
+                                canvasProgress = canvasProgress.value,
+                                coverRadius = heroCoverRadius,
+                                headerRadius = heroHeaderRadius
                             )
                         }
-                    }
-                    .graphicsLayer {
-                        hero.applyOverlayLayer(
-                            scope = this,
-                            lyricsProgress = lyricsProgress.value,
-                            canvasProgress = canvasProgress.value,
-                            coverRadius = heroCoverRadius,
-                            headerRadius = heroHeaderRadius
-                        )
-                    }
-            ) {
-                AsyncImage(
-                    model = overlayRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            // Same shrunk-on-pause size the real cover has, easing back to full as
-                            // the cover leaves, so it never pops bigger when the drag begins.
-                            val s = 1f + (staticCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
-                            scaleX = s
-                            scaleY = s
-                        }
-                        .clip(RoundedCornerShape(thumbnailCornerSize))
-                )
+                ) {
+                    AsyncImage(
+                        model = overlayRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                // Same shrunk-on-pause size the real cover has, easing back to full as
+                                // the cover leaves, so it never pops bigger when the drag begins.
+                                val s = 1f + (staticCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .clip(RoundedCornerShape(thumbnailCornerSize))
+                    )
+                }
             }
-
-        var audioDialogOpen by rememberSaveable { mutableStateOf(false) }
 
         if (audioDialogOpen) SliderDialog(
             onDismiss = { audioDialogOpen = false },
@@ -1771,8 +1671,6 @@ fun Player(
                 )
             }
         }
-
-        var boostDialogOpen by rememberSaveable { mutableStateOf(false) }
 
         if (boostDialogOpen) {
             fun submit(state: Float) = transaction {
@@ -1868,7 +1766,7 @@ fun Player(
             }
 
             AnimatedVisibility(
-                visible = !isLandscape || !isLyricsFullscreen,
+                visible = !isTelevision || !playerBottomSheetState.collapsed,
                 enter = expandHorizontally(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)) +
                         fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)),
                 exit = shrinkHorizontally(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
@@ -1878,7 +1776,7 @@ fun Player(
                 val activeActions = remember(playerBottomBarActions) {
                     parsePlayerBottomActions(playerBottomBarActions)
                 }
-                val isBleedBarTranslucent = usesTranslucentUi && !isShowingLyrics
+                val isBleedBarTranslucent = usesTranslucentUi && (isLandscape || !isShowingLyrics)
                 val barBaseColor = lerpColor(colorPalette.text, Color.White, whiteControlsProgress)
                 val landscapeMode = isLandscape
 
@@ -1886,7 +1784,7 @@ fun Player(
                 val customActionsContent: @Composable RowScope.() -> Unit = {
                     activeActions.forEachIndexed { actionIndex, bottomAction ->
                         val isActive = when (bottomAction) {
-                            PlayerPreferences.PlayerBottomAction.Lyrics -> isShowingLyrics
+                            PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
                             PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
                             PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
                             PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
@@ -1903,14 +1801,7 @@ fun Player(
                         }
                         val onActionClick: () -> Unit = {
                             when (bottomAction) {
-                                    PlayerPreferences.PlayerBottomAction.Lyrics -> {
-                                        if (isShowingLyrics) {
-                                            isLyricsFullscreen = false
-                                            isShowingLyrics = false
-                                        } else {
-                                            isShowingLyrics = true
-                                        }
-                                    }
+                                    PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
                                     PlayerPreferences.PlayerBottomAction.Repeat ->
                                         trackLoopEnabled = !trackLoopEnabled
                                     PlayerPreferences.PlayerBottomAction.Queue ->
@@ -2027,6 +1918,27 @@ fun Player(
         }
 
     }
+
+        val currentItem = mediaItem
+        if (isTelevision && binder != null && currentItem != null) {
+            val topSystemInset = windowInsets
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Top)
+                .asPaddingValues()
+                .calculateTopPadding()
+            TvTopMiniPlayer(
+                binder = binder,
+                mediaItem = currentItem,
+                position = position,
+                duration = duration,
+                shouldBePlaying = shouldBePlaying,
+                progress = layoutState.progress,
+                topInset = topSystemInset,
+                onExpand = { layoutState.expandSoft() },
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+        }
+    }
 }
 
 @Composable
@@ -2061,7 +1973,7 @@ private fun onDismiss(binder: PlayerService.Binder) {
 }
 
 @Composable
-private fun FullscreenArtworkOverlay(
+internal fun FullscreenArtworkOverlay(
     binder: PlayerService.Binder?,
     isShowingLyrics: Boolean,
     onShowLyrics: (Boolean) -> Unit,
@@ -2073,7 +1985,8 @@ private fun FullscreenArtworkOverlay(
     isShowingLyricsDialog: Boolean,
     onShowLyricsDialog: () -> Unit,
     onEnterPip: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOverlayTap: (() -> Unit)? = null
 ) {
     val (colorPalette) = LocalAppearance.current
     val (window, error) = windowState()
@@ -2116,10 +2029,10 @@ private fun FullscreenArtworkOverlay(
                     }
                 }
             )
-            .pointerInput(isShowingLyrics, isShowingStatsForNerds) {
-                if (!isShowingLyrics) {
+            .pointerInput(isShowingLyrics, isShowingStatsForNerds, onOverlayTap) {
+                if (!isShowingLyrics || onOverlayTap != null) {
                     detectTapGestures(
-                        onTap = { onShowLyrics(true) },
+                        onTap = { onOverlayTap?.invoke() ?: onShowLyrics(true) },
                         onLongPress = { onShowStatsForNerds(!isShowingStatsForNerds) },
                         onDoubleTap = {
                             if (likedAt == null) setLikedAt(System.currentTimeMillis())

@@ -170,7 +170,6 @@ fun SettingsSearchScreen(
         PlayerPreferences.lyricsBouncyScroll,
         PlayerPreferences.lyricsShowTranslation,
         PlayerPreferences.hideLyricsFullscreenButton,
-        PlayerPreferences.hideLyricsFullscreenButtonInLandscape,
         PlayerPreferences.pauseCache,
         PlayerPreferences.sponsorBlockEnabled,
         PlayerPreferences.isInvincibilityEnabled
@@ -664,14 +663,6 @@ fun SettingsSearchScreen(
                 tabIndex = 2,
                 onInteract = { PlayerPreferences.hideLyricsFullscreenButton = !PlayerPreferences.hideLyricsFullscreenButton },
                 trailingContent = { Switch(isChecked = PlayerPreferences.hideLyricsFullscreenButton) }
-            ),
-            SearchSettingEntry(
-                title = "Hide Fullscreen Button in Landscape",
-                description = "Only hide fullscreen button when device orientation is landscape",
-                categoryName = "Lyrics",
-                tabIndex = 2,
-                onInteract = { PlayerPreferences.hideLyricsFullscreenButtonInLandscape = !PlayerPreferences.hideLyricsFullscreenButtonInLandscape },
-                trailingContent = { Switch(isChecked = PlayerPreferences.hideLyricsFullscreenButtonInLandscape) }
             ),
 
             // --- Cache (tab 3) ---

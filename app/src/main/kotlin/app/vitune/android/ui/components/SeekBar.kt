@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,11 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +66,8 @@ import app.vitune.android.service.PlayerService
 import app.vitune.android.utils.formatAsDuration
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
+import app.vitune.core.ui.LocalIsTelevision
+import app.vitune.core.ui.tvFocusHighlight
 import app.vitune.core.ui.utils.roundedShape
 import kotlin.math.PI
 import kotlin.math.sin
@@ -109,8 +117,28 @@ fun SeekBar(
     }
 
     val isGuestLocked = binder.listenTogether.isGuestPlaybackLocked
+    val isTelevision = LocalIsTelevision.current
 
-    val innerModifier = if (isGuestLocked) modifier else modifier
+    val tvSeekModifier = if (isTelevision && !isGuestLocked) {
+        Modifier
+            .tvFocusHighlight(shape = shape, borderWidth = 2.dp, scaleOnFocus = 1.02f)
+            .focusable()
+            .onKeyEvent { keyEvent ->
+                if (keyEvent.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val delta = when (keyEvent.key) {
+                    Key.DirectionLeft, Key.MediaRewind -> -5_000L
+                    Key.DirectionRight, Key.MediaFastForward -> 5_000L
+                    else -> return@onKeyEvent false
+                }
+                if (media.duration != C.TIME_UNSET) {
+                    val target = (binder.player.currentPosition + delta).coerceIn(range)
+                    binder.player.seekTo(target)
+                }
+                true
+            }
+    } else Modifier
+
+    val innerModifier = (if (isGuestLocked) modifier else modifier
         .pointerInput(range) {
             if (range.endInclusive < range.start) return@pointerInput
 
@@ -128,7 +156,7 @@ fun SeekBar(
                 onSeekStart = onSeekStart,
                 onSeekEnd = onSeekEnd
             )
-        }
+        }).then(tvSeekModifier)
 
     when (style) {
         PlayerPreferences.SeekBarStyle.Static -> {
@@ -174,7 +202,7 @@ fun SeekBar(
                 onSeek = { targetMs ->
                     if (!isGuestLocked) binder.player.seekTo(targetMs)
                 },
-                modifier = modifier
+                modifier = modifier.then(tvSeekModifier)
             )
         }
 
@@ -190,7 +218,7 @@ fun SeekBar(
                 onSeek = { targetMs ->
                     if (!isGuestLocked) binder.player.seekTo(targetMs)
                 },
-                modifier = modifier
+                modifier = modifier.then(tvSeekModifier)
             )
         }
     }

@@ -419,30 +419,47 @@ inline fun NavigationRail(
                     }
 
                     if (isLandscape) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = contentModifier
-                                .padding(vertical = 8.dp)
+                        Box(
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = app.vitune.core.ui.applyTvTabFocusBehavior(
+                                modifier = Modifier,
+                                isSelected = isSelected,
+                                onSelect = { onTabIndexChange(index) },
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                            )
+                                .then(contentModifier)
                                 .fillMaxWidth()
+                                .height(44.dp)
+                                .padding(horizontal = 10.dp)
                         ) {
-                            if (dothAlpha > 0f) {
-                                Image(
-                                    painter = painterResource(getAppIcon(tab.icon)),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(
-                                        if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
-                                    ),
-                                    modifier = Modifier
-                                        .graphicsLayer { alpha = dothAlpha }
-                                        .size(18.dp)
-                                )
-                                Spacer(Modifier.height(4.dp))
-                            }
+                            Image(
+                                painter = painterResource(getAppIcon(tab.icon)),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(
+                                    if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .size(18.dp)
+                                    .graphicsLayer {
+                                        alpha = dothAlpha
+                                        val s = 0.7f + 0.3f * dothAlpha
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                            )
 
                             BasicText(
                                 text = tab.title(),
-                                style = typography.xs.semiBold.center.color(textColor),
-                                modifier = Modifier.padding(horizontal = 8.dp),
+                                style = typography.xs.semiBold.color(textColor).copy(
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 24.dp)
+                                    .graphicsLayer {
+                                        translationX = 24.dp.toPx() * dothAlpha
+                                    },
                                 overflow = TextOverflow.Ellipsis,
                                 maxLines = 2
                             )

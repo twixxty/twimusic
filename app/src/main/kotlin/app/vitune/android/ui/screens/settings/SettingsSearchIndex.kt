@@ -88,7 +88,6 @@ internal val SettingsSearchIndex: List<IndexedSetting> = listOf(
     IndexedSetting(R.string.lyrics_auto_translate, R.string.lyrics_auto_translate_description, R.string.appearance, 2),
     IndexedSetting(R.string.lyrics_romanization, R.string.lyrics_romanization_description, R.string.appearance, 2),
     IndexedSetting(R.string.hide_lyrics_fullscreen_button, R.string.hide_lyrics_fullscreen_button_description, R.string.appearance, 2),
-    IndexedSetting(R.string.hide_lyrics_fullscreen_button_in_landscape, R.string.hide_lyrics_fullscreen_button_in_landscape_description, R.string.appearance, 2),
     IndexedSetting(R.string.lyrics_preload_count, R.string.lyrics_preload_count_description, R.string.appearance, 2),
     IndexedSetting(R.string.lyrics_preload_at_75, R.string.lyrics_preload_at_75_description, R.string.appearance, 2),
     IndexedSetting(R.string.lyrics_preload_wifi_only, R.string.lyrics_preload_wifi_only_description, R.string.appearance, 2),
