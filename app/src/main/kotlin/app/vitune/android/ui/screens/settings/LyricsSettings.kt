@@ -248,7 +248,14 @@ fun LyricsSettings() = with(PlayerPreferences) {
             }
         }
 
-        SettingsGroup(title = stringResource(R.string.lyrics_priority_mode)) {
+        SettingsGroup(
+            title = stringResource(R.string.lyrics_priority_mode),
+            description = when (LyricsPreferences.lyricsPriorityMode) {
+                LyricsPriorityMode.Quality -> stringResource(R.string.lyrics_priority_quality_description)
+                LyricsPriorityMode.Fast -> stringResource(R.string.lyrics_priority_fast_description)
+                LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom_description)
+            }
+        ) {
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.lyrics_priority_mode),
                 selectedValue = LyricsPreferences.lyricsPriorityMode,
@@ -260,16 +267,6 @@ fun LyricsSettings() = with(PlayerPreferences) {
                         LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom)
                     }
                 }
-            )
-
-            BasicText(
-                text = when (LyricsPreferences.lyricsPriorityMode) {
-                    LyricsPriorityMode.Quality -> stringResource(R.string.lyrics_priority_quality_description)
-                    LyricsPriorityMode.Fast -> stringResource(R.string.lyrics_priority_fast_description)
-                    LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom_description)
-                },
-                style = typography.xxs.secondary.medium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
 
