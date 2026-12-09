@@ -203,7 +203,7 @@ internal constructor(
         // travel: from a short pull a fixed damping gave an invisible bounce, from a long one a
         // huge one, which is why only some closes seemed to bounce.
         if (distance <= 0.dp) return spring(dampingRatio = 0.85f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
-        val wanted = 9f
+        val wanted = 6f
         val travel = distance.value.coerceAtLeast(40f)
         val ratio = (wanted / travel).coerceIn(0.01f, 0.22f)
         val ln = kotlin.math.ln(ratio)
@@ -236,7 +236,11 @@ internal constructor(
                     else -> velocity
                 }
                 val dpPerSecond = (launch / density.density).dp
+                val followsBar = newValue == collapsedBound
                 animatable.animateTo(newValue, spec, initialVelocity = dpPerSecond)
+                if (followsBar && collapsedBound != newValue) {
+                    animatable.animateTo(collapsedBound, spring())
+                }
             } finally {
                 if (settlingTo == newValue) settlingTo = null
             }
@@ -282,12 +286,15 @@ internal constructor(
                     }
                     animatable.snapTo(current)
                 }
-                val v = hitVelocity.coerceIn(-520f, -120f)
+                val v = hitVelocity.coerceIn(-300f, -80f)
                 animatable.animateTo(
                     target,
-                    spring(dampingRatio = 0.5f, stiffness = 500f, visibilityThreshold = 0.1.dp),
+                    spring(dampingRatio = 0.55f, stiffness = 500f, visibilityThreshold = 0.1.dp),
                     initialVelocity = v.dp
                 )
+                // The mini player can grow while this runs (the lyric line appears), moving the
+                // bar. Finish on the live bound, otherwise the sheet is left a little too low.
+                if (collapsedBound != target) animatable.animateTo(collapsedBound, spring())
             } finally {
                 if (settlingTo == target) settlingTo = null
             }
