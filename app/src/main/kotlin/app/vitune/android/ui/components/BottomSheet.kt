@@ -196,17 +196,17 @@ internal constructor(
         // instead of every release taking the same fixed time.
         // Capped low on purpose: a stiff spring makes the bounce so quick (under 100 ms) that it
         // cannot be seen at all. The release speed already enters as the initial velocity.
-        val stiffness = 300f + 220f * (speed / 4500f).coerceIn(0f, 1f)
+        val stiffness = 300f + 140f * (speed / 4500f).coerceIn(0f, 1f)
         // Pick the damping so the settle always overshoots by about the same few dp, whatever the
         // travel: from a short pull a fixed damping gave an invisible bounce, from a long one a
         // huge one, which is why only some closes seemed to bounce.
         if (distance <= 0.dp) return spring(dampingRatio = 0.85f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
-        val wanted = 16f
+        val wanted = 9f
         val travel = distance.value.coerceAtLeast(40f)
         val ratio = (wanted / travel).coerceIn(0.01f, 0.22f)
         val ln = kotlin.math.ln(ratio)
         val damping = (-ln / kotlin.math.sqrt(Math.PI.toFloat() * Math.PI.toFloat() + ln * ln))
-            .coerceIn(0.5f, 0.9f)
+            .coerceIn(0.6f, 0.9f)
         return spring(dampingRatio = damping, stiffness = stiffness, visibilityThreshold = 0.1.dp)
     }
 
@@ -214,11 +214,25 @@ internal constructor(
         newValue: Dp,
         spec: AnimationSpec<Dp> = spring(),
         velocity: Float = 0f
-    ) = coroutineScope.launch {
-        // Velocity comes in px/s (up is positive), the animation runs in dp.
-        val dpPerSecond = (velocity / density.density).dp
-        animatable.animateTo(newValue, spec, initialVelocity = dpPerSecond)
+    ): kotlinx.coroutines.Job? {
+        // One gesture / back press can reach this twice (the sheet's own drag end and the nested
+        // scroll fling, or the back handler and the route listener). The second call used to
+        // restart the spring from the current spot with no velocity, which wiped out the bounce
+        // some of the time. The first call, which has the real velocity, now wins.
+        if (settlingTo == newValue) return null
+        settlingTo = newValue
+        return coroutineScope.launch {
+            try {
+                // Velocity comes in px/s (up is positive), the animation runs in dp.
+                val dpPerSecond = (velocity / density.density).dp
+                animatable.animateTo(newValue, spec, initialVelocity = dpPerSecond)
+            } finally {
+                if (settlingTo == newValue) settlingTo = null
+            }
+        }
     }
+
+    private var settlingTo: Dp? = null
 
     private fun collapse(
         velocity: Float = 0f,
@@ -399,4 +413,4 @@ fun rememberBottomSheetState(
 }
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
-internal val MaxSheetBounce = 26.dp
+internal val MaxSheetBounce = 18.dp
