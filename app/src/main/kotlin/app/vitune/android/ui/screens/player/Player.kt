@@ -164,6 +164,7 @@ import app.vitune.android.service.isLocal
 import app.vitune.android.transaction
 import app.vitune.android.ui.components.BottomSheet
 import app.vitune.android.ui.components.BottomSheetState
+import app.vitune.android.ui.components.MaxSheetBounce
 import app.vitune.android.ui.components.LocalMenuState
 import app.vitune.android.ui.components.rememberBottomSheetState
 import app.vitune.android.ui.components.themed.BaseMediaItemMenu
@@ -420,6 +421,16 @@ fun Player(
                         ) else modifier
                     }
                     .fillMaxSize()
+                    .graphicsLayer {
+                        // Dipping below the resting place (bounce / pulling down) squashes the bar
+                        // a little, anchored to the bottom edge.
+                        val dip = (layoutState.collapsedBound - layoutState.value).toPx()
+                            .coerceIn(0f, MaxSheetBounce.toPx())
+                        val squash = 1f - 0.07f * (dip / MaxSheetBounce.toPx())
+                        scaleX = 1f - 0.04f * (dip / MaxSheetBounce.toPx())
+                        scaleY = squash
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                    }
                     .padding(
                         start = horizontalBottomPaddingValues.calculateStartPadding(layoutDirection) +
                             FloatingPlayerMargin,
@@ -467,7 +478,6 @@ fun Player(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .graphicsLayer { alpha = if (layoutState.collapsed) 1f else 0f }
                             .padding(start = MiniCoverInset)
                             .clip(RoundedCornerShape(miniCoverRadius))
                             .background(colorPalette.background0)
@@ -613,7 +623,7 @@ fun Player(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .height(lyricsRoom)
-                        .padding(horizontal = 14.dp)
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 2.dp)
                         .clipToBounds()
                 ) {
                     PlayerLyricsLine(
@@ -793,13 +803,13 @@ fun Player(
                 with(heroDensity) {
                     val side = MiniCoverSize.toPx()
                     val left = heroStart.toPx()
-                    // This node moves down with the sheet, so add that travel: the target is then
-                    // a fixed spot on screen and the cover flies straight to it.
-                    val sheetShift = (layoutState.value - layoutState.collapsedBound).toPx()
-                    val top = sheetShift + room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
+                    // Screen coordinates of the miniplayer cover (the bar rests at the bottom).
+                    val barTop = (layoutState.expandedBound - layoutState.collapsedBound).toPx()
+                    val top = barTop + room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
                     androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
                 }
             }
+            hero.miniShift = { with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } }
             hero.miniRadius = { with(heroDensity) { (FloatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx() } }
         }
         val isCoverInteractive by remember { derivedStateOf { canvasProgress.value < 0.5f } }
