@@ -306,14 +306,14 @@ internal constructor(
                     }
                     animatable.snapTo(current)
                 }
-                val v = hitVelocity.coerceIn(-300f, -80f)
+                val v = hitVelocity.coerceIn(-190f, -50f)
                 val dip = (animatable.value - collapsedBound).coerceAtMost(0.dp)
                 // Park the sheet on the live bar and hand the impact to the bounce offset.
                 animatable.snapTo(collapsedBound)
                 bounce.snapTo(dip)
                 bounce.animateTo(
                     0.dp,
-                    spring(dampingRatio = 0.55f, stiffness = 500f, visibilityThreshold = 0.1.dp),
+                    spring(dampingRatio = 0.65f, stiffness = 340f, visibilityThreshold = 0.1.dp),
                     initialVelocity = v.dp
                 )
             } finally {
