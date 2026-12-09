@@ -91,9 +91,9 @@ class CoverHeroState {
         if (replaced || sizeChanged) {
             // A new root (e.g. the player was rebuilt): the slot rects taken against the old one
             // are stale, which left the cover stuck in the top-left corner until lyrics toggled.
-            lastCoverRect = boundsOf(cover)
-            lastCanvasRect = boundsOf(canvas)
-            lastHeaderRect = boundsOf(header)
+            lastCoverRect = boundsOf(cover) ?: lastCoverRect
+            lastCanvasRect = boundsOf(canvas) ?: lastCanvasRect
+            lastHeaderRect = boundsOf(header) ?: lastHeaderRect
             layoutTick++
         }
     }
@@ -291,6 +291,14 @@ class CoverHeroState {
         if (!morphEnabled) {
             scope.resetTransform()
             scope.alpha = ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
+            return
+        }
+        if (lyricsProgress <= 0.0005f && canvasProgress <= 0.0005f && miniProgress() <= 0.0005f) {
+            // At rest the cover is exactly in its slot. Not depending on any measured rectangle
+            // here keeps stale coordinates (after the app was in the background) from leaving
+            // the cover stuck in a corner.
+            scope.resetTransform()
+            scope.alpha = 1f
             return
         }
         if (miniProgress() > 0.0005f && overlayActive && canvasProgress <= 0.0005f) {

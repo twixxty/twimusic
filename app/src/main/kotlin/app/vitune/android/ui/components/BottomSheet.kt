@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import app.vitune.compose.routing.CallbackPredictiveBackHandler
@@ -147,6 +148,12 @@ internal constructor(
     )
     private val rawValue by animatable.asState()
 
+    // The impact bounce lives on its own offset, added on top of the sheet position. The sheet
+    // itself is already at rest on the bar, so it keeps following the bar while it bounces
+    // (the mini player can grow or shrink) and never gets left behind in a dipped state.
+    private val bounce = Animatable(0.dp, Dp.VectorConverter)
+    private val rawBounce by bounce.asState()
+
     /**
      * The sheet position. While it settles back to its collapsed (or expanded) anchor the spring
      * may dip below the collapsed bound, but never by more than [MaxSheetBounce].
@@ -154,14 +161,17 @@ internal constructor(
     val value: Dp
         get() {
             val v = rawValue
-            return if (animatable.isRunning && animatable.targetValue >= collapsedBound) {
+            val base = if (animatable.isRunning && animatable.targetValue >= collapsedBound) {
                 v.coerceAtLeast(collapsedBound - MaxSheetBounce)
             } else v
+            return base + rawBounce.coerceIn(-MaxSheetBounce, 0.dp)
         }
 
     private val draggableState = DraggableState { delta ->
         coroutineScope.launch {
-            animatable.snapTo(animatable.value - with(density) { delta.toDp() })
+            val current = value
+            if (bounce.value != 0.dp) bounce.snapTo(0.dp)
+            animatable.snapTo(current - with(density) { delta.toDp() })
         }
     }
 
@@ -186,7 +196,7 @@ internal constructor(
         val old = collapsedBound
         if (old == newBound) return
         collapsedBound = newBound
-        if (animatable.targetValue == old && !animatable.isRunning) snapTo(newBound)
+        if (animatable.targetValue == old && !animatable.isRunning) coroutineScope.launch { animatable.snapTo(newBound) }
         else if (animatable.targetValue == old) deferAnimateTo(newBound, spring())
     }
 
@@ -225,6 +235,11 @@ internal constructor(
         settlingTo = newValue
         return coroutineScope.launch {
             try {
+                if (bounce.value != 0.dp) {
+                    val current = value
+                    bounce.snapTo(0.dp)
+                    animatable.snapTo(current)
+                }
                 // Velocity comes in px/s (up is positive), the animation runs in dp.
                 // A tiny swipe leaves almost no speed, which made the sheet crawl away at an even
                 // pace. Always start with a little momentum towards the target so it tumbles:
@@ -266,6 +281,11 @@ internal constructor(
         settlingTo = target
         return coroutineScope.launch {
             try {
+                if (bounce.value != 0.dp) {
+                    val current = value
+                    bounce.snapTo(0.dp)
+                    animatable.snapTo(current)
+                }
                 val launch = velocity.coerceAtMost(-MinSettleSpeed)
                 val fallAnim = TargetBasedAnimation(
                     animationSpec = spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.1.dp),
@@ -280,21 +300,22 @@ internal constructor(
                     val playNanos = withFrameNanos { it - startNanos }
                     val current = fallAnim.getValueFromNanos(playNanos)
                     hitVelocity = fallAnim.getVelocityVectorFromNanos(playNanos).value
-                    if (current <= target || fallAnim.isFinishedFromNanos(playNanos)) {
-                        animatable.snapTo(target)
+                    if (current <= collapsedBound || fallAnim.isFinishedFromNanos(playNanos)) {
+                        animatable.snapTo(current.coerceAtMost(collapsedBound))
                         break
                     }
                     animatable.snapTo(current)
                 }
                 val v = hitVelocity.coerceIn(-300f, -80f)
-                animatable.animateTo(
-                    target,
+                val dip = (animatable.value - collapsedBound).coerceAtMost(0.dp)
+                // Park the sheet on the live bar and hand the impact to the bounce offset.
+                animatable.snapTo(collapsedBound)
+                bounce.snapTo(dip)
+                bounce.animateTo(
+                    0.dp,
                     spring(dampingRatio = 0.55f, stiffness = 500f, visibilityThreshold = 0.1.dp),
                     initialVelocity = v.dp
                 )
-                // The mini player can grow while this runs (the lyric line appears), moving the
-                // bar. Finish on the live bound, otherwise the sheet is left a little too low.
-                if (collapsedBound != target) animatable.animateTo(collapsedBound, spring())
             } finally {
                 if (settlingTo == target) settlingTo = null
             }
@@ -337,6 +358,7 @@ internal constructor(
     fun dismissSoft() = dismiss()
 
     fun snapTo(value: Dp) = coroutineScope.launch {
+        if (bounce.value != 0.dp) bounce.snapTo(0.dp)
         animatable.snapTo(value)
     }
 
