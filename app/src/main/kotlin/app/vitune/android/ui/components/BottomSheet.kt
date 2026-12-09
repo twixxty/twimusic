@@ -191,18 +191,21 @@ internal constructor(
     // Physics: a slightly under-damped spring that inherits the speed of the finger, so letting go
     // of the player carries it (momentum) down to the bar instead of easing to a stop. Damping is
     // high enough that the bar only settles, it does not visibly bounce.
-    private fun sheetSpring(distance: Dp = 0.dp): androidx.compose.animation.core.SpringSpec<Dp> {
+    private fun sheetSpring(distance: Dp = 0.dp, speed: Float = 0f): androidx.compose.animation.core.SpringSpec<Dp> {
+        // A harder fling settles faster: the spring gets stiffer with the release speed (px/s)
+        // instead of every release taking the same fixed time.
+        val stiffness = 280f + 900f * (speed / 4500f).coerceIn(0f, 1f)
         // Pick the damping so the settle always overshoots by about the same few dp, whatever the
         // travel: from a short pull a fixed damping gave an invisible bounce, from a long one a
         // huge one, which is why only some closes seemed to bounce.
-        if (distance <= 0.dp) return spring(dampingRatio = 0.85f, stiffness = 320f, visibilityThreshold = 0.1.dp)
-        val wanted = 9f
+        if (distance <= 0.dp) return spring(dampingRatio = 0.85f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
+        val wanted = 14f
         val travel = distance.value.coerceAtLeast(40f)
         val ratio = (wanted / travel).coerceIn(0.01f, 0.22f)
         val ln = kotlin.math.ln(ratio)
         val damping = (-ln / kotlin.math.sqrt(Math.PI.toFloat() * Math.PI.toFloat() + ln * ln))
             .coerceIn(0.45f, 0.9f)
-        return spring(dampingRatio = damping, stiffness = 300f, visibilityThreshold = 0.1.dp)
+        return spring(dampingRatio = damping, stiffness = stiffness, visibilityThreshold = 0.1.dp)
     }
 
     private fun deferAnimateTo(
@@ -216,19 +219,22 @@ internal constructor(
     }
 
     private fun collapse(
-        spec: AnimationSpec<Dp> = sheetSpring((animatable.value - collapsedBound).coerceAtLeast(0.dp)),
-        velocity: Float = 0f
+        velocity: Float = 0f,
+        spec: AnimationSpec<Dp> = sheetSpring(
+            distance = (animatable.value - collapsedBound).coerceAtLeast(0.dp),
+            speed = kotlin.math.abs(velocity)
+        )
     ) {
         onAnchorChanged(Anchor.Collapsed)
         deferAnimateTo(collapsedBound, spec, velocity)
     }
 
-    private fun expand(spec: AnimationSpec<Dp> = sheetSpring(), velocity: Float = 0f) {
+    private fun expand(velocity: Float = 0f, spec: AnimationSpec<Dp> = sheetSpring(speed = kotlin.math.abs(velocity))) {
         onAnchorChanged(Anchor.Expanded)
         deferAnimateTo(expandedBound, spec, velocity)
     }
 
-    private fun dismiss(spec: AnimationSpec<Dp> = sheetSpring(), velocity: Float = 0f) {
+    private fun dismiss(velocity: Float = 0f, spec: AnimationSpec<Dp> = sheetSpring(speed = kotlin.math.abs(velocity))) {
         onAnchorChanged(Anchor.Dismissed)
         deferAnimateTo(dismissedBound, spec, velocity)
     }
@@ -237,7 +243,13 @@ internal constructor(
         snapTo(expandedBound - progress * (expandedBound - collapsedBound))
     }
 
-    fun collapseSoft() = collapse()
+    /**
+     * Collapse without a finger (back, taps): a short downward kick makes the settle bounce the
+     * same way a release does, even when the sheet has only a little distance left to travel.
+     */
+    fun collapseSoft() = collapse(
+        velocity = if (animatable.value - collapsedBound < 150.dp) -1300f else 0f
+    )
     fun expandSoft() = expand()
     fun dismissSoft() = dismiss()
 
@@ -385,4 +397,4 @@ fun rememberBottomSheetState(
 }
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
-internal val MaxSheetBounce = 18.dp
+internal val MaxSheetBounce = 22.dp
