@@ -2,6 +2,7 @@ package app.vitune.android.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Indication
@@ -28,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -261,14 +263,26 @@ internal constructor(
         return coroutineScope.launch {
             try {
                 val launch = velocity.coerceAtMost(-MinSettleSpeed)
-                animatable.animateTo(
-                    target - 60.dp,
-                    spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.1.dp),
+                val fallAnim = TargetBasedAnimation(
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.1.dp),
+                    typeConverter = Dp.VectorConverter,
+                    initialValue = animatable.value,
+                    targetValue = target - 60.dp,
                     initialVelocity = (launch / density.density).dp
-                ) {
-                    if (value <= target) cancelAnimation()
+                )
+                val startNanos = withFrameNanos { it }
+                var hitVelocity = -120f
+                while (true) {
+                    val playNanos = withFrameNanos { it - startNanos }
+                    val current = fallAnim.getValueFromNanos(playNanos)
+                    hitVelocity = fallAnim.getVelocityFromNanos(playNanos).value
+                    if (current <= target || fallAnim.isFinishedFromNanos(playNanos)) {
+                        animatable.snapTo(target)
+                        break
+                    }
+                    animatable.snapTo(current)
                 }
-                val v = animatable.velocity.value.coerceIn(-520f, -120f)
+                val v = hitVelocity.coerceIn(-520f, -120f)
                 animatable.animateTo(
                     target,
                     spring(dampingRatio = 0.5f, stiffness = 500f, visibilityThreshold = 0.1.dp),
