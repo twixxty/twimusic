@@ -72,6 +72,7 @@ object InnerTubeXPlayer {
                     allowHls = false,
                     allowSabr = false,
                     allowBoundedRange = allowBoundedRange,
+                    allowProgressive = true,
                 )
             val excludedClients = failedStreamClients(videoId)
             val resolvedQuality = audioQuality.toInnerTubeX(connectivityManager)
@@ -187,6 +188,7 @@ object InnerTubeXPlayer {
                             latestTransport.innerTube,
                             remoteStore,
                             logger,
+                            cipherService,
                         ).withEmbeddedConfigFallback(),
                     cipherService = cipherService,
                     innerTube = latestTransport.innerTube,

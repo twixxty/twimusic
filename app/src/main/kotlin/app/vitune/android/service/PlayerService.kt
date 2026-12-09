@@ -319,6 +319,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     override fun onCreate() {
         super.onCreate()
 
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            runCatching { InnerTubeXPlayer.prewarm() }
+                .onFailure { Timber.w(it, "InnerTubeXPlayer prewarm failed") }
+        }
+
         glyphInterface.tryInit()
         notificationActionReceiver.register(flags = ContextCompat.RECEIVER_EXPORTED)
 
@@ -2000,10 +2005,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         } else {
                             val initialThrowable = initialResult.exceptionOrNull()
                             Timber.w(initialThrowable, "Initial stream resolution failed for $mediaId, attempting refresh and fallback")
-                            try {
+                            val refreshed = try {
                                 InnerTubeXPlayer.refreshAfterStreamRejection()
                             } catch (e: Exception) {
                                 Timber.w(e, "Error refreshing extractor after stream rejection")
+                                false
+                            }
+                            if (!refreshed) {
+                                Timber.e(initialThrowable, "Failed to resolve stream for $mediaId (cipher refresh unavailable)")
+                                throw PlayableFormatNotFoundException(initialThrowable)
                             }
                             InnerTubeXPlayer.playerResponseForPlayback(
                                 videoId = mediaId,
