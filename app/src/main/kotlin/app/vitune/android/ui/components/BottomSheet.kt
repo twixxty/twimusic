@@ -191,11 +191,19 @@ internal constructor(
     // Physics: a slightly under-damped spring that inherits the speed of the finger, so letting go
     // of the player carries it (momentum) down to the bar instead of easing to a stop. Damping is
     // high enough that the bar only settles, it does not visibly bounce.
-    private fun sheetSpring() = spring<Dp>(
-        dampingRatio = 0.78f,
-        stiffness = 320f,
-        visibilityThreshold = 0.1.dp
-    )
+    private fun sheetSpring(distance: Dp = 0.dp): androidx.compose.animation.core.SpringSpec<Dp> {
+        // Pick the damping so the settle always overshoots by about the same few dp, whatever the
+        // travel: from a short pull a fixed damping gave an invisible bounce, from a long one a
+        // huge one, which is why only some closes seemed to bounce.
+        if (distance <= 0.dp) return spring(dampingRatio = 0.85f, stiffness = 320f, visibilityThreshold = 0.1.dp)
+        val wanted = 9f
+        val travel = distance.value.coerceAtLeast(40f)
+        val ratio = (wanted / travel).coerceIn(0.01f, 0.22f)
+        val ln = kotlin.math.ln(ratio)
+        val damping = (-ln / kotlin.math.sqrt(Math.PI.toFloat() * Math.PI.toFloat() + ln * ln))
+            .coerceIn(0.45f, 0.9f)
+        return spring(dampingRatio = damping, stiffness = 300f, visibilityThreshold = 0.1.dp)
+    }
 
     private fun deferAnimateTo(
         newValue: Dp,
@@ -207,7 +215,10 @@ internal constructor(
         animatable.animateTo(newValue, spec, initialVelocity = dpPerSecond)
     }
 
-    private fun collapse(spec: AnimationSpec<Dp> = sheetSpring(), velocity: Float = 0f) {
+    private fun collapse(
+        spec: AnimationSpec<Dp> = sheetSpring((animatable.value - collapsedBound).coerceAtLeast(0.dp)),
+        velocity: Float = 0f
+    ) {
         onAnchorChanged(Anchor.Collapsed)
         deferAnimateTo(collapsedBound, spec, velocity)
     }
@@ -374,4 +385,4 @@ fun rememberBottomSheetState(
 }
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
-internal val MaxSheetBounce = 14.dp
+internal val MaxSheetBounce = 18.dp
