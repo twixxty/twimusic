@@ -345,7 +345,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
 
             val currentMediaItem = vm.binder?.player?.currentMediaItem
             LaunchedEffect(vm.binder, currentMediaItem) {
-                if (currentMediaItem != null && playerBottomSheetState.dismissed) {
+                if (currentMediaItem != null && playerBottomSheetState.dismissed && !playerBottomSheetState.isExpanding) {
                     playerBottomSheetState.collapseSoft()
                 }
             }
@@ -482,9 +482,11 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                             playerBottomSheetState.dismissSoft()
                         }
 
-                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                        (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED ||
+                            reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
                             mediaItem.mediaMetadata.extras?.songBundle?.isFromPersistentQueue != true -> {
                             if (AppearancePreferences.openPlayer) playerBottomSheetState.expandSoft()
+                            else if (playerBottomSheetState.dismissed) playerBottomSheetState.collapseSoft()
                             else Unit
                         }
 

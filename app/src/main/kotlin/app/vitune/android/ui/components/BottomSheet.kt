@@ -187,6 +187,7 @@ internal constructor(
     // A little tolerance: the collapsed bound may move a frame ahead of the sheet.
     val collapsed by derivedStateOf { (value - collapsedBound).value.let { it < 16f && it > -16f } }
     val expanded by derivedStateOf { value == expandedBound }
+    val isExpanding: Boolean get() = settlingTo == expandedBound || animatable.targetValue == expandedBound
     val collapsing by derivedStateOf {
         animatable.targetValue == collapsedBound || animatable.targetValue == dismissedBound
     }
