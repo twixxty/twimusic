@@ -25,7 +25,7 @@ import app.vitune.core.ui.utils.isAtLeastAndroid11
 import app.vitune.core.ui.utils.isAtLeastAndroid6
 
 context(context: Context)
-inline fun <reified T> intent(): Intent = Intent(context, T::class.java)
+inline fun <reified T : Any> intent(): Intent = Intent(context, T::class.java)
 
 inline fun <reified T : BroadcastReceiver> Context.broadcastPendingIntent(
     requestCode: Int = 0,
