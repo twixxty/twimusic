@@ -194,17 +194,19 @@ internal constructor(
     private fun sheetSpring(distance: Dp = 0.dp, speed: Float = 0f): androidx.compose.animation.core.SpringSpec<Dp> {
         // A harder fling settles faster: the spring gets stiffer with the release speed (px/s)
         // instead of every release taking the same fixed time.
-        val stiffness = 280f + 900f * (speed / 4500f).coerceIn(0f, 1f)
+        // Capped low on purpose: a stiff spring makes the bounce so quick (under 100 ms) that it
+        // cannot be seen at all. The release speed already enters as the initial velocity.
+        val stiffness = 300f + 220f * (speed / 4500f).coerceIn(0f, 1f)
         // Pick the damping so the settle always overshoots by about the same few dp, whatever the
         // travel: from a short pull a fixed damping gave an invisible bounce, from a long one a
         // huge one, which is why only some closes seemed to bounce.
         if (distance <= 0.dp) return spring(dampingRatio = 0.85f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
-        val wanted = 14f
+        val wanted = 16f
         val travel = distance.value.coerceAtLeast(40f)
         val ratio = (wanted / travel).coerceIn(0.01f, 0.22f)
         val ln = kotlin.math.ln(ratio)
         val damping = (-ln / kotlin.math.sqrt(Math.PI.toFloat() * Math.PI.toFloat() + ln * ln))
-            .coerceIn(0.45f, 0.9f)
+            .coerceIn(0.5f, 0.9f)
         return spring(dampingRatio = damping, stiffness = stiffness, visibilityThreshold = 0.1.dp)
     }
 
@@ -397,4 +399,4 @@ fun rememberBottomSheetState(
 }
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
-internal val MaxSheetBounce = 22.dp
+internal val MaxSheetBounce = 26.dp
