@@ -571,7 +571,7 @@ fun PlayerLyricsLine(
 object MiniPlayerLyricsState {
     var available by androidx.compose.runtime.mutableStateOf(false)
     val shows get() = available && PlayerPreferences.lyricsMiniPlayer
-    val extraHeight = 30.dp
+    val extraHeight = 42.dp
 }
 
 /** One duration for the slide, the merge and the dim-out, so they move as one. */
