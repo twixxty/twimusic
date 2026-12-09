@@ -672,7 +672,7 @@ fun Player(
         if (isShowingLyricsDialog) LyricsDialog(onDismiss = { isShowingLyricsDialog = false })
 
         val playerBottomSheetState = rememberBottomSheetState(
-            dismissedBound = 92.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
+            dismissedBound = 80.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
             expandedBound = layoutState.expandedBound
         )
 

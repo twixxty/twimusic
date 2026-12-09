@@ -86,8 +86,16 @@ class CoverHeroState {
 
     internal fun onRoot(coordinates: LayoutCoordinates) {
         val sizeChanged = root?.size != coordinates.size
+        val replaced = root !== coordinates
         root = coordinates
-        if (sizeChanged) layoutTick++
+        if (replaced || sizeChanged) {
+            // A new root (e.g. the player was rebuilt): the slot rects taken against the old one
+            // are stale, which left the cover stuck in the top-left corner until lyrics toggled.
+            lastCoverRect = boundsOf(cover)
+            lastCanvasRect = boundsOf(canvas)
+            lastHeaderRect = boundsOf(header)
+            layoutTick++
+        }
     }
 
     internal fun onCover(coordinates: LayoutCoordinates) {
@@ -141,7 +149,7 @@ class CoverHeroState {
     private fun coverRect(): Rect? {
         observeLayout()
         // Keep the last good bounds if the coordinates are briefly detached (screen off / on).
-        return boundsOf(cover) ?: lastCoverRect
+        return boundsOf(cover) ?: lastCoverRect?.takeIf { cover?.isAttached == false }
     }
 
     private fun canvasRect(): Rect? {
@@ -237,7 +245,8 @@ class CoverHeroState {
         // Closing the player: the cover (from the cover slot, the canvas or the lyrics header)
         // flies on into the miniplayer's cover.
         val mini = miniProgress()
-        val miniTarget = if (mini > 0f) miniRect() else null
+        // No cover-to-miniplayer flight while a canvas video is playing.
+        val miniTarget = if (mini > 0f && canvasProgress <= 0.0005f && canvasWeight <= 0.0005f) miniRect() else null
         if (miniTarget != null) {
             // Starts slow and gathers speed: the cover must not race away at the first touch.
             val ease = mini * mini * (1.4f - 0.4f * mini)
@@ -284,7 +293,7 @@ class CoverHeroState {
             scope.alpha = ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
             return
         }
-        if (miniProgress() > 0.0005f && overlayActive) {
+        if (miniProgress() > 0.0005f && overlayActive && canvasProgress <= 0.0005f) {
             // The overlay (drawn above all controls) takes over while the player closes.
             scope.alpha = 0f
             return
@@ -313,7 +322,7 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ) {
-        if (!morphEnabled || miniProgress() <= 0.0005f) {
+        if (!morphEnabled || miniProgress() <= 0.0005f || canvasProgress > 0.0005f) {
             scope.alpha = 0f
             return
         }
