@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.core.view.WindowInsetsCompat
+import app.vitune.android.ui.theme.LocalIsExpressiveTheme
 import app.vitune.android.utils.FullScreenState
 import app.vitune.android.ui.components.LavaLampBackground
 import app.vitune.android.ui.components.BlurredArtworkBackground
@@ -1986,7 +1987,7 @@ fun Player(
                                     }
                                 }
                             }
-                        if (expressiveBottomBar) {
+                        if (LocalIsExpressiveTheme.current && expressiveBottomBar) {
                             ExpressiveActionButton(
                                 icon = iconRes,
                                 index = actionIndex,
