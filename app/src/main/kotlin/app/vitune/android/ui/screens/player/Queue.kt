@@ -259,7 +259,7 @@ fun Queue(
                 modifier = Modifier
                     .clip(effectiveShape)
                     .then(
-                        if (customActionsContent == null || !PlayerPreferences.expressiveBottomBar) {
+                        if (customActionsContent == null || !(isExpressive && PlayerPreferences.expressiveBottomBar)) {
                             collapsedBarBackground
                         } else Modifier
                     )
@@ -286,7 +286,7 @@ fun Queue(
                     modifier = Modifier
                         .fillMaxSize()
                         .let {
-                            if (customActionsContent != null && PlayerPreferences.expressiveBottomBar) {
+                            if (customActionsContent != null && isExpressive && PlayerPreferences.expressiveBottomBar) {
                                 it.padding(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -296,7 +296,7 @@ fun Queue(
                             } else if (PlayerPreferences.showQueueSwipeIndicator) it.padding(top = 10.dp) else it
                         },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (customActionsContent != null && PlayerPreferences.expressiveBottomBar) {
+                    horizontalArrangement = if (customActionsContent != null && isExpressive && PlayerPreferences.expressiveBottomBar) {
                         Arrangement.spacedBy(4.dp)
                     } else Arrangement.SpaceEvenly
                 ) {
