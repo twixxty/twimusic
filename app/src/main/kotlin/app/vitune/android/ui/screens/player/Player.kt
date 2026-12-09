@@ -391,7 +391,7 @@ fun Player(
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         .asPaddingValues()
 
-    OnGlobalRoute { if (layoutState.expanded) layoutState.collapseSoft() }
+    OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
 
     if (mediaItem != null) BottomSheet(
         state = layoutState,
