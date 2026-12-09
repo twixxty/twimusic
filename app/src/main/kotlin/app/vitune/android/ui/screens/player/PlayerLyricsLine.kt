@@ -361,7 +361,7 @@ fun PlayerLyricsLine(
 
     val synced = lyrics?.synced
     val syncMode = PlayerPreferences.lyricsPlayerLineSync
-    val staticMode = syncMode == PlayerPreferences.LyricsLineSync.Static
+    val staticMode = false
     val startTime = lyrics?.startTime ?: 0L
     val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode) {
         value = withContext(Dispatchers.Default) {

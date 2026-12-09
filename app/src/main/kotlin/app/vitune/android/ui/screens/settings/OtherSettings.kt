@@ -120,10 +120,9 @@ fun OtherSettings() {
                 isChecked = isAndroidAutoEnabled,
                 onCheckedChange = { isAndroidAutoEnabled = it }
             )
-
-            AnimatedVisibility(visible = isAndroidAutoEnabled) {
-                SettingsDescription(text = stringResource(R.string.android_auto_warning))
-            }
+        }
+        AnimatedVisibility(visible = isAndroidAutoEnabled) {
+            SettingsDescription(text = stringResource(R.string.android_auto_warning))
         }
         SettingsGroup(title = stringResource(R.string.search_history)) {
             SwitchSettingsEntry(
@@ -264,9 +263,8 @@ fun OtherSettings() {
                     uriHandler.openUri("https://dontkillmyapp.com/")
                 }
             )
-
-            SettingsDescription(text = stringResource(R.string.service_lifetime_report_issue))
         }
+        SettingsDescription(text = stringResource(R.string.service_lifetime_report_issue))
 
         var showTroubleshoot by rememberSaveable { mutableStateOf(false) }
 

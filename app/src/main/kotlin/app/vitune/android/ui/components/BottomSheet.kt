@@ -161,10 +161,13 @@ internal constructor(
     val value: Dp
         get() {
             val v = rawValue
+            val maxBounce = if (app.vitune.android.preferences.PlayerPreferences.miniPlayerBounce) {
+                MaxSheetBounce * app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 2f)
+            } else 0.dp
             val base = if (animatable.isRunning && animatable.targetValue >= collapsedBound) {
-                v.coerceAtLeast(collapsedBound - MaxSheetBounce)
+                v.coerceAtLeast(collapsedBound - maxBounce)
             } else v
-            return base + rawBounce.coerceIn(-MaxSheetBounce, 0.dp)
+            return base + rawBounce.coerceIn(-maxBounce, 0.dp)
         }
 
     private val draggableState = DraggableState { delta ->
@@ -272,6 +275,15 @@ internal constructor(
     private fun fall(velocity: Float): kotlinx.coroutines.Job? {
         val target = collapsedBound
         val distance = animatable.value - target
+        val bounceEnabled = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounce
+        val bounceIntensity = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 2f)
+        if (!bounceEnabled || bounceIntensity <= 0f) {
+            return deferAnimateTo(
+                target,
+                sheetSpring(distance.coerceAtLeast(0.dp), kotlin.math.abs(velocity)),
+                velocity
+            )
+        }
         if (settlingTo == target) return null
         settlingTo = target
         return coroutineScope.launch {
@@ -301,7 +313,7 @@ internal constructor(
                     }
                     animatable.snapTo(current)
                 }
-                val v = hitVelocity.coerceIn(-150f, -40f)
+                val v = hitVelocity.coerceIn(-150f * bounceIntensity, -40f * bounceIntensity)
                 val dip = (animatable.value - collapsedBound).coerceAtMost(0.dp)
                 // Park the sheet on the live bar and hand the impact to the bounce offset.
                 animatable.snapTo(collapsedBound)

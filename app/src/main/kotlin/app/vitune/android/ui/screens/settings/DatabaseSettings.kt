@@ -2,34 +2,57 @@ package app.vitune.android.ui.screens.settings
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import app.vitune.android.Database
 import app.vitune.android.R
 import app.vitune.android.preferences.DataPreferences
 import app.vitune.android.query
 import app.vitune.android.service.PlayerService
 import app.vitune.android.transaction
+import app.vitune.android.ui.components.themed.DefaultDialog
+import app.vitune.android.ui.components.themed.DialogTextButton
 import app.vitune.android.ui.screens.Route
-import app.vitune.android.utils.intent
+import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.utils.medium
+import app.vitune.android.utils.secondary
+import app.vitune.android.utils.semiBold
 import app.vitune.android.utils.toast
+import app.vitune.core.ui.LocalAppearance
+import app.vitune.core.ui.utils.roundedShape
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +63,7 @@ import kotlin.system.exitProcess
 @Composable
 fun DatabaseSettings() = with(DataPreferences) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     val eventsCount by remember { Database.eventsCount().distinctUntilChanged() }
         .collectAsState(initial = 0)
@@ -59,9 +83,12 @@ fun DatabaseSettings() = with(DataPreferences) {
         pendingBackupSections = null
         if (uri == null || sections == null) return@rememberLauncherForActivityResult
 
-        query {
-            runCatching { BackupManager.createBackup(context.applicationContext, uri, sections) }
-                .onFailure { context.toast("Backup failed: ${it.message}") }
+        coroutineScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { BackupManager.createBackup(context.applicationContext, uri, sections) }
+            }
+            result
+                .onFailure { context.toast("Backup failed: ${it.message ?: "Unknown error"}") }
                 .onSuccess { context.toast("Backup saved") }
         }
     }
@@ -70,11 +97,15 @@ fun DatabaseSettings() = with(DataPreferences) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val info = BackupManager.inspect(context.applicationContext, uri)
-        if (info == null) context.toast("This file is not a valid backup")
-        else {
-            restoreUri = uri
-            restoreInfo = info
+        coroutineScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                BackupManager.inspect(context.applicationContext, uri)
+            }
+            if (info == null) context.toast("This file is not a valid backup")
+            else {
+                restoreUri = uri
+                restoreInfo = info
+            }
         }
     }
 
@@ -104,7 +135,7 @@ fun DatabaseSettings() = with(DataPreferences) {
             title = "Restore",
             confirmText = "Restore",
             available = BackupSection.entries.filter { it in info.sections },
-            note = "Anything you leave unticked stays as it is now. The app restarts afterwards.",
+            note = "Anything you leave unticked stays as it is now. TwiMusic reloads afterwards.",
             onDismiss = {
                 restoreInfo = null
                 restoreUri = null
@@ -112,14 +143,26 @@ fun DatabaseSettings() = with(DataPreferences) {
             onConfirm = { sections ->
                 restoreInfo = null
                 restoreUri = null
-                query {
-                    val error = runCatching {
-                        BackupManager.restore(context.applicationContext, uriToRestore, sections)
-                    }.getOrElse { it.message ?: "Restore failed" }
+                coroutineScope.launch {
+                    val error = withContext(Dispatchers.IO) {
+                        runCatching {
+                            BackupManager.restore(context.applicationContext, uriToRestore, sections)
+                        }.getOrElse { it.message ?: "Restore failed" }
+                    }
 
-                    if (error != null) context.toast(error)
-                    else {
-                        context.stopService(android.content.Intent(context, PlayerService::class.java))
+                    if (error != null) {
+                        context.toast(error)
+                    } else {
+                        context.toast("Backup restored, reloading...")
+                        context.stopService(Intent(context, PlayerService::class.java))
+                        val launchIntent = context.packageManager
+                            .getLaunchIntentForPackage(context.packageName)
+                            ?.apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                            }
+                        if (launchIntent != null) {
+                            context.startActivity(launchIntent)
+                        }
                         exitProcess(0)
                     }
                 }
@@ -264,63 +307,89 @@ private fun BackupSectionsDialog(
     onConfirm: (Set<BackupSection>) -> Unit,
     note: String? = null
 ) {
+    val (colorPalette, typography) = LocalAppearance.current
+    val isExpressive = LocalIsExpressiveTheme.current
     var selected by remember { mutableStateOf(available.filter { it.defaultSelected }.toSet()) }
 
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { androidx.compose.material3.Text(title) },
-        text = {
-            androidx.compose.foundation.layout.Column(
-                modifier = androidx.compose.ui.Modifier
-                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
-            ) {
-                if (note != null) androidx.compose.material3.Text(
-                    text = note,
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall
-                )
-                available.forEach { section ->
-                    androidx.compose.foundation.layout.Row(
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        modifier = androidx.compose.ui.Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = section in selected,
-                                role = androidx.compose.ui.semantics.Role.Checkbox
-                            ) {
-                                selected = if (section in selected) selected - section else selected + section
-                            }
-                            .padding(vertical = 6.dp)
-                    ) {
-                        androidx.compose.material3.Checkbox(
-                            checked = section in selected,
-                            onCheckedChange = null
-                        )
-                        androidx.compose.foundation.layout.Column(
-                            modifier = androidx.compose.ui.Modifier.padding(start = 8.dp)
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalAlignment = Alignment.Start
+    ) {
+        BasicText(
+            text = title,
+            style = typography.s.semiBold,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+
+        if (note != null) {
+            BasicText(
+                text = note,
+                style = typography.xxs.secondary,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+        ) {
+            available.forEach { section ->
+                val isChecked = section in selected
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(if (isExpressive) 12.dp.roundedShape else 8.dp.roundedShape)
+                        .toggleable(
+                            value = isChecked,
+                            role = Role.Checkbox
                         ) {
-                            androidx.compose.material3.Text(
-                                text = section.label,
-                                style = androidx.compose.material3.MaterialTheme.typography.bodyLarge
-                            )
-                            androidx.compose.material3.Text(
-                                text = section.description,
-                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall
-                            )
+                            selected = if (isChecked) selected - section else selected + section
                         }
+                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                ) {
+                    androidx.compose.material3.Checkbox(
+                        checked = isChecked,
+                        onCheckedChange = null,
+                        colors = androidx.compose.material3.CheckboxDefaults.colors(
+                            checkedColor = colorPalette.accent,
+                            checkmarkColor = colorPalette.onAccent,
+                            uncheckedColor = colorPalette.textDisabled
+                        )
+                    )
+                    Column(modifier = Modifier.padding(start = 10.dp)) {
+                        BasicText(
+                            text = section.label,
+                            style = typography.xs.semiBold
+                        )
+                        BasicText(
+                            text = section.description,
+                            style = typography.xxs.secondary
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            DialogTextButton(
+                text = stringResource(R.string.cancel),
+                onClick = onDismiss
+            )
+
+            DialogTextButton(
+                text = confirmText,
+                primary = true,
                 enabled = selected.isNotEmpty(),
                 onClick = { onConfirm(selected) }
-            ) { androidx.compose.material3.Text(confirmText) }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
-                androidx.compose.material3.Text("Cancel")
-            }
+            )
         }
-    )
+    }
 }

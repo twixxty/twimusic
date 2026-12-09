@@ -142,20 +142,55 @@ fun PlayerSettings() = with(PlayerPreferences) {
         }
 
         SettingsGroup(title = "Miniplayer") {
-            var radiusSlider by remember(PlayerPreferences.miniPlayerCornerRadius) {
-                mutableFloatStateOf(PlayerPreferences.miniPlayerCornerRadius.toFloat())
-            }
-            SliderSettingsEntry(
-                title = stringResource(R.string.mini_player_corner_radius),
-                text = stringResource(R.string.mini_player_corner_radius_description),
-                state = radiusSlider,
-                onSlide = { radiusSlider = it },
-                onSlideComplete = { PlayerPreferences.miniPlayerCornerRadius = radiusSlider.toInt().coerceIn(0, 32) },
-                toDisplay = { "${it.toInt()} dp" },
-                range = 0f..32f,
-                steps = 31,
-                showTicks = false
+            SwitchSettingsEntry(
+                title = "Floating miniplayer",
+                text = "Use the rounded floating pill miniplayer; turn off to revert to the classic full-width bar",
+                isChecked = floatingMiniPlayer,
+                onCheckedChange = { floatingMiniPlayer = it }
             )
+
+            AnimatedVisibility(visible = floatingMiniPlayer) {
+                var radiusSlider by remember(PlayerPreferences.miniPlayerCornerRadius) {
+                    mutableFloatStateOf(PlayerPreferences.miniPlayerCornerRadius.toFloat())
+                }
+                SliderSettingsEntry(
+                    title = stringResource(R.string.mini_player_corner_radius),
+                    text = stringResource(R.string.mini_player_corner_radius_description),
+                    state = radiusSlider,
+                    onSlide = { radiusSlider = it },
+                    onSlideComplete = { PlayerPreferences.miniPlayerCornerRadius = radiusSlider.toInt().coerceIn(0, 32) },
+                    toDisplay = { "${it.toInt()} dp" },
+                    range = 0f..32f,
+                    steps = 31,
+                    showTicks = false
+                )
+            }
+
+            SwitchSettingsEntry(
+                title = "Miniplayer bounce",
+                text = "Bounce gently when the player settles into the miniplayer",
+                isChecked = miniPlayerBounce,
+                onCheckedChange = { miniPlayerBounce = it }
+            )
+
+            AnimatedVisibility(visible = miniPlayerBounce) {
+                var bounceSlider by remember(PlayerPreferences.miniPlayerBounceIntensity) {
+                    mutableFloatStateOf(PlayerPreferences.miniPlayerBounceIntensity)
+                }
+                SliderSettingsEntry(
+                    title = "Bounce intensity",
+                    text = "Adjust how strong the miniplayer impact bounce feels",
+                    state = bounceSlider,
+                    onSlide = { bounceSlider = it },
+                    onSlideComplete = {
+                        PlayerPreferences.miniPlayerBounceIntensity = bounceSlider.coerceIn(0.25f, 2f)
+                    },
+                    toDisplay = { "${(it * 100).toInt()}%" },
+                    range = 0.25f..2.0f,
+                    steps = 6,
+                    showTicks = true
+                )
+            }
         }
 
         SettingsGroup(title = stringResource(R.string.player_bottom_bar_buttons)) {

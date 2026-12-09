@@ -405,7 +405,11 @@ fun Player(
             val cardRadius = FloatingPlayerCornerRadius
             val cardShape = RoundedCornerShape(cardRadius)
             // Concentric with the card: the cover sits 8dp inside it.
-            val miniCoverRadius = (cardRadius - 8.dp).coerceAtLeast(6.dp)
+            val miniCoverRadius = if (PlayerPreferences.floatingMiniPlayer) {
+                (cardRadius - 8.dp).coerceAtLeast(6.dp)
+            } else {
+                thumbnailCornerSize
+            }
             // The bar floats: it keeps a margin from the screen edges (and the system bars) and is
             // rounded all the way round, so it never looks boxy on round-cornered devices.
             Box(
@@ -424,12 +428,17 @@ fun Player(
                     .graphicsLayer {
                         // Dipping below the resting place (bounce / pulling down) squashes the bar
                         // a little, anchored to the bottom edge.
-                        val dip = (layoutState.collapsedBound - layoutState.value).toPx()
-                            .coerceIn(0f, MaxSheetBounce.toPx())
-                        val squash = 1f - 0.07f * (dip / MaxSheetBounce.toPx())
-                        scaleX = 1f - 0.04f * (dip / MaxSheetBounce.toPx())
-                        scaleY = squash
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        val maxBounce = if (PlayerPreferences.miniPlayerBounce) {
+                            MaxSheetBounce * PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 2f)
+                        } else 0.dp
+                        if (maxBounce > 0.dp) {
+                            val dip = (layoutState.collapsedBound - layoutState.value).toPx()
+                                .coerceIn(0f, maxBounce.toPx())
+                            val squash = 1f - 0.07f * (dip / maxBounce.toPx())
+                            scaleX = 1f - 0.04f * (dip / maxBounce.toPx())
+                            scaleY = squash
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        }
                     }
                     .padding(
                         start = horizontalBottomPaddingValues.calculateStartPadding(layoutDirection) +
@@ -438,7 +447,11 @@ fun Player(
                             FloatingPlayerMargin,
                         bottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
                     )
-                    .shadow(elevation = 8.dp, shape = cardShape, clip = false)
+                    .let {
+                        if (PlayerPreferences.floatingMiniPlayer) {
+                            it.shadow(elevation = 8.dp, shape = cardShape, clip = false)
+                        } else it
+                    }
                     .clip(cardShape)
                     .background(
                         if (colorPalette.isDark) {
@@ -810,7 +823,15 @@ fun Player(
                 }
             }
             hero.miniShift = { with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } }
-            hero.miniRadius = { with(heroDensity) { (FloatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx() } }
+            hero.miniRadius = {
+                with(heroDensity) {
+                    if (PlayerPreferences.floatingMiniPlayer) {
+                        (FloatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx()
+                    } else {
+                        thumbnailCornerSize.toPx()
+                    }
+                }
+            }
         }
         val isCoverInteractive by remember { derivedStateOf { canvasProgress.value < 0.5f } }
         val heroCoverRadius = with(LocalDensity.current) { thumbnailCornerSize.toPx() }
@@ -2154,8 +2175,8 @@ private fun FullscreenArtworkOverlay(
 }
 
 /** Gap between the floating mini player and the screen edges / system bars. */
-internal val FloatingPlayerMargin = 10.dp
-internal val FloatingPlayerCornerRadius: Dp get() = PlayerPreferences.miniPlayerCornerRadius.dp
+internal val FloatingPlayerMargin: Dp get() = if (PlayerPreferences.floatingMiniPlayer) 10.dp else 0.dp
+internal val FloatingPlayerCornerRadius: Dp get() = if (PlayerPreferences.floatingMiniPlayer) PlayerPreferences.miniPlayerCornerRadius.dp else 0.dp
 internal val MiniCoverSize = 48.dp
 internal val MiniCoverInset = 8.dp
 
