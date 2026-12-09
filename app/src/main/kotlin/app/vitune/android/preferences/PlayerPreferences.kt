@@ -107,6 +107,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
 
     /** Comma-separated list of active bottom-bar button keys (enum names). */
     const val DEFAULT_PLAYER_BOTTOM_BAR_ACTIONS = "Lyrics,Repeat,MoreOptions"
+    var expressiveBottomBar by boolean(true)
     var playerBottomBarActions by string(DEFAULT_PLAYER_BOTTOM_BAR_ACTIONS)
 
     enum class PlayerBottomAction(

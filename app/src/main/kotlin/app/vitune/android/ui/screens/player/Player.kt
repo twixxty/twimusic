@@ -1900,17 +1900,8 @@ fun Player(
                                 if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
                             else -> bottomAction.icon
                         }
-                        ExpressiveActionButton(
-                            icon = iconRes,
-                            index = actionIndex,
-                            count = activeActions.size,
-                            active = isActive,
-                            activeColor = activeColor,
-                            onActiveColor = colorPalette.onAccent,
-                            idleContainer = barBaseColor.copy(alpha = 0.12f),
-                            idleContent = barBaseColor,
-                            onClick = {
-                                when (bottomAction) {
+                        val onActionClick: () -> Unit = {
+                            when (bottomAction) {
                                     PlayerPreferences.PlayerBottomAction.Lyrics -> {
                                         if (isShowingLyrics) {
                                             isLyricsFullscreen = false
@@ -1994,9 +1985,30 @@ fun Player(
                                         }
                                     }
                                 }
-                            },
-                            modifier = Modifier
-                        )
+                            }
+                        if (expressiveBottomBar) {
+                            ExpressiveActionButton(
+                                icon = iconRes,
+                                index = actionIndex,
+                                count = activeActions.size,
+                                active = isActive,
+                                activeColor = activeColor,
+                                onActiveColor = colorPalette.onAccent,
+                                idleContainer = barBaseColor.copy(alpha = 0.12f),
+                                idleContent = barBaseColor,
+                                onClick = onActionClick,
+                                modifier = Modifier
+                            )
+                        } else {
+                            IconButton(
+                                icon = iconRes,
+                                color = if (isActive) activeColor else barBaseColor,
+                                onClick = onActionClick,
+                                modifier = Modifier
+                                    .padding(vertical = 8.dp)
+                                    .size(22.dp)
+                            )
+                        }
                     }
                 }
 
