@@ -94,7 +94,8 @@ fun BottomSheet(
         Box(
             modifier = contentModifier
                 .graphicsLayer {
-                    alpha = if (state.collapsed) 0f else 1f
+                    // Cross-fades with the collapsed bar (whose alpha is 1 - progress * 16).
+                    alpha = (state.progress * 16f).coerceIn(0f, 1f)
                 }
         ) {
             content()
@@ -142,7 +143,19 @@ internal constructor(
         initialValue = initialValue,
         typeConverter = Dp.VectorConverter
     )
-    val value by animatable.asState()
+    private val rawValue by animatable.asState()
+
+    /**
+     * The sheet position. While it settles back to its collapsed (or expanded) anchor the spring
+     * may dip below the collapsed bound, but never by more than [MaxSheetBounce].
+     */
+    val value: Dp
+        get() {
+            val v = rawValue
+            return if (animatable.isRunning && animatable.targetValue >= collapsedBound) {
+                v.coerceAtLeast(collapsedBound - MaxSheetBounce)
+            } else v
+        }
 
     private val draggableState = DraggableState { delta ->
         coroutineScope.launch {
@@ -359,3 +372,6 @@ fun rememberBottomSheetState(
 
     return state
 }
+
+/** Furthest the mini player may dip below its resting place while bouncing back. */
+internal val MaxSheetBounce = 14.dp

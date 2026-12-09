@@ -140,7 +140,8 @@ class CoverHeroState {
 
     private fun coverRect(): Rect? {
         observeLayout()
-        return boundsOf(cover)
+        // Keep the last good bounds if the coordinates are briefly detached (screen off / on).
+        return boundsOf(cover) ?: lastCoverRect
     }
 
     private fun canvasRect(): Rect? {
@@ -172,6 +173,9 @@ class CoverHeroState {
     /** Where the cover lands in the miniplayer (root coordinates), or null when unknown. */
     var miniRect: () -> Rect? = { null }
     var miniRadius: () -> Float = { 0f }
+
+    /** How far the sheet's content is pushed down the screen right now (px). */
+    var miniShift: () -> Float = { 0f }
 
     /** Side of the (square) lyrics header cover in px, or null when there is none. */
     fun headerSidePx(): Float? = headerRect()?.let { min(it.width, it.height) }
@@ -237,7 +241,10 @@ class CoverHeroState {
         if (miniTarget != null) {
             // Starts slow and gathers speed: the cover must not race away at the first touch.
             val ease = mini * mini * (1.4f - 0.4f * mini)
-            window = lerp(window, miniTarget, ease)
+            // Point A is where the cover sits on the open player, point B the miniplayer cover,
+            // both fixed spots on the screen: fly between them, then remove the sheet's own
+            // downward slide, which this node is carried along by.
+            window = lerp(window, miniTarget, ease).translate(0f, -miniShift())
             radius = lerp(radius, miniRadius(), ease)
         }
 
