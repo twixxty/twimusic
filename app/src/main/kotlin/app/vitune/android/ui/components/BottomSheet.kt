@@ -243,6 +243,46 @@ internal constructor(
 
     private var settlingTo: Dp? = null
 
+    /**
+     * Gravity style collapse: accelerates all the way down (no easing out at the end) and hits the
+     * bar at speed, then the impact springs back. Short drops fall back to the plain spring.
+     */
+    private fun fall(velocity: Float): kotlinx.coroutines.Job? {
+        val target = collapsedBound
+        val distance = animatable.value - target
+        if (distance < 40.dp) return deferAnimateTo(
+            target,
+            sheetSpring(distance.coerceAtLeast(0.dp), kotlin.math.abs(velocity)),
+            velocity
+        )
+        if (settlingTo == target) return null
+        settlingTo = target
+        return coroutineScope.launch {
+            try {
+                val d = distance.value
+                val speedFactor = (kotlin.math.abs(velocity) / 4500f).coerceIn(0f, 1f)
+                val dur = (kotlin.math.sqrt(2f * d / 4200f) * (1f - 0.45f * speedFactor))
+                    .coerceIn(0.14f, 0.7f)
+                animatable.animateTo(
+                    target,
+                    androidx.compose.animation.core.tween(
+                        (dur * 1000).toInt(),
+                        easing = androidx.compose.animation.core.Easing { it * it }
+                    )
+                )
+                val arrival = 2f * d / dur
+                val v2 = -(arrival * 0.5f).coerceAtMost(450f)
+                animatable.animateTo(
+                    target,
+                    spring(dampingRatio = 0.5f, stiffness = 500f, visibilityThreshold = 0.1.dp),
+                    initialVelocity = v2.dp
+                )
+            } finally {
+                if (settlingTo == target) settlingTo = null
+            }
+        }
+    }
+
     private fun collapse(
         velocity: Float = 0f,
         spec: AnimationSpec<Dp> = sheetSpring(
@@ -251,7 +291,7 @@ internal constructor(
         )
     ) {
         onAnchorChanged(Anchor.Collapsed)
-        deferAnimateTo(collapsedBound, spec, velocity)
+        fall(velocity)
     }
 
     private fun expand(velocity: Float = 0f, spec: AnimationSpec<Dp> = sheetSpring(speed = kotlin.math.abs(velocity))) {
