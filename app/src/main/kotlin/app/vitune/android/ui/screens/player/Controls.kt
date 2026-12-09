@@ -1252,7 +1252,7 @@ private fun PlayButton(
 }
 
 @Composable
-private fun MediaInfo(
+internal fun MediaInfo(
     media: UiMedia,
     modifier: Modifier = Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally

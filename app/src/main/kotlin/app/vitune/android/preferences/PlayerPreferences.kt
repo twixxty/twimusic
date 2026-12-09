@@ -44,6 +44,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var crossfadeGapless by crossfadeGaplessProperty
 
     var isShowingLyrics by boolean(false)
+    var isShowingLyricsInLandscape by boolean(true)
     var isShowingSynchronizedLyrics by boolean(true)
 
     var isShowingPrevButtonCollapsed by boolean(false)
@@ -84,7 +85,6 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsShowRomanization by boolean(true)
     var lyricsAutoTranslate by boolean(true)
     var hideLyricsFullscreenButton by boolean(true)
-    var hideLyricsFullscreenButtonInLandscape by boolean(false)
     var showLyricsFullscreenButton: Boolean
         get() = !hideLyricsFullscreenButton
         set(value) { hideLyricsFullscreenButton = !value }

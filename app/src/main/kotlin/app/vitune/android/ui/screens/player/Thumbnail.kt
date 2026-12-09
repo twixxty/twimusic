@@ -101,7 +101,8 @@ fun Thumbnail(
     coverScale: () -> Float = { 1f },
     // While a wide canvas is covering the screen this cover is only a hidden gesture surface:
     // tapping still opens the lyrics but long press / double tap are left alone.
-    isCoverInteractive: Boolean = true
+    isCoverInteractive: Boolean = true,
+    onCoverTap: (() -> Unit)? = null
 ) {
     if (BuildConfig.DEBUG) {
         TrackRecomposition("Thumbnail")
@@ -237,13 +238,13 @@ fun Thumbnail(
                             )
                         }
 
-                        if (!isShowingLyrics) {
+                        if (!isShowingLyrics || onCoverTap != null) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .pointerInput(isCoverInteractive) {
+                                    .pointerInput(isCoverInteractive, onCoverTap) {
                                         detectTapGestures(
-                                            onTap = { onShowLyrics(true) },
+                                            onTap = { onCoverTap?.invoke() ?: onShowLyrics(true) },
                                             onLongPress = if (isCoverInteractive) {
                                                 { onShowStatsForNerds(true) }
                                             } else null,

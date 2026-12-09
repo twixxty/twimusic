@@ -140,6 +140,9 @@ internal fun FullscreenThumbnailBackground(
             canvasTall = canvasTall,
             canvasSuppressed = canvasSuppressed,
             canvasFade = canvasFade,
+            showStaticBleed = showStaticBleed,
+            hero = hero,
+            heroProgress = heroProgress,
             canvasContent = canvasContent,
         )
         return
@@ -541,16 +544,27 @@ private fun LandscapeFullscreenThumbnailBackground(
     canvasTall: Boolean = false,
     canvasSuppressed: Boolean = false,
     canvasFade: () -> Float = { 1f },
+    showStaticBleed: Boolean = true,
+    hero: CoverHeroState? = null,
+    heroProgress: () -> Float = { 1f },
     canvasContent: (@Composable (Modifier, ((ImageBitmap?) -> Unit)?) -> Unit)? = null,
 ) {
     var canvasFrame by remember(canvasVideoUrl, canvasContent != null) { mutableStateOf<ImageBitmap?>(null) }
-    val videoVisible by key(artworkUri, canvasVideoUrl) {
+    LaunchedEffect(canvasVideoUrl) {
+        val url = canvasVideoUrl
+        if (!url.isNullOrBlank() && canvasFrame == null) {
+            val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
+            if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap()
+        }
+    }
+    val animatedVideoVisible by key(artworkUri, canvasVideoUrl) {
         animateFloatAsState(
             targetValue = if (isVideoReady) 1f else 0f,
-            animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS),
+            animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = FastOutSlowInEasing),
             label = "landscapeFullscreenVideoVisible",
         )
     }
+    val videoVisible = if (showStaticBleed) animatedVideoVisible else if (hero != null) heroProgress() else if (isVideoReady) 1f else 0f
     val hasVideo = !canvasVideoUrl.isNullOrBlank() && canvasContent != null
 
     BoxWithConstraints(
@@ -645,6 +659,7 @@ private fun LandscapeFullscreenThumbnailBackground(
                     .fillMaxHeight()
                     .width(artWidth)
                     .align(Alignment.CenterStart)
+                    .let { if (hero != null) it.heroCanvasSlot(hero) else it }
                     .artworkHorizontalProgressiveBlur(
                         leftStartFraction = if (leftProgressiveFraction > 0f) 0.02f else 0f,
                         leftEndFraction = leftProgressiveFraction,
@@ -653,38 +668,40 @@ private fun LandscapeFullscreenThumbnailBackground(
                         maxRadius = 56.dp,
                     ),
         ) {
-            Crossfade(
-                targetState = shownUri,
-                modifier = Modifier.fillMaxSize(),
-                animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
-                label = "landscapeFullscreenArtCrossfade",
-            ) { currentUri ->
-                val coverAlpha = if (!hasVideo || currentUri != shownUri) 1f else (1f - videoVisible).coerceIn(0f, 1f)
-                if (coverAlpha > 0f || hasVideo) {
-                    AsyncImage(
-                        model = currentUri?.thumbnail(max(fullWidthPx, fullHeightPx).coerceAtLeast(1080)),
-                        contentDescription = null,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    // The cover is the opaque bottom layer: it only goes away once the
-                                    // canvas is fully visible, and comes back as lyrics hide the canvas.
-                                    val zoomProgress =
-                                        if (!hasVideo || currentUri != shownUri) 0f else videoVisible * canvasFade()
-                                    // The cover zooms towards the canvas while it fades into it.
-                                    val zoom = 1f + 0.10f * zoomProgress
-                                    scaleX = zoom
-                                    scaleY = zoom
-                                    this.alpha = (1f - zoomProgress).coerceIn(0f, 1f)
-                                    compositingStrategy = CompositingStrategy.Offscreen
-                                }
-                                .drawWithContent {
-                                    drawContent()
-                                    drawRect(brush = artworkFadeMask, blendMode = BlendMode.DstIn)
-                                },
-                        contentScale = ContentScale.Crop,
-                    )
+            if (showStaticBleed) {
+                Crossfade(
+                    targetState = shownUri,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
+                    label = "landscapeFullscreenArtCrossfade",
+                ) { currentUri ->
+                    val coverAlpha = if (!hasVideo || currentUri != shownUri) 1f else (1f - videoVisible).coerceIn(0f, 1f)
+                    if (coverAlpha > 0f || hasVideo) {
+                        AsyncImage(
+                            model = currentUri?.thumbnail(max(fullWidthPx, fullHeightPx).coerceAtLeast(1080)),
+                            contentDescription = null,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        // The cover is the opaque bottom layer: it only goes away once the
+                                        // canvas is fully visible, and comes back as lyrics hide the canvas.
+                                        val zoomProgress =
+                                            if (!hasVideo || currentUri != shownUri) 0f else videoVisible * canvasFade()
+                                        // The cover zooms towards the canvas while it fades into it.
+                                        val zoom = 1f + 0.10f * zoomProgress
+                                        scaleX = zoom
+                                        scaleY = zoom
+                                        this.alpha = (1f - zoomProgress).coerceIn(0f, 1f)
+                                        compositingStrategy = CompositingStrategy.Offscreen
+                                    }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(brush = artworkFadeMask, blendMode = BlendMode.DstIn)
+                                    },
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
                 }
             }
 
