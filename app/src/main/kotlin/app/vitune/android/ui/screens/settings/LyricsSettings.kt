@@ -165,15 +165,6 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { hideLyricsFullscreenButton = it }
             )
 
-            AnimatedVisibility(visible = hideLyricsFullscreenButton) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.hide_lyrics_fullscreen_button_in_landscape),
-                    text = stringResource(R.string.hide_lyrics_fullscreen_button_in_landscape_description),
-                    isChecked = hideLyricsFullscreenButtonInLandscape,
-                    onCheckedChange = { hideLyricsFullscreenButtonInLandscape = it }
-                )
-            }
-
             var preloadCountSlider by remember(LyricsPreferences.lyricsPreloadCount) {
                 mutableFloatStateOf(LyricsPreferences.lyricsPreloadCount.toFloat())
             }

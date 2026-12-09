@@ -223,8 +223,8 @@ fun Lyrics(
     val pip = isInPip()
 
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val shouldAutoHideFullscreen = PlayerPreferences.hideLyricsFullscreenButton &&
-        (!isLandscape || PlayerPreferences.hideLyricsFullscreenButtonInLandscape)
+    val shouldAutoHideFullscreen = !isLandscape && PlayerPreferences.hideLyricsFullscreenButton
+    val hideFullscreenToggleInLayout = isLandscape || shouldAutoHideFullscreen
 
     var lyrics by remember(mediaId) { mutableStateOf<Lyrics?>(null) }
     var isFetchingOnline by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
@@ -1063,7 +1063,7 @@ fun Lyrics(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val expandAction = onToggleFullscreen ?: onOpenDialog
-                if (!shouldAutoHideFullscreen && expandAction != null) {
+                if (!hideFullscreenToggleInLayout && expandAction != null) {
                     AnimatedContent(
                         targetState = isFullscreen,
                         transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },

@@ -27,6 +27,7 @@ object Dimensions {
         val moodHeight = 64.dp
         val headerHeight = 140.dp
         val collapsedPlayerHeight = 64.dp
+        val tvCollapsedPlayerHeight = 48.dp
 
         val verticalPadding = 8.dp
         val horizontalPadding = 8.dp
@@ -39,7 +40,7 @@ object Dimensions {
 
     object NavigationRail {
         val width = 60.dp
-        val widthLandscape = 120.dp
+        val widthLandscape = 136.dp
         val iconOffset = 6.dp
     }
 
