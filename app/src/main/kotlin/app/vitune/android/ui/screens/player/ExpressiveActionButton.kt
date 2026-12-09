@@ -56,16 +56,17 @@ fun RowScope.ExpressiveActionButton(
         label = "action-weight"
     )
 
-    val outer = 32.dp
+    val outer = 26.dp
     val inner = 8.dp
+    val pressedInner = 4.dp
     val pressedCorner = 28.dp
     val spec = spring<Dp>(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
     // Corners: outer ends of the group are round, inner ones small. A pressed segment morphs round.
     val startCorner by animateDpAsState(
-        if (pressed) inner else if (index == 0) outer else inner, spec, label = "start"
+        if (index == 0) outer else if (pressed) pressedInner else inner, spec, label = "start"
     )
     val endCorner by animateDpAsState(
-        if (pressed) inner else if (index == count - 1) outer else inner, spec, label = "end"
+        if (index == count - 1) outer else if (pressed) pressedInner else inner, spec, label = "end"
     )
     // Active segments are a full pill: that is the expressive "selected" shape.
     val activeExtra by animateDpAsState(if (active) pressedCorner else 0.dp, spec, label = "active")
@@ -98,7 +99,7 @@ fun RowScope.ExpressiveActionButton(
             painter = painterResource(icon),
             contentDescription = null,
             colorFilter = ColorFilter.tint(content),
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier.size(24.dp)
         )
     }
 }
