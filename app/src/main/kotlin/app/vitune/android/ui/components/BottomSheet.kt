@@ -275,7 +275,7 @@ internal constructor(
                 while (true) {
                     val playNanos = withFrameNanos { it - startNanos }
                     val current = fallAnim.getValueFromNanos(playNanos)
-                    hitVelocity = fallAnim.getVelocityFromNanos(playNanos).value
+                    hitVelocity = fallAnim.getVelocityVectorFromNanos(playNanos).value
                     if (current <= target || fallAnim.isFinishedFromNanos(playNanos)) {
                         animatable.snapTo(target)
                         break
