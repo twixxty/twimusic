@@ -96,7 +96,7 @@ fun RowScope.ExpressiveActionButton(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
         Image(
-            painter = painterResource(icon),
+            painter = painterResource(app.vitune.android.utils.getAppIcon(icon)),
             contentDescription = null,
             colorFilter = ColorFilter.tint(content),
             modifier = Modifier.size(24.dp)
