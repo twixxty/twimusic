@@ -272,11 +272,6 @@ internal constructor(
     private fun fall(velocity: Float): kotlinx.coroutines.Job? {
         val target = collapsedBound
         val distance = animatable.value - target
-        if (distance < 40.dp) return deferAnimateTo(
-            target,
-            sheetSpring(distance.coerceAtLeast(0.dp), kotlin.math.abs(velocity)),
-            velocity
-        )
         if (settlingTo == target) return null
         settlingTo = target
         return coroutineScope.launch {
@@ -306,7 +301,7 @@ internal constructor(
                     }
                     animatable.snapTo(current)
                 }
-                val v = hitVelocity.coerceIn(-190f, -50f)
+                val v = hitVelocity.coerceIn(-150f, -40f)
                 val dip = (animatable.value - collapsedBound).coerceAtMost(0.dp)
                 // Park the sheet on the live bar and hand the impact to the bounce offset.
                 animatable.snapTo(collapsedBound)
@@ -502,7 +497,7 @@ fun rememberBottomSheetState(
 }
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
-internal val MaxSheetBounce = 18.dp
+internal val MaxSheetBounce = 10.dp
 
 /** Minimum launch speed (px/s) of a settle towards a distant anchor. */
 private const val MinSettleSpeed = 1100f
