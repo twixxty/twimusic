@@ -59,11 +59,15 @@ fun BottomSheet(
     onDismiss: (() -> Unit)? = null,
     indication: Indication? = LocalIndication.current,
     backHandlerEnabled: Boolean = true,
+    verticalSlide: Boolean = true,
     contentModifier: Modifier = Modifier.fillMaxSize(),
     content: @Composable BoxScope.() -> Unit
 ) = Box(
     modifier = modifier
-        .offset(y = (state.expandedBound - state.value).coerceAtLeast(0.dp))
+        .let {
+            if (verticalSlide) it.offset(y = (state.expandedBound - state.value).coerceAtLeast(0.dp))
+            else it
+        }
         .pointerInput(state) {
             val velocityTracker = VelocityTracker()
 
@@ -108,6 +112,7 @@ fun BottomSheet(
     if (!state.expanded && (onDismiss == null || !state.dismissed)) {
         Box(
             modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
                 .graphicsLayer {
                     alpha = 1f - (state.progress * 16).coerceAtMost(1f)
                 }
