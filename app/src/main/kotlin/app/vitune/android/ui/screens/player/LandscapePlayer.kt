@@ -12,8 +12,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -172,7 +174,21 @@ internal fun TvTopMiniPlayer(
     } else {
         lerpColor(colorPalette.background0, colorPalette.background1, 0.72f)
     }
+    var rawHasFocus by remember { mutableStateOf(false) }
     var isMiniPlayerFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(rawHasFocus) {
+        if (rawHasFocus) {
+            isMiniPlayerFocused = true
+        } else {
+            delay(80L)
+            isMiniPlayerFocused = false
+        }
+    }
+    val animatedMaxWidth by animateDpAsState(
+        targetValue = if (isMiniPlayerFocused && !isGuest) 480.dp else 340.dp,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "tvMiniPlayerMaxWidth"
+    )
 
     Box(
         contentAlignment = Alignment.TopCenter,
@@ -187,18 +203,9 @@ internal fun TvTopMiniPlayer(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
-                .onFocusChanged { isMiniPlayerFocused = it.hasFocus }
-                .let {
-                    if (isMiniPlayerFocused) it
-                    else applyTvFocusHighlight(
-                        modifier = it,
-                        shape = pillShape,
-                        scaleOnFocus = 1.03f
-                    )
-                }
-                .widthIn(min = 240.dp, max = if (isMiniPlayerFocused) 480.dp else 340.dp)
+                .onFocusChanged { rawHasFocus = it.hasFocus }
+                .widthIn(min = 240.dp, max = animatedMaxWidth)
                 .height(Dimensions.items.tvCollapsedPlayerHeight)
                 .clip(pillShape)
                 .background(cardColor)
@@ -218,49 +225,65 @@ internal fun TvTopMiniPlayer(
                 }
                 .padding(horizontal = 8.dp)
         ) {
-            if (isMiniPlayerFocused && !isGuest) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = applyTvFocusHighlight(
-                        modifier = Modifier.size(30.dp),
-                        shape = CircleShape,
-                        scaleOnFocus = 1.12f
-                    )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = false),
-                            onClick = { binder.player.forceSeekToPrevious() }
-                        )
+            AnimatedVisibility(
+                visible = isMiniPlayerFocused && !isGuest,
+                enter = expandHorizontally(
+                    expandFrom = Alignment.End,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+                exit = shrinkHorizontally(
+                    shrinkTowards = Alignment.End,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(durationMillis = 140))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(end = 8.dp)
                 ) {
-                    Image(
-                        painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(colorPalette.text),
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = applyTvFocusHighlight(
+                            modifier = Modifier.size(30.dp),
+                            shape = CircleShape,
+                            scaleOnFocus = 1.12f
+                        )
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false),
+                                onClick = { binder.player.forceSeekToPrevious() }
+                            )
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(colorPalette.text),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = applyTvFocusHighlight(
-                        modifier = Modifier.size(30.dp),
-                        shape = CircleShape,
-                        scaleOnFocus = 1.12f
-                    )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = false),
-                            onClick = onToggleLike
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = applyTvFocusHighlight(
+                            modifier = Modifier.size(30.dp),
+                            shape = CircleShape,
+                            scaleOnFocus = 1.12f
                         )
-                ) {
-                    Image(
-                        painter = painterResource(getAppIcon(if (likedAt != null) R.drawable.heart else R.drawable.heart_outline)),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(if (likedAt != null) colorPalette.favoritesIcon else colorPalette.text),
-                        modifier = Modifier.size(15.dp)
-                    )
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false),
+                                onClick = onToggleLike
+                            )
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(if (likedAt != null) R.drawable.heart else R.drawable.heart_outline)),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(if (likedAt != null) colorPalette.favoritesIcon else colorPalette.text),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
 
@@ -314,54 +337,70 @@ internal fun TvTopMiniPlayer(
                 }
             }
 
-            if (isMiniPlayerFocused && !isGuest) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = applyTvFocusHighlight(
-                        modifier = Modifier.size(30.dp),
-                        shape = CircleShape,
-                        scaleOnFocus = 1.12f
-                    )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = false),
-                            onClick = {
-                                if (shouldBePlaying) binder.player.pause()
-                                else {
-                                    if (binder.player.playbackState == Player.STATE_IDLE) binder.player.prepare()
-                                    binder.player.play()
+            AnimatedVisibility(
+                visible = isMiniPlayerFocused && !isGuest,
+                enter = expandHorizontally(
+                    expandFrom = Alignment.Start,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+                exit = shrinkHorizontally(
+                    shrinkTowards = Alignment.Start,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(durationMillis = 140))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(start = 8.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = applyTvFocusHighlight(
+                            modifier = Modifier.size(30.dp),
+                            shape = CircleShape,
+                            scaleOnFocus = 1.12f
+                        )
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false),
+                                onClick = {
+                                    if (shouldBePlaying) binder.player.pause()
+                                    else {
+                                        if (binder.player.playbackState == Player.STATE_IDLE) binder.player.prepare()
+                                        binder.player.play()
+                                    }
                                 }
-                            }
+                            )
+                    ) {
+                        AnimatedPlayPauseButton(
+                            playing = shouldBePlaying,
+                            color = colorPalette.text,
+                            modifier = Modifier.size(18.dp)
                         )
-                ) {
-                    AnimatedPlayPauseButton(
-                        playing = shouldBePlaying,
-                        color = colorPalette.text,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                    }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = applyTvFocusHighlight(
-                        modifier = Modifier.size(30.dp),
-                        shape = CircleShape,
-                        scaleOnFocus = 1.12f
-                    )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = false),
-                            onClick = { binder.player.forceSeekToNext() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = applyTvFocusHighlight(
+                            modifier = Modifier.size(30.dp),
+                            shape = CircleShape,
+                            scaleOnFocus = 1.12f
                         )
-                ) {
-                    Image(
-                        painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(colorPalette.text),
-                        modifier = Modifier.size(15.dp)
-                    )
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false),
+                                onClick = { binder.player.forceSeekToNext() }
+                            )
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(colorPalette.text),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
         }
@@ -466,12 +505,10 @@ internal fun LandscapePlayerContent(
 
     LaunchedEffect(isExpanded, controlsVisible, isQueueExpanded, menuState.isDisplayed, isTelevision) {
         if (isTelevision && isExpanded && !isQueueExpanded && !menuState.isDisplayed) {
+            delay(80L)
             if (!controlsVisible) {
-                yield()
                 runCatching { surfaceFocusRequester.requestFocus() }
-            } else if (requestPlayFocus) {
-                yield()
-                delay(40L)
+            } else {
                 runCatching { playButtonFocusRequester.requestFocus() }
                 requestPlayFocus = false
             }
