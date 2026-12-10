@@ -1082,6 +1082,7 @@ fun Player(
 
         val canvasContent: @Composable (modifier: Modifier, onFrame: ((ImageBitmap?) -> Unit)?) -> Unit = { innerModifier, onFrame ->
             val videoUrl = canvasVideoUrl
+            val isTvInCanvas = LocalIsTelevision.current
             if (!videoUrl.isNullOrBlank()) {
                 Box(
                     modifier = innerModifier.fillMaxSize()
@@ -1102,7 +1103,7 @@ fun Player(
                                     preferCover -> true
                                     isFullscreenArtworkStyle -> false
                                     showsEveryCanvas -> false
-                                    isLandscape || isTelevision -> !isWideStyle
+                                    isLandscape || isTvInCanvas -> !isWideStyle
                                     else -> aspectRatio in 0.82f..1.22f
                                 }
                                 isTallCanvasVideo = aspectRatio < 0.85f
