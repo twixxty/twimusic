@@ -47,9 +47,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import app.vitune.core.ui.applyTvFocusHighlight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -268,7 +272,11 @@ inline fun NavigationRail(
                 painter = painterResource(getAppIcon(topIconButtonId)),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(colorPalette.textSecondary),
-                modifier = Modifier
+                modifier = applyTvFocusHighlight(
+                    modifier = Modifier,
+                    shape = CircleShape,
+                    scaleOnFocus = 1.08f
+                )
                     .let {
                         if (isExpressive) it.background(colorPalette.background1, CircleShape)
                         else it
@@ -365,13 +373,21 @@ inline fun NavigationRail(
             }
         }
 
+        val tabFocusRequesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (isExpressive) Arrangement.spacedBy(6.dp) else Arrangement.SpaceBetween,
-            modifier = Modifier.width(
-                if (isLandscape) Dimensions.navigationRail.widthLandscape
-                else Dimensions.navigationRail.width
-            )
+            modifier = Modifier
+                .width(
+                    if (isLandscape) Dimensions.navigationRail.widthLandscape
+                    else Dimensions.navigationRail.width
+                )
+                .focusProperties {
+                    onEnter = {
+                        tabFocusRequesters.getOrNull(tabIndex) ?: FocusRequester.Default
+                    }
+                }
         ) {
             val transition = updateTransition(targetState = tabIndex, label = "tabTransition")
 
@@ -396,13 +412,27 @@ inline fun NavigationRail(
                         } else colorPalette.textDisabled
                     }
 
+                    val pillShape = if (isExpressive) RoundedCornerShape(24.dp) else 24.dp.roundedShape
+
                     val contentModifier = if (isExpressive) {
                         Modifier
                             .padding(horizontal = 6.dp, vertical = 2.dp)
-                            .clip(RoundedCornerShape(24.dp))
+                            .then(
+                                if (isLandscape) {
+                                    app.vitune.core.ui.applyTvTabFocusBehavior(
+                                        modifier = Modifier.focusRequester(tabFocusRequesters[index]),
+                                        isSelected = isSelected,
+                                        onSelect = { onTabIndexChange(index) },
+                                        shape = pillShape
+                                    )
+                                } else {
+                                    Modifier.focusRequester(tabFocusRequesters[index])
+                                }
+                            )
+                            .clip(pillShape)
                             .let {
                                 if (dothAlpha > 0f) {
-                                    it.background(colorPalette.accent.copy(alpha = 0.20f * dothAlpha), RoundedCornerShape(24.dp))
+                                    it.background(colorPalette.accent.copy(alpha = 0.20f * dothAlpha), pillShape)
                                 } else it
                             }
                             .combinedClickable(
@@ -411,7 +441,20 @@ inline fun NavigationRail(
                             )
                     } else {
                         Modifier
-                            .clip(24.dp.roundedShape)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .then(
+                                if (isLandscape) {
+                                    app.vitune.core.ui.applyTvTabFocusBehavior(
+                                        modifier = Modifier.focusRequester(tabFocusRequesters[index]),
+                                        isSelected = isSelected,
+                                        onSelect = { onTabIndexChange(index) },
+                                        shape = pillShape
+                                    )
+                                } else {
+                                    Modifier.focusRequester(tabFocusRequesters[index])
+                                }
+                            )
+                            .clip(pillShape)
                             .combinedClickable(
                                 onClick = { onTabIndexChange(index) },
                                 onLongClick = { editing = true }
@@ -421,13 +464,7 @@ inline fun NavigationRail(
                     if (isLandscape) {
                         Box(
                             contentAlignment = Alignment.CenterStart,
-                            modifier = app.vitune.core.ui.applyTvTabFocusBehavior(
-                                modifier = Modifier,
-                                isSelected = isSelected,
-                                onSelect = { onTabIndexChange(index) },
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-                            )
-                                .then(contentModifier)
+                            modifier = contentModifier
                                 .fillMaxWidth()
                                 .height(44.dp)
                                 .padding(horizontal = 10.dp)
