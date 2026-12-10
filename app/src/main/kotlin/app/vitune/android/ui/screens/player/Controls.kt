@@ -1021,7 +1021,7 @@ private fun ExpressiveControls(
 }
 
 @Composable
-private fun ExpressiveMuteButton(
+internal fun ExpressiveMuteButton(
     radius: Dp,
     isMuted: Boolean,
     onClick: () -> Unit,
@@ -1067,7 +1067,7 @@ private fun ExpressiveMuteButton(
 }
 
 @Composable
-private fun ExpressivePlayButton(
+internal fun ExpressivePlayButton(
     radius: Dp,
     shouldBePlaying: Boolean,
     modifier: Modifier = Modifier,
@@ -1128,7 +1128,7 @@ private fun ExpressivePlayButton(
 }
 
 @Composable
-private fun SkipButton(
+internal fun SkipButton(
     @DrawableRes iconId: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

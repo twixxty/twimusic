@@ -2,7 +2,9 @@ package app.vitune.android.ui.screens.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import app.vitune.android.R
 import app.vitune.android.models.toUiMood
 import app.vitune.android.preferences.UIStatePreferences
@@ -63,13 +65,28 @@ fun HomeScreen() {
             }
 
             Content {
+            val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
+            val activeTabIndex = if (!isTelevision && UIStatePreferences.homeScreenTabIndex == 7) {
+                0
+            } else {
+                UIStatePreferences.homeScreenTabIndex
+            }
+            var tvSearchQuery by androidx.compose.runtime.saveable.rememberSaveable(
+                stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver
+            ) {
+                androidx.compose.runtime.mutableStateOf(androidx.compose.ui.text.input.TextFieldValue())
+            }
+
             Scaffold(
                 key = "home",
                 topIconButtonId = R.drawable.settings,
                 onTopIconButtonClick = { settingsRoute() },
-                tabIndex = UIStatePreferences.homeScreenTabIndex,
+                tabIndex = activeTabIndex,
                 onTabChange = { UIStatePreferences.homeScreenTabIndex = it },
                 tabColumnContent = {
+                    if (isTelevision) {
+                        tab(7, R.string.search, R.drawable.search)
+                    }
                     tab(0, R.string.quick_picks, R.drawable.sparkles)
                     tab(1, R.string.discover, R.drawable.globe)
                     tab(2, R.string.songs, R.drawable.musical_notes)
@@ -82,6 +99,36 @@ fun HomeScreen() {
                 saveableStateHolder.SaveableStateProvider(key = currentTabIndex) {
                     val onSearchClick = { searchRoute("") }
                     when (currentTabIndex) {
+                        7 -> {
+                            val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { innerTextField ->
+                                androidx.compose.foundation.layout.Box {
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = tvSearchQuery.text.isEmpty(),
+                                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
+                                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(300)),
+                                        modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                                    ) {
+                                        androidx.compose.foundation.text.BasicText(
+                                            text = androidx.compose.ui.res.stringResource(R.string.search_placeholder),
+                                            maxLines = 1,
+                                            style = app.vitune.core.ui.LocalAppearance.current.typography.xxl.let {
+                                                it.copy(color = app.vitune.core.ui.LocalAppearance.current.colorPalette.textSecondary)
+                                            }
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            }
+                            app.vitune.android.ui.screens.search.OnlineSearch(
+                                textFieldValue = tvSearchQuery,
+                                onTextFieldValueChange = { tvSearchQuery = it },
+                                onSearch = { app.vitune.android.ui.screens.searchResultRoute(it) },
+                                onViewPlaylist = { playlistRoute(it, null, null, true) },
+                                decorationBox = decorationBox,
+                                focused = false
+                            )
+                        }
+
                         0 -> QuickPicks(
                             onAlbumClick = { albumRoute(it.key) },
                             onArtistClick = { artistRoute(it.key) },
