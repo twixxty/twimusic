@@ -784,50 +784,70 @@ internal fun LandscapePlayerContent(
                                         )
 
                                         if (!isTelevision) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(CircleShape)
-                                                    .background(translucentAppearance.colorPalette.background1)
-                                                    .clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = ripple(),
-                                                        onClick = {
-                                                            setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
-                                                        }
-                                                    )
-                                            ) {
-                                                Image(
-                                                    painter = painterResource(
-                                                        getAppIcon(if (likedAt != null) R.drawable.heart else R.drawable.heart_outline)
-                                                    ),
-                                                    contentDescription = null,
-                                                    colorFilter = ColorFilter.tint(
-                                                        if (likedAt != null) colorPalette.favoritesIcon else translucentAppearance.colorPalette.text
-                                                    ),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                            if (openLyricsMenu != null) {
+                                            val hasLyricsMenu = openLyricsMenu != null
+                                            val likeRightRadius = if (hasLyricsMenu) 6.dp else 16.dp
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
-                                                        .size(38.dp)
-                                                        .clip(CircleShape)
-                                                        .background(translucentAppearance.colorPalette.background1)
+                                                        .size(46.dp)
+                                                        .clip(
+                                                            RoundedCornerShape(
+                                                                topStart = 16.dp,
+                                                                bottomStart = 16.dp,
+                                                                topEnd = likeRightRadius,
+                                                                bottomEnd = likeRightRadius
+                                                            )
+                                                        )
+                                                        .background(translucentAppearance.colorPalette.background2)
                                                         .clickable(
                                                             interactionSource = remember { MutableInteractionSource() },
                                                             indication = ripple(),
-                                                            onClick = openLyricsMenu
+                                                            onClick = {
+                                                                setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
+                                                            }
                                                         )
                                                 ) {
                                                     Image(
-                                                        painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
+                                                        painter = painterResource(
+                                                            getAppIcon(if (likedAt != null) R.drawable.heart else R.drawable.heart_outline)
+                                                        ),
                                                         contentDescription = null,
-                                                        colorFilter = ColorFilter.tint(translucentAppearance.colorPalette.text),
-                                                        modifier = Modifier.size(18.dp)
+                                                        colorFilter = ColorFilter.tint(
+                                                            if (likedAt != null) colorPalette.favoritesIcon
+                                                            else translucentAppearance.colorPalette.textSecondary
+                                                        ),
+                                                        modifier = Modifier.size(22.dp)
                                                     )
+                                                }
+                                                if (hasLyricsMenu) {
+                                                    Spacer(Modifier.width(3.dp))
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier
+                                                            .size(46.dp)
+                                                            .clip(
+                                                                RoundedCornerShape(
+                                                                    topStart = 6.dp,
+                                                                    bottomStart = 6.dp,
+                                                                    topEnd = 16.dp,
+                                                                    bottomEnd = 16.dp
+                                                                )
+                                                            )
+                                                            .background(translucentAppearance.colorPalette.background2)
+                                                            .clickable(
+                                                                interactionSource = remember { MutableInteractionSource() },
+                                                                indication = ripple(),
+                                                                onClick = openLyricsMenu!!
+                                                            )
+                                                    ) {
+                                                        Image(
+                                                            painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
+                                                            contentDescription = "Lyrics options",
+                                                            colorFilter = ColorFilter.tint(translucentAppearance.colorPalette.textSecondary),
+                                                            modifier = Modifier.size(22.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

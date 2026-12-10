@@ -96,7 +96,7 @@ fun HomeScreen() {
                 },
                 tabColumnContent = {
                     if (isTelevision) {
-                        tab(0, R.string.search, R.drawable.search)
+                        tab(7, R.string.search, R.drawable.search)
                     }
                     tab(0, R.string.quick_picks, R.drawable.sparkles)
                     tab(1, R.string.discover, R.drawable.globe)
