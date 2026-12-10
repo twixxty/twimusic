@@ -707,6 +707,40 @@ fun Player(
         }
         val launchEqualizer by rememberEqualizerLauncher(audioSessionId = { binder?.player?.audioSessionId ?: 0 })
 
+        BackHandler(enabled = !isLandscapeMode && isShowingLyrics) {
+            isLyricsFullscreen = false
+            isShowingLyrics = false
+        }
+
+        LaunchedEffect(isShowingLyrics, isLandscapeMode) {
+            if (!isShowingLyrics || isLandscapeMode) {
+                isLyricsFullscreen = false
+            }
+        }
+
+        LaunchedEffect(shouldBePlaying) {
+            if (!shouldBePlaying && isLyricsFullscreen) {
+                isLyricsFullscreen = false
+            }
+        }
+
+        LaunchedEffect(layoutState.expanded) {
+            if (!layoutState.expanded && isLyricsFullscreen) {
+                isLyricsFullscreen = false
+            }
+        }
+
+        LaunchedEffect(mediaItem?.mediaId) {
+            isLyricsFullscreen = false
+        }
+
+        if (isShowingLyricsDialog) LyricsDialog(onDismiss = { isShowingLyricsDialog = false })
+
+        val playerBottomSheetState = rememberBottomSheetState(
+            dismissedBound = 80.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
+            expandedBound = layoutState.expandedBound
+        )
+
         val renderBottomActions: @Composable RowScope.(Color, () -> Unit) -> Unit = { baseTint, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
@@ -833,40 +867,6 @@ fun Player(
                 }
             }
         }
-
-        BackHandler(enabled = !isLandscapeMode && isShowingLyrics) {
-            isLyricsFullscreen = false
-            isShowingLyrics = false
-        }
-
-        LaunchedEffect(isShowingLyrics, isLandscapeMode) {
-            if (!isShowingLyrics || isLandscapeMode) {
-                isLyricsFullscreen = false
-            }
-        }
-
-        LaunchedEffect(shouldBePlaying) {
-            if (!shouldBePlaying && isLyricsFullscreen) {
-                isLyricsFullscreen = false
-            }
-        }
-
-        LaunchedEffect(layoutState.expanded) {
-            if (!layoutState.expanded && isLyricsFullscreen) {
-                isLyricsFullscreen = false
-            }
-        }
-
-        LaunchedEffect(mediaItem?.mediaId) {
-            isLyricsFullscreen = false
-        }
-
-        if (isShowingLyricsDialog) LyricsDialog(onDismiss = { isShowingLyricsDialog = false })
-
-        val playerBottomSheetState = rememberBottomSheetState(
-            dismissedBound = 80.dp + horizontalBottomPaddingValues.calculateBottomPadding(),
-            expandedBound = layoutState.expandedBound
-        )
 
         val isFullscreenArtworkStyle = PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.FullscreenArtwork
         val allowCanvas = PlayerPreferences.enableCanvas
