@@ -409,7 +409,7 @@ fun Player(
                 if (isTelevision && layoutState.collapsed) alpha = 0f
             },
         verticalSlide = !isLandscapeMode && !isTelevision,
-        contentModifier = if (isLandscapeMode || isTelevision) {
+        contentModifier = if ((isLandscapeMode || isTelevision) && layoutState.progress < 0.999f) {
             val p = layoutState.progress.coerceIn(0f, 1f)
             val morphCorner = if (isTelevision) {
                 androidx.compose.ui.unit.lerp(16.dp, 0.dp, p)
@@ -1932,11 +1932,11 @@ fun Player(
                 Spacer(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = { playerBottomSheetState.collapseSoft() }
-                        )
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { playerBottomSheetState.collapseSoft() }
+                            )
+                        }
                 )
             }
 
