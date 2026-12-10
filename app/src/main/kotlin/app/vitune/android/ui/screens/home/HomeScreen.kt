@@ -106,10 +106,15 @@ fun HomeScreen() {
                     tab(5, R.string.albums, R.drawable.disc)
                     tab(6, R.string.local, R.drawable.download)
                 }
-            ) { _ ->
-                saveableStateHolder.SaveableStateProvider(key = activeTabIndex) {
+            ) { currentTabPos ->
+                val currentTabIndex = if (isTelevision) {
+                    if (currentTabPos == 0) 7 else currentTabPos - 1
+                } else {
+                    currentTabPos
+                }
+                saveableStateHolder.SaveableStateProvider(key = currentTabIndex) {
                     val onSearchClick = { searchRoute("") }
-                    when (activeTabIndex) {
+                    when (currentTabIndex) {
                         7 -> {
                             val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { innerTextField ->
                                 androidx.compose.foundation.layout.Box {
