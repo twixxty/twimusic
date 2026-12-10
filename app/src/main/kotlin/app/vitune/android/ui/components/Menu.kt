@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -99,8 +98,6 @@ fun BottomSheetMenu(
         if (state.isDisplayed) {
             wasDisplayed = true
             bottomSheetState.expandSoft()
-            delay(80L)
-            runCatching { menuFocusRequester.requestFocus() }
         } else {
             bottomSheetState.dismissSoft()
             if (wasDisplayed) {
@@ -110,6 +107,13 @@ fun BottomSheetMenu(
                     view.requestFocus()
                 }
             }
+        }
+    }
+
+    LaunchedEffect(state.isDisplayed, bottomSheetState.dismissed) {
+        if (state.isDisplayed && !bottomSheetState.dismissed) {
+            delay(60L)
+            runCatching { menuFocusRequester.requestFocus() }
         }
     }
 
@@ -148,14 +152,6 @@ fun BottomSheetMenu(
                     .widthIn(max = 560.dp)
                     .sizeIn(maxHeight = height)
                     .focusRequester(menuFocusRequester)
-                    .focusProperties {
-                        onExit = {
-                            if (requestedFocusDirection == FocusDirection.Up) {
-                                cancelFocusChange()
-                                state.hide()
-                            }
-                        }
-                    }
                     .focusGroup()
                     .onPreviewKeyEvent { keyEvent ->
                         if (keyEvent.type == KeyEventType.KeyDown && (keyEvent.key == Key.Back || keyEvent.key == Key.Escape)) {
