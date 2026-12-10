@@ -28,9 +28,9 @@ import app.vitune.android.ui.screens.searchRoute
 import app.vitune.android.ui.screens.settingsRoute
 import app.vitune.compose.persist.PersistMapCleanup
 import app.vitune.compose.routing.Route0
+import app.vitune.compose.routing.RouteHandler
 
 private var didResetLaunchSearchTab = false
-import app.vitune.compose.routing.RouteHandler
 
 private val moreMoodsRoute = Route0("moreMoodsRoute")
 private val moreAlbumsRoute = Route0("moreAlbumsRoute")
