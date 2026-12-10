@@ -678,7 +678,7 @@ internal fun LandscapePlayerContent(
                     .fillMaxHeight()
                     .padding(
                         top = topPadding,
-                        bottom = if (isTelevision) 20.dp else bottomCollapsedBound.coerceAtLeast(72.dp),
+                        bottom = systemPadding.calculateBottomPadding() + 12.dp,
                         start = 12.dp,
                         end = 12.dp
                     )
