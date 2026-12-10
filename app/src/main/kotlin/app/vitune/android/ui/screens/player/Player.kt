@@ -741,10 +741,15 @@ fun Player(
             expandedBound = layoutState.expandedBound
         )
 
-        val renderBottomActions: @Composable RowScope.(Color, () -> Unit) -> Unit = { baseTint, onAfterAction ->
+        val renderBottomActions: @Composable RowScope.(Color, Boolean, () -> Unit) -> Unit = { baseTint, ensureQueue, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
-                activeActions.forEachIndexed { actionIndex, bottomAction ->
+                val actionsToRender = if (ensureQueue && PlayerPreferences.PlayerBottomAction.Queue !in activeActions) {
+                    activeActions + PlayerPreferences.PlayerBottomAction.Queue
+                } else {
+                    activeActions
+                }
+                actionsToRender.forEachIndexed { actionIndex, bottomAction ->
                     val isActive = when (bottomAction) {
                         PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
                         PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
@@ -845,7 +850,7 @@ fun Player(
                         ExpressiveActionButton(
                             icon = iconRes,
                             index = actionIndex,
-                            count = activeActions.size,
+                            count = actionsToRender.size,
                             active = isActive,
                             activeColor = activeColor,
                             onActiveColor = colorPalette.onAccent,
@@ -1567,7 +1572,7 @@ fun Player(
                     thumbnailContent = landscapeAwareThumbnailContent,
                     canvasContent = canvasContent,
                     lyricsContent = lyricsContent,
-                    bottomActionsContent = { onAfter -> renderBottomActions(colorPalette.text, onAfter) },
+                    bottomActionsContent = { onAfter -> renderBottomActions(colorPalette.text, true, onAfter) },
                     modifier = Modifier.fillMaxSize()
                 )
             } else BoxWithConstraints(
@@ -1928,7 +1933,7 @@ fun Player(
 
                 // Build a custom collapsed bar row from the user's configured action list
                 val customActionsContent: @Composable RowScope.() -> Unit = {
-                    renderBottomActions(barBaseColor) {}
+                    renderBottomActions(barBaseColor, false) {}
                 }
 
                 Queue(
