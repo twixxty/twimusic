@@ -101,7 +101,7 @@ fun BottomSheetMenu(
             indication = null,
             // Only as big as the sheet itself, so taps next to it reach the dimmed background
             // and close the menu (a full-screen sheet box swallowed them).
-            contentModifier = Modifier,
+            contentModifier = Modifier.align(Alignment.BottomCenter),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Column(
