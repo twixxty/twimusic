@@ -227,7 +227,7 @@ inline fun NavigationRail(
 
         Spacer(Modifier.height(12.dp))
 
-        LazyColumn {
+        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
             items(
                 items = tabs,
                 key = { it.key }
