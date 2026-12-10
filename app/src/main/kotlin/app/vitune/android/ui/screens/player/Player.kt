@@ -408,6 +408,31 @@ fun Player(
             .graphicsLayer {
                 if (isTelevision && layoutState.collapsed) alpha = 0f
             },
+        verticalSlide = !isLandscapeMode && !isTelevision,
+        contentModifier = if (isLandscapeMode || isTelevision) {
+            val p = layoutState.progress.coerceIn(0f, 1f)
+            val morphCorner = if (isTelevision) {
+                androidx.compose.ui.unit.lerp(16.dp, 0.dp, p)
+            } else {
+                androidx.compose.ui.unit.lerp(FloatingPlayerCornerRadius, 0.dp, p)
+            }
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = if (isTelevision) {
+                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.04f)
+                    } else {
+                        androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.94f)
+                    }
+                    scaleX = androidx.compose.ui.util.lerp(if (isTelevision) 0.28f else 0.45f, 1f, p)
+                    scaleY = androidx.compose.ui.util.lerp(if (isTelevision) 0.08f else 0.14f, 1f, p)
+                    alpha = (p * 3f).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape(morphCorner)
+                    clip = true
+                }
+        } else {
+            Modifier.fillMaxSize()
+        },
         onDismiss = {
             binder?.let { onDismiss(it) }
             layoutState.dismissSoft()
@@ -856,12 +881,7 @@ fun Player(
                             onActiveColor = colorPalette.onAccent,
                             idleContainer = baseTint.copy(alpha = 0.12f),
                             idleContent = baseTint,
-                            onClick = onActionClick,
-                            modifier = app.vitune.core.ui.applyTvFocusHighlight(
-                                modifier = Modifier,
-                                shape = RoundedCornerShape(22.dp),
-                                scaleOnFocus = 1.05f
-                            )
+                            onClick = onActionClick
                         )
                     } else {
                         IconButton(

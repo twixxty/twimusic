@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -40,11 +42,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.times
 import app.vitune.android.LocalPlayerAwareWindowInsets
-import app.vitune.android.ui.modifiers.pressable
 import kotlinx.coroutines.delay
 
 val LocalMenuState = staticCompositionLocalOf { MenuState() }
@@ -87,7 +89,6 @@ fun BottomSheetMenu(
         expandedBound = height
     )
 
-    var wasExpanded by remember { mutableStateOf(false) }
     var wasDisplayed by remember { mutableStateOf(false) }
 
     BackHandler(enabled = state.isDisplayed) {
@@ -97,12 +98,10 @@ fun BottomSheetMenu(
     LaunchedEffect(state.isDisplayed) {
         if (state.isDisplayed) {
             wasDisplayed = true
-            wasExpanded = false
             bottomSheetState.expandSoft()
-            delay(60L)
+            delay(80L)
             runCatching { menuFocusRequester.requestFocus() }
         } else {
-            wasExpanded = false
             bottomSheetState.dismissSoft()
             if (wasDisplayed) {
                 wasDisplayed = false
@@ -114,18 +113,6 @@ fun BottomSheetMenu(
         }
     }
 
-    LaunchedEffect(bottomSheetState.expanded) {
-        if (state.isDisplayed && bottomSheetState.expanded) {
-            wasExpanded = true
-        }
-    }
-
-    LaunchedEffect(bottomSheetState.collapsed) {
-        if (wasExpanded && bottomSheetState.collapsed) {
-            state.hide()
-        }
-    }
-
     AnimatedVisibility(
         visible = state.isDisplayed,
         enter = fadeIn(),
@@ -133,7 +120,9 @@ fun BottomSheetMenu(
     ) {
         Spacer(
             modifier = Modifier
-                .pressable(onRelease = state::hide)
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { state.hide() })
+                }
                 .alpha(bottomSheetState.progress * 0.5f)
                 .background(Color.Black)
                 .fillMaxSize()
@@ -159,6 +148,14 @@ fun BottomSheetMenu(
                     .widthIn(max = 560.dp)
                     .sizeIn(maxHeight = height)
                     .focusRequester(menuFocusRequester)
+                    .focusProperties {
+                        onExit = {
+                            if (requestedFocusDirection == FocusDirection.Up) {
+                                cancelFocusChange()
+                                state.hide()
+                            }
+                        }
+                    }
                     .focusGroup()
                     .onPreviewKeyEvent { keyEvent ->
                         if (keyEvent.type == KeyEventType.KeyDown && (keyEvent.key == Key.Back || keyEvent.key == Key.Escape)) {

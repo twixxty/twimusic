@@ -91,6 +91,13 @@ fun RowScope.ExpressiveActionButton(
         modifier = modifier
             .weight(weight)
             .fillMaxHeight()
+            .let {
+                app.vitune.core.ui.applyTvFocusHighlight(
+                    modifier = it,
+                    shape = shape,
+                    scaleOnFocus = 1.05f
+                )
+            }
             .clip(shape)
             .background(container)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
