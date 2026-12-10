@@ -49,9 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -204,6 +206,7 @@ inline fun NavigationRail(
     crossinline setHiddenTabs: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
     tabsEditingTitle: String = stringResource(R.string.tabs),
+    focusRailOnBack: Boolean = false,
     crossinline content: TabsBuilder.() -> Unit
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -216,6 +219,7 @@ inline fun NavigationRail(
         .asPaddingValues()
 
     var editing by remember { mutableStateOf(false) }
+    var isRailFocused by remember { mutableStateOf(false) }
 
     if (editing) DefaultDialog(
         onDismiss = { editing = false },
@@ -252,6 +256,7 @@ inline fun NavigationRail(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
+            .onFocusChanged { isRailFocused = it.hasFocus }
             .verticalScroll(rememberScrollState())
             .padding(paddingValues)
     ) {
@@ -378,6 +383,14 @@ inline fun NavigationRail(
         val tabFocusRequesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
         val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
 
+        if (isTelevision && focusRailOnBack) {
+            androidx.activity.compose.BackHandler(enabled = !isRailFocused) {
+                tabFocusRequesters.getOrNull(tabIndex)?.let {
+                    runCatching { it.requestFocus() }
+                }
+            }
+        }
+
         LaunchedEffect(isTelevision) {
             if (isTelevision) {
                 tabFocusRequesters.getOrNull(tabIndex)?.let {
@@ -396,10 +409,10 @@ inline fun NavigationRail(
                 )
                 .focusProperties {
                     onEnter = {
-                        val target = tabFocusRequesters.getOrNull(tabIndex)
-                        if (target != null) {
-                            cancelFocusChange()
-                            runCatching { target.requestFocus() }
+                        if (requestedFocusDirection == FocusDirection.Left) {
+                            tabFocusRequesters.getOrNull(tabIndex)?.let {
+                                runCatching { it.requestFocus() }
+                            }
                         }
                     }
                 }

@@ -95,6 +95,7 @@ fun HomeScreen() {
                 topIconButtonId = R.drawable.settings,
                 onTopIconButtonClick = { settingsRoute() },
                 tabIndex = railTabIndex,
+                focusRailOnBack = true,
                 onTabChange = { pos ->
                     UIStatePreferences.homeScreenTabIndex = if (isTelevision) {
                         if (pos == 0) 7 else pos - 1

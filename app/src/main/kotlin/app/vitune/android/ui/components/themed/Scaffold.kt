@@ -32,6 +32,7 @@ fun Scaffold(
     tabColumnContent: TabsBuilder.() -> Unit,
     modifier: Modifier = Modifier,
     tabsEditingTitle: String = stringResource(R.string.tabs),
+    focusRailOnBack: Boolean = false,
     content: @Composable AnimatedVisibilityScope.(Int) -> Unit
 ) {
     val (colorPalette) = LocalAppearance.current
@@ -50,6 +51,7 @@ fun Scaffold(
             hiddenTabs = hiddenTabs,
             setHiddenTabs = { hiddenTabs = it.toImmutableList() },
             tabsEditingTitle = tabsEditingTitle,
+            focusRailOnBack = focusRailOnBack,
             content = tabColumnContent
         )
 
