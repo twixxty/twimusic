@@ -821,7 +821,12 @@ internal fun LandscapePlayerContent(
                         bottomActionsContent = bottomActionsContent,
                         isTelevision = isTelevision,
                         playButtonFocusRequester = playButtonFocusRequester,
-                        onInteraction = bumpInteraction
+                        onInteraction = bumpInteraction,
+                        onDismissControls = { controlsVisible = false },
+                        onOpenQueue = {
+                            controlsVisible = false
+                            onOpenQueue()
+                        }
                     )
                 }
             }
@@ -839,10 +844,13 @@ private fun LandscapeControlsPopupCard(
     isTelevision: Boolean,
     playButtonFocusRequester: FocusRequester,
     onInteraction: () -> Unit,
+    onDismissControls: () -> Unit,
+    onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val (colorPalette) = LocalAppearance.current
     val isExpressive = LocalIsExpressiveTheme.current
+    val seekBarOnTop = PlayerPreferences.showSeekBarOnTop
     val isGuest = binder.listenTogether.isGuestPlaybackLocked
     val cardShape = RoundedCornerShape(if (isExpressive) 28.dp else 20.dp)
     val cardBg = if (colorPalette.isDark) {
@@ -901,6 +909,19 @@ private fun LandscapeControlsPopupCard(
         label = "landscapeNextWeight"
     )
 
+    val topEdgeKeyModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+            onDismissControls()
+            true
+        } else false
+    }
+    val bottomEdgeKeyModifier = Modifier.onPreviewKeyEvent { keyEvent ->
+        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionDown) {
+            onOpenQueue()
+            true
+        } else false
+    }
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
@@ -916,6 +937,22 @@ private fun LandscapeControlsPopupCard(
             )
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
+        if (seekBarOnTop) {
+            SeekBar(
+                binder = binder,
+                position = position,
+                media = media,
+                alwaysShowDuration = true,
+                color = colorPalette.text,
+                backgroundColor = colorPalette.background2,
+                style = PlayerPreferences.seekBarStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(topEdgeKeyModifier)
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+
         // Material 3 Expressive transport row (SkipBack / Play-Pause / SkipForward)
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -923,6 +960,8 @@ private fun LandscapeControlsPopupCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
+                .then(if (!seekBarOnTop) topEdgeKeyModifier else Modifier)
+                .then(if (seekBarOnTop && bottomActionsContent == null) bottomEdgeKeyModifier else Modifier)
         ) {
             if (!isGuest) {
                 SkipButton(
@@ -1020,24 +1059,29 @@ private fun LandscapeControlsPopupCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
+                    .then(if (seekBarOnTop) bottomEdgeKeyModifier else Modifier)
             ) {
                 bottomActionsContent(onInteraction)
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        if (!seekBarOnTop) {
+            Spacer(Modifier.height(10.dp))
 
-        // SeekBar AT THE BOTTOM of the controls overlay
-        SeekBar(
-            binder = binder,
-            position = position,
-            media = media,
-            alwaysShowDuration = true,
-            color = colorPalette.text,
-            backgroundColor = colorPalette.background2,
-            style = PlayerPreferences.seekBarStyle,
-            modifier = Modifier.fillMaxWidth()
-        )
+            // SeekBar AT THE BOTTOM of the controls overlay
+            SeekBar(
+                binder = binder,
+                position = position,
+                media = media,
+                alwaysShowDuration = true,
+                color = colorPalette.text,
+                backgroundColor = colorPalette.background2,
+                style = PlayerPreferences.seekBarStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(bottomEdgeKeyModifier)
+            )
+        }
     }
 }
 
