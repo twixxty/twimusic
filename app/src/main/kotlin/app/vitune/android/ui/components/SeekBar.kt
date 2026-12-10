@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -118,10 +120,11 @@ fun SeekBar(
 
     val isGuestLocked = binder.listenTogether.isGuestPlaybackLocked
     val isTelevision = LocalIsTelevision.current
+    var isTvFocused by remember { mutableStateOf(false) }
 
     val tvSeekModifier = if (isTelevision && !isGuestLocked) {
         Modifier
-            .tvFocusHighlight(shape = shape, borderWidth = 2.dp, scaleOnFocus = 1.02f)
+            .onFocusChanged { isTvFocused = it.isFocused || it.hasFocus }
             .focusable()
             .onKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -136,6 +139,11 @@ fun SeekBar(
                 }
                 true
             }
+    } else Modifier
+
+    val effectiveScrubberRadius = if (isTelevision && isTvFocused) scrubberRadius * 1.75f else scrubberRadius
+    val tvThumbScaleModifier = if (isTelevision && isTvFocused) {
+        Modifier.graphicsLayer { scaleY = 1.2f }
     } else Modifier
 
     val innerModifier = (if (isGuestLocked) modifier else modifier
@@ -169,7 +177,7 @@ fun SeekBar(
                 backgroundColor = backgroundColor,
                 showDuration = alwaysShowDuration || scrubbingPosition != null,
                 modifier = innerModifier,
-                scrubberRadius = scrubberRadius,
+                scrubberRadius = effectiveScrubberRadius,
                 shape = shape
             )
         }
@@ -183,7 +191,7 @@ fun SeekBar(
                 color = color,
                 backgroundColor = backgroundColor,
                 modifier = innerModifier,
-                scrubberRadius = scrubberRadius,
+                scrubberRadius = effectiveScrubberRadius,
                 shape = shape,
                 showDuration = alwaysShowDuration || scrubbingPosition != null,
                 isActive = isActive
@@ -202,7 +210,7 @@ fun SeekBar(
                 onSeek = { targetMs ->
                     if (!isGuestLocked) binder.player.seekTo(targetMs)
                 },
-                modifier = modifier.then(tvSeekModifier)
+                modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
             )
         }
 
@@ -218,7 +226,7 @@ fun SeekBar(
                 onSeek = { targetMs ->
                     if (!isGuestLocked) binder.player.seekTo(targetMs)
                 },
-                modifier = modifier.then(tvSeekModifier)
+                modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
             )
         }
     }

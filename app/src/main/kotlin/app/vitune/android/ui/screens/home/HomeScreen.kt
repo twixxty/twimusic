@@ -71,6 +71,11 @@ fun HomeScreen() {
             } else {
                 UIStatePreferences.homeScreenTabIndex
             }
+            val railTabIndex = if (isTelevision) {
+                if (activeTabIndex == 7) 0 else activeTabIndex + 1
+            } else {
+                activeTabIndex
+            }
             var tvSearchQuery by androidx.compose.runtime.saveable.rememberSaveable(
                 stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver
             ) {
@@ -81,11 +86,17 @@ fun HomeScreen() {
                 key = "home",
                 topIconButtonId = R.drawable.settings,
                 onTopIconButtonClick = { settingsRoute() },
-                tabIndex = activeTabIndex,
-                onTabChange = { UIStatePreferences.homeScreenTabIndex = it },
+                tabIndex = railTabIndex,
+                onTabChange = { pos ->
+                    UIStatePreferences.homeScreenTabIndex = if (isTelevision) {
+                        if (pos == 0) 7 else pos - 1
+                    } else {
+                        pos
+                    }
+                },
                 tabColumnContent = {
                     if (isTelevision) {
-                        tab(7, R.string.search, R.drawable.search)
+                        tab(0, R.string.search, R.drawable.search)
                     }
                     tab(0, R.string.quick_picks, R.drawable.sparkles)
                     tab(1, R.string.discover, R.drawable.globe)
@@ -95,10 +106,10 @@ fun HomeScreen() {
                     tab(5, R.string.albums, R.drawable.disc)
                     tab(6, R.string.local, R.drawable.download)
                 }
-            ) { currentTabIndex ->
-                saveableStateHolder.SaveableStateProvider(key = currentTabIndex) {
+            ) { _ ->
+                saveableStateHolder.SaveableStateProvider(key = activeTabIndex) {
                     val onSearchClick = { searchRoute("") }
-                    when (currentTabIndex) {
+                    when (activeTabIndex) {
                         7 -> {
                             val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { innerTextField ->
                                 androidx.compose.foundation.layout.Box {

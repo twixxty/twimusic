@@ -1,10 +1,12 @@
 package app.vitune.android.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,16 +24,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.times
 import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.ui.modifiers.pressable
+import kotlinx.coroutines.delay
 
 val LocalMenuState = staticCompositionLocalOf { MenuState() }
 
@@ -59,6 +70,7 @@ fun BottomSheetMenu(
     state: MenuState = LocalMenuState.current
 ) = BoxWithConstraints(modifier = modifier) {
     val windowInsets = LocalPlayerAwareWindowInsets.current
+    val menuFocusRequester = remember { FocusRequester() }
 
     val height = 0.8f * maxHeight
 
@@ -70,9 +82,18 @@ fun BottomSheetMenu(
         expandedBound = height
     )
 
+    BackHandler(enabled = state.isDisplayed) {
+        state.hide()
+    }
+
     LaunchedEffect(state.isDisplayed) {
-        if (state.isDisplayed) bottomSheetState.expandSoft()
-        else bottomSheetState.dismissSoft()
+        if (state.isDisplayed) {
+            bottomSheetState.expandSoft()
+            delay(60L)
+            runCatching { menuFocusRequester.requestFocus() }
+        } else {
+            bottomSheetState.dismissSoft()
+        }
     }
 
     LaunchedEffect(bottomSheetState.collapsed) {
@@ -111,6 +132,14 @@ fun BottomSheetMenu(
                     // Landscape / tablets: don't stretch the sheet across the whole screen.
                     .widthIn(max = 560.dp)
                     .sizeIn(maxHeight = height)
+                    .focusRequester(menuFocusRequester)
+                    .focusGroup()
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown && (keyEvent.key == Key.Back || keyEvent.key == Key.Escape)) {
+                            state.hide()
+                            true
+                        } else false
+                    }
                     .nestedScroll(bottomSheetState.preUpPostDownNestedScrollConnection)
             ) {
                 state.content()

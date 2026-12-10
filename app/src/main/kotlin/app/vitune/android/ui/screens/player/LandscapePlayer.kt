@@ -66,10 +66,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -150,6 +152,8 @@ internal fun TvTopMiniPlayer(
     position: Long,
     duration: Long,
     shouldBePlaying: Boolean,
+    likedAt: Long?,
+    onToggleLike: () -> Unit,
     progress: Float,
     topInset: Dp,
     onExpand: () -> Unit,
@@ -168,6 +172,7 @@ internal fun TvTopMiniPlayer(
     } else {
         lerpColor(colorPalette.background0, colorPalette.background1, 0.72f)
     }
+    var isMiniPlayerFocused by remember { mutableStateOf(false) }
 
     Box(
         contentAlignment = Alignment.TopCenter,
@@ -182,15 +187,19 @@ internal fun TvTopMiniPlayer(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = applyTvFocusHighlight(
-                modifier = Modifier
-                    .widthIn(min = 240.dp, max = 360.dp)
-                    .height(Dimensions.items.tvCollapsedPlayerHeight)
-                    .let { if (tvFocusRequester != null) it.focusRequester(tvFocusRequester) else it },
-                shape = pillShape,
-                scaleOnFocus = 1.03f
-            )
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .onFocusChanged { isMiniPlayerFocused = it.hasFocus }
+                .let {
+                    if (isMiniPlayerFocused) it
+                    else applyTvFocusHighlight(
+                        modifier = it,
+                        shape = pillShape,
+                        scaleOnFocus = 1.03f
+                    )
+                }
+                .widthIn(min = 240.dp, max = if (isMiniPlayerFocused) 480.dp else 340.dp)
+                .height(Dimensions.items.tvCollapsedPlayerHeight)
                 .clip(pillShape)
                 .background(cardColor)
                 .border(1.dp, colorPalette.textDisabled.copy(alpha = 0.25f), pillShape)
@@ -207,45 +216,105 @@ internal fun TvTopMiniPlayer(
                         size = Size(width = size.width * fraction, height = 3.dp.toPx())
                     )
                 }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(),
-                    onClick = onExpand
-                )
                 .padding(horizontal = 8.dp)
         ) {
-            AsyncImage(
-                model = metadata.artworkUri?.thumbnail(Dimensions.thumbnails.song.px),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(colorPalette.background0)
-            )
+            if (isMiniPlayerFocused && !isGuest) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = applyTvFocusHighlight(
+                        modifier = Modifier.size(30.dp),
+                        shape = CircleShape,
+                        scaleOnFocus = 1.12f
+                    )
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = false),
+                            onClick = { binder.player.forceSeekToPrevious() }
+                        )
+                ) {
+                    Image(
+                        painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(colorPalette.text),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
 
-            Column(
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.weight(1f)
-            ) {
-                BasicText(
-                    text = metadata.title?.toString().orEmpty(),
-                    style = typography.xs.semiBold.color(colorPalette.text),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val artistText = metadata.artist?.toString().orEmpty()
-                if (artistText.isNotEmpty()) {
-                    BasicText(
-                        text = artistText,
-                        style = typography.xxs.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = applyTvFocusHighlight(
+                        modifier = Modifier.size(30.dp),
+                        shape = CircleShape,
+                        scaleOnFocus = 1.12f
+                    )
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = false),
+                            onClick = onToggleLike
+                        )
+                ) {
+                    Image(
+                        painter = painterResource(getAppIcon(if (likedAt != null) R.drawable.heart else R.drawable.heart_outline)),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(if (likedAt != null) colorPalette.favoritesIcon else colorPalette.text),
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
 
-            if (!isGuest) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = applyTvFocusHighlight(
+                    modifier = Modifier
+                        .weight(1f)
+                        .let { if (tvFocusRequester != null) it.focusRequester(tvFocusRequester) else it },
+                    shape = RoundedCornerShape(10.dp),
+                    scaleOnFocus = 1.02f
+                )
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(),
+                        onClick = onExpand
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                AsyncImage(
+                    model = metadata.artworkUri?.thumbnail(Dimensions.thumbnails.song.px),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colorPalette.background0)
+                )
+
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    BasicText(
+                        text = metadata.title?.toString().orEmpty(),
+                        style = typography.xs.semiBold.color(colorPalette.text),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val artistText = metadata.artist?.toString().orEmpty()
+                    if (artistText.isNotEmpty()) {
+                        BasicText(
+                            text = artistText,
+                            style = typography.xxs.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (isMiniPlayerFocused && !isGuest) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = applyTvFocusHighlight(
@@ -547,6 +616,7 @@ internal fun LandscapePlayerContent(
                 modifier = Modifier
                     .weight(0.95f)
                     .fillMaxHeight()
+                    .clipToBounds()
                     .padding(bottom = if (isTelevision) 16.dp else 64.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -713,27 +783,52 @@ internal fun LandscapePlayerContent(
                                             modifier = Modifier.weight(1f)
                                         )
 
-                                        if (openLyricsMenu != null) {
+                                        if (!isTelevision) {
                                             Box(
                                                 contentAlignment = Alignment.Center,
-                                                modifier = applyTvFocusHighlight(
-                                                    modifier = Modifier.size(38.dp),
-                                                    shape = CircleShape
-                                                )
+                                                modifier = Modifier
+                                                    .size(38.dp)
                                                     .clip(CircleShape)
                                                     .background(translucentAppearance.colorPalette.background1)
                                                     .clickable(
                                                         interactionSource = remember { MutableInteractionSource() },
                                                         indication = ripple(),
-                                                        onClick = openLyricsMenu
+                                                        onClick = {
+                                                            setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
+                                                        }
                                                     )
                                             ) {
                                                 Image(
-                                                    painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
+                                                    painter = painterResource(
+                                                        getAppIcon(if (likedAt != null) R.drawable.heart else R.drawable.heart_outline)
+                                                    ),
                                                     contentDescription = null,
-                                                    colorFilter = ColorFilter.tint(translucentAppearance.colorPalette.text),
+                                                    colorFilter = ColorFilter.tint(
+                                                        if (likedAt != null) colorPalette.favoritesIcon else translucentAppearance.colorPalette.text
+                                                    ),
                                                     modifier = Modifier.size(18.dp)
                                                 )
+                                            }
+                                            if (openLyricsMenu != null) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(38.dp)
+                                                        .clip(CircleShape)
+                                                        .background(translucentAppearance.colorPalette.background1)
+                                                        .clickable(
+                                                            interactionSource = remember { MutableInteractionSource() },
+                                                            indication = ripple(),
+                                                            onClick = openLyricsMenu
+                                                        )
+                                                ) {
+                                                    Image(
+                                                        painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
+                                                        contentDescription = null,
+                                                        colorFilter = ColorFilter.tint(translucentAppearance.colorPalette.text),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -819,6 +914,7 @@ internal fun LandscapePlayerContent(
                         position = position,
                         shouldBePlaying = shouldBePlaying,
                         bottomActionsContent = bottomActionsContent,
+                        onOpenLyricsMenu = if (isTelevision && isShowingLyricsInLandscape) openLyricsMenu else null,
                         isTelevision = isTelevision,
                         playButtonFocusRequester = playButtonFocusRequester,
                         onInteraction = bumpInteraction,
@@ -841,6 +937,7 @@ private fun LandscapeControlsPopupCard(
     position: Long,
     shouldBePlaying: Boolean,
     bottomActionsContent: (@Composable RowScope.(() -> Unit) -> Unit)?,
+    onOpenLyricsMenu: (() -> Unit)?,
     isTelevision: Boolean,
     playButtonFocusRequester: FocusRequester,
     onInteraction: () -> Unit,
@@ -1051,7 +1148,7 @@ private fun LandscapeControlsPopupCard(
             }
         }
 
-        if (bottomActionsContent != null) {
+        if (bottomActionsContent != null || onOpenLyricsMenu != null) {
             Spacer(Modifier.height(10.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1061,7 +1158,32 @@ private fun LandscapeControlsPopupCard(
                     .height(48.dp)
                     .then(if (seekBarOnTop) bottomEdgeKeyModifier else Modifier)
             ) {
-                bottomActionsContent(onInteraction)
+                bottomActionsContent?.invoke(this, onInteraction)
+                if (onOpenLyricsMenu != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = applyTvFocusHighlight(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(48.dp),
+                            shape = RoundedCornerShape(20.dp),
+                            scaleOnFocus = 1.06f
+                        )
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colorPalette.text.copy(alpha = 0.12f))
+                            .clickable {
+                                onInteraction()
+                                onOpenLyricsMenu()
+                            }
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(colorPalette.text),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
             }
         }
 
