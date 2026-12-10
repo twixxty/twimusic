@@ -33,7 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveNavRail
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -249,7 +249,7 @@ inline fun NavigationRail(
             .verticalScroll(rememberScrollState())
             .padding(paddingValues)
     ) {
-        val isExpressive = LocalIsExpressiveTheme.current
+        val isExpressive = LocalIsExpressiveNavRail.current
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

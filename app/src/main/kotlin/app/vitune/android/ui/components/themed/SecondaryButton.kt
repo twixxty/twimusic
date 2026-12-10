@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.getAppIcon
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.surface
@@ -31,7 +31,7 @@ fun SecondaryButton(
 ) {
     val (colorPalette) = LocalAppearance.current
 
-    if (LocalIsExpressiveTheme.current) {
+    if (LocalIsExpressiveCards.current) {
         SmallFloatingActionButton(
             onClick = onClick,
             modifier = modifier.size(48.dp),

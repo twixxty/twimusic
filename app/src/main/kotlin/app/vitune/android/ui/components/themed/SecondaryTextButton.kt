@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.center
 import app.vitune.android.utils.color
 import app.vitune.android.utils.disabled
@@ -30,7 +30,7 @@ fun SecondaryTextButton(
 ) {
     val (colorPalette, typography) = LocalAppearance.current
 
-    if (LocalIsExpressiveTheme.current) {
+    if (LocalIsExpressiveCards.current) {
         FilledTonalButton(
             onClick = onClick,
             enabled = enabled,

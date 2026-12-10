@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import app.vitune.android.LocalPlayerAwareWindowInsets
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.core.ui.LocalAppearance
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -32,7 +32,7 @@ fun PullToRefreshContainer(
     content: @Composable BoxScope.() -> Unit
 ) {
     val (colorPalette) = LocalAppearance.current
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val state = rememberPullToRefreshState()
 
     PullToRefreshBox(

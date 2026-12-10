@@ -195,15 +195,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
         }
 
         SettingsGroup(title = stringResource(R.string.player_bottom_bar_buttons)) {
-            AnimatedVisibility(visible = LocalIsExpressiveTheme.current) {
-                SwitchSettingsEntry(
-                    title = "Expressive bottom bar",
-                    text = "Use the pill-shaped connected button group; turn off to revert to the classic bottom bar",
-                    isChecked = expressiveBottomBar,
-                    onCheckedChange = { expressiveBottomBar = it }
-                )
-            }
-
             var showBottomBarEditor by rememberSaveable { mutableStateOf(false) }
 
             SettingsEntry(
