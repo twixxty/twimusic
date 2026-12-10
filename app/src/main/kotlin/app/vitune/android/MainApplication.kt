@@ -275,9 +275,9 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             onDispose { player.removeListener(listener) }
         }
         val sampleBitmap = binder.collectProvidedBitmapAsState()
-        val isExpressiveMode = themeMode == ThemeMode.Material3Expressive
-        val effectiveColorSource = if (isExpressiveMode && !expressiveColorPalette && colorSource == ColorSource.MaterialYou) {
-            ColorSource.Default
+        val isExpressiveMode = themeMode == AppearancePreferences.ThemeMode.Material3Expressive
+        val effectiveColorSource = if (isExpressiveMode && !expressiveColorPalette && colorSource == app.vitune.core.ui.ColorSource.MaterialYou) {
+            app.vitune.core.ui.ColorSource.Default
         } else {
             colorSource
         }
