@@ -1258,8 +1258,9 @@ fun Lyrics(
                     }
                 }
 
-                DisposableEffect(triggerLyricsMenu) {
-                    onMenuActionReady?.invoke(triggerLyricsMenu)
+                val latestTriggerLyricsMenu by rememberUpdatedState(triggerLyricsMenu)
+                DisposableEffect(Unit) {
+                    onMenuActionReady?.invoke { latestTriggerLyricsMenu() }
                     onDispose {
                         onMenuActionReady?.invoke(null)
                     }
