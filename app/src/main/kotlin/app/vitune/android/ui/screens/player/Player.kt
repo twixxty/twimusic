@@ -1960,7 +1960,7 @@ fun Player(
                     shrinkHorizontally(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
                         fadeOut(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing))
                 },
-                modifier = queueModifier
+                modifier = queueModifier.zIndex(10f)
             ) {
                 val isBleedBarTranslucent = usesTranslucentUi && (isLandscape || !isShowingLyrics)
                 val barBaseColor = lerpColor(colorPalette.text, Color.White, whiteControlsProgress)
