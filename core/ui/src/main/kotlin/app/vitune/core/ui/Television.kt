@@ -60,7 +60,7 @@ fun applyTvTabFocusBehavior(
     isSelected: Boolean,
     onSelect: () -> Unit,
     shape: Shape = RoundedCornerShape(14.dp)
-): Modifier = composed {
+): Modifier = modifier.composed {
     val isTv = LocalIsTelevision.current
     val inputModeManager = LocalInputModeManager.current
     val color = LocalAppearance.current.colorPalette.accent
@@ -71,7 +71,6 @@ fun applyTvTabFocusBehavior(
         label = "tvTabFocusScale"
     )
     this
-        .then(modifier)
         .onFocusChanged { state ->
             val nowFocused = state.isFocused
             if (
