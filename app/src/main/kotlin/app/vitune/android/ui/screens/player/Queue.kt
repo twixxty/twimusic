@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.ui.components.themed.MenuEntryPosition
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -138,7 +138,7 @@ fun Queue(
     customActionsContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val effectiveShape = if (isExpressive) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else shape
     val menuState = LocalMenuState.current
 

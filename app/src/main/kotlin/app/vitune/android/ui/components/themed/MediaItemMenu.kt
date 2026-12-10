@@ -33,7 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.thumbnail
 import androidx.compose.foundation.text.BasicText
@@ -435,7 +435,7 @@ fun MediaItemMenu(
                 height = it.size.height.px.dp(density)
             }
         ) {
-            val isExpressive = LocalIsExpressiveTheme.current
+            val isExpressive = LocalIsExpressiveCards.current
 
             if (isExpressive) {
                 Row(

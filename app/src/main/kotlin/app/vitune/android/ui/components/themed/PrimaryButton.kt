@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.getAppIcon
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.surface

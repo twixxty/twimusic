@@ -82,7 +82,7 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.components.themed.Switch
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.align
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.medium
@@ -110,7 +110,7 @@ fun SettingsSearchScreen(
     BackHandler(onBack = onBack)
 
     val (colorPalette, typography) = LocalAppearance.current
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     var textFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }

@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ripple
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.getAppIcon
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.ColorFilter
@@ -265,7 +265,7 @@ fun SliderSettingsEntry(
     usePadding: Boolean = true,
     showTicks: Boolean = steps != 0
 ) {
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val inSettingsGroup = LocalInSettingsGroup.current
     val (colorPalette, typography) = LocalAppearance.current
 
@@ -384,7 +384,7 @@ fun SettingsEntry(
     interactionSource: MutableInteractionSource? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val inSettingsGroup = LocalInSettingsGroup.current
     val (colorPalette, typography) = LocalAppearance.current
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
@@ -537,7 +537,7 @@ fun SettingsGroup(
     trailingContent: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val (colorPalette, typography) = LocalAppearance.current
 
     if (isExpressive) {

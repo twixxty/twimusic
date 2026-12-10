@@ -18,7 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.vitune.android.R
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.color
 import app.vitune.android.utils.medium
 import app.vitune.core.ui.LocalAppearance
@@ -34,7 +34,7 @@ fun TextToggle(
     offLabel: String = stringResource(R.string.off_label)
 ) {
     val (colorPalette, typography) = LocalAppearance.current
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val effectiveShape = if (isExpressive) CircleShape else 16.dp.roundedShape
     val effectiveBackground = if (isExpressive && state) colorPalette.accent.copy(alpha = 0.20f) else colorPalette.background1
     val effectiveTextColor = if (isExpressive && state) colorPalette.accent else colorPalette.text

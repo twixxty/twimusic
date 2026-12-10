@@ -50,7 +50,7 @@ import app.vitune.android.utils.semiBold
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.utils.roundedShape
 import kotlinx.collections.immutable.ImmutableList
@@ -226,7 +226,7 @@ fun DefaultDialog(
     horizontalPadding: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit
 ) = Dialog(onDismissRequest = onDismiss) {
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
 
     Column(
@@ -255,7 +255,7 @@ fun <T> ValueSelectorDialog(
     modifier: Modifier = Modifier,
     valueText: @Composable (T) -> String = { it.toString() }
 ) = Dialog(onDismissRequest = onDismiss) {
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
 
     ValueSelectorDialogBody(
@@ -308,7 +308,7 @@ fun <T> ValueSelectorDialogBody(
                     .padding(vertical = 12.dp, horizontal = 24.dp)
                     .fillMaxWidth()
             ) {
-                if (LocalIsExpressiveTheme.current) {
+                if (LocalIsExpressiveCards.current) {
                     RadioButton(
                         selected = selectedValue == value,
                         onClick = null,
@@ -415,7 +415,7 @@ fun SliderDialog(
 ) = Dialog(onDismissRequest = onDismiss) {
     val (colorPalette, typography) = LocalAppearance.current
 
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
 
     Column(

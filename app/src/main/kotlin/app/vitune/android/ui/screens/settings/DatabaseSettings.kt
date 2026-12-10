@@ -42,7 +42,7 @@ import app.vitune.android.transaction
 import app.vitune.android.ui.components.themed.DefaultDialog
 import app.vitune.android.ui.components.themed.DialogTextButton
 import app.vitune.android.ui.screens.Route
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
@@ -308,7 +308,7 @@ private fun BackupSectionsDialog(
     note: String? = null
 ) {
     val (colorPalette, typography) = LocalAppearance.current
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     var selected by remember { mutableStateOf(available.filter { it.defaultSelected }.toSet()) }
 
     DefaultDialog(

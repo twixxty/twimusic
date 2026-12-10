@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.remember
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
@@ -42,7 +42,7 @@ inline fun Menu(
     shape: Shape? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val effectiveShape = shape ?: if (isExpressive) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                                  else RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
 
@@ -185,7 +185,7 @@ fun MenuEntry(
     shape: Shape? = null
 ) {
     val (colorPalette, typography) = LocalAppearance.current
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
     val entryShape = shape ?: getMenuEntryShape(position, isExpressive)
 
     val entryModifier = if (isExpressive) {

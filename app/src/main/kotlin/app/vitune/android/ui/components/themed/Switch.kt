@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchDefaults
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.drawCircle
 import app.vitune.core.ui.LocalAppearance
 
@@ -34,7 +34,7 @@ fun Switch(
     val (colorPalette) = LocalAppearance.current
     val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
 
-    if (LocalIsExpressiveTheme.current) {
+    if (LocalIsExpressiveCards.current) {
         M3Switch(
             checked = isChecked,
             onCheckedChange = null,
