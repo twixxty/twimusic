@@ -857,16 +857,24 @@ fun Player(
                             idleContainer = baseTint.copy(alpha = 0.12f),
                             idleContent = baseTint,
                             onClick = onActionClick,
-                            modifier = Modifier
+                            modifier = app.vitune.core.ui.applyTvFocusHighlight(
+                                modifier = Modifier,
+                                shape = RoundedCornerShape(22.dp),
+                                scaleOnFocus = 1.05f
+                            )
                         )
                     } else {
                         IconButton(
                             icon = iconRes,
                             color = if (isActive) activeColor else baseTint,
                             onClick = onActionClick,
-                            modifier = Modifier
-                                .padding(vertical = 8.dp)
-                                .size(22.dp)
+                            modifier = app.vitune.core.ui.applyTvFocusHighlight(
+                                modifier = Modifier
+                                    .padding(vertical = 8.dp)
+                                    .size(22.dp),
+                                shape = CircleShape,
+                                scaleOnFocus = 1.15f
+                            )
                         )
                     }
                 }
@@ -1262,7 +1270,7 @@ fun Player(
                 .fillMaxSize()
                 .let { base ->
                     if (isLandscape) {
-                        base.clip(shape)
+                        base.clip(if (isTelevision) androidx.compose.ui.graphics.RectangleShape else shape)
                     } else {
                         val morphDensity = LocalDensity.current
                         val morphLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
@@ -1895,6 +1903,9 @@ fun Player(
             }
 
             if (!playerBottomSheetState.collapsed) {
+                BackHandler {
+                    playerBottomSheetState.collapseSoft()
+                }
                 Spacer(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1943,7 +1954,7 @@ fun Player(
                     afterContent = {},
                     customActionsContent = customActionsContent,
                     isTranslucentBar = isBleedBarTranslucent,
-                    shape = shape,
+                    shape = if (isTelevision) RoundedCornerShape(0.dp) else shape,
                     windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
                 )
             }
@@ -1964,6 +1975,8 @@ fun Player(
                 position = position,
                 duration = duration,
                 shouldBePlaying = shouldBePlaying,
+                likedAt = likedAt,
+                onToggleLike = { likedAt = if (likedAt == null) System.currentTimeMillis() else null },
                 progress = layoutState.progress,
                 topInset = topSystemInset,
                 onExpand = { layoutState.expandSoft() },

@@ -460,28 +460,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 ) {
                     val isDownloading by downloadState.collectAsState()
 
-                    Box(
-                        modifier = if (isTelevision && tvMiniPlayerFocusRequester != null) {
-                            Modifier.onKeyEvent { keyEvent ->
-                                if (
-                                    keyEvent.type == KeyEventType.KeyDown &&
-                                    keyEvent.key == Key.DirectionUp &&
-                                    !playerBottomSheetState.expanded &&
-                                    !playerBottomSheetState.dismissed &&
-                                    currentMediaItem != null
-                                ) {
-                                    runCatching { tvMiniPlayerFocusRequester.requestFocus() }
-                                    true
-                                } else {
-                                    false
-                                }
-                            }
-                        } else {
-                            Modifier
-                        }
-                    ) {
-                        HomeScreen()
-                    }
+                    HomeScreen()
 
                     val pendingSuggest = vm.binder?.pendingSuggestMediaItem
                     if (pendingSuggest != null) {

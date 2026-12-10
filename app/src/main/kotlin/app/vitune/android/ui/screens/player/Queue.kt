@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -50,8 +52,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.LookaheadScope
@@ -60,6 +69,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -325,11 +335,36 @@ fun Queue(
             label = ""
         )
 
-        LaunchedEffect(Unit) {
-            lazyListState.scrollToItem(mediaItemIndex.coerceAtLeast(0))
+        val queueFocusRequester = remember { FocusRequester() }
+
+        BackHandler(enabled = !layoutState.collapsed) {
+            layoutState.collapseSoft()
         }
 
-        Column {
+        LaunchedEffect(layoutState.collapsed) {
+            if (!layoutState.collapsed) {
+                lazyListState.scrollToItem(mediaItemIndex.coerceAtLeast(0))
+                delay(60L)
+                runCatching { queueFocusRequester.requestFocus() }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .focusGroup()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyDown) {
+                        when (keyEvent.key) {
+                            Key.Back,
+                            Key.Escape -> {
+                                layoutState.collapseSoft()
+                                true
+                            }
+                            else -> false
+                        }
+                    } else false
+                }
+        ) {
             Box(
                 modifier = Modifier
                     .clip(effectiveShape)
@@ -353,7 +388,20 @@ fun Queue(
                             .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                             .asPaddingValues(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.nestedScroll(scrollConnection)
+                        modifier = Modifier
+                            .focusRequester(queueFocusRequester)
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (
+                                    keyEvent.type == KeyEventType.KeyDown &&
+                                    keyEvent.key == Key.DirectionUp &&
+                                    lazyListState.firstVisibleItemIndex == 0 &&
+                                    lazyListState.firstVisibleItemScrollOffset == 0
+                                ) {
+                                    layoutState.collapseSoft()
+                                    true
+                                } else false
+                            }
+                            .nestedScroll(scrollConnection)
                     ) {
                         if (isExpressive) {
                             item(key = "drag_handle_spacer") {

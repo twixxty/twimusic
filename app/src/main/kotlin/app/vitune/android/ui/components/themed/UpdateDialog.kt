@@ -32,6 +32,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -62,7 +64,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import app.vitune.core.ui.LocalIsTelevision
+import app.vitune.core.ui.applyTvFocusHighlight
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,6 +116,8 @@ fun UpdateDialog(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    val isTelevision = LocalIsTelevision.current
+    val primaryFocusRequester = remember { FocusRequester() }
     val bestAsset = remember(release) { AppUpdater.findBestAsset(release) }
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
@@ -133,6 +141,10 @@ fun UpdateDialog(
 
     LaunchedEffect(Unit) {
         isVisible = true
+        if (isTelevision) {
+            delay(120)
+            runCatching { primaryFocusRequester.requestFocus() }
+        }
     }
 
     BackHandler(enabled = isVisible) {
@@ -168,7 +180,7 @@ fun UpdateDialog(
                     )
             )
 
-            // Slide-up Bottom Sheet
+            // Slide-up Bottom Sheet (centered card on TV)
             AnimatedVisibility(
                 visible = isVisible,
                 enter = slideInVertically(
@@ -179,12 +191,20 @@ fun UpdateDialog(
                     targetOffsetY = { it },
                     animationSpec = tween(280, easing = FastOutSlowInEasing)
                 ) + fadeOut(tween(200)),
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier
+                    .align(if (isTelevision) Alignment.Center else Alignment.BottomCenter)
+                    .let { if (isTelevision) it.padding(24.dp) else it }
             ) {
+                val sheetShape = if (isTelevision) {
+                    RoundedCornerShape(24.dp)
+                } else {
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                }
                 Box(
                     modifier = modifier
+                        .let { if (isTelevision) it.widthIn(max = 560.dp) else it }
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .clip(sheetShape)
                         .background(colorPalette.background1)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -199,15 +219,17 @@ fun UpdateDialog(
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Drag handle pill
-                        Box(
-                            modifier = Modifier
-                                .size(width = 36.dp, height = 4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(colorPalette.textSecondary.copy(alpha = 0.35f))
-                        )
+                        if (!isTelevision) {
+                            // Drag handle pill
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 36.dp, height = 4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(colorPalette.textSecondary.copy(alpha = 0.35f))
+                            )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
 
                         // Header Row: Sparkles Icon + Update Available & Tag Pill
                         Row(
@@ -298,9 +320,14 @@ fun UpdateDialog(
                         release.markdown?.takeIf { it.isNotBlank() }?.let { markdown ->
                             Spacer(modifier = Modifier.height(12.dp))
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 90.dp, max = 260.dp)
+                                modifier = applyTvFocusHighlight(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 90.dp, max = 260.dp)
+                                        .let { if (isTelevision) it.focusable() else it },
+                                    shape = RoundedCornerShape(16.dp),
+                                    scaleOnFocus = 1.01f
+                                )
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(colorPalette.background2.copy(alpha = 0.7f))
                                     .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -341,9 +368,15 @@ fun UpdateDialog(
                         } else if (downloadedFile != null) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
+                                modifier = applyTvFocusHighlight(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .focusRequester(primaryFocusRequester),
+                                    shape = RoundedCornerShape(25.dp),
+                                    focusedBorderColor = colorPalette.onAccent,
+                                    scaleOnFocus = 1.03f
+                                )
                                     .clip(RoundedCornerShape(25.dp))
                                     .background(colorPalette.accent)
                                     .clickable {
@@ -361,9 +394,15 @@ fun UpdateDialog(
                             }
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
+                                modifier = applyTvFocusHighlight(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .focusRequester(primaryFocusRequester),
+                                    shape = RoundedCornerShape(25.dp),
+                                    focusedBorderColor = colorPalette.onAccent,
+                                    scaleOnFocus = 1.03f
+                                )
                                     .clip(RoundedCornerShape(25.dp))
                                     .background(colorPalette.accent)
                                     .clickable {
@@ -408,9 +447,15 @@ fun UpdateDialog(
                         } else {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
+                                modifier = applyTvFocusHighlight(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .focusRequester(primaryFocusRequester),
+                                    shape = RoundedCornerShape(25.dp),
+                                    focusedBorderColor = colorPalette.onAccent,
+                                    scaleOnFocus = 1.03f
+                                )
                                     .clip(RoundedCornerShape(25.dp))
                                     .background(colorPalette.accent)
                                     .clickable {
@@ -441,9 +486,13 @@ fun UpdateDialog(
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp)
+                                modifier = applyTvFocusHighlight(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp),
+                                    shape = RoundedCornerShape(21.dp),
+                                    scaleOnFocus = 1.03f
+                                )
                                     .clip(RoundedCornerShape(21.dp))
                                     .background(colorPalette.background2)
                                     .clickable { handleDismiss() }
@@ -456,9 +505,13 @@ fun UpdateDialog(
 
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp)
+                                modifier = applyTvFocusHighlight(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp),
+                                    shape = RoundedCornerShape(21.dp),
+                                    scaleOnFocus = 1.03f
+                                )
                                     .clip(RoundedCornerShape(21.dp))
                                     .background(colorPalette.background2)
                                     .clickable { uriHandler.openUri(release.frontendUrl.toString()) }
