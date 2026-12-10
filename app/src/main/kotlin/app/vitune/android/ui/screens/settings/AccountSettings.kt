@@ -67,7 +67,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.vitune.android.ui.components.themed.TextFieldDialog
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.surface
 import com.metrolist.innertube.YouTube
@@ -146,7 +146,7 @@ fun AccountSettings(
         )
     }
 
-    val isExpressive = LocalIsExpressiveTheme.current
+    val isExpressive = LocalIsExpressiveCards.current
 
     SettingsGroup(title = stringResource(R.string.youtube_account)) {
         if (isLoggedIn) {

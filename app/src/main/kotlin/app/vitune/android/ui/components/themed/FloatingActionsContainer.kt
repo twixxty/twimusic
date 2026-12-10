@@ -61,7 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
-import app.vitune.android.ui.theme.LocalIsExpressiveTheme
+import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.ScrollingInfo
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.scrollingInfo
@@ -150,7 +150,7 @@ private fun BoxScope.FloatingActions(
     val effectiveIcon = if (isTelevision && icon == R.drawable.search) null else icon
     val effectiveOnClick = if (isTelevision && icon == R.drawable.search) null else onClick
 
-    if (LocalIsExpressiveTheme.current) ExpressiveFloatingActions(
+    if (LocalIsExpressiveCards.current) ExpressiveFloatingActions(
         state = state,
         insets = insets,
         modifier = modifier,
@@ -407,7 +407,7 @@ fun PrimaryActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (LocalIsExpressiveTheme.current) {
+    if (LocalIsExpressiveCards.current) {
         FabSurface(icon = icon, onClick = onClick, size = BIG_FAB, corner = 22.dp, modifier = modifier)
     } else PrimaryButton(icon = icon, onClick = onClick, modifier = modifier)
 }

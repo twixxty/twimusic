@@ -30,15 +30,24 @@ import androidx.compose.ui.unit.dp
 import app.vitune.core.ui.Appearance
 
 val LocalIsExpressiveTheme = staticCompositionLocalOf { false }
+val LocalIsExpressiveNavRail = staticCompositionLocalOf { false }
+val LocalIsExpressiveCards = staticCompositionLocalOf { false }
 
 @Composable
 fun Material3ExpressiveTheme(
     appearance: Appearance,
     isExpressive: Boolean = true,
+    expressiveNavRail: Boolean = true,
+    expressiveColorPalette: Boolean = true,
+    expressiveCardBackgrounds: Boolean = true,
     content: @Composable () -> Unit
 ) {
     if (!isExpressive) {
-        CompositionLocalProvider(LocalIsExpressiveTheme provides false) {
+        CompositionLocalProvider(
+            LocalIsExpressiveTheme provides false,
+            LocalIsExpressiveNavRail provides false,
+            LocalIsExpressiveCards provides false
+        ) {
             content()
         }
         return
@@ -92,11 +101,22 @@ fun Material3ExpressiveTheme(
         extraLarge = RoundedCornerShape(36.dp)
     )
 
-    CompositionLocalProvider(LocalIsExpressiveTheme provides true) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            shapes = expressiveShapes,
-            content = content
-        )
+    CompositionLocalProvider(
+        LocalIsExpressiveTheme provides true,
+        LocalIsExpressiveNavRail provides expressiveNavRail,
+        LocalIsExpressiveCards provides expressiveCardBackgrounds
+    ) {
+        if (expressiveColorPalette) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                shapes = expressiveShapes,
+                content = content
+            )
+        } else {
+            MaterialTheme(
+                shapes = expressiveShapes,
+                content = content
+            )
+        }
     }
 }

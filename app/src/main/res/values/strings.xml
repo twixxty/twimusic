@@ -41,6 +41,16 @@
     <string name="theme_mode_m3_expressive">Material 3 Expressive</string>
     <string name="use_material_symbols">Use Material Symbols &amp; icons</string>
     <string name="use_material_symbols_desc">Display Material Design symbols throughout the app</string>
+    <string name="customize_expressive_elements">Customize Expressive elements</string>
+    <string name="customize_expressive_elements_desc">Choose which UI elements use Expressive or Classic style</string>
+    <string name="expressive_nav_rail">Navigation rail</string>
+    <string name="expressive_nav_rail_desc">Use the pill-shaped Expressive navigation rail instead of Classic</string>
+    <string name="expressive_color_palette">Material You color palette</string>
+    <string name="expressive_color_palette_desc">Use Material 3 tonal color scheme and Material You palette instead of Classic</string>
+    <string name="expressive_card_backgrounds">Card backgrounds &amp; shapes</string>
+    <string name="expressive_card_backgrounds_desc">Use rounded Expressive cards, dialogs, menus, and buttons instead of Classic</string>
+    <string name="expressive_bottom_bar">Expressive bottom bar</string>
+    <string name="expressive_bottom_bar_desc">Use the pill-shaped connected button group; turn off for the classic bottom bar</string>
     <string name="search">Search</string>
     <string name="search_settings">Search settings…</string>
     <string name="colors">Colors</string>
