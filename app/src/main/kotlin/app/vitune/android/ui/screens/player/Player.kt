@@ -693,6 +693,147 @@ fun Player(
             }
         }
 
+        var sleepTimerDialogOpen by rememberSaveable { mutableStateOf(false) }
+        var sleepTimerMillisLeft by remember { mutableLongStateOf(0L) }
+
+        LaunchedEffect(binder, binder?.sleepTimerMillisLeft) {
+            binder?.sleepTimerMillisLeft?.collectLatest {
+                sleepTimerMillisLeft = it ?: 0L
+            } ?: run { sleepTimerMillisLeft = 0L }
+        }
+
+        val activeActions = remember(playerBottomBarActions) {
+            parsePlayerBottomActions(playerBottomBarActions)
+        }
+        val launchEqualizer by rememberEqualizerLauncher(audioSessionId = { binder?.player?.audioSessionId ?: 0 })
+
+        val renderBottomActions: @Composable RowScope.(Color, () -> Unit) -> Unit = { baseTint, onAfterAction ->
+            val activeBinder = binder
+            if (activeBinder != null) {
+                activeActions.forEachIndexed { actionIndex, bottomAction ->
+                    val isActive = when (bottomAction) {
+                        PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
+                        PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
+                        PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
+                        PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
+                        PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
+                        PlayerPreferences.PlayerBottomAction.CanvasToggle -> enableCanvas
+                        else -> false
+                    }
+                    val activeColor = if (bottomAction == PlayerPreferences.PlayerBottomAction.Like)
+                        colorPalette.favoritesIcon else colorPalette.accent
+                    val iconRes = when (bottomAction) {
+                        PlayerPreferences.PlayerBottomAction.Like ->
+                            if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
+                        else -> bottomAction.icon
+                    }
+                    val onActionClick: () -> Unit = {
+                        onAfterAction()
+                        when (bottomAction) {
+                            PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
+                            PlayerPreferences.PlayerBottomAction.Repeat ->
+                                trackLoopEnabled = !trackLoopEnabled
+                            PlayerPreferences.PlayerBottomAction.Queue ->
+                                playerBottomSheetState.expandSoft()
+                            PlayerPreferences.PlayerBottomAction.Shuffle ->
+                                activeBinder.player.shuffleQueue()
+                            PlayerPreferences.PlayerBottomAction.Like ->
+                                likedAt = if (likedAt == null) System.currentTimeMillis() else null
+                            PlayerPreferences.PlayerBottomAction.SleepTimer ->
+                                sleepTimerDialogOpen = true
+                            PlayerPreferences.PlayerBottomAction.AudioSettings ->
+                                audioDialogOpen = true
+                            PlayerPreferences.PlayerBottomAction.Equalizer ->
+                                launchEqualizer()
+                            PlayerPreferences.PlayerBottomAction.Radio -> {
+                                mediaItem?.let { item ->
+                                    activeBinder.stopRadio()
+                                    activeBinder.player.seamlessPlay(item)
+                                    activeBinder.setupRadio(
+                                        NavigationEndpoint.Endpoint.Watch(videoId = item.mediaId)
+                                    )
+                                }
+                            }
+                            PlayerPreferences.PlayerBottomAction.Share -> {
+                                mediaItem?.let { item ->
+                                    val sendIntent = Intent().apply {
+                                        this.action = Intent.ACTION_SEND
+                                        type = "text/plain"
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "https://music.youtube.com/watch?v=${item.mediaId}"
+                                        )
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, null))
+                                }
+                            }
+                            PlayerPreferences.PlayerBottomAction.PreCache -> {
+                                mediaItem?.let { item ->
+                                    runCatching {
+                                        PrecacheService.scheduleCache(
+                                            context = context.applicationContext,
+                                            mediaItem = item
+                                        )
+                                    }
+                                }
+                            }
+                            PlayerPreferences.PlayerBottomAction.StatsForNerds -> {
+                                if (!isLandscapeMode && isShowingLyrics && !isShowingStatsForNerds) {
+                                    isLyricsFullscreen = false
+                                    isShowingLyrics = false
+                                    isShowingStatsForNerds = true
+                                } else {
+                                    isShowingStatsForNerds = !isShowingStatsForNerds
+                                }
+                            }
+                            PlayerPreferences.PlayerBottomAction.VolumeBoost ->
+                                boostDialogOpen = true
+                            PlayerPreferences.PlayerBottomAction.CanvasToggle ->
+                                enableCanvas = !enableCanvas
+                            PlayerPreferences.PlayerBottomAction.MoreOptions -> {
+                                mediaItem?.let {
+                                    menuState.display {
+                                        PlayerMenu(
+                                            onDismiss = menuState::hide,
+                                            mediaItem = it,
+                                            binder = activeBinder,
+                                            onShowSpeedDialog = { audioDialogOpen = true },
+                                            onShowNormalizationDialog = {
+                                                boostDialogOpen = true
+                                            }.takeIf { volumeNormalization }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (LocalIsExpressiveTheme.current && expressiveBottomBar) {
+                        ExpressiveActionButton(
+                            icon = iconRes,
+                            index = actionIndex,
+                            count = activeActions.size,
+                            active = isActive,
+                            activeColor = activeColor,
+                            onActiveColor = colorPalette.onAccent,
+                            idleContainer = baseTint.copy(alpha = 0.12f),
+                            idleContent = baseTint,
+                            onClick = onActionClick,
+                            modifier = Modifier
+                        )
+                    } else {
+                        IconButton(
+                            icon = iconRes,
+                            color = if (isActive) activeColor else baseTint,
+                            onClick = onActionClick,
+                            modifier = Modifier
+                                .padding(vertical = 8.dp)
+                                .size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         BackHandler(enabled = !isLandscapeMode && isShowingLyrics) {
             isLyricsFullscreen = false
             isShowingLyrics = false
@@ -1367,148 +1508,6 @@ fun Player(
                 )
             }
 
-            var sleepTimerDialogOpen by rememberSaveable { mutableStateOf(false) }
-            var sleepTimerMillisLeft by remember { mutableLongStateOf(0L) }
-
-            LaunchedEffect(binder, binder?.sleepTimerMillisLeft) {
-                binder?.sleepTimerMillisLeft?.collectLatest {
-                    sleepTimerMillisLeft = it ?: 0L
-                } ?: run { sleepTimerMillisLeft = 0L }
-            }
-
-            val activeActions = remember(playerBottomBarActions) {
-                parsePlayerBottomActions(playerBottomBarActions)
-            }
-            val launchEqualizer by rememberEqualizerLauncher(audioSessionId = { binder?.player?.audioSessionId ?: 0 })
-            val landscapeMode = isLandscape
-
-            val renderBottomActions: @Composable RowScope.(Color, () -> Unit) -> Unit = { baseTint, onAfterAction ->
-                val activeBinder = binder
-                if (activeBinder != null) {
-                    activeActions.forEachIndexed { actionIndex, bottomAction ->
-                        val isActive = when (bottomAction) {
-                            PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
-                            PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
-                            PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
-                            PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
-                            PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
-                            PlayerPreferences.PlayerBottomAction.CanvasToggle -> enableCanvas
-                            else -> false
-                        }
-                        val activeColor = if (bottomAction == PlayerPreferences.PlayerBottomAction.Like)
-                            colorPalette.favoritesIcon else colorPalette.accent
-                        val iconRes = when (bottomAction) {
-                            PlayerPreferences.PlayerBottomAction.Like ->
-                                if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
-                            else -> bottomAction.icon
-                        }
-                        val onActionClick: () -> Unit = {
-                            onAfterAction()
-                            when (bottomAction) {
-                                PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
-                                PlayerPreferences.PlayerBottomAction.Repeat ->
-                                    trackLoopEnabled = !trackLoopEnabled
-                                PlayerPreferences.PlayerBottomAction.Queue ->
-                                    playerBottomSheetState.expandSoft()
-                                PlayerPreferences.PlayerBottomAction.Shuffle ->
-                                    activeBinder.player.shuffleQueue()
-                                PlayerPreferences.PlayerBottomAction.Like ->
-                                    likedAt = if (likedAt == null) System.currentTimeMillis() else null
-                                PlayerPreferences.PlayerBottomAction.SleepTimer ->
-                                    sleepTimerDialogOpen = true
-                                PlayerPreferences.PlayerBottomAction.AudioSettings ->
-                                    audioDialogOpen = true
-                                PlayerPreferences.PlayerBottomAction.Equalizer ->
-                                    launchEqualizer()
-                                PlayerPreferences.PlayerBottomAction.Radio -> {
-                                    mediaItem?.let { item ->
-                                        activeBinder.stopRadio()
-                                        activeBinder.player.seamlessPlay(item)
-                                        activeBinder.setupRadio(
-                                            NavigationEndpoint.Endpoint.Watch(videoId = item.mediaId)
-                                        )
-                                    }
-                                }
-                                PlayerPreferences.PlayerBottomAction.Share -> {
-                                    mediaItem?.let { item ->
-                                        val sendIntent = Intent().apply {
-                                            this.action = Intent.ACTION_SEND
-                                            type = "text/plain"
-                                            putExtra(
-                                                Intent.EXTRA_TEXT,
-                                                "https://music.youtube.com/watch?v=${item.mediaId}"
-                                            )
-                                        }
-                                        context.startActivity(Intent.createChooser(sendIntent, null))
-                                    }
-                                }
-                                PlayerPreferences.PlayerBottomAction.PreCache -> {
-                                    mediaItem?.let { item ->
-                                        runCatching {
-                                            PrecacheService.scheduleCache(
-                                                context = context.applicationContext,
-                                                mediaItem = item
-                                            )
-                                        }
-                                    }
-                                }
-                                PlayerPreferences.PlayerBottomAction.StatsForNerds -> {
-                                    if (!landscapeMode && isShowingLyrics && !isShowingStatsForNerds) {
-                                        isLyricsFullscreen = false
-                                        isShowingLyrics = false
-                                        isShowingStatsForNerds = true
-                                    } else {
-                                        isShowingStatsForNerds = !isShowingStatsForNerds
-                                    }
-                                }
-                                PlayerPreferences.PlayerBottomAction.VolumeBoost ->
-                                    boostDialogOpen = true
-                                PlayerPreferences.PlayerBottomAction.CanvasToggle ->
-                                    enableCanvas = !enableCanvas
-                                PlayerPreferences.PlayerBottomAction.MoreOptions -> {
-                                    mediaItem?.let {
-                                        menuState.display {
-                                            PlayerMenu(
-                                                onDismiss = menuState::hide,
-                                                mediaItem = it,
-                                                binder = activeBinder,
-                                                onShowSpeedDialog = { audioDialogOpen = true },
-                                                onShowNormalizationDialog = {
-                                                    boostDialogOpen = true
-                                                }.takeIf { volumeNormalization }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (LocalIsExpressiveTheme.current && expressiveBottomBar) {
-                            ExpressiveActionButton(
-                                icon = iconRes,
-                                index = actionIndex,
-                                count = activeActions.size,
-                                active = isActive,
-                                activeColor = activeColor,
-                                onActiveColor = colorPalette.onAccent,
-                                idleContainer = baseTint.copy(alpha = 0.12f),
-                                idleContent = baseTint,
-                                onClick = onActionClick,
-                                modifier = Modifier
-                            )
-                        } else {
-                            IconButton(
-                                icon = iconRes,
-                                color = if (isActive) activeColor else baseTint,
-                                onClick = onActionClick,
-                                modifier = Modifier
-                                    .padding(vertical = 8.dp)
-                                    .size(22.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             if (isLandscape) {
                 LandscapePlayerContent(
                     binder = binder,
@@ -1903,8 +1902,8 @@ fun Player(
             }
 
             AnimatedVisibility(
-                visible = (!landscapeMode && !isTelevision) || !playerBottomSheetState.collapsed,
-                enter = if (landscapeMode) {
+                visible = (!isLandscapeMode && !isTelevision) || !playerBottomSheetState.collapsed,
+                enter = if (isLandscapeMode) {
                     slideInVertically(
                         animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
                         initialOffsetY = { it }
@@ -1913,7 +1912,7 @@ fun Player(
                     expandHorizontally(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)) +
                         fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing))
                 },
-                exit = if (landscapeMode) {
+                exit = if (isLandscapeMode) {
                     slideOutVertically(
                         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                         targetOffsetY = { it }

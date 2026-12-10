@@ -123,9 +123,9 @@ import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.android.utils.shuffleQueue
 import app.vitune.android.utils.thumbnail
+import app.vitune.android.ui.theme.LocalIsExpressiveTheme
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
-import app.vitune.core.ui.LocalIsExpressiveTheme
 import app.vitune.core.ui.LocalIsTelevision
 import app.vitune.core.ui.LocalTvMiniPlayerFocusRequester
 import app.vitune.core.ui.applyTvFocusHighlight
@@ -1067,8 +1067,7 @@ private fun LandscapeSongInfoPane(
             Spacer(Modifier.height(16.dp))
             PlayerLyricsLine(
                 mediaId = mediaItem.mediaId,
-                enabled = PlayerPreferences.playerLyricsLine,
-                horizontalAlignment = Alignment.Start,
+                enabled = PlayerPreferences.lyricsPlayerLine,
                 modifier = Modifier.fillMaxWidth()
             )
         }
