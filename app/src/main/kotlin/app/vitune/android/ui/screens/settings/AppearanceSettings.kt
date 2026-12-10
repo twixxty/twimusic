@@ -64,7 +64,7 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 onValueSelect = { themeMode = it },
                 valueText = { stringResource(it.displayNameRes) }
             )
-            AnimatedVisibility(visible = themeMode == ThemeMode.Material3Expressive) {
+            AnimatedVisibility(visible = themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
                 SettingsEntry(
                     title = stringResource(R.string.customize_expressive_elements),
                     text = stringResource(R.string.customize_expressive_elements_desc),
@@ -72,7 +72,7 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 )
             }
         }
-        if (showExpressiveElementsDialog && themeMode == ThemeMode.Material3Expressive) {
+        if (showExpressiveElementsDialog && themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
             ExpressiveElementsDialog(onDismiss = { showExpressiveElementsDialog = false })
         }
         SettingsGroup(title = stringResource(R.string.app_icon)) {
