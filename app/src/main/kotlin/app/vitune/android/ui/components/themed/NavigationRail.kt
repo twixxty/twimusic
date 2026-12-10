@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import app.vitune.android.ui.theme.LocalIsExpressiveNavRail
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -374,6 +376,15 @@ inline fun NavigationRail(
         }
 
         val tabFocusRequesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
+        val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
+
+        LaunchedEffect(isTelevision) {
+            if (isTelevision) {
+                tabFocusRequesters.getOrNull(tabIndex)?.let {
+                    runCatching { it.requestFocus() }
+                }
+            }
+        }
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -385,9 +396,14 @@ inline fun NavigationRail(
                 )
                 .focusProperties {
                     onEnter = {
-                        tabFocusRequesters.getOrNull(tabIndex) ?: FocusRequester.Default
+                        val target = tabFocusRequesters.getOrNull(tabIndex)
+                        if (target != null) {
+                            cancelFocusChange()
+                            runCatching { target.requestFocus() }
+                        }
                     }
                 }
+                .focusGroup()
         ) {
             val transition = updateTransition(targetState = tabIndex, label = "tabTransition")
 
