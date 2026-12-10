@@ -427,7 +427,7 @@ fun Player(
                     scaleX = androidx.compose.ui.util.lerp(if (isTelevision) 0.28f else 0.45f, 1f, p)
                     scaleY = androidx.compose.ui.util.lerp(if (isTelevision) 0.08f else 0.14f, 1f, p)
                     alpha = (p * 3f).coerceIn(0f, 1f)
-                    shape = RoundedCornerShape(morphCorner)
+                    this.shape = RoundedCornerShape(morphCorner)
                     clip = true
                 }
         } else {
