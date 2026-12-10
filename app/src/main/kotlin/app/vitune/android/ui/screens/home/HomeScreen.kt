@@ -28,6 +28,8 @@ import app.vitune.android.ui.screens.searchRoute
 import app.vitune.android.ui.screens.settingsRoute
 import app.vitune.compose.persist.PersistMapCleanup
 import app.vitune.compose.routing.Route0
+
+private var didResetLaunchSearchTab = false
 import app.vitune.compose.routing.RouteHandler
 
 private val moreMoodsRoute = Route0("moreMoodsRoute")
@@ -65,6 +67,12 @@ fun HomeScreen() {
             }
 
             Content {
+            if (!didResetLaunchSearchTab) {
+                didResetLaunchSearchTab = true
+                if (UIStatePreferences.homeScreenTabIndex == 7) {
+                    UIStatePreferences.homeScreenTabIndex = 0
+                }
+            }
             val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
             val activeTabIndex = if (!isTelevision && UIStatePreferences.homeScreenTabIndex == 7) {
                 0

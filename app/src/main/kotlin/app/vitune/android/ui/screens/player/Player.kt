@@ -1102,6 +1102,7 @@ fun Player(
                                     preferCover -> true
                                     isFullscreenArtworkStyle -> false
                                     showsEveryCanvas -> false
+                                    isLandscape || isTelevision -> !isWideStyle
                                     else -> aspectRatio in 0.82f..1.22f
                                 }
                                 isTallCanvasVideo = aspectRatio < 0.85f

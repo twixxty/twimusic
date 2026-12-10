@@ -30,6 +30,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.times
 import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.ui.modifiers.pressable
@@ -71,6 +74,8 @@ fun BottomSheetMenu(
 ) = BoxWithConstraints(modifier = modifier) {
     val windowInsets = LocalPlayerAwareWindowInsets.current
     val menuFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val view = LocalView.current
 
     val height = 0.8f * maxHeight
 
@@ -82,22 +87,43 @@ fun BottomSheetMenu(
         expandedBound = height
     )
 
+    var wasExpanded by remember { mutableStateOf(false) }
+    var wasDisplayed by remember { mutableStateOf(false) }
+
     BackHandler(enabled = state.isDisplayed) {
         state.hide()
     }
 
     LaunchedEffect(state.isDisplayed) {
         if (state.isDisplayed) {
+            wasDisplayed = true
+            wasExpanded = false
             bottomSheetState.expandSoft()
             delay(60L)
             runCatching { menuFocusRequester.requestFocus() }
         } else {
+            wasExpanded = false
             bottomSheetState.dismissSoft()
+            if (wasDisplayed) {
+                wasDisplayed = false
+                delay(60L)
+                if (!focusManager.moveFocus(FocusDirection.Enter)) {
+                    view.requestFocus()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(bottomSheetState.expanded) {
+        if (state.isDisplayed && bottomSheetState.expanded) {
+            wasExpanded = true
         }
     }
 
     LaunchedEffect(bottomSheetState.collapsed) {
-        if (bottomSheetState.collapsed) state.hide()
+        if (wasExpanded && bottomSheetState.collapsed) {
+            state.hide()
+        }
     }
 
     AnimatedVisibility(
