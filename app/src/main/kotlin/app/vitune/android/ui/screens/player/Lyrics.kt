@@ -953,16 +953,27 @@ fun Lyrics(
                                 useBlurEffect = PlayerPreferences.lyricsLineBlur,
                                 showTranslation = PlayerPreferences.lyricsShowTranslation,
                                 showPhonetic = PlayerPreferences.lyricsShowRomanization,
-                                anchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
-                                    LyricsAnchor.Fraction(0.46f)
-                                } else {
-                                    LyricsAnchor.Fixed(64.dp)
+                                anchor = when {
+                                    isLandscape && PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center ->
+                                        LyricsAnchor.Fraction(0.32f)
+                                    isLandscape ->
+                                        LyricsAnchor.Fixed(36.dp)
+                                    PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center ->
+                                        LyricsAnchor.Fraction(0.46f)
+                                    else ->
+                                        LyricsAnchor.Fixed(64.dp)
                                 },
-                                topFade = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
-                                    LyricsFade.Fraction(0.40f)
-                                } else {
-                                    LyricsFade.ToAnchor(16.dp)
+                                topFade = when {
+                                    isLandscape && PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center ->
+                                        LyricsFade.Fraction(0.24f)
+                                    isLandscape ->
+                                        LyricsFade.ToAnchor(12.dp)
+                                    PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center ->
+                                        LyricsFade.Fraction(0.40f)
+                                    else ->
+                                        LyricsFade.ToAnchor(16.dp)
                                 },
+                                bottomFade = if (isLandscape) LyricsFade.Fraction(0.18f) else LyricsFade.Fraction(0.5f),
                                 scrollChain = remember(PlayerPreferences.lyricsBouncyScroll) {
                                     if (PlayerPreferences.lyricsBouncyScroll) LyricsScrollChain() else null
                                 },
