@@ -393,6 +393,7 @@ fun Player(
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         .asPaddingValues()
     val isTelevision = LocalIsTelevision.current
+    val isLandscapeMode = isLandscape
 
     OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
 
@@ -678,7 +679,7 @@ fun Player(
 
         val activeLyricsShowing = if (isLandscape) isShowingLyricsInLandscape else isShowingLyrics
         val toggleActiveLyrics: () -> Unit = {
-            if (isLandscape) {
+            if (isLandscapeMode) {
                 isShowingLyricsInLandscape = !isShowingLyricsInLandscape
             } else {
                 if (isShowingLyrics) {
@@ -690,13 +691,13 @@ fun Player(
             }
         }
 
-        BackHandler(enabled = !isLandscape && isShowingLyrics) {
+        BackHandler(enabled = !isLandscapeMode && isShowingLyrics) {
             isLyricsFullscreen = false
             isShowingLyrics = false
         }
 
-        LaunchedEffect(isShowingLyrics, isLandscape) {
-            if (!isShowingLyrics || isLandscape) {
+        LaunchedEffect(isShowingLyrics, isLandscapeMode) {
+            if (!isShowingLyrics || isLandscapeMode) {
                 isLyricsFullscreen = false
             }
         }
@@ -845,8 +846,8 @@ fun Player(
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 FloatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
-            hero.miniProgress = if (isLandscape) ({ 0f }) else ({ (1f - layoutState.progress).coerceIn(0f, 1f) })
-            hero.miniRect = if (isLandscape) ({ null }) else ({
+            hero.miniProgress = if (isLandscapeMode) ({ 0f }) else ({ (1f - layoutState.progress).coerceIn(0f, 1f) })
+            hero.miniRect = if (isLandscapeMode) ({ null }) else ({
                 val room = (
                     layoutState.collapsedBound - heroBottomInset - FloatingPlayerMargin -
                         Dimensions.items.collapsedPlayerHeight
@@ -860,7 +861,7 @@ fun Player(
                     androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
                 }
             })
-            hero.miniShift = if (isLandscape) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
+            hero.miniShift = if (isLandscapeMode) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
             hero.miniRadius = {
                 with(heroDensity) {
                     if (PlayerPreferences.floatingMiniPlayer) {
@@ -1080,7 +1081,7 @@ fun Player(
                     mediaId = currentMedia.mediaId,
                     isDisplayed = true,
                     onDismiss = {
-                        if (isLandscape) {
+                        if (isLandscapeMode) {
                             isShowingLyricsInLandscape = false
                         } else {
                             isLyricsFullscreen = false
@@ -1159,7 +1160,7 @@ fun Player(
             // artwork has landed in the lyrics header. Landscape Bleed fades with canvasProgress.
             val fullscreenBgAlpha: () -> Float = {
                 if (isBleedHero) {
-                    if (isLandscape) {
+                    if (isLandscapeMode) {
                         canvasProgress.value
                     } else {
                         val span = if (isShowingLyrics) 0.6f else 0.03f
@@ -1169,7 +1170,7 @@ fun Player(
                     bleedPresence.value
                 }
             }
-            val canvasHiddenByLyrics by remember { derivedStateOf { !isLandscape && isShowingLyrics } }
+            val canvasHiddenByLyrics by remember { derivedStateOf { !isLandscapeMode && isShowingLyrics } }
 
             // The Bleed background is fully opaque, so while it is shown the (animated, shader
             // based) player background underneath would only burn GPU time: hide it, but keep it
