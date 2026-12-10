@@ -202,13 +202,15 @@ fun HomeSongs(
                                     }
                             )
                         } else Row(verticalAlignment = Alignment.CenterVertically) {
-                            HeaderIconButton(
-                                onClick = { searching = true },
-                                icon = R.drawable.search,
-                                color = colorPalette.text
-                            )
+                            if (!app.vitune.core.ui.LocalIsTelevision.current) {
+                                HeaderIconButton(
+                                    onClick = { searching = true },
+                                    icon = R.drawable.search,
+                                    color = colorPalette.text
+                                )
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
 
                             if (items.isNotEmpty()) BasicText(
                                 text = pluralStringResource(

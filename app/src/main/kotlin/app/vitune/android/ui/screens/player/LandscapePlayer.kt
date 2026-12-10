@@ -7,8 +7,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -121,12 +125,14 @@ import app.vitune.android.utils.shuffleQueue
 import app.vitune.android.utils.thumbnail
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
+import app.vitune.core.ui.LocalIsExpressiveTheme
 import app.vitune.core.ui.LocalIsTelevision
 import app.vitune.core.ui.LocalTvMiniPlayerFocusRequester
 import app.vitune.core.ui.applyTvFocusHighlight
 import app.vitune.core.ui.collapsedPlayerProgressBar
 import app.vitune.core.ui.favoritesIcon
 import app.vitune.core.ui.utils.px
+import app.vitune.core.ui.utils.roundedShape
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -338,6 +344,7 @@ internal fun LandscapePlayerContent(
     thumbnailContent: @Composable (Modifier, (() -> Unit)?) -> Unit,
     canvasContent: @Composable (Modifier, ((ImageBitmap?) -> Unit)?) -> Unit,
     lyricsContent: @Composable (Modifier) -> Unit,
+    bottomActionsContent: (@Composable RowScope.(() -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -747,10 +754,8 @@ internal fun LandscapePlayerContent(
                             }
                         } else if (media != null) {
                             LandscapeSongInfoPane(
-                                binder = binder,
                                 media = media,
-                                duration = duration,
-                                onShowLyrics = onToggleLyrics,
+                                mediaItem = mediaItem,
                                 onToggleControls = toggleControls,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -802,29 +807,18 @@ internal fun LandscapePlayerContent(
                 .padding(
                     start = sideHorizontalPadding + 16.dp,
                     end = sideHorizontalPadding + 16.dp,
-                    bottom = if (isTelevision) {
-                        systemPadding.calculateBottomPadding() + 20.dp
-                    } else {
-                        bottomCollapsedBound.coerceAtLeast(64.dp) + 8.dp
-                    }
+                    bottom = systemPadding.calculateBottomPadding() + 12.dp
                 )
                 .zIndex(5f)
         ) {
             if (binder != null && media != null) {
-                CompositionLocalProvider(LocalAppearance provides translucentAppearance) {
+                CompositionLocalProvider(LocalAppearance provides baseAppearance) {
                     LandscapeControlsPopupCard(
                         binder = binder,
                         media = media,
                         position = position,
                         shouldBePlaying = shouldBePlaying,
-                        likedAt = likedAt,
-                        setLikedAt = setLikedAt,
-                        trackLoopEnabled = trackLoopEnabled,
-                        onToggleTrackLoop = onToggleTrackLoop,
-                        isShowingLyricsInLandscape = isShowingLyricsInLandscape,
-                        onToggleLyrics = onToggleLyrics,
-                        onOpenQueue = onOpenQueue,
-                        onOpenMoreMenu = onOpenMoreMenu,
+                        bottomActionsContent = bottomActionsContent,
                         isTelevision = isTelevision,
                         playButtonFocusRequester = playButtonFocusRequester,
                         onInteraction = bumpInteraction
@@ -841,31 +835,70 @@ private fun LandscapeControlsPopupCard(
     media: UiMedia,
     position: Long,
     shouldBePlaying: Boolean,
-    likedAt: Long?,
-    setLikedAt: (Long?) -> Unit,
-    trackLoopEnabled: Boolean,
-    onToggleTrackLoop: () -> Unit,
-    isShowingLyricsInLandscape: Boolean,
-    onToggleLyrics: () -> Unit,
-    onOpenQueue: () -> Unit,
-    onOpenMoreMenu: () -> Unit,
+    bottomActionsContent: (@Composable RowScope.(() -> Unit) -> Unit)?,
     isTelevision: Boolean,
     playButtonFocusRequester: FocusRequester,
     onInteraction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val (colorPalette) = LocalAppearance.current
+    val isExpressive = LocalIsExpressiveTheme.current
     val isGuest = binder.listenTogether.isGuestPlaybackLocked
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(if (isExpressive) 28.dp else 20.dp)
     val cardBg = if (colorPalette.isDark) {
-        Color.Black.copy(alpha = 0.78f)
+        lerpColor(colorPalette.background0, colorPalette.background1, 0.9f)
     } else {
-        colorPalette.background1.copy(alpha = 0.94f)
+        colorPalette.background1
     }
-    val playCornerRadius by animateDpAsState(
-        targetValue = if (shouldBePlaying) 18.dp else 28.dp,
-        animationSpec = tween(durationMillis = 150),
+
+    val prevInteractionSource = remember { MutableInteractionSource() }
+    val playInteractionSource = remember { MutableInteractionSource() }
+    val nextInteractionSource = remember { MutableInteractionSource() }
+    val muteInteractionSource = remember { MutableInteractionSource() }
+    val prevPressed by prevInteractionSource.collectIsPressedAsState()
+    val playPressed by playInteractionSource.collectIsPressedAsState()
+    val nextPressed by nextInteractionSource.collectIsPressedAsState()
+    val mutePressed by muteInteractionSource.collectIsPressedAsState()
+
+    val bounceSpec = spring<Float>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
+    val radiusSpec = spring<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+
+    val playRadius by animateDpAsState(
+        targetValue = if (shouldBePlaying) 14.dp else 28.dp,
+        animationSpec = radiusSpec,
         label = "landscapePlayRadius"
+    )
+    val muteRadius by animateDpAsState(
+        targetValue = 28.dp,
+        animationSpec = radiusSpec,
+        label = "landscapeMuteRadius"
+    )
+    val prevWeight by animateFloatAsState(
+        targetValue = when {
+            prevPressed -> 0.42f
+            playPressed || nextPressed -> 0.25f
+            else -> 0.30f
+        },
+        animationSpec = bounceSpec,
+        label = "landscapePrevWeight"
+    )
+    val playWeight by animateFloatAsState(
+        targetValue = when {
+            playPressed -> 0.56f
+            prevPressed || nextPressed -> 0.36f
+            else -> 0.40f
+        },
+        animationSpec = bounceSpec,
+        label = "landscapePlayWeight"
+    )
+    val nextWeight by animateFloatAsState(
+        targetValue = when {
+            nextPressed -> 0.42f
+            playPressed || prevPressed -> 0.25f
+            else -> 0.30f
+        },
+        animationSpec = bounceSpec,
+        label = "landscapeNextWeight"
     )
 
     Column(
@@ -875,178 +908,122 @@ private fun LandscapeControlsPopupCard(
             .fillMaxWidth()
             .clip(cardShape)
             .background(cardBg)
-            .border(1.dp, colorPalette.text.copy(alpha = 0.14f), cardShape)
+            .border(1.dp, colorPalette.textDisabled.copy(alpha = 0.22f), cardShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onInteraction
             )
-            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
-        // Controls row ABOVE the SeekBar
+        // Material 3 Expressive transport row (SkipBack / Play-Pause / SkipForward)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isTelevision) 12.dp else 10.dp),
-            modifier = Modifier.fillMaxWidth()
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
         ) {
-            if (isTelevision) {
-                LandscapeControlActionIcon(
-                    iconRes = if (likedAt != null) R.drawable.heart else R.drawable.heart_outline,
-                    tint = if (likedAt != null) colorPalette.favoritesIcon else colorPalette.text,
-                    onClick = {
-                        onInteraction()
-                        setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
-                    }
-                )
-                LandscapeControlActionIcon(
-                    iconRes = R.drawable.repeat,
-                    tint = if (trackLoopEnabled) colorPalette.accent else colorPalette.textSecondary,
-                    onClick = {
-                        onInteraction()
-                        onToggleTrackLoop()
-                    }
-                )
-            } else {
-                LandscapeControlActionIcon(
-                    iconRes = if (likedAt != null) R.drawable.heart else R.drawable.heart_outline,
-                    tint = if (likedAt != null) colorPalette.favoritesIcon else colorPalette.text,
-                    onClick = {
-                        onInteraction()
-                        setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
-                    }
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-
             if (!isGuest) {
-                LandscapeControlActionIcon(
-                    iconRes = R.drawable.play_skip_back,
-                    tint = colorPalette.text,
-                    size = 44.dp,
-                    iconSize = 22.dp,
+                SkipButton(
+                    iconId = R.drawable.play_skip_back,
                     onClick = {
                         onInteraction()
                         binder.player.forceSeekToPrevious()
-                    }
-                )
-
-                Box(
-                    contentAlignment = Alignment.Center,
+                    },
+                    enabled = !isGuest,
+                    interactionSource = prevInteractionSource,
+                    shape = 28.dp.roundedShape,
+                    offsetOnPress = (-4).dp,
                     modifier = applyTvFocusHighlight(
                         modifier = Modifier
-                            .size(width = 76.dp, height = 50.dp)
-                            .focusRequester(playButtonFocusRequester),
-                        shape = RoundedCornerShape(playCornerRadius),
-                        focusedBorderColor = colorPalette.onAccent,
-                        scaleOnFocus = 1.08f
+                            .weight(prevWeight)
+                            .fillMaxHeight(),
+                        shape = 28.dp.roundedShape,
+                        scaleOnFocus = 1.04f
                     )
-                        .clip(RoundedCornerShape(playCornerRadius))
-                        .background(colorPalette.accent)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(),
-                            onClick = {
-                                onInteraction()
-                                if (shouldBePlaying) binder.player.pause()
-                                else {
-                                    if (binder.player.playbackState == Player.STATE_IDLE) binder.player.prepare()
-                                    binder.player.play()
-                                }
-                            }
-                        )
-                ) {
-                    AnimatedPlayPauseButton(
-                        playing = shouldBePlaying,
-                        color = colorPalette.onAccent,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                )
 
-                LandscapeControlActionIcon(
-                    iconRes = R.drawable.play_skip_forward,
-                    tint = colorPalette.text,
-                    size = 44.dp,
-                    iconSize = 22.dp,
+                ExpressivePlayButton(
+                    radius = playRadius,
+                    shouldBePlaying = shouldBePlaying,
+                    interactionSource = playInteractionSource,
+                    modifier = applyTvFocusHighlight(
+                        modifier = Modifier
+                            .weight(playWeight)
+                            .fillMaxHeight()
+                            .focusRequester(playButtonFocusRequester),
+                        shape = playRadius.roundedShape,
+                        focusedBorderColor = colorPalette.onAccent,
+                        scaleOnFocus = 1.04f
+                    )
+                )
+
+                SkipButton(
+                    iconId = R.drawable.play_skip_forward,
                     onClick = {
                         onInteraction()
                         binder.player.forceSeekToNext()
-                    }
+                    },
+                    enabled = !isGuest,
+                    interactionSource = nextInteractionSource,
+                    shape = 28.dp.roundedShape,
+                    offsetOnPress = 4.dp,
+                    modifier = applyTvFocusHighlight(
+                        modifier = Modifier
+                            .weight(nextWeight)
+                            .fillMaxHeight(),
+                        shape = 28.dp.roundedShape,
+                        scaleOnFocus = 1.04f
+                    )
                 )
             } else {
                 var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
-                Box(
-                    contentAlignment = Alignment.Center,
+                val muteWeight by animateFloatAsState(
+                    targetValue = if (mutePressed) 1.05f else 1f,
+                    animationSpec = bounceSpec,
+                    label = "landscapeMuteWeight"
+                )
+                ExpressiveMuteButton(
+                    radius = muteRadius,
+                    isMuted = isMuted,
+                    onClick = {
+                        onInteraction()
+                        if (binder.player.volume == 0f) {
+                            binder.player.volume = 1f
+                            isMuted = false
+                        } else {
+                            binder.player.volume = 0f
+                            isMuted = true
+                        }
+                    },
+                    interactionSource = muteInteractionSource,
+                    scale = muteWeight,
                     modifier = applyTvFocusHighlight(
                         modifier = Modifier
-                            .size(width = 76.dp, height = 50.dp)
+                            .fillMaxWidth()
+                            .fillMaxHeight()
                             .focusRequester(playButtonFocusRequester),
-                        shape = CircleShape,
+                        shape = muteRadius.roundedShape,
                         focusedBorderColor = colorPalette.onAccent,
-                        scaleOnFocus = 1.08f
+                        scaleOnFocus = 1.03f
                     )
-                        .clip(CircleShape)
-                        .background(colorPalette.accent)
-                        .clickable {
-                            onInteraction()
-                            if (binder.player.volume == 0f) {
-                                binder.player.volume = 1f
-                                isMuted = false
-                            } else {
-                                binder.player.volume = 0f
-                                isMuted = true
-                            }
-                        }
-                ) {
-                    Image(
-                        painter = painterResource(getAppIcon(if (isMuted) R.drawable.volume_mute else R.drawable.volume_up)),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(colorPalette.onAccent),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            LandscapeControlActionIcon(
-                iconRes = R.drawable.text,
-                tint = if (isShowingLyricsInLandscape) colorPalette.accent else colorPalette.textSecondary,
-                onClick = {
-                    onInteraction()
-                    onToggleLyrics()
-                }
-            )
-
-            if (isTelevision) {
-                LandscapeControlActionIcon(
-                    iconRes = R.drawable.shuffle,
-                    tint = colorPalette.textSecondary,
-                    onClick = {
-                        onInteraction()
-                        binder.player.shuffleQueue()
-                    }
-                )
-                LandscapeControlActionIcon(
-                    iconRes = R.drawable.playlist,
-                    tint = colorPalette.text,
-                    onClick = {
-                        onInteraction()
-                        onOpenQueue()
-                    }
-                )
-                LandscapeControlActionIcon(
-                    iconRes = R.drawable.ellipsis_horizontal,
-                    tint = colorPalette.text,
-                    onClick = {
-                        onInteraction()
-                        onOpenMoreMenu()
-                    }
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        if (bottomActionsContent != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                bottomActionsContent(onInteraction)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
 
         // SeekBar AT THE BOTTOM of the controls overlay
         SeekBar(
@@ -1063,75 +1040,16 @@ private fun LandscapeControlsPopupCard(
 }
 
 @Composable
-private fun LandscapeControlActionIcon(
-    iconRes: Int,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    iconSize: Dp = 20.dp
-) {
-    val (colorPalette) = LocalAppearance.current
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = applyTvFocusHighlight(
-            modifier = modifier.size(size),
-            shape = CircleShape,
-            scaleOnFocus = 1.1f
-        )
-            .clip(CircleShape)
-            .background(colorPalette.background1)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(),
-                onClick = onClick
-            )
-    ) {
-        Image(
-            painter = painterResource(getAppIcon(iconRes)),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(tint),
-            modifier = Modifier.size(iconSize)
-        )
-    }
-}
-
-@OptIn(UnstableApi::class, ExperimentalLayoutApi::class)
-@Composable
 private fun LandscapeSongInfoPane(
-    binder: PlayerService.Binder?,
     media: UiMedia,
-    duration: Long,
-    onShowLyrics: () -> Unit,
+    mediaItem: MediaItem?,
     onToggleControls: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
-    val context = LocalContext.current
-
-    var albumInfo by remember(media.id) { mutableStateOf<Info?>(null) }
-    var format by remember(media.id) { mutableStateOf<Format?>(null) }
-    var cachedBytes by remember(binder, media.id) {
-        mutableLongStateOf(binder?.cache?.getCachedBytes(media.id, 0, -1) ?: 0L)
-    }
-
-    LaunchedEffect(media.id) {
-        albumInfo = withContext(Dispatchers.IO) {
-            Database.songAlbumInfo(media.id)
-        }
-    }
-
-    LaunchedEffect(media.id) {
-        Database.format(media.id).distinctUntilChanged().collectLatest { current ->
-            if (current != null) format = current
-        }
-    }
-
     Column(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start,
         modifier = modifier
-            .verticalScroll(rememberScrollState())
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1145,101 +1063,14 @@ private fun LandscapeSongInfoPane(
             modifier = Modifier.fillMaxWidth()
         )
 
-        val resolvedAlbum = albumInfo?.name?.takeIf { it.isNotBlank() }
-        if (resolvedAlbum != null) {
-            Spacer(Modifier.height(10.dp))
-            FadingRow(modifier = Modifier.fillMaxWidth()) {
-                BasicText(
-                    text = resolvedAlbum,
-                    style = typography.s.medium.color(colorPalette.textSecondary),
-                    maxLines = 1,
-                    modifier = applyTvFocusHighlight(
-                        modifier = Modifier,
-                        shape = RoundedCornerShape(8.dp)
-                    ).clickable(enabled = albumInfo?.id != null) {
-                        albumInfo?.id?.let { albumRoute.global(it) }
-                    }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (duration != C.TIME_UNSET && duration > 0L) {
-                InfoStatChip(
-                    label = stringResource(R.string.duration),
-                    value = formatAsDuration(duration)
-                )
-            }
-            format?.bitrate?.takeIf { it > 0L }?.let { rate ->
-                InfoStatChip(
-                    label = stringResource(R.string.bitrate),
-                    value = stringResource(R.string.format_kbps, rate / 1000)
-                )
-            }
-            format?.contentLength?.takeIf { it > 0L }?.let { sizeBytes ->
-                InfoStatChip(
-                    label = stringResource(R.string.size),
-                    value = Formatter.formatShortFileSize(context, sizeBytes)
-                )
-            }
-            if (cachedBytes > 0L) {
-                val pct = format?.contentLength?.takeIf { it > 0L }?.let {
-                    " (${(cachedBytes.toFloat() / it * 100).roundToInt()}%)"
-                }.orEmpty()
-                InfoStatChip(
-                    label = stringResource(R.string.cached),
-                    value = Formatter.formatShortFileSize(context, cachedBytes) + pct
-                )
-            }
-            format?.loudnessDb?.let { db ->
-                InfoStatChip(
-                    label = stringResource(R.string.loudness),
-                    value = stringResource(R.string.format_db, "%.2f".format(db))
-                )
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        SecondaryTextButton(
-            text = stringResource(R.string.lyrics),
-            onClick = onShowLyrics,
-            modifier = applyTvFocusHighlight(
-                modifier = Modifier,
-                shape = RoundedCornerShape(16.dp)
+        if (mediaItem != null) {
+            Spacer(Modifier.height(16.dp))
+            PlayerLyricsLine(
+                mediaId = mediaItem.mediaId,
+                enabled = PlayerPreferences.playerLyricsLine,
+                horizontalAlignment = Alignment.Start,
+                modifier = Modifier.fillMaxWidth()
             )
-        )
-    }
-}
-
-@Composable
-private fun InfoStatChip(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    val (colorPalette, typography) = LocalAppearance.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(colorPalette.background1)
-            .border(1.dp, colorPalette.textDisabled.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-    ) {
-        BasicText(
-            text = label,
-            style = typography.xxs.semiBold.color(colorPalette.textSecondary)
-        )
-        BasicText(
-            text = value,
-            style = typography.xs.bold.color(colorPalette.text)
-        )
+        }
     }
 }

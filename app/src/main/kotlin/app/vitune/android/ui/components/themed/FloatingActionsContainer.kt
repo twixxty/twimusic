@@ -146,24 +146,28 @@ private fun BoxScope.FloatingActions(
     @DrawableRes scrollIcon: Int? = R.drawable.chevron_up,
     onClick: (() -> Unit)? = null
 ) {
+    val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
+    val effectiveIcon = if (isTelevision && icon == R.drawable.search) null else icon
+    val effectiveOnClick = if (isTelevision && icon == R.drawable.search) null else onClick
+
     if (LocalIsExpressiveTheme.current) ExpressiveFloatingActions(
         state = state,
         insets = insets,
         modifier = modifier,
         onScrollToTop = onScrollToTop,
         reverse = reverse,
-        icon = icon,
+        icon = effectiveIcon,
         scrollIcon = scrollIcon,
-        onClick = onClick
+        onClick = effectiveOnClick
     ) else LegacyFloatingActions(
         state = state,
         insets = insets,
         modifier = modifier,
         onScrollToTop = onScrollToTop,
         reverse = reverse,
-        icon = icon,
+        icon = effectiveIcon,
         scrollIcon = scrollIcon,
-        onClick = onClick
+        onClick = effectiveOnClick
     )
 }
 

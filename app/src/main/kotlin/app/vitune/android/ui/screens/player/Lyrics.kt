@@ -840,7 +840,7 @@ fun Lyrics(
                                         BasicText(
                                             text = romanText.orEmpty(),
                                             style = TextStyle(
-                                                fontSize = 14.sp,
+                                                fontSize = if (isLandscape) 12.sp else 14.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = subColor,
                                                 textAlign = TextAlign.Center,
@@ -852,7 +852,7 @@ fun Lyrics(
                                     BasicText(
                                         text = entry.text,
                                         style = TextStyle(
-                                            fontSize = 20.sp,
+                                            fontSize = if (isLandscape) 17.sp else 20.sp,
                                             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                             color = textColor,
                                             textAlign = TextAlign.Center,
@@ -863,7 +863,7 @@ fun Lyrics(
                                         BasicText(
                                             text = translatedText.orEmpty(),
                                             style = TextStyle(
-                                                fontSize = 15.sp,
+                                                fontSize = if (isLandscape) 13.sp else 15.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = subColor,
                                                 textAlign = TextAlign.Center,
@@ -925,6 +925,30 @@ fun Lyrics(
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize(),
+                                normalLineTextStyle = lyricsTextStyle.copy(
+                                    fontSize = if (isLandscape) 24.sp else 34.sp,
+                                    lineHeight = if (isLandscape) 31.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                                    fontWeight = FontWeight.Bold,
+                                    textMotion = androidx.compose.ui.text.style.TextMotion.Animated
+                                ),
+                                translationTextStyle = lyricsTextStyle.copy(
+                                    fontSize = if (isLandscape) 14.sp else 18.sp,
+                                    lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                                    fontWeight = FontWeight.Bold,
+                                    textMotion = androidx.compose.ui.text.style.TextMotion.Animated
+                                ),
+                                accompanimentLineTextStyle = lyricsTextStyle.copy(
+                                    fontSize = if (isLandscape) 17.sp else 22.sp,
+                                    lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                                    fontWeight = FontWeight.Bold,
+                                    textMotion = androidx.compose.ui.text.style.TextMotion.Animated
+                                ),
+                                phoneticTextStyle = lyricsTextStyle.copy(
+                                    fontSize = if (isLandscape) 14.sp else 18.sp,
+                                    lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textMotion = androidx.compose.ui.text.style.TextMotion.Static
+                                ),
                                 textColor = colorPalette.text,
                                 useBlurEffect = PlayerPreferences.lyricsLineBlur,
                                 showTranslation = PlayerPreferences.lyricsShowTranslation,
@@ -1019,9 +1043,9 @@ fun Lyrics(
                         BasicText(
                             text = plainBody,
                             style = TextStyle(
-                                fontSize = 20.sp,
+                                fontSize = if (isLandscape) 17.sp else 20.sp,
                                 fontWeight = FontWeight.Bold,
-                                lineHeight = 28.sp,
+                                lineHeight = if (isLandscape) 24.sp else 28.sp,
                                 letterSpacing = (-0.5).sp,
                                 textAlign = plainAlign,
                                 color = colorPalette.onOverlay,
