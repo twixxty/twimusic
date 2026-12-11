@@ -303,8 +303,15 @@ object LrcRedLyricsProvider : LyricsProvider {
                     }
                 }
                 
-                buildLine(fgPieces, false)
-                buildLine(bgPieces, true)
+                val fgStart = fgPieces.firstOrNull()?.first ?: Long.MAX_VALUE
+                val bgStart = bgPieces.firstOrNull()?.first ?: Long.MAX_VALUE
+                if (bgStart <= fgStart) {
+                    buildLine(bgPieces, true)
+                    buildLine(fgPieces, false)
+                } else {
+                    buildLine(fgPieces, false)
+                    buildLine(bgPieces, true)
+                }
             }
         }.entries.sortedBy { it.key }
         
