@@ -487,6 +487,9 @@ object LyricsUtils {
             unescapedLyrics
         } else {
             decodeHtmlEntities(unescapedLyrics)
+                .lines()
+                .filterNot { INLINE_META_LINE_REGEX.matches(it.trim()) }
+                .joinToString("\n")
         }
 
         val mlxLines = try {
@@ -498,7 +501,7 @@ object LyricsUtils {
 
         val result = ArrayList<LyricsEntry>(mlxLines.size)
         for (entry in mlxLines) {
-            val mainWords = entry.words
+            val rawMainWords = entry.words
                 ?.let { list ->
                     if (entry.isBackground) list else list.filter { !it.isBackground }
                 }
@@ -512,11 +515,22 @@ object LyricsUtils {
                 ?.map { WordTimestamp(it.text, it.startTime, it.endTime, it.hasTrailingSpace) }
                 ?.takeIf { it.isNotEmpty() }
 
-            if (entry.text.isNotBlank() || mainWords != null || entry.isBackground) {
+            if (entry.text.isNotBlank() || rawMainWords != null || entry.isBackground) {
+                val (cleanText, cleanWords) = if (entry.isBackground) {
+                    stripOuterParentheses(entry.text, rawMainWords)
+                } else {
+                    entry.text to rawMainWords
+                }
+                val entryTime = if (entry.isBackground) {
+                    cleanWords?.firstOrNull()?.let { (it.startTime * 1000).toLong() }
+                        ?.takeIf { it < entry.time } ?: entry.time
+                } else {
+                    entry.time
+                }
                 val mainEntry = LyricsEntry(
-                    time = entry.time,
-                    text = entry.text,
-                    words = mainWords,
+                    time = entryTime,
+                    text = cleanText,
+                    words = cleanWords,
                     agent = entry.agent,
                     isBackground = entry.isBackground,
                 )
@@ -533,15 +547,16 @@ object LyricsUtils {
             }
 
             if (!entry.isBackground && !entry.backgroundText.isNullOrBlank()) {
-                val bgWords = entry.words
+                val rawBgWords = entry.words
                     ?.filter { it.isBackground }
                     ?.map { WordTimestamp(it.text, it.startTime, it.endTime, it.hasTrailingSpace) }
                     ?.takeIf { it.isNotEmpty() }
-                val bgTime = bgWords?.firstOrNull()?.let { (it.startTime * 1000).toLong() } ?: entry.time
+                val (cleanBgText, cleanBgWords) = stripOuterParentheses(entry.backgroundText, rawBgWords)
+                val bgTime = cleanBgWords?.firstOrNull()?.let { (it.startTime * 1000).toLong() } ?: entry.time
                 val bgEntry = LyricsEntry(
                     time = bgTime,
-                    text = entry.backgroundText,
-                    words = bgWords,
+                    text = cleanBgText,
+                    words = cleanBgWords,
                     agent = entry.agent,
                     isBackground = true,
                 )
@@ -552,6 +567,38 @@ object LyricsUtils {
             }
         }
         return result.sorted()
+    }
+
+    private fun stripOuterParentheses(
+        text: String,
+        words: List<WordTimestamp>?,
+    ): Pair<String, List<WordTimestamp>?> {
+        val trimmed = text.trim()
+        if (!trimmed.startsWith('(') || !trimmed.endsWith(')') || trimmed.length < 2) {
+            return text to words
+        }
+        val cleanText = trimmed.substring(1, trimmed.length - 1).trim()
+        if (words.isNullOrEmpty()) return cleanText to words
+
+        val updated = words.toMutableList()
+        if (updated.isNotEmpty()) {
+            val first = updated[0]
+            if (first.text.startsWith('(')) {
+                val stripped = first.text.removePrefix("(")
+                if (stripped.isEmpty()) updated.removeAt(0)
+                else updated[0] = first.copy(text = stripped)
+            }
+        }
+        if (updated.isNotEmpty()) {
+            val lastIdx = updated.lastIndex
+            val last = updated[lastIdx]
+            if (last.text.endsWith(')')) {
+                val stripped = last.text.removeSuffix(")")
+                if (stripped.isEmpty()) updated.removeAt(lastIdx)
+                else updated[lastIdx] = last.copy(text = stripped)
+            }
+        }
+        return cleanText to updated.takeIf { it.isNotEmpty() }
     }
 
     fun parseMlxDocument(lyrics: String): MlxDocument? {

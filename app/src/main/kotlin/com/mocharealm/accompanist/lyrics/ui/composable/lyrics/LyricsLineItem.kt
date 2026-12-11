@@ -1,5 +1,9 @@
 package com.mocharealm.accompanist.lyrics.ui.composable.lyrics
 
+import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsVisualLayer
+import com.mocharealm.accompanist.lyrics.ui.internal.effects.LocalLyricsLineBlur
+import com.mocharealm.accompanist.lyrics.ui.internal.effects.tileBlurActive
+
 import android.os.Build
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -14,21 +18,33 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.vitune.android.preferences.PlayerPreferences
-import com.mocharealm.accompanist.lyrics.ui.internal.effects.LocalLyricsLineBlur
-import com.mocharealm.accompanist.lyrics.ui.internal.effects.LyricsFocusBlurEffects
-import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsVisualLayer
-import com.mocharealm.accompanist.lyrics.ui.internal.effects.tileBlurActive
-import kotlin.math.roundToInt
 
-private const val MAX_BLUR_DP = 14f
+/** Upper bound of the blur radius in dp, so far-away lines stay a soft shape instead of vanishing. */
+private const val MAX_BLUR_DP = 6f
+
+private val blurEffectCache = java.util.concurrent.ConcurrentHashMap<Int, BlurEffect>()
+
+private fun cachedBlurEffect(radiusPx: Float): BlurEffect? {
+    // Quantize blur radius to 3px buckets and reuse BlurEffect instances so mobile GPUs
+    // don't rebuild Skia RenderNode blur passes on every animation frame.
+    val bucket = (radiusPx / 3f).let { kotlin.math.round(it).toInt() }
+    if (bucket <= 0) return null
+    return blurEffectCache.getOrPut(bucket) {
+        val quantized = bucket * 3f
+        BlurEffect(quantized, quantized, TileMode.Decal)
+    }
+}
+
 
 @Composable
 fun LyricsLineItem(
@@ -45,7 +61,7 @@ fun LyricsLineItem(
     isInteractive: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val scaleState by
+    val scaleState =
         animateFloatAsState(
             targetValue = if (isFocused) 1f else 0.98f,
             animationSpec =
@@ -57,12 +73,14 @@ fun LyricsLineItem(
             label = "scale",
         )
 
-    val alphaState by
+    val alphaState =
         animateFloatAsState(
             targetValue = if (isFocused) activeAlpha else inactiveAlpha,
             label = "alpha",
         )
 
+    // blurRadius() is expressed in dp. It used to be applied as raw pixels, which on a 3x phone is
+    // a third of the intended strength - the blur was technically on but practically invisible.
     val density = LocalDensity.current.density
     val currentBlurRadius by rememberUpdatedState(blurRadius)
     val blurPx: () -> Float =
@@ -73,16 +91,12 @@ fun LyricsLineItem(
                     .coerceIn(0f, MAX_BLUR_DP) * density
             }
         }
-
     Box(
         modifier =
-            modifier.fillMaxWidth().lyricsVisualLayer(observePaint = {
-                alphaState
-                blurRadius()
-            }) {
-                scaleX = scaleState
-                scaleY = scaleState
-                alpha = alphaState
+            modifier.fillMaxWidth().lyricsVisualLayer(observePaint = {}) {
+                scaleX = scaleState.value
+                scaleY = scaleState.value
+                alpha = alphaState.value
                 transformOrigin = TransformOrigin(if (isCentered) 0.5f else if (isRightAligned) 1f else 0f, 1f)
                 this.blendMode = blendMode
                 compositingStrategy = CompositingStrategy.Auto
@@ -96,8 +110,7 @@ fun LyricsLineItem(
                         !PlayerPreferences.lyricsOptimizedAndroid12
                     ) {
                         val radius = blurPx()
-                        if (radius <= 0.5f) null
-                        else LyricsFocusBlurEffects[radius.roundToInt().coerceIn(1, 64)]
+                        if (radius <= 0.5f) null else cachedBlurEffect(radius)
                     } else null
             }
     ) {

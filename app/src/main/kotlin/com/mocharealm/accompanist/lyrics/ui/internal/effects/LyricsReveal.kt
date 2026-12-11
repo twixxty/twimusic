@@ -5,13 +5,29 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.constrainHeight
 import kotlin.math.roundToInt
+
+private val revealBlurCache = HashMap<Float, Array<RenderEffect?>>()
+
+/**
+ * Reveal blur only depends on screen density, so all lines share one set of 64 effects. Previously
+ * every line (and every translation / phonetic caption) built its own on first composition.
+ */
+private fun revealBlurEffects(density: Float): Array<RenderEffect?> =
+    synchronized(revealBlurCache) {
+        revealBlurCache.getOrPut(density) {
+            val steps = Array<RenderEffect?>(17) { step ->
+                if (step == 0) null
+                else BlurEffect(8f * density * step / 16f, 8f * density * step / 16f, TileMode.Decal)
+            }
+            Array(65) { i -> steps[(i + 2) / 4] }
+        }
+    }
 
 /** Captions own their transition lifetime independently of playback follow requests. */
 internal class LyricsCaptionTransitions {
@@ -30,8 +46,8 @@ internal fun LyricsReveal(
     origin: TransformOrigin = TransformOrigin.Center,
     content: @Composable () -> Unit,
 ) {
-    val density = LocalDensity.current.density
-    val blur = remember(density) { lyricsRevealBlurEffects(density) }
+    val density = LocalDensity.current
+    val blur = remember(density) { revealBlurEffects(density.density) }
     val visibility = remember { MutableTransitionState(if (animateInitial) false else visible) }
     visibility.targetState = visible
     val captionTransitions = LocalLyricsCaptionTransitions.current
@@ -46,7 +62,6 @@ internal fun LyricsReveal(
         transition.animateFloat(transitionSpec = { LyricsRevealSpring }, label = "lyricsReveal") {
             if (it) 1f else 0f
         }
-    val shouldDraw = remember(progress) { derivedStateOf { progress.value > 0f } }
     // Retain the fixed-size content until this same progress has completely settled.
     // Height and effects share one spring, including interrupted/reversed transitions.
     if (keepContent || visibility.currentState || visibility.targetState) {
@@ -88,9 +103,8 @@ internal fun LyricsReveal(
                     scaleX = revealScale(value)
                     scaleY = scaleX
                     alpha = revealAlpha(value)
-                    renderEffect = if (value > 0f) blur[revealBlurIndex(value)] else null
+                    renderEffect = blur[revealBlurIndex(value)]
                 }
-                .drawWithContent { if (shouldDraw.value) drawContent() }
         ) {
             content()
         }
