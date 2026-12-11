@@ -12,12 +12,12 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.nativePaint
 
-internal actual fun createGlyphShader(image: ImageBitmap): Shader =
+internal fun createGlyphShader(image: ImageBitmap): Shader =
     BitmapShader(image.asAndroidBitmap(), TileMode.CLAMP, TileMode.CLAMP).apply {
         if (Build.VERSION.SDK_INT >= 33) filterMode = BitmapShader.FILTER_MODE_LINEAR
     }
 
-internal actual fun createGlyphBatch(): GlyphBatch? =
+internal fun createGlyphBatch(): GlyphBatch? =
     if (Build.VERSION.SDK_INT >= 29) AndroidVerticesGlyphBatch() else null
 
 @TargetApi(29)

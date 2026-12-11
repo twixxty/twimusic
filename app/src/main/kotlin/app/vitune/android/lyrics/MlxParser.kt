@@ -79,7 +79,7 @@ object MlxParser {
                     ?.lowercase()
             if (section != null && section in SECTION_NAMES) {
                 current = section
-                val _ = sections.getOrPut(current) { mutableListOf() }
+                sections.getOrPut(current) { mutableListOf() }
             } else if (current.isNotEmpty()) {
                 sections[current]?.add(rawLine)
             }
@@ -170,13 +170,13 @@ object MlxParser {
             song = song,
             agents =
                 finalLines.mapNotNull { it.agent }.distinct().associateWith { id ->
-                    agents[id] ?: AgentInfo(
+                    agents[id] ?: MlxAgentInfo(
                         id = id,
                         type =
                             when {
-                                id == "v1000" || id.startsWith("g") -> AgentType.GROUP
-                                id == "v2000" || id.startsWith("o") -> AgentType.OTHER
-                                else -> AgentType.PERSON
+                                id == "v1000" || id.startsWith("g") -> MlxAgentType.GROUP
+                                id == "v2000" || id.startsWith("o") -> MlxAgentType.OTHER
+                                else -> MlxAgentType.PERSON
                             },
                     )
                 } + agents,
@@ -241,7 +241,7 @@ object MlxParser {
             appendLine("[translatedLyrics]")
             lines.forEachIndexed { index, line ->
                 append('[')
-                append(MlxBuilder.formatMs(line.time))
+                append(java.lang.String.format(java.util.Locale.US, "%02d:%02d.%03d", line.time / 60_000L, (line.time % 60_000L) / 1_000L, line.time % 1_000L))
                 append(']')
                 appendLine(translations[index].orEmpty())
             }
@@ -337,8 +337,8 @@ object MlxParser {
     private fun parseAgents(
         lines: List<String>,
         colors: Map<String, String> = emptyMap(),
-    ): Map<String, AgentInfo> {
-        val result = mutableMapOf<String, AgentInfo>()
+    ): Map<String, MlxAgentInfo> {
+        val result = mutableMapOf<String, MlxAgentInfo>()
         for (rawLine in lines) {
             val trimmed = rawLine.trim()
             if (trimmed.isBlank() || trimmed.startsWith("//")) continue
@@ -347,9 +347,9 @@ object MlxParser {
             val value = trimmed.substring(eq + 1).trim()
             val parts = value.split(",", limit = 2)
             result[id] =
-                AgentInfo(
+                MlxAgentInfo(
                     id = id,
-                    type = AgentType.fromString(parts[0]),
+                    type = MlxAgentType.fromString(parts[0]),
                     name = parts.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() },
                     color = colors[id]?.takeIf { it.isNotBlank() },
                 )
@@ -359,7 +359,7 @@ object MlxParser {
 
     private fun parseLyricsSection(
         lines: List<String>,
-        agents: Map<String, AgentInfo>,
+        agents: Map<String, MlxAgentInfo>,
         outSongParts: MutableList<MlxSongPart>? = null,
     ): List<MlxLyricsEntry> {
         val joinedLines = mutableListOf<String>()
