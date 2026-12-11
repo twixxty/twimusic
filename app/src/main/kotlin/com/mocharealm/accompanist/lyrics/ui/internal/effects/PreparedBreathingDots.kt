@@ -2,11 +2,14 @@ package com.mocharealm.accompanist.lyrics.ui.internal.effects
 
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
+
+private val GapEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
 /** Static phase boundaries ported from feature-text-engine renderer/draw.rs. */
 internal class PreparedBreathingDots(
@@ -30,11 +33,13 @@ internal class PreparedBreathingDots(
     private val breathingDuration = (dipStart - enterEnd).coerceAtLeast(0f)
     private val hasBreathing = breathingDuration > 16f
     private val halfCycles =
-        (breathingDuration / 1000f).roundToInt().coerceAtLeast(1).let {
+        (breathingDuration / 1500f).roundToInt().coerceAtLeast(1).let {
             if (it % 2 == 0) it + 1 else it
         }
     private val period = 2f * breathingDuration / halfCycles
     private val dotSpan = (exitStart - enterEnd).coerceAtLeast(1f) / number
+    private val hideFadeStart = dipStart + 500f * factor
+    private val hideFadeDuration = (200f * factor).coerceAtLeast(1f)
 
     fun elapsed(timeMs: Int) = (timeMs.toLong() - start).toFloat()
 
@@ -45,23 +50,24 @@ internal class PreparedBreathingDots(
             hasBreathing && time < dipStart ->
                 0.9f - 0.1f * cos((time - enterEnd) / period * 2f * PI.toFloat())
             time < dipStart -> 1f
-            time < stillStart ->
-                0.8f +
-                    0.2f *
-                        cos(
-                            ((time - dipStart) / (stillStart - dipStart).coerceAtLeast(0.000001f))
-                                .coerceIn(0f, 1f) * 2f * PI.toFloat()
-                        )
-            time < exitStart -> 1f
-            else -> smooth((duration - time) / (duration - exitStart).coerceAtLeast(0.000001f))
+            time < stillStart -> {
+                val t = ((time - dipStart) / (stillStart - dipStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f)
+                val eased = GapEase.transform(t)
+                1f + 0.2f * eased
+            }
+            time < exitStart -> 1.2f
+            else -> {
+                val t = ((time - exitStart) / (duration - exitStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f)
+                1.2f * (1f - GapEase.transform(t))
+            }
         }
 
     fun alpha(time: Float): Float =
         when {
             !valid -> 0f
             time < enterEnd -> smooth(time / enterEnd)
-            time < exitStart -> 1f
-            else -> smooth((duration - time) / (duration - exitStart).coerceAtLeast(0.000001f))
+            time < hideFadeStart -> 1f
+            else -> 1f - GapEase.transform(((time - hideFadeStart) / hideFadeDuration).coerceIn(0f, 1f))
         }
 
     fun dotAlpha(index: Int, time: Float) =

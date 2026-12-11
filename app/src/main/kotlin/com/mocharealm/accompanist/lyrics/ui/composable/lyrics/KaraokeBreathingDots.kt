@@ -19,10 +19,10 @@ data class KaraokeBreathingDotsDefaults(
     val number: Int = 3,
     val size: Dp = 16.dp,
     val margin: Dp = 12.dp,
-    val enterDurationMs: Int = 350,
-    val preExitStillDuration: Int = 180,
-    val preExitDipAndRiseDuration: Int = 600,
-    val exitDurationMs: Int = 200,
+    val enterDurationMs: Int = 3000,
+    val preExitStillDuration: Int = 0,
+    val preExitDipAndRiseDuration: Int = 280,
+    val exitDurationMs: Int = 520,
     val breathingDotsColor: Color = Color.White,
 )
 
