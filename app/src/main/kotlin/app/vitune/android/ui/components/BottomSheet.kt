@@ -347,6 +347,7 @@ internal constructor(
     }
 
     private fun expand(velocity: Float = 0f, spec: AnimationSpec<Dp> = sheetSpring(speed = kotlin.math.abs(velocity))) {
+        app.vitune.core.ui.TvKeyGuard.focusMovedWhileHeld()
         onAnchorChanged(Anchor.Expanded)
         deferAnimateTo(expandedBound, spec, velocity)
     }

@@ -21,6 +21,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -47,6 +48,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -182,6 +184,9 @@ class MainViewModel : ViewModel() {
 }
 
 class MainActivity : ComponentActivity(), MonetColorsChangedListener {
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        if (app.vitune.core.ui.TvKeyGuard.consume(event)) true else super.dispatchKeyEvent(event)
+
     private val vm: MainViewModel by viewModels()
 
     private val serviceConnection = object : ServiceConnection {
@@ -460,7 +465,23 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 ) {
                     val isDownloading by downloadState.collectAsState()
 
-                    HomeScreen()
+                    val homeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    val playerFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    val menuStateForFocus = app.vitune.android.ui.components.LocalMenuState.current
+                    androidx.compose.runtime.SideEffect {
+                        menuStateForFocus.focusOwners.clear()
+                        menuStateForFocus.focusOwners.add(playerFocus)
+                        menuStateForFocus.focusOwners.add(homeFocus)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .focusRequester(homeFocus)
+                            .focusGroup()
+                    ) {
+                        HomeScreen()
+                    }
 
                     val pendingSuggest = vm.binder?.pendingSuggestMediaItem
                     if (pendingSuggest != null) {
@@ -502,7 +523,10 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     ) {
                         Player(
                             layoutState = playerBottomSheetState,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .focusRequester(playerFocus)
+                                .focusGroup()
                         )
                     }
 

@@ -58,7 +58,25 @@ class MenuState {
     var content by mutableStateOf<@Composable () -> Unit>({})
         private set
 
+    /** Focus groups of the screens below the menu; the focused item is remembered across it. */
+    val focusOwners = mutableListOf<FocusRequester>()
+    private var savedOwner: FocusRequester? = null
+
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    fun saveFocus() {
+        savedOwner = focusOwners.firstOrNull { runCatching { it.saveFocusedChild() }.getOrDefault(false) }
+    }
+
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    fun restoreFocus(): Boolean {
+        val owner = savedOwner ?: return false
+        savedOwner = null
+        return runCatching { owner.restoreFocusedChild() }.getOrDefault(false)
+    }
+
     fun display(content: @Composable () -> Unit) {
+        app.vitune.core.ui.TvKeyGuard.focusMovedWhileHeld()
+        if (!isDisplayed) saveFocus()
         this.content = content
         isDisplayed = true
     }
@@ -103,7 +121,7 @@ fun BottomSheetMenu(
             if (wasDisplayed) {
                 wasDisplayed = false
                 delay(60L)
-                if (!focusManager.moveFocus(FocusDirection.Enter)) {
+                if (!state.restoreFocus() && !focusManager.moveFocus(FocusDirection.Enter)) {
                     view.requestFocus()
                 }
             }

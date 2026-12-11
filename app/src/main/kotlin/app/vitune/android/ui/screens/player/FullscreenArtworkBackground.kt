@@ -377,15 +377,20 @@ internal fun FullscreenThumbnailBackground(
                 }
 
                 if (!heroMorph) {
+                    val isTv = app.vitune.core.ui.LocalIsTelevision.current
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .height(bleedCanvasHeightDp)
                             .align(Alignment.TopCenter)
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(brush = videoBottomMask, blendMode = BlendMode.DstIn)
+                            .let {
+                                if (isTv) it
+                                else it
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(brush = videoBottomMask, blendMode = BlendMode.DstIn)
+                                    }
                             },
                     ) {
                         canvasContent(Modifier.fillMaxSize(), frameSink)

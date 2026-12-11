@@ -42,6 +42,49 @@ fun Context.isTelevisionDevice(): Boolean {
 val LocalIsTelevision = staticCompositionLocalOf { false }
 val LocalTvMiniPlayerFocusRequester = staticCompositionLocalOf<FocusRequester?> { null }
 
+/**
+ * Remote OK / Enter handling for things that open while the key is still held (long press menus,
+ * sheets that move the focus). Compose's clickable runs `onClick` on every key release, even when
+ * the press started on another element, so the release of the key that opened something clicked
+ * whatever got focus first and closed it again.
+ */
+object TvKeyGuard {
+    private var held = false
+    private var swallowUp = false
+
+    private fun isSelect(keyCode: Int) = keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
+        keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+        keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+
+    /** Call when the focus is about to be taken somewhere else because of a select key press. */
+    fun focusMovedWhileHeld() {
+        if (held) swallowUp = true
+    }
+
+    /** `true` if the event must not reach the UI. */
+    fun consume(event: android.view.KeyEvent): Boolean {
+        if (!isSelect(event.keyCode)) return false
+        return when (event.action) {
+            android.view.KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    held = true
+                    swallowUp = false
+                    false
+                } else swallowUp
+            }
+
+            android.view.KeyEvent.ACTION_UP -> {
+                held = false
+                val swallow = swallowUp
+                swallowUp = false
+                swallow
+            }
+
+            else -> false
+        }
+    }
+}
+
 fun applyTvFocusHighlight(
     modifier: Modifier,
     shape: Shape = RoundedCornerShape(16.dp),

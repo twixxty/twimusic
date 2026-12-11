@@ -75,6 +75,8 @@ fun BackgroundVideoView(
     modifier: Modifier = Modifier,
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
     fadeInDurationMillis: Int = 800,
+    useSurfaceView: Boolean = false,
+    surfaceVisible: Boolean = true,
     onVideoSizeChanged: (width: Int, height: Int) -> Unit = { _, _ -> },
     onVideoReady: (Boolean) -> Unit = {},
     onError: () -> Unit = {},
@@ -208,60 +210,98 @@ fun BackgroundVideoView(
         label = "canvasVideoAlpha"
     )
 
-    AndroidView(
-        factory = { viewContext ->
-            AspectRatioFrameLayout(viewContext).apply {
-                this.resizeMode = resizeMode
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                isEnabled = false
-                isClickable = false
-                isFocusable = false
+    if (useSurfaceView) {
+        val showSurface = surfaceVisible && isVideoReady
+        AndroidView(
+            factory = { viewContext ->
+                AspectRatioFrameLayout(viewContext).apply {
+                    this.resizeMode = resizeMode
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    isEnabled = false
+                    isClickable = false
+                    isFocusable = false
 
-                val textureView = TextureView(viewContext).apply {
-                    isOpaque = false
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                            exoPlayer.setVideoTextureView(this@apply)
-                        }
-                        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
-                        override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                            frameSampler.reset()
-                            latestOnFrame?.invoke(null)
-                            exoPlayer.clearVideoTextureView(this@apply)
-                            return true
-                        }
-                        override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                            val callback = latestOnFrame ?: return
-                            if (!latestIsVideoReady) return
-                            val sample = frameSampler.sampleSize(
-                                nowMs = SystemClock.uptimeMillis(),
-                                width = this@apply.width,
-                                height = this@apply.height
-                            ) ?: return
-                            val sampledBitmap = runCatching {
-                                this@apply.getBitmap(sample.first, sample.second)
-                            }.getOrNull()
-                            if (sampledBitmap != null) {
-                                callback(sampledBitmap.asImageBitmap())
+                    val surfaceView = android.view.SurfaceView(viewContext).apply {
+                        visibility = if (showSurface) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                    }
+                    addView(
+                        surfaceView,
+                        FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+                    )
+                    exoPlayer.setVideoSurfaceView(surfaceView)
+                }
+            },
+            update = { layout ->
+                if (layout.resizeMode != resizeMode) {
+                    layout.resizeMode = resizeMode
+                }
+                layout.setAspectRatio(videoAspectRatio)
+                val child = layout.getChildAt(0)
+                if (child != null) {
+                    val targetVis = if (showSurface) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                    if (child.visibility != targetVis) {
+                        child.visibility = targetVis
+                    }
+                }
+            },
+            modifier = modifier.clipToBounds()
+        )
+    } else {
+        AndroidView(
+            factory = { viewContext ->
+                AspectRatioFrameLayout(viewContext).apply {
+                    this.resizeMode = resizeMode
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    isEnabled = false
+                    isClickable = false
+                    isFocusable = false
+
+                    val textureView = TextureView(viewContext).apply {
+                        isOpaque = false
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                                exoPlayer.setVideoTextureView(this@apply)
+                            }
+                            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
+                            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                                frameSampler.reset()
+                                latestOnFrame?.invoke(null)
+                                exoPlayer.clearVideoTextureView(this@apply)
+                                return true
+                            }
+                            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                                val callback = latestOnFrame ?: return
+                                if (!latestIsVideoReady) return
+                                val sample = frameSampler.sampleSize(
+                                    nowMs = SystemClock.uptimeMillis(),
+                                    width = this@apply.width,
+                                    height = this@apply.height
+                                ) ?: return
+                                val sampledBitmap = runCatching {
+                                    this@apply.getBitmap(sample.first, sample.second)
+                                }.getOrNull()
+                                if (sampledBitmap != null) {
+                                    callback(sampledBitmap.asImageBitmap())
+                                }
                             }
                         }
                     }
+                    addView(
+                        textureView,
+                        FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+                    )
+                    exoPlayer.setVideoTextureView(textureView)
                 }
-                addView(
-                    textureView,
-                    FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
-                )
-                exoPlayer.setVideoTextureView(textureView)
-            }
-        },
-        update = { layout ->
-            if (layout.resizeMode != resizeMode) {
-                layout.resizeMode = resizeMode
-            }
-            layout.setAspectRatio(videoAspectRatio)
-        },
-        modifier = modifier
-            .clipToBounds()
-            .graphicsLayer { this.alpha = alpha }
-    )
+            },
+            update = { layout ->
+                if (layout.resizeMode != resizeMode) {
+                    layout.resizeMode = resizeMode
+                }
+                layout.setAspectRatio(videoAspectRatio)
+            },
+            modifier = modifier
+                .clipToBounds()
+                .graphicsLayer { this.alpha = alpha }
+        )
+    }
 }
