@@ -63,7 +63,7 @@ fun List<LyricsEntry>.toSyncedLyrics(
 ): SyncedLyrics {
     if (isEmpty()) return SyncedLyrics(emptyList(), title = title)
 
-    val lines = mutableListOf<ISyncedLine>()
+    val rawItems = ArrayList<ISyncedLine>(size)
     val n = size
     for (i in 0 until n) {
         val entry = this[i]
@@ -82,7 +82,7 @@ fun List<LyricsEntry>.toSyncedLyrics(
             ?.takeIf { it.size == entry.words?.size }
 
         if (entry.words.isNullOrEmpty()) {
-            lines.add(
+            rawItems.add(
                 SyncedLine(
                     content = entry.text,
                     translation = trans,
@@ -120,7 +120,7 @@ fun List<LyricsEntry>.toSyncedLyrics(
             }
             val linePhonetic = phoneticSegments?.joinToString(" ") { it.text } ?: phonetic
             if (entry.isBackground) {
-                lines.add(
+                rawItems.add(
                     KaraokeLine.AccompanimentKaraokeLine(
                         syllables = syllables,
                         translation = trans,
@@ -132,7 +132,7 @@ fun List<LyricsEntry>.toSyncedLyrics(
                     )
                 )
             } else {
-                lines.add(
+                rawItems.add(
                     KaraokeLine.MainKaraokeLine(
                         syllables = syllables,
                         translation = trans,
@@ -144,6 +144,60 @@ fun List<LyricsEntry>.toSyncedLyrics(
                     )
                 )
             }
+        }
+    }
+
+    // Attach background AccompanimentKaraokeLine items to the MainKaraokeLine they accompany so
+    // they share the main line's visibility lifetime (and pre-line vocals render above it).
+    val attachedTo = HashMap<Int, MutableList<KaraokeLine.AccompanimentKaraokeLine>>()
+    val standaloneBg = HashSet<Int>()
+
+    for (i in rawItems.indices) {
+        val bg = rawItems[i] as? KaraokeLine.AccompanimentKaraokeLine ?: continue
+        var prevMainIdx = -1
+        for (j in i - 1 downTo 0) {
+            if (rawItems[j] is KaraokeLine.MainKaraokeLine) {
+                prevMainIdx = j
+                break
+            }
+        }
+        var nextMainIdx = -1
+        for (j in i + 1 until rawItems.size) {
+            if (rawItems[j] is KaraokeLine.MainKaraokeLine) {
+                nextMainIdx = j
+                break
+            }
+        }
+
+        val prevMain = (rawItems.getOrNull(prevMainIdx) as? KaraokeLine.MainKaraokeLine)
+        val nextMain = (rawItems.getOrNull(nextMainIdx) as? KaraokeLine.MainKaraokeLine)
+
+        val targetIdx = when {
+            prevMain != null && bg.start >= prevMain.start && bg.start <= prevMain.end -> prevMainIdx
+            nextMain != null && (prevMain == null ||
+                (nextMain.start - bg.end <= 2500 && (nextMain.start - bg.start) <= (bg.start - prevMain.end))) -> nextMainIdx
+            prevMain != null && bg.start - prevMain.end <= 2500 -> prevMainIdx
+            else -> -1
+        }
+
+        if (targetIdx >= 0) {
+            attachedTo.getOrPut(targetIdx) { mutableListOf() }.add(bg)
+        } else {
+            standaloneBg.add(i)
+        }
+    }
+
+    val lines = ArrayList<ISyncedLine>(rawItems.size)
+    for (i in rawItems.indices) {
+        when (val item = rawItems[i]) {
+            is KaraokeLine.AccompanimentKaraokeLine -> {
+                if (i in standaloneBg) lines.add(item)
+            }
+            is KaraokeLine.MainKaraokeLine -> {
+                val acc = attachedTo[i]
+                lines.add(if (acc.isNullOrEmpty()) item else item.copy(accompanimentLines = acc))
+            }
+            else -> lines.add(item)
         }
     }
     return SyncedLyrics(lines = lines, title = title)
