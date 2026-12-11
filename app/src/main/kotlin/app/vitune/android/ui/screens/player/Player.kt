@@ -1115,6 +1115,8 @@ fun Player(
                         // In portrait the cover -> canvas crossfade is driven by the hero morph / FullscreenThumbnailBackground,
                         // and in landscape it is driven by canvasProgress / FullscreenThumbnailBackground.
                         fadeInDurationMillis = wideCanvasFadeMillis,
+                        useSurfaceView = isTvInCanvas,
+                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && layoutState.progress > 0.95f && (isLandscapeInCanvas || !isShowingLyrics),
                         onVideoReady = { isVideoReady = it },
                         onVideoSizeChanged = { width, height ->
                             if (width > 0 && height > 0) {
