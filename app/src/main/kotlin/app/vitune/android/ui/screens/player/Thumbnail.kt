@@ -228,10 +228,13 @@ fun Thumbnail(
                         )
 
                         if (!squareCanvasUrl.isNullOrBlank()) {
+                            val isTv = app.vitune.core.ui.LocalIsTelevision.current
                             BackgroundVideoView(
                                 videoUrl = squareCanvasUrl,
                                 isPlaying = isPlaying,
                                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                                useSurfaceView = isTv,
+                                surfaceVisible = squareCanvasAlpha() > 0.01f,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer { alpha = squareCanvasAlpha() }
