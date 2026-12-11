@@ -38,27 +38,26 @@ internal class PreparedBreathingDots(
         }
     private val period = 2f * breathingDuration / halfCycles
     private val dotSpan = (exitStart - enterEnd).coerceAtLeast(1f) / number
-    private val hideFadeStart = dipStart + 500f * factor
-    private val hideFadeDuration = (200f * factor).coerceAtLeast(1f)
+    private val hideFadeStart = exitStart + 150f * factor
+    private val hideFadeDuration = (230f * factor).coerceAtLeast(1f)
 
     fun elapsed(timeMs: Int) = (timeMs.toLong() - start).toFloat()
 
     fun scale(time: Float): Float =
         when {
             !valid -> 0f
-            time < enterEnd -> smooth(time / enterEnd) * if (hasBreathing) 0.8f else 1f
+            time < enterEnd -> smooth(time / enterEnd) * if (hasBreathing) 0.72f else 0.85f
             hasBreathing && time < dipStart ->
-                0.9f - 0.1f * cos((time - enterEnd) / period * 2f * PI.toFloat())
-            time < dipStart -> 1f
+                0.80f - 0.08f * cos((time - enterEnd) / period * 2f * PI.toFloat())
+            time < dipStart -> 0.85f
             time < stillStart -> {
                 val t = ((time - dipStart) / (stillStart - dipStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f)
-                val eased = GapEase.transform(t)
-                1f + 0.2f * eased
+                0.80f + 0.20f * GapEase.transform(t)
             }
-            time < exitStart -> 1.2f
+            time < exitStart -> 1f
             else -> {
                 val t = ((time - exitStart) / (duration - exitStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f)
-                1.2f * (1f - GapEase.transform(t))
+                1f - GapEase.transform(t)
             }
         }
 
@@ -74,8 +73,11 @@ internal class PreparedBreathingDots(
         0.2f + 0.8f * ((time - enterEnd - dotSpan * index) / dotSpan).coerceIn(0f, 1f)
 
     fun visibility(time: Float): Float =
-        if (!valid || time < 0f || time >= duration) 0f
-        else minOf(smooth(time / 220f), smooth((duration - time) / 220f))
+        when {
+            !valid || time < 0f || time >= duration -> 0f
+            time < exitStart -> smooth(time / 220f)
+            else -> 1f - GapEase.transform(((time - exitStart) / (duration - exitStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f))
+        }
 
     private fun smooth(value: Float): Float {
         val t = value.coerceIn(0f, 1f)
