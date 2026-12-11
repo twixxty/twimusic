@@ -14,9 +14,6 @@ internal class GlyphPage(val image: ImageBitmap) {
     val shader by lazy { createGlyphShader(image) }
 }
 
-internal expect fun createGlyphShader(image: ImageBitmap): Shader
-internal expect fun createGlyphBatch(): GlyphBatch?
-
 internal class GlyphQuad(
     val tile: TextLayer,
     val position: Offset,

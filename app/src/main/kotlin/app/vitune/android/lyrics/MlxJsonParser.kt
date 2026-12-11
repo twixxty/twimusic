@@ -87,7 +87,7 @@ internal object MlxJsonParser {
                     ),
                 agents =
                     source.agents.mapValues { (id, agent) ->
-                        AgentInfo(id, AgentType.fromString(agent.type), agent.name, agent.color)
+                        MlxAgentInfo(id, MlxAgentType.fromString(agent.type), agent.name, agent.color)
                     },
                 lines =
                     source.lines.map { line ->

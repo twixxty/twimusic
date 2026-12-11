@@ -524,7 +524,7 @@ object LyricsUtils {
                     mainEntry.romanizedTextFlow.value = it
                 }
                 mainRomanWords?.let {
-                    mainEntry.wordRomanizationsFlow.value = it
+                    mainEntry.wordRomanizationsFlow.value = it.map { w -> w.text }
                 }
                 entry.translatedText?.takeIf { it.isNotBlank() }?.let {
                     mainEntry.translatedTextFlow.value = it
