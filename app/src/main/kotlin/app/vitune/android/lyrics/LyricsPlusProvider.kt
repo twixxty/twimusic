@@ -347,29 +347,39 @@ object LyricsPlusProvider : LyricsProvider {
                 ?.let { "{roman:${it.replace("}", ")")}}" }
                 ?: ""
 
-            // main line
-            if (mainText.isNotBlank()) {
-                lastWasBg = false
-                val agentId  = agentMap[line.element?.singer?.lowercase()]
-                val agentTag = if (isMultiAgent && agentId != null) "{agent:$agentId}" else ""
-                sb.appendLrcLine(line.time, agentTag + romanTag + trTag, mainText)
-                if (isWordSync && mainWords.isNotEmpty()) sb.appendWordBlock(mainWords)
+            val bgToEmit = bgWords
+            val bgTime = bgToEmit.minOfOrNull { it.time } ?: Long.MAX_VALUE
+            val mainTime = mainWords.minOfOrNull { it.time } ?: line.time
+            val emitBgFirst = bgToEmit.isNotEmpty() && bgTime <= mainTime
+
+            fun emitMain() {
+                if (mainText.isNotBlank()) {
+                    lastWasBg = false
+                    val agentId  = agentMap[line.element?.singer?.lowercase()]
+                    val agentTag = if (isMultiAgent && agentId != null) "{agent:$agentId}" else ""
+                    sb.appendLrcLine(line.time, agentTag + romanTag + trTag, mainText)
+                    if (isWordSync && mainWords.isNotEmpty()) sb.appendWordBlock(mainWords)
+                }
             }
 
-            // background vocals
-            val bgToEmit = when {
-                bgWords.isNotEmpty() -> bgWords
-                else                 -> emptyList()
-            }
-            if (bgToEmit.isNotEmpty()) {
-                val bgText = if (isWordSync) buildText(bgToEmit) else line.text.trim()
-                if (bgText.isNotBlank()) {
-                    val bgTime = bgToEmit.minOf { it.time }
-                    val bgTag  = if (lastWasBg) "" else "{bg}"
-                    sb.appendLrcLine(bgTime, bgTag, bgText)
-                    lastWasBg = true
-                    if (isWordSync) sb.appendWordBlock(bgToEmit)
+            fun emitBg() {
+                if (bgToEmit.isNotEmpty()) {
+                    val bgText = if (isWordSync) buildText(bgToEmit) else line.text.trim()
+                    if (bgText.isNotBlank()) {
+                        val bgTag  = if (lastWasBg) "" else "{bg}"
+                        sb.appendLrcLine(bgTime, bgTag, bgText)
+                        lastWasBg = true
+                        if (isWordSync) sb.appendWordBlock(bgToEmit)
+                    }
                 }
+            }
+
+            if (emitBgFirst) {
+                emitBg()
+                emitMain()
+            } else {
+                emitMain()
+                emitBg()
             }
         }
 
