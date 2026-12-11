@@ -521,12 +521,7 @@ object LyricsUtils {
                 } else {
                     entry.text to rawMainWords
                 }
-                val entryTime = if (entry.isBackground) {
-                    cleanWords?.firstOrNull()?.let { (it.startTime * 1000).toLong() }
-                        ?.takeIf { it < entry.time } ?: entry.time
-                } else {
-                    entry.time
-                }
+                val entryTime = cleanWords?.firstOrNull()?.let { (it.startTime * 1000).toLong() } ?: entry.time
                 val mainEntry = LyricsEntry(
                     time = entryTime,
                     text = cleanText,
@@ -566,7 +561,10 @@ object LyricsUtils {
                 result.add(bgEntry)
             }
         }
-        return result.sorted()
+        return result.sortedWith(
+            compareBy<LyricsEntry> { it.time }
+                .thenBy { it.words?.firstOrNull()?.startTime ?: Double.MAX_VALUE }
+        )
     }
 
     private fun stripOuterParentheses(
