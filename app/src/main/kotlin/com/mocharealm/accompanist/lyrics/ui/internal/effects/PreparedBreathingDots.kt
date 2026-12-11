@@ -30,7 +30,7 @@ internal class PreparedBreathingDots(
     private val breathingDuration = (dipStart - enterEnd).coerceAtLeast(0f)
     private val hasBreathing = breathingDuration > 16f
     private val halfCycles =
-        (breathingDuration / 1500f).roundToInt().coerceAtLeast(1).let {
+        (breathingDuration / 1000f).roundToInt().coerceAtLeast(1).let {
             if (it % 2 == 0) it + 1 else it
         }
     private val period = 2f * breathingDuration / halfCycles
