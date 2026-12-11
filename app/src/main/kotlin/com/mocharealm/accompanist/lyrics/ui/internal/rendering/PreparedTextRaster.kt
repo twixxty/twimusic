@@ -1,6 +1,5 @@
 package com.mocharealm.accompanist.lyrics.ui.internal.rendering
 
-import android.os.Build
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -18,14 +17,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import com.mocharealm.accompanist.lyrics.ui.internal.diagnostics.traceLyrics
+import com.mocharealm.accompanist.lyrics.ui.internal.effects.LEGACY_BLUR_STEP_PX
+import com.mocharealm.accompanist.lyrics.ui.internal.effects.blurAtlasRegion
 import com.mocharealm.accompanist.lyrics.ui.preparation.PreparedLine
 import com.mocharealm.accompanist.lyrics.ui.preparation.PreparedRow
 import com.mocharealm.accompanist.lyrics.ui.profile.DefaultLyricsProfiles
 import com.mocharealm.accompanist.lyrics.ui.profile.LyricsProfile
 import com.mocharealm.accompanist.lyrics.ui.profile.ProfileTextUnit
-import com.mocharealm.accompanist.lyrics.ui.internal.effects.LEGACY_BLUR_STEP_PX
-import com.mocharealm.accompanist.lyrics.ui.internal.effects.blurAtlasRegion
-import com.mocharealm.accompanist.lyrics.ui.internal.effects.tileBlurActive
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -35,51 +33,64 @@ internal class PreparedRowLayers(
     layoutDirection: LayoutDirection,
     row: PreparedRow,
     color: Color,
-    paints: RowPaints,
     tileCache: DisplayUnitRasterCache? = null,
 ) {
-    private val atlas = TextAtlas(density, layoutDirection, tileCache)
-    val runs =
-        Array(row.runs.size) { runIndex ->
+    val batch by lazy { createGlyphBatch() }
+    val runs: Array<Array<GroupLayers>>
+    internal val pageCount: Int
+    internal val hasBakedColor: Boolean
+
+    init {
+        val masks = TextAtlas(density, layoutDirection, tileCache, tintable = true)
+        var colored: TextAtlas? = null
+        val maskLayouts = mutableMapOf<TextLayoutInput, Boolean>()
+
+        fun coloredAtlas(): TextAtlas = colored ?: TextAtlas(
+            density, layoutDirection, tileCache, tintable = false,
+        ).also { colored = it }
+
+        fun atlas(layout: TextLayoutResult): TextAtlas =
+            if (color != Color.Unspecified &&
+                maskLayouts.getOrPut(layout.layoutInput) { layout.layoutInput.canUseGlyphMask() }
+            ) masks else coloredAtlas()
+
+        var slot = row.unitStart
+        runs = Array(row.runs.size) { runIndex ->
             val run = row.runs[runIndex]
+            val builtin = DefaultLyricsProfiles.any { it === run.profile }
+            fun text(unit: ProfileTextUnit): TextLayer {
+                val target = if (builtin) atlas(unit.layout) else coloredAtlas()
+                return target.text(run.profile, unit, color, cacheable = builtin)
+            }
             Array(run.groups.size) { groupIndex ->
                 val group = run.groups[groupIndex]
-                val combined =
-                    group.staticText?.let { text -> atlas.text(run.profile, text, color) }
+                val combined = group.staticText?.let { text(it) }
                 GroupLayers(
-                    combined,
+                    combined?.let { GlyphQuad(it, group.staticPosition, group = group, animated = row.animated) },
                     Array(group.units.size) { unitIndex ->
                         val unit = group.units[unitIndex]
+                        val tile = if (unit.text === group.staticText && combined != null) combined
+                            else text(unit.text)
                         UnitLayers(
-                            if (unit.text === group.staticText && combined != null) combined
-                            else atlas.text(run.profile, unit.text, color),
+                            GlyphQuad(tile, unit.position, slot++, group, unit, row.top, row.animated),
                             group.effects.glow,
                             unit.phonetic?.let { layout ->
-                                atlas.cached(
-                                    PhoneticRasterKey(layout.layoutInput, paints.phoneticColor),
-                                    layout.size.width.toFloat(),
-                                    layout.size.height,
-                                    2,
-                                ) {
-                                    drawText(layout, paints.phoneticColor)
-                                }
+                                GlyphQuad(atlas(layout).phonetic(layout, color), unit.position + unit.phoneticPosition)
                             },
                         )
                     },
                 )
             }
         }
+        masks.finish()
+        colored?.finish()
+        pageCount = masks.pageCount + (colored?.pageCount ?: 0)
+        hasBakedColor = colored != null
+    }
 
     val hasGlow = runs.any { run -> run.any { it.hasGlow } }
     val hasPhonetics =
         runs.any { run -> run.any { group -> group.units.any { it.phonetic != null } } }
-
-    init {
-        atlas.finish()
-    }
-
-    internal val pageCount
-        get() = atlas.pageCount
 
     internal val pages: List<ImageBitmap>
         get() = buildSet {
@@ -87,17 +98,20 @@ internal class PreparedRowLayers(
                 group.combined?.let { add(it.image) }
                 for (unit in group.units) {
                     add(unit.text.image)
-                    unit.phonetic?.let { add(it.image) }
+                    unit.phonetic?.let { add(it.tile.image) }
                 }
             }
         }.toList()
 }
 
-internal class GroupLayers(val combined: TextLayer?, val units: Array<UnitLayers>) {
+internal class GroupLayers(val combinedGlyph: GlyphQuad?, val units: Array<UnitLayers>) {
+    val combined get() = combinedGlyph?.tile
     val hasGlow = units.any { it.glow }
 }
 
-internal class UnitLayers(val text: TextLayer, val glow: Boolean, val phonetic: TextLayer?)
+internal class UnitLayers(val glyph: GlyphQuad, val glow: Boolean, val phonetic: GlyphQuad?) {
+    val text get() = glyph.tile
+}
 
 /**
  * Only records references to already-rasterized pixels; never calls profiles or rasterizes text.
@@ -131,87 +145,35 @@ internal class RowGlowLayers(
         }
 }
 
-internal fun DrawScope.drawUnit(
-    unit: UnitLayers,
-    glow: GraphicsLayer?,
+internal fun DrawScope.drawUnitGlow(
+    tile: TextLayer,
+    glow: GraphicsLayer,
     shadowIndex: Int,
     opacity: Float,
     paints: RowPaints,
 ) {
-    if (shadowIndex > 0 && glow != null) {
-        glow.renderEffect = paints.blurEffects[shadowIndex]
-        glow.alpha = opacity * 0.4f * shadowIndex / 64f
-        translate(-unit.text.padding.toFloat(), -unit.text.padding.toFloat()) { drawLayer(glow) }
-    }
-    with(unit.text) { draw(opacity) }
+    glow.renderEffect = paints.blurEffects[shadowIndex]
+    if (tile.tintable) glow.colorFilter = paints.glyphTint
+    val alpha = if (tile.tintable) opacity * paints.glyphAlpha else opacity
+    glow.alpha = alpha * 0.4f * shadowIndex / 64f
+    translate(-tile.padding.toFloat(), -tile.padding.toFloat()) { drawLayer(glow) }
 }
 
-internal class TextLayer(val source: IntOffset, val dimensions: IntSize, val padding: Int) {
-    lateinit var image: ImageBitmap
+internal class TextLayer(
+    val source: IntOffset,
+    val dimensions: IntSize,
+    val padding: Int,
+    val tintable: Boolean,
+    val batchable: Boolean,
+) {
+    lateinit var page: GlyphPage
+    val image get() = page.image
     private val destination = IntOffset(-padding, -padding)
     private val paint = Paint().apply { filterQuality = FilterQuality.Low }
 
-    /** Blurred copies by blur bucket, built on first use. Only used before Android 12. */
-    private var blurredCopies: HashMap<Int, ImageBitmap>? = null
-
-    private val pendingBuckets = HashSet<Int>()
-
-    private fun blurredCopy(blurPx: Float): ImageBitmap? {
-        // Tiles only reserve [padding] pixels for the blur to spill into, so cap the radius.
-        val sigma = minOf(blurPx, maxOf(2f, padding * 0.6f))
-        val bucket = (sigma / LEGACY_BLUR_STEP_PX).roundToInt().coerceAtLeast(1)
-        val copies = blurredCopies ?: HashMap<Int, ImageBitmap>().also { blurredCopies = it }
-        copies[bucket]?.let { return it }
-        // Never blur on the main thread (it stalls frames for 30-60ms): compute on a worker and
-        // draw the sharp tile until the result lands, then invalidate draws via a tick.
-        if (pendingBuckets.add(bucket)) {
-            val atlas = image.asAndroidBitmap()
-            val sx = source.x
-            val sy = source.y
-            val w = dimensions.width
-            val h = dimensions.height
-            BlurWorker.executor.execute {
-                val result =
-                    runCatching {
-                        blurAtlasRegion(atlas, sx, sy, w, h, bucket * LEGACY_BLUR_STEP_PX)
-                    }.getOrNull()
-                BlurWorker.mainHandler.post {
-                    pendingBuckets.remove(bucket)
-                    if (result != null) {
-                        // Drop the step furthest from this one, never everything: clearing the map
-                        // made every line fall back to its sharp tile and flash.
-                        while (copies.size >= MAX_BLURRED_COPIES) {
-                            copies.remove(copies.keys.maxBy { kotlin.math.abs(it - bucket) })
-                        }
-                        copies[bucket] = result.asImageBitmap()
-                        BlurWorker.tick.intValue++
-                    }
-                }
-            }
-        }
-        // Until the exact step is ready keep showing the closest blurred copy. Falling back to the
-        // sharp tile made a line pop unblurred and then blur again whenever its radius moved to a
-        // new step (for example when focus moves to the next line).
-        return copies.entries.minByOrNull { kotlin.math.abs(it.key - bucket) }?.value
-    }
-
-    fun DrawScope.draw(alpha: Float = 1f, blurPx: Float = 0f) {
-        paint.alpha = alpha
-        BlurWorker.tick.intValue
-        if (blurPx >= LEGACY_BLUR_STEP_PX / 2f && tileBlurActive()) {
-            val blurred = blurredCopy(blurPx)
-            if (blurred != null) {
-                drawContext.canvas.drawImageRect(
-                    blurred,
-                    IntOffset.Zero,
-                    IntSize(blurred.width, blurred.height),
-                    destination,
-                    dimensions,
-                    paint,
-                )
-                return
-            }
-        }
+    fun DrawScope.draw(alpha: Float = 1f, paints: RowPaints? = null) {
+        paint.alpha = if (tintable && paints != null) alpha * paints.glyphAlpha else alpha
+        paint.colorFilter = if (tintable) paints?.glyphTint else null
         drawContext.canvas.drawImageRect(image, source, dimensions, destination, dimensions, paint)
     }
 }
@@ -272,35 +234,27 @@ private data class DefaultTextRasterKey(
     val left: Float,
     val right: Float,
     val sourceRange: TextRange?,
-    val color: Color,
-    val shadow: Shadow,
+    val bakedColor: Color?,
 )
 
-private data class PhoneticRasterKey(val layout: TextLayoutInput, val color: Color)
+private data class PhoneticRasterKey(val layout: TextLayoutInput, val bakedColor: Color?)
 
-private fun rasterKey(
-    profile: LyricsProfile,
-    unit: ProfileTextUnit,
-    color: Color,
-    shadow: Shadow,
-): Any? =
-    if (DefaultLyricsProfiles.any { it === profile })
-        DefaultTextRasterKey(
-            profile,
-            unit.layout.layoutInput,
-            unit.left,
-            unit.right,
-            unit.sourceRange,
-            color,
-            shadow,
-        )
-    else null
+/** Rich styles and potential color glyphs keep their original raster colors. */
+private fun TextLayoutInput.canUseGlyphMask(): Boolean =
+    text.spanStyles.isEmpty() && style.brush == null &&
+        (style.background == Color.Unspecified || style.background.alpha == 0f) &&
+        (style.shadow == null || style.shadow == Shadow.None) &&
+        text.text.none {
+            it.isSurrogate() || it.category == CharCategory.OTHER_SYMBOL ||
+                it.category == CharCategory.PRIVATE_USE || it == '\uFE0F' || it == '\u20E3'
+        }
 
 /** Shelf packing is performed once during raster preparation, with bounded page dimensions. */
 private class TextAtlas(
     private val density: Density,
     private val layoutDirection: LayoutDirection,
     private val tileCache: DisplayUnitRasterCache?,
+    private val tintable: Boolean,
 ) {
     private class Entry(
         val tile: TextLayer,
@@ -311,32 +265,45 @@ private class TextAtlas(
 
     private val entries = mutableListOf<Entry>()
     private val pendingTiles = mutableMapOf<Any, TextLayer>()
-    private var x = 0
-    private var y = 0
+    // Linear sampling of a triangle can reach half a texel beyond the tile at its edges.
+    private var x = 1
+    private var y = 1
     private var shelfHeight = 0
     private var width = 0
     var pageCount = 0
         private set
-    val pages = mutableListOf<ImageBitmap>()
 
     fun text(
         profile: LyricsProfile,
         text: ProfileTextUnit,
         color: Color,
-        shadow: Shadow = Shadow.None,
+        cacheable: Boolean,
     ): TextLayer {
-        val key = rasterKey(profile, text, color, shadow)
-        return if (key == null)
-            add(text.width, kotlin.math.ceil(text.height).toInt(), 32) {
-                with(profile) { draw(text, color, shadow) }
-            }
-        else
-            cached(key, text.width, kotlin.math.ceil(text.height).toInt(), 32) {
-                with(profile) { draw(text, color, shadow) }
-            }
+        val bakedColor = color.takeUnless { tintable }
+        val drawColor = bakedColor ?: Color.White
+        val height = ceil(text.height).toInt()
+        if (!cacheable) return add(text.width, height, 32) {
+            with(profile) { draw(text, drawColor, Shadow.None) }
+        }
+        val key = DefaultTextRasterKey(
+            profile, text.layout.layoutInput, text.left, text.right, text.sourceRange, bakedColor,
+        )
+        return cached(key, text.width, height, 32) {
+            with(profile) { draw(text, drawColor, Shadow.None) }
+        }
     }
 
-    fun cached(
+    fun phonetic(layout: TextLayoutResult, color: Color): TextLayer {
+        val bakedColor = color.takeUnless { tintable }
+        return cached(
+            PhoneticRasterKey(layout.layoutInput, bakedColor), layout.size.width.toFloat(),
+            layout.size.height, 2,
+        ) {
+            drawText(layout, bakedColor ?: Color.White)
+        }
+    }
+
+    private fun cached(
         key: Any,
         textWidth: Float,
         height: Int,
@@ -348,7 +315,7 @@ private class TextAtlas(
         return add(textWidth, height, padding, key, draw)
     }
 
-    fun add(
+    private fun add(
         textWidth: Float,
         height: Int,
         padding: Int,
@@ -360,24 +327,25 @@ private class TextAtlas(
                 ceil(textWidth).toInt().coerceAtLeast(1) + 2 * padding,
                 height.coerceAtLeast(1) + 2 * padding,
             )
-        if (x > 0 && x + size.width > 2048) {
+        if (x > 1 && x + size.width + 1 > 2048) {
             y += shelfHeight
-            x = 0
+            x = 1
             shelfHeight = 0
         }
-        if (y + size.height > 2048 && entries.isNotEmpty()) finish()
-        val tile = TextLayer(IntOffset(x, y), size, padding)
+        if (y + size.height + 1 > 2048 && entries.isNotEmpty()) finish()
+        val tile = TextLayer(IntOffset(x, y), size, padding, tintable, batchable = cacheKey != null)
         entries.add(Entry(tile, padding, cacheKey, draw))
         if (cacheKey != null) pendingTiles[cacheKey] = tile
-        x += size.width
+        x += size.width + 2
         width = maxOf(width, x)
-        shelfHeight = maxOf(shelfHeight, size.height)
+        shelfHeight = maxOf(shelfHeight, size.height + 2)
         return tile
     }
 
     fun finish() {
         if (entries.isEmpty()) return
         val image = ImageBitmap(width, y + shelfHeight)
+        val page = GlyphPage(image)
         CanvasDrawScope().draw(
             density,
             layoutDirection,
@@ -386,7 +354,7 @@ private class TextAtlas(
         ) {
             for (entry in entries) {
                 val tile = entry.tile
-                tile.image = image
+                tile.page = page
                 clipRect(
                     tile.source.x.toFloat(),
                     tile.source.y.toFloat(),
@@ -403,7 +371,6 @@ private class TextAtlas(
         }
         // Upload near the viewport, not while rasterizing every line in the song.
         // Warming the entire song here evicts useful textures before they are drawn.
-        pages.add(image)
         pageCount++
         tileCache?.add(
             entries.mapNotNull { entry ->
@@ -412,8 +379,8 @@ private class TextAtlas(
         )
         entries.clear()
         pendingTiles.clear()
-        x = 0
-        y = 0
+        x = 1
+        y = 1
         shelfHeight = 0
         width = 0
     }
@@ -421,9 +388,14 @@ private class TextAtlas(
 
 internal class PreparedLineRaster(
     val rows: List<PreparedRowLayers>,
+    color: Color,
 ) {
+    val bakedColor = color.takeIf { it == Color.Unspecified || rows.any { row -> row.hasBakedColor } }
     val pages: List<ImageBitmap> = rows.flatMap { it.pages }.distinct()
     val byteCount: Long = pages.sumOf { it.width.toLong() * it.height * 4L }
+
+    fun matches(color: Color): Boolean =
+        bakedColor == color || (bakedColor == null && color != Color.Unspecified)
 }
 
 /** Caller prepares off the UI thread and publishes the complete line only after all pages exist. */
@@ -434,9 +406,9 @@ internal fun prepareLineRaster(
     direction: LayoutDirection,
     tileCache: DisplayUnitRasterCache? = null,
 ): PreparedLineRaster {
-    val paints = RowPaints(color)
     return PreparedLineRaster(
-        line.rows.map { PreparedRowLayers(density, direction, it, color, paints, tileCache) },
+        line.rows.map { PreparedRowLayers(density, direction, it, color, tileCache) },
+        color,
     )
 }
 
