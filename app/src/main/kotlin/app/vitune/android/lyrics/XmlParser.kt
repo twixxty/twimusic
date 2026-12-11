@@ -6,6 +6,7 @@
 package app.vitune.android.lyrics
 
 internal const val MAX_TTML_NODES = 10_000
+internal const val MAX_TTML_DEPTH = 64
 
 internal sealed class XmlNode {
     var nextSibling: XmlNode? = null

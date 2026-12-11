@@ -37,14 +37,14 @@ data class MlxLyricsEntry(
     override fun compareTo(other: MlxLyricsEntry): Int = (time - other.time).toInt()
 }
 
-enum class AgentType {
+enum class MlxAgentType {
     PERSON,
     GROUP,
     OTHER,
     ;
 
     companion object {
-        fun fromString(value: String): AgentType =
+        fun fromString(value: String): MlxAgentType =
             when (value.trim().lowercase()) {
                 "group" -> GROUP
                 "other" -> OTHER
@@ -54,9 +54,9 @@ enum class AgentType {
 }
 
 @Serializable
-data class AgentInfo(
+data class MlxAgentInfo(
     val id: String,
-    val type: AgentType,
+    val type: MlxAgentType,
     val name: String? = null,
     val color: String? = null,
 )
@@ -110,7 +110,7 @@ data class MlxSongPart(
 data class MlxDocument(
     val meta: MlxMeta = MlxMeta(),
     val song: MlxSong = MlxSong(),
-    val agents: Map<String, AgentInfo> = emptyMap(),
+    val agents: Map<String, MlxAgentInfo> = emptyMap(),
     val lines: List<MlxLyricsEntry> = emptyList(),
     val songParts: List<MlxSongPart> = emptyList(),
     val colors: MlxColors? = null,
