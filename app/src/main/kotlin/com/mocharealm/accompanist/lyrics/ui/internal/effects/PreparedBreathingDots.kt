@@ -11,6 +11,15 @@ import kotlin.math.roundToInt
 
 private val GapEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
+/** How big the dots get at the top of the last-beat jump. */
+private const val JumpScale = 1.35f
+
+/** The jump: quick off the mark, then settling at the top. */
+private fun jumpEase(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)
+
+/** The final shrink: lingers at first, then drops away very fast. */
+private fun shrinkEase(t: Float) = t * t * t
+
 /** Static phase boundaries ported from feature-text-engine renderer/draw.rs. */
 internal class PreparedBreathingDots(
     startMs: Int,
@@ -38,8 +47,6 @@ internal class PreparedBreathingDots(
         }
     private val period = 2f * breathingDuration / halfCycles
     private val dotSpan = (exitStart - enterEnd).coerceAtLeast(1f) / number
-    private val hideFadeStart = exitStart + 150f * factor
-    private val hideFadeDuration = (230f * factor).coerceAtLeast(1f)
 
     fun elapsed(timeMs: Int) = (timeMs.toLong() - start).toFloat()
 
@@ -52,12 +59,12 @@ internal class PreparedBreathingDots(
             time < dipStart -> 0.85f
             time < stillStart -> {
                 val t = ((time - dipStart) / (stillStart - dipStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f)
-                0.80f + 0.20f * GapEase.transform(t)
+                0.80f + (JumpScale - 0.80f) * jumpEase(t)
             }
-            time < exitStart -> 1f
+            time < exitStart -> JumpScale
             else -> {
                 val t = ((time - exitStart) / (duration - exitStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f)
-                1f - GapEase.transform(t)
+                JumpScale * (1f - shrinkEase(t))
             }
         }
 
@@ -65,8 +72,8 @@ internal class PreparedBreathingDots(
         when {
             !valid -> 0f
             time < enterEnd -> smooth(time / enterEnd)
-            time < hideFadeStart -> 1f
-            else -> 1f - GapEase.transform(((time - hideFadeStart) / hideFadeDuration).coerceIn(0f, 1f))
+            time < exitStart -> 1f
+            else -> 1f - shrinkEase(((time - exitStart) / (duration - exitStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f))
         }
 
     fun dotAlpha(index: Int, time: Float) =
@@ -76,7 +83,7 @@ internal class PreparedBreathingDots(
         when {
             !valid || time < 0f || time >= duration -> 0f
             time < exitStart -> smooth(time / 220f)
-            else -> 1f - GapEase.transform(((time - exitStart) / (duration - exitStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f))
+            else -> 1f - shrinkEase(((time - exitStart) / (duration - exitStart).coerceAtLeast(0.000001f)).coerceIn(0f, 1f))
         }
 
     private fun smooth(value: Float): Float {
