@@ -52,6 +52,7 @@ import app.vitune.android.ui.theme.LocalIsExpressiveTheme
 import app.vitune.android.utils.FullScreenState
 import app.vitune.android.ui.components.LavaLampBackground
 import app.vitune.android.ui.components.BlurredArtworkBackground
+import app.vitune.android.ui.components.FluidBackground
 import app.vitune.android.ui.components.LiquidBackground
 import app.vitune.android.utils.collectProvidedBitmapAsState
 import app.vitune.android.BuildConfig
@@ -1365,6 +1366,15 @@ fun Player(
             when (playerBackgroundStyle) {
                 PlayerPreferences.PlayerBackgroundStyle.Liquid -> {
                     LiquidBackground(
+                        bitmap = sampleBitmap,
+                        isPlaying = isPlayingState,
+                        overlayAlpha = { darkOverlayAlpha },
+                        fallbackColor = colorPalette.background0,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                PlayerPreferences.PlayerBackgroundStyle.Fluid -> {
+                    FluidBackground(
                         bitmap = sampleBitmap,
                         isPlaying = isPlayingState,
                         overlayAlpha = { darkOverlayAlpha },

@@ -292,6 +292,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     enum class PlayerBackgroundStyle(val displayName: @Composable () -> String) {
         Blur(displayName = { stringResource(R.string.background_blur) }),
         Liquid(displayName = { stringResource(R.string.background_liquid) }),
+        Fluid(displayName = { stringResource(R.string.background_fluid) }),
         LavaLamp(displayName = { stringResource(R.string.background_lava_lamp) }),
         Gradient(displayName = { stringResource(R.string.background_gradient) }),
         Solid(displayName = { stringResource(R.string.background_solid) })
