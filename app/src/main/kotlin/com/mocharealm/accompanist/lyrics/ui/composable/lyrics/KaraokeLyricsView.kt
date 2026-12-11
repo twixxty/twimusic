@@ -162,12 +162,14 @@ fun KaraokeLyricsView(
         val sourceIndices = mapping.sourceIndices
         val translationShown = rememberUpdatedState(showTranslation)
         val phoneticShown = rememberUpdatedState(showPhonetic)
+        val prefetchLines =
+            remember(mapping, showPhonetic) {
+                mapping.lines.map { it?.variant(showPhonetic) }
+            }
         LyricsTexturePrefetch(
-            mapping.lines,
+            prefetchLines,
             scene.resources,
-            timeline.state,
             listState,
-            showPhonetic,
         ) {
             mapping.itemIndex(timeline.focus.value.firstIndex)
         }

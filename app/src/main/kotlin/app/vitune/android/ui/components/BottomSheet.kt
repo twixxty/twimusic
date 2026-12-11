@@ -112,7 +112,7 @@ fun BottomSheet(
     if (!state.expanded && (onDismiss == null || !state.dismissed)) {
         Box(
             modifier = Modifier
-                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .let { if (!verticalSlide) it.align(androidx.compose.ui.Alignment.BottomCenter) else it }
                 .graphicsLayer {
                     alpha = 1f - (state.progress * 16).coerceAtMost(1f)
                 }

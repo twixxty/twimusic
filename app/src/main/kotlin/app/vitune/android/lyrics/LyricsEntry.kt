@@ -124,9 +124,7 @@ fun List<LyricsEntry>.toSyncedLyrics(
                     KaraokeLine.AccompanimentKaraokeLine(
                         syllables = syllables,
                         translation = trans,
-                        alignment =
-                            if (textPosition == PlayerPreferences.LyricsTextPosition.Center) KaraokeAlignment.Center
-                            else KaraokeAlignment.End,
+                        alignment = entry.alignmentFor(textPosition),
                         start = startMs,
                         end = endMs,
                         phonetic = linePhonetic,
