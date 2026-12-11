@@ -459,7 +459,7 @@ object LyricsUtils {
     fun parseLyrics(lyrics: String): List<LyricsEntry> {
         if (lyrics.isBlank()) return emptyList()
 
-        // Fast unescape
+        // Fast unescape for JSON-escaped or quoted LRC strings
         val unescapedLyrics = if (lyrics.contains('\\') || lyrics.startsWith("\"")) {
             val s = lyrics.trim().removePrefix("\"").removeSuffix("\"")
             val sb = StringBuilder(s.length)
@@ -483,440 +483,84 @@ object LyricsUtils {
             sb.toString()
         } else lyrics
 
-        val decodedLyrics = decodeHtmlEntities(unescapedLyrics)
-
-        val lines = decodedLyrics.lines()
-            .filter {
-                val trimmed = it.trim()
-                !INLINE_META_LINE_REGEX.matches(trimmed) &&
-                    !trimmed.startsWith("[offset:") &&
-                    (it.isNotBlank() || trimmed.startsWith("[") || trimmed.startsWith("<"))
-            }
-
-        // Check if this is rich sync format (contains <MM:SS.mm> patterns)
-        val isRichSync = lines.any { line ->
-            RICH_SYNC_LINE_REGEX.matches(line.trim()) &&
-            RICH_SYNC_WORD_REGEX.containsMatchIn(line)
-        }
-
-        return if (isRichSync) {
-            parseRichSyncLyrics(lines)
+        val decodedLyrics = if (unescapedLyrics.trimStart().startsWith('{')) {
+            unescapedLyrics
         } else {
-            parseStandardLyrics(lines)
+            decodeHtmlEntities(unescapedLyrics)
         }
-    }
 
-    /**
-     * Parse rich sync lyrics format: [MM:SS.mm]<MM:SS.mm> word <MM:SS.mm> word ...
-     * This format provides word-by-word timing for karaoke-style highlighting
-     */
-    private fun parseRichSyncLyrics(lines: List<String>): List<LyricsEntry> {
-        val result = mutableListOf<LyricsEntry>()
-        var lastNonBgAgent: String? = null
+        val mlxLines = try {
+            MlxParser.parse(decodedLyrics).lines
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (mlxLines.isEmpty()) return emptyList()
 
-        lines.forEachIndexed { index, line ->
-            val trimmedLine = line.trim()
-            
-            // Try Paxsenix bg format first: [bg: <02:18.078>Yeah<02:19.341>]
-            val bgMatch = PAXSENIX_BG_LINE_REGEX.find(trimmedLine)
-            if (bgMatch != null) {
-                val content = bgMatch.groupValues[1]
-                
-                // Parse word-level timestamps from content
-                val wordTimings = parseRichSyncWords(content, index, lines)
-                    ?: run {
-                        val nextLine = lines.getOrNull(index + 1)?.trim() ?: ""
-                        if (nextLine.startsWith("<") && nextLine.endsWith(">")) {
-                            parseWordTimestamps(nextLine.removeSurrounding("<", ">"))
-                        } else null
-                    }
-                
-                // Extract plain text (remove all <MM:SS.mm> tags)
-                val plainText = content.replace(Regex("<\\d{1,2}:\\d{2}\\.\\d{2,3}>\\s*"), "").trim()
-                
-                val lineTimeMs = wordTimings?.firstOrNull()?.startTime?.let { (it * 1000).toLong() } ?: 0L
-                result.add(LyricsEntry(lineTimeMs, plainText, wordTimings, agent = lastNonBgAgent ?: "bg", isBackground = true))
-                return@forEachIndexed
-            }
-            
-            // Try Paxsenix agent format: [00:00.000]v1: <00:00.000>I <00:00.154>promise...
-            val agentMatch = PAXSENIX_AGENT_LINE_REGEX.find(trimmedLine)
-            if (agentMatch != null) {
-                val minutes = agentMatch.groupValues[1].toLongOrNull() ?: 0L
-                val seconds = agentMatch.groupValues[2].toLongOrNull() ?: 0L
-                val centiseconds = agentMatch.groupValues[3].toLongOrNull() ?: 0L
-                val agent = agentMatch.groupValues[4] // v1, v2, etc.
-                val content = agentMatch.groupValues[5]
-                
-                val millisPart = if (agentMatch.groupValues[3].length == 3) centiseconds else centiseconds * 10
-                val lineTimeMs = minutes * DateUtils.MINUTE_IN_MILLIS + seconds * DateUtils.SECOND_IN_MILLIS + millisPart
-                
-                // Parse word-level timestamps from content
-                val wordTimings = parseRichSyncWords(content, index, lines)
-                    ?: run {
-                        val nextLine = lines.getOrNull(index + 1)?.trim() ?: ""
-                        if (nextLine.startsWith("<") && nextLine.endsWith(">")) {
-                            parseWordTimestamps(nextLine.removeSurrounding("<", ">"))
-                        } else null
-                    }
-                
-                // Extract plain text (remove all <MM:SS.mm> tags)
-                val plainText = content.replace(Regex("<\\d{1,2}:\\d{2}\\.\\d{2,3}>\\s*"), "").trim()
-                
-                if (!agent.isNullOrBlank()) {
-                    lastNonBgAgent = agent
+        val result = ArrayList<LyricsEntry>(mlxLines.size)
+        for (entry in mlxLines) {
+            val mainWords = entry.words
+                ?.let { list ->
+                    if (entry.isBackground) list else list.filter { !it.isBackground }
                 }
-                result.add(LyricsEntry(lineTimeMs, plainText, wordTimings, agent = agent, isBackground = false))
-                return@forEachIndexed
-            }
-            
-            // Try existing format: [MM:SS.mm]{agent:v1}... or [MM:SS.mm]{bg}...
-            val matchResult = RICH_SYNC_LINE_REGEX.matchEntire(trimmedLine)
-            if (matchResult != null) {
-                val minutes = matchResult.groupValues[1].toLongOrNull() ?: 0L
-                val seconds = matchResult.groupValues[2].toLongOrNull() ?: 0L
-                val centiseconds = matchResult.groupValues[3].toLongOrNull() ?: 0L
+                ?.map { WordTimestamp(it.text, it.startTime, it.endTime, it.hasTrailingSpace) }
+                ?.takeIf { it.isNotEmpty() }
 
-                // Convert to milliseconds
-                val millisPart = if (matchResult.groupValues[3].length == 3) centiseconds else centiseconds * 10
-                val lineTimeMs = minutes * DateUtils.MINUTE_IN_MILLIS + seconds * DateUtils.SECOND_IN_MILLIS + millisPart
-
-                var content = matchResult.groupValues[4].trimStart()
-
-                // Parse agent marker {agent:v1}
-                val oldAgentMatch = AGENT_REGEX.find(content)
-                val agent = oldAgentMatch?.groupValues?.get(1)
-                if (oldAgentMatch != null) {
-                    content = content.replaceFirst(AGENT_REGEX, "")
+            val mainRomanWords = entry.romanizedWords
+                ?.let { list ->
+                    if (entry.isBackground) list else list.filter { !it.isBackground }
                 }
+                ?.map { WordTimestamp(it.text, it.startTime, it.endTime, it.hasTrailingSpace) }
+                ?.takeIf { it.isNotEmpty() }
 
-                // Parse background marker {bg}
-                val isBackground = BACKGROUND_REGEX.containsMatchIn(content)
-                if (isBackground) {
-                    content = content.replaceFirst(BACKGROUND_REGEX, "")
-                }
-
-                // Parse romanization marker {roman:...}
-                val romanMatch = ROMAN_REGEX.find(content)
-                val romanization = romanMatch?.groupValues?.get(1)?.trim()
-                if (romanMatch != null) {
-                    content = content.replaceFirst(ROMAN_REGEX, "")
-                }
-
-                // Parse translation marker {tr:...}
-                val trMatch = TRANSLATION_REGEX.find(content)
-                val translation = trMatch?.groupValues?.get(1)?.trim()
-                if (trMatch != null) {
-                    content = content.replaceFirst(TRANSLATION_REGEX, "")
-                }
-
-                // Parse word-level timestamps from content
-                val wordTimings = parseRichSyncWords(content, index, lines)
-                    ?: run {
-                        val nextLine = lines.getOrNull(index + 1)?.trim() ?: ""
-                        if (nextLine.startsWith("<") && nextLine.endsWith(">")) {
-                            parseWordTimestamps(nextLine.removeSurrounding("<", ">"))
-                        } else null
-                    }
-
-                // Extract plain text (remove all <MM:SS.mm> tags)
-                val plainText = content.replace(Regex("<\\d{1,2}:\\d{2}\\.\\d{2,3}>\\s*"), "").trim()
-
-                if (!isBackground && !agent.isNullOrBlank()) {
-                    lastNonBgAgent = agent
-                }
-                val entry = LyricsEntry(
-                    time = lineTimeMs,
-                    text = plainText,
-                    words = wordTimings,
-                    agent = if (isBackground) lastNonBgAgent ?: "bg" else agent,
-                    isBackground = isBackground
+            if (entry.text.isNotBlank() || mainWords != null || entry.isBackground) {
+                val mainEntry = LyricsEntry(
+                    time = entry.time,
+                    text = entry.text,
+                    words = mainWords,
+                    agent = entry.agent,
+                    isBackground = entry.isBackground,
                 )
-                if (!romanization.isNullOrBlank()) {
-                    entry.romanizedTextFlow.value = romanization
+                entry.romanizedText?.takeIf { it.isNotBlank() }?.let {
+                    mainEntry.romanizedTextFlow.value = it
                 }
-                if (!translation.isNullOrBlank()) {
-                    entry.translatedTextFlow.value = translation
+                mainRomanWords?.let {
+                    mainEntry.wordRomanizationsFlow.value = it
                 }
-                result.add(entry)
+                entry.translatedText?.takeIf { it.isNotBlank() }?.let {
+                    mainEntry.translatedTextFlow.value = it
+                }
+                result.add(mainEntry)
+            }
+
+            if (!entry.isBackground && !entry.backgroundText.isNullOrBlank()) {
+                val bgWords = entry.words
+                    ?.filter { it.isBackground }
+                    ?.map { WordTimestamp(it.text, it.startTime, it.endTime, it.hasTrailingSpace) }
+                    ?.takeIf { it.isNotEmpty() }
+                val bgTime = bgWords?.firstOrNull()?.let { (it.startTime * 1000).toLong() } ?: entry.time
+                val bgEntry = LyricsEntry(
+                    time = bgTime,
+                    text = entry.backgroundText,
+                    words = bgWords,
+                    agent = entry.agent,
+                    isBackground = true,
+                )
+                entry.backgroundTranslatedText?.takeIf { it.isNotBlank() }?.let {
+                    bgEntry.translatedTextFlow.value = it
+                }
+                result.add(bgEntry)
             }
         }
-
         return result.sorted()
     }
 
-    /**
-     * Parse word timestamps from rich sync content
-     * Format: <MM:SS.mm> word <MM:SS.mm> word ...
-     */
-    private fun parseRichSyncWords(content: String, currentIndex: Int, allLines: List<String>): List<WordTimestamp>? {
-        val wordMatches = RICH_SYNC_WORD_REGEX.findAll(content).toList()
-
-        if (wordMatches.isEmpty()) return null
-
-        // Check for a trailing end timestamp after the last word.
-        // The provider uses two formats:
-        //   - Angle brackets: <MM:SS.mmm> (used in v1:/v2: prefixed lines)
-        //   - Square brackets: [MM:SS.xx] (used in non-prefixed lines)
-        val lastMatchEnd = wordMatches.last().range.last
-        val trailingContent = content.substring(lastMatchEnd + 1).trim()
-        val angleTrailingMatch = "<(\\d{1,2}):(\\d{2})\\.(\\d{2,3})>".toRegex().find(trailingContent)
-        val squareTrailingMatch = "\\[(\\d{1,2}):(\\d{2})\\.(\\d{2,3})\\]".toRegex().find(trailingContent)
-        val trailingTimeMatch = angleTrailingMatch ?: squareTrailingMatch
-        val trailingEndTime: Double? = if (trailingTimeMatch != null && trailingContent.substring(trailingTimeMatch.range.last + 1).removeSuffix("]").isBlank()) {
-            val tMin = trailingTimeMatch.groupValues[1].toLongOrNull() ?: 0L
-            val tSec = trailingTimeMatch.groupValues[2].toLongOrNull() ?: 0L
-            val tFrac = trailingTimeMatch.groupValues[3].toLongOrNull() ?: 0L
-            val tFracPart = if (trailingTimeMatch.groupValues[3].length == 3) tFrac / 1000.0 else tFrac / 100.0
-            tMin * 60.0 + tSec + tFracPart
-        } else null
-
-        val wordTimings = mutableListOf<WordTimestamp>()
-
-        wordMatches.forEachIndexed { index, match ->
-            val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-            val seconds = match.groupValues[2].toLongOrNull() ?: 0L
-            val fraction = match.groupValues[3].toLongOrNull() ?: 0L
-
-            val fractionPart = if (match.groupValues[3].length == 3) fraction / 1000.0 else fraction / 100.0
-            val startTimeSeconds = minutes * 60.0 + seconds + fractionPart
-
-            val rawText = match.groupValues[4]
-            val hasTrailingSpace = rawText.endsWith(" ")
-            val words = rawText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-
-            // Get the next timestamp for end time calculation
-            val nextTimestamp: Double
-            val nextLineTime: Double?
-
-            if (index < wordMatches.size - 1) {
-                val nextMatch = wordMatches[index + 1]
-                val nextMin = nextMatch.groupValues[1].toLongOrNull() ?: 0L
-                val nextSec = nextMatch.groupValues[2].toLongOrNull() ?: 0L
-                val nextFrac = nextMatch.groupValues[3].toLongOrNull() ?: 0L
-                val nextFracPart = if (nextMatch.groupValues[3].length == 3) nextFrac / 1000.0 else nextFrac / 100.0
-                nextTimestamp = nextMin * 60.0 + nextSec + nextFracPart
-                nextLineTime = null
-            } else {
-                nextLineTime = getNextLineStartTime(currentIndex, allLines)
-                nextTimestamp = trailingEndTime ?: nextLineTime ?: (startTimeSeconds + 0.5)
-            }
-
-            words.forEachIndexed { wordIndex, word ->
-                val isLastWordInGroup = wordIndex == words.lastIndex
-                val isLastWordOverall = index == wordMatches.lastIndex && isLastWordInGroup
-
-                val wordStartTime = startTimeSeconds + (nextTimestamp - startTimeSeconds) * wordIndex / words.size
-                val wordEndTime = if (!isLastWordInGroup) {
-                    startTimeSeconds + (nextTimestamp - startTimeSeconds) * (wordIndex + 1) / words.size
-                } else if (!isLastWordOverall) {
-                    nextTimestamp
-                } else {
-                    trailingEndTime ?: nextLineTime ?: (startTimeSeconds + 0.5)
-                }
-
-                val wordHasTrailingSpace = if (!isLastWordInGroup) {
-                    true
-                } else if (!isLastWordOverall) {
-                    hasTrailingSpace
-                } else {
-                    // Last word of last match - check if there's text after it (excluding our optional trailing timestamp)
-                    val textAfterMatch = if (trailingTimeMatch != null) {
-                        trailingContent.substring(0, trailingTimeMatch.range.first)
-                    } else {
-                        trailingContent
-                    }
-                    textAfterMatch.isNotBlank()
-                }
-
-                if (word.isNotBlank()) {
-                    wordTimings.add(WordTimestamp(word, wordStartTime, wordEndTime, wordHasTrailingSpace))
-                }
-            }
-        }
-
-        return if (wordTimings.isNotEmpty()) wordTimings else null
-    }
-
-    /**
-     * Get the start time of the next line for calculating the last word's end time
-     */
-    private fun getNextLineStartTime(currentIndex: Int, allLines: List<String>): Double? {
-        // Background vocals overlap the line they accompany rather than following it,
-        // so a background line does not mark where the previous line ends. Using one
-        // cut the last word short, and when the background started before that word
-        // did, the word was handed an end time earlier than its own start.
-        var nextIndex = currentIndex + 1
-        while (nextIndex < allLines.size && isBackgroundLine(allLines[nextIndex].trim())) {
-            nextIndex++
-            // A background line without inline timestamps carries its word timings on
-            // the following standalone <word:start:end> line. That continuation belongs
-            // to the background, so it has to be stepped over as well.
-            if (nextIndex < allLines.size && isTimingContinuationLine(allLines[nextIndex].trim())) {
-                nextIndex++
-            }
-        }
-        if (nextIndex >= allLines.size) return null
-
-        val nextLine = allLines[nextIndex].trim()
-
-        val matchResult = RICH_SYNC_LINE_REGEX.matchEntire(nextLine) ?: return null
-        val minutes = matchResult.groupValues[1].toLongOrNull() ?: return null
-        val seconds = matchResult.groupValues[2].toLongOrNull() ?: return null
-        val fraction = matchResult.groupValues[3].toLongOrNull() ?: 0L
-
-        val fractionPart = if (matchResult.groupValues[3].length == 3) fraction / 1000.0 else fraction / 100.0
-        return minutes * 60.0 + seconds + fractionPart
-    }
-
-    /**
-     * Both background spellings the parser accepts: a whole `[bg: ...]` line, and a
-     * timestamped line whose content begins with `{bg}`.
-     */
-    private fun isBackgroundLine(line: String): Boolean {
-        if (PAXSENIX_BG_LINE_REGEX.matches(line)) return true
-        val content = RICH_SYNC_LINE_REGEX.matchEntire(line)?.groupValues?.get(4) ?: return false
-        return BACKGROUND_REGEX.containsMatchIn(content.trim())
-    }
-
-    /**
-     * A standalone `<word:start:end|...>` line holding the previous line's word
-     * timings, matching the continuation form [parseRichSyncLyrics] falls back to.
-     */
-    private fun isTimingContinuationLine(line: String): Boolean =
-        line.startsWith("<") && line.endsWith(">")
-
-    /**
-     * Parse standard synced lyrics format: [MM:SS.mm] text
-     */
-    private fun parseStandardLyrics(lines: List<String>): List<LyricsEntry> {
-        val result = mutableListOf<LyricsEntry>()
-
-        var i = 0
-        while (i < lines.size) {
-            val line = lines[i]
-            if (!line.trim().startsWith("<") || !line.trim().endsWith(">")) {
-                val entries = parseLine(line, null)
-                if (entries != null) {
-                    val wordTimestamps = if (i + 1 < lines.size) {
-                        val nextLine = lines[i + 1]
-                        if (nextLine.trim().startsWith("<") && nextLine.trim().endsWith(">")) {
-                            parseWordTimestamps(nextLine.trim().removeSurrounding("<", ">"))
-                        } else null
-                    } else null
-
-                    if (wordTimestamps != null) {
-                        result.addAll(entries.map { entry ->
-                            val e = LyricsEntry(entry.time, entry.text, wordTimestamps, agent = entry.agent, isBackground = entry.isBackground)
-                            e.romanizedTextFlow.value = entry.romanizedTextFlow.value
-                            e.translatedTextFlow.value = entry.translatedTextFlow.value
-                            e
-                        })
-                    } else {
-                        result.addAll(entries)
-                    }
-                }
-            }
-            i++
-        }
-        val sorted = result.sorted()
-        val merged = mutableListOf<LyricsEntry>()
-        for (entry in sorted) {
-            val prev = merged.lastOrNull()
-            if (
-                prev != null &&
-                !prev.isBackground &&
-                !entry.isBackground &&
-                prev.agent == null &&
-                entry.agent == null &&
-                kotlin.math.abs(prev.time - entry.time) < 100 &&
-                prev.translatedTextFlow.value == null &&
-                entry.words.isNullOrEmpty() &&
-                prev.text != entry.text
-            ) {
-                prev.translatedTextFlow.value = entry.text
-            } else {
-                merged.add(entry)
-            }
-        }
-        return merged
-    }
-
-    private fun parseWordTimestamps(data: String): List<WordTimestamp>? {
-        if (data.isBlank()) return null
+    fun parseMlxDocument(lyrics: String): MlxDocument? {
+        if (lyrics.isBlank()) return null
         return try {
-            data.split("|").mapNotNull { wordData ->
-                val parts = wordData.split(":")
-                if (parts.size >= 3) {
-                    val text = parts.dropLast(2).joinToString(":")
-                    val startTime = parts[parts.size - 2].toDoubleOrNull() ?: 0.0
-                    val endTime = parts[parts.size - 1].toDoubleOrNull() ?: 0.0
-                    val isLast = wordData == data.split("|").last()
-                    WordTimestamp(
-                        text = text,
-                        startTime = startTime,
-                        endTime = endTime,
-                        hasTrailingSpace = !isLast
-                    )
-                } else null
-            }
-        } catch (e: Exception) {
+            MlxParser.parse(lyrics)
+        } catch (_: Exception) {
             null
         }
-    }
-
-    private fun parseLine(line: String, words: List<WordTimestamp>? = null): List<LyricsEntry>? {
-        val matchResult = LINE_REGEX.matchEntire(line.trim()) ?: return null
-        val times = matchResult.groupValues[1]
-        var text = matchResult.groupValues[3]
-        val timeMatchResults = TIME_REGEX.findAll(times)
-
-        // Parse agent marker {agent:v1}
-        val agentMatch = AGENT_REGEX.find(text)
-        val agent = agentMatch?.groupValues?.get(1)
-        if (agentMatch != null) {
-            text = text.replaceFirst(AGENT_REGEX, "")
-        }
-
-        // Parse background marker {bg}
-        val isBackground = BACKGROUND_REGEX.containsMatchIn(text)
-        if (isBackground) {
-            text = text.replaceFirst(BACKGROUND_REGEX, "")
-        }
-
-        // Parse romanization marker {roman:...}
-        val romanMatch = ROMAN_REGEX.find(text)
-        val romanization = romanMatch?.groupValues?.get(1)?.trim()
-        if (romanMatch != null) {
-            text = text.replaceFirst(ROMAN_REGEX, "")
-        }
-
-        // Parse translation marker {tr:...}
-        val trMatch = TRANSLATION_REGEX.find(text)
-        val translation = trMatch?.groupValues?.get(1)?.trim()
-        if (trMatch != null) {
-            text = text.replaceFirst(TRANSLATION_REGEX, "")
-        }
-
-        return timeMatchResults
-            .map { timeMatchResult ->
-                val min = timeMatchResult.groupValues[1].toLong()
-                val sec = timeMatchResult.groupValues[2].toLong()
-                val milString = timeMatchResult.groupValues[3]
-                var mil = milString.toLong()
-                if (milString.length == 2) {
-                    mil *= 10
-                }
-                val time = min * DateUtils.MINUTE_IN_MILLIS + sec * DateUtils.SECOND_IN_MILLIS + mil
-                val entry = LyricsEntry(time, text, words, agent = agent, isBackground = isBackground)
-                if (!romanization.isNullOrBlank()) {
-                    entry.romanizedTextFlow.value = romanization
-                }
-                if (!translation.isNullOrBlank()) {
-                    entry.translatedTextFlow.value = translation
-                }
-                entry
-            }.toList()
     }
 
     fun findCurrentLineIndex(
