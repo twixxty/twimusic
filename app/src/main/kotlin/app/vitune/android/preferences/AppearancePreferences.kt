@@ -89,6 +89,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var openPlayer by boolean(true)
     var useMaterialSymbols by boolean(true)
     var expressiveNavRail by boolean(true)
+    var navRailOnRight by boolean(false)
     var expressiveColorPalette by boolean(true)
     var expressiveCardBackgrounds by boolean(true)
 }

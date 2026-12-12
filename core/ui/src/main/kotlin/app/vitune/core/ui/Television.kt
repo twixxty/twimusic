@@ -42,6 +42,12 @@ fun Context.isTelevisionDevice(): Boolean {
 val LocalIsTelevision = staticCompositionLocalOf { false }
 val LocalTvMiniPlayerFocusRequester = staticCompositionLocalOf<FocusRequester?> { null }
 
+/** `true` while the TV mini player is composed, so its focus requester can safely be used. */
+object TvMiniPlayerState {
+    @Volatile
+    var attached: Boolean = false
+}
+
 /**
  * Remote OK / Enter handling for things that open while the key is still held (long press menus,
  * sheets that move the focus). Compose's clickable runs `onClick` on every key release, even when

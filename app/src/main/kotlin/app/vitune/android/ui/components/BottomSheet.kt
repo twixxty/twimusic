@@ -380,7 +380,10 @@ internal constructor(
         velocity > 250 -> expand(velocity = velocity)
 
         velocity < -250 -> {
-            if (value < collapsedBound && onDismiss != null) {
+            // Only a real pull below the bar dismisses. Judging by `value` also counted the impact
+            // bounce of a close that just finished, so opening and closing the player in quick
+            // succession could dismiss it and wipe the queue.
+            if (animatable.value < collapsedBound && !animatable.isRunning && onDismiss != null) {
                 dismiss(velocity = velocity)
                 onDismiss()
             } else {

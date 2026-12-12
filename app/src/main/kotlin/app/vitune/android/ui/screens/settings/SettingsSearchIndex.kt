@@ -17,6 +17,7 @@ internal class IndexedSetting(
 */
 internal val SettingsSearchIndex: List<IndexedSetting> = listOf(
     IndexedSetting(R.string.theme_style, null, R.string.theme_style, 0),
+    IndexedSetting(R.string.nav_rail_on_right, R.string.nav_rail_on_right_desc, R.string.theme_style, 0),
     IndexedSetting(R.string.use_material_symbols, R.string.use_material_symbols_desc, R.string.theme_style, 0),
     IndexedSetting(R.string.app_icon, null, R.string.app_icon, 0),
     IndexedSetting(R.string.color_source, null, R.string.colors, 0),
