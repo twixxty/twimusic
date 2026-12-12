@@ -5,6 +5,7 @@ All notable releases of **TwiMusic** are documented in this file.
 ## [1.3.7] - 2026-12-13
 
 ### Added
+- **New floating miniplayer**: Redesigned miniplayer that floats above the navigation with rounded corners (configurable **Miniplayer corner radius**, the cover rounds along with it), a bouncy open/close with adjustable bounce intensity, and an optional active lyric line inside it (**Lyrics in miniplayer**). Configure under **Settings → Player**.
 - **Experimental Android TV mode**: The app detects TV devices and adapts for remote/D-pad use: the mini player sits at the top of the screen and can be focused from the content, the seek bar can be controlled with the remote (the thumb enlarges when focused), the navigation rail takes focus on back and on start, the update dialog is centered with focusable actions, and touch-only elements such as the search FAB are hidden.
 - **Animated artwork settings**: New **Settings → Player → Animated artwork** section with the animated artwork switch, source priority, quality (Auto / Low / Medium / High), an **Off on mobile data** switch, canvas style, pause-with-song and status bar options.
 - **Spotify Canvas**: Added Spotify Canvas as an animated artwork source (no login needed). It uses the fullscreen canvas style since canvases are usually 9:16.
