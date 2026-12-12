@@ -312,11 +312,18 @@ private fun ParsedLines.cursorAt(position: Long): LineCursor? {
     return null
 }
 
-private fun TextLayoutResult.wordLeft(chunk: LineChunk, word: Int) =
-    getHorizontalPosition(chunk.wordStart[word], usePrimaryDirection = true)
+// The chunk text is trimmed at the end but the word offsets were counted before that, so the last
+// word can point past the laid out text (a crash: "offset(5) is out of bounds [0, 5)").
+private fun TextLayoutResult.wordLeft(chunk: LineChunk, word: Int): Float {
+    val length = layoutInput.text.length
+    return getHorizontalPosition(chunk.wordStart[word].coerceIn(0, length), usePrimaryDirection = true)
+}
 
-private fun TextLayoutResult.wordRight(chunk: LineChunk, word: Int) =
-    getBoundingBox((chunk.wordEnd[word] - 1).coerceAtLeast(0)).right
+private fun TextLayoutResult.wordRight(chunk: LineChunk, word: Int): Float {
+    val length = layoutInput.text.length
+    if (length == 0) return 0f
+    return getBoundingBox((chunk.wordEnd[word] - 1).coerceIn(0, length - 1)).right
+}
 
 private fun TextLayoutResult.isRtl() = getParagraphDirection(0) == ResolvedTextDirection.Rtl
 
