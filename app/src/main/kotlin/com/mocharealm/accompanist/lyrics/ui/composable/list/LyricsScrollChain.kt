@@ -13,6 +13,15 @@ data class LyricsScrollChain(
     val distanceFalloff: Float = 0.25f,
     val minResponse: Float = 0.35f,
 ) {
+    companion object {
+        /**
+         * Spring for a bounce [intensity] of 0..2 (1 is the default feel): less damping means the
+         * lines swing further past their place before settling.
+         */
+        fun forBounce(intensity: Float) =
+            LyricsScrollChain(damping = (12f * (1.6f - 0.6f * intensity.coerceIn(0f, 2f))).coerceIn(1f, 100f))
+    }
+
     init {
         require(stiffness.isFinite() && stiffness in 1f..1000f)
         require(damping.isFinite() && damping in 1f..100f)
