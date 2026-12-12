@@ -14,8 +14,11 @@ private val GapEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 /** How big the dots get at the top of the last-beat jump. */
 private const val JumpScale = 1.35f
 
-/** The jump: quick off the mark, then settling at the top. */
-private fun jumpEase(t: Float) = 1f - (1f - t) * (1f - t) * (1f - t)
+/**
+ * The jump: quick off the mark, then slowing towards the top but never stopping dead (it still
+ * moves at a quarter of the average speed when it gets there).
+ */
+private fun jumpEase(t: Float) = 0.75f * (1f - (1f - t) * (1f - t) * (1f - t)) + 0.25f * t
 
 /** The final shrink: lingers at first, then drops away very fast. */
 private fun shrinkEase(t: Float) = t * t * t
