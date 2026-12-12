@@ -2,13 +2,25 @@
 
 All notable releases of **TwiMusic** are documented in this file.
 
-## [Unreleased]
+## [1.3.7] - 2026-12-13
 
 ### Added
+- **Experimental Android TV mode**: The app detects TV devices and adapts for remote/D-pad use: the mini player sits at the top of the screen and can be focused from the content, the seek bar can be controlled with the remote (the thumb enlarges when focused), the navigation rail takes focus on back and on start, the update dialog is centered with focusable actions, and touch-only elements such as the search FAB are hidden.
+- **Animated artwork settings**: New **Settings → Player → Animated artwork** section with the animated artwork switch, source priority, quality (Auto / Low / Medium / High), an **Off on mobile data** switch, canvas style, pause-with-song and status bar options.
+- **Spotify Canvas**: Added Spotify Canvas as an animated artwork source (no login needed). It uses the fullscreen canvas style since canvases are usually 9:16.
+- **Canvas source priority**: Apple Music animated covers and Spotify Canvas can each be toggled and reordered; the first source that has a match is used.
+- **Lyrics scroll bounce intensity**: Added a slider under **Settings → Lyrics** (shown with Bouncy scroll) to control how far lines swing when the lyrics scroll.
 - **Crossfade**: Ported Metrolist's dual-player crossfade engine with quintic smootherstep gain curves, configurable 1–15s duration, and optional gapless same-album playback under **Settings → Player**.
 - **Queue Lyrics Preloading**: Added configurable upcoming queue lyrics preloading (0–10 tracks, default 1) under **Settings → Lyrics**, with a 75% progress trigger option when preloading 1 track and a Wi-Fi-only toggle (enabled by default).
 
 ### Fixed
+- **Blur**: The blurred background in bleed, landscape and wide canvas styles now follows the canvas video frame instead of the cover art, and is brightened so it stays visible.
+- **Landscape**: Fixed the screen becoming unusable (swiping up anywhere opening the miniplayer) when the miniplayer was closed in landscape.
+- **Lyrics**:
+  - Fixed lyrics not going fullscreen after 5 seconds of playing.
+  - Fixed a crash caused by an out-of-bounds offset in word-synced lyric lines.
+  - The loader dots jump now keeps moving at the top instead of stopping dead.
+- **Settings**: Fixed rounding of grouped settings cards and entries.
 - **Lyrics**: Added per-word romanization sync for word-synced Japanese lyrics using contextual Kuromoji tokenization mapped onto individual `KaraokeSyllable` timings.
 - **Player**: Fixed double-tapping Wide/Fullscreen artwork opening and immediately closing lyrics instead of liking the track.
 - **Pre-cache / Downloads**: Fixed pre-caching/downloading songs not saving cover art and lyrics offline; added optional toggles (**Save cover art when caching** and **Save lyrics when caching**, both enabled by default) under **Settings → Cache**.
