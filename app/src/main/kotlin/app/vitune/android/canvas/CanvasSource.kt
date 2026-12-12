@@ -1,20 +1,8 @@
 package app.vitune.android.canvas
 
 /** Where a player canvas can come from. */
-enum class CanvasSource(val id: String, val displayName: String, val description: String) {
-    AppleMusic(
-        id = "apple",
-        displayName = "Apple Music animated covers",
-        description = "Motion artwork (also Tidal / Vivi when Apple has none)"
-    ),
-    Spotify(
-        id = "spotify",
-        displayName = "Spotify Canvas",
-        description = "Vertical loops, always shown fullscreen. No login needed"
-    ),
-    YouTube(
-        id = "youtube",
-        displayName = "YouTube videos",
-        description = "The song's video, muted and kept in sync. Uses more data"
-    )
+enum class CanvasSource(val id: String, val displayName: String, val icon: Int) {
+    AppleMusic("apple", "Apple Music", app.vitune.android.R.drawable.ms_music_note),
+    Spotify("spotify", "Spotify Canvas", app.vitune.android.R.drawable.ms_smartphone),
+    YouTube("youtube", "YouTube video", app.vitune.android.R.drawable.ms_play_circle)
 }

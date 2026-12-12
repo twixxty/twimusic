@@ -161,12 +161,16 @@ internal fun FullscreenThumbnailBackground(
             if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap()
         }
     }
-    val frameSink: ((ImageBitmap?) -> Unit)? =
-        if (canvasFrame == null) {
-            { frame: ImageBitmap? -> if (frame != null && canvasFrame == null) canvasFrame = frame }
-        } else {
-            null
+    // The blur follows the video: a fresh frame is taken every so often instead of keeping the
+    // first one for ever (a canvas can open on a very different frame than the rest of its loop).
+    val lastFrameAt = remember(canvasVideoUrl) { longArrayOf(0L) }
+    val frameSink: ((ImageBitmap?) -> Unit)? = { frame: ImageBitmap? ->
+        val now = android.os.SystemClock.uptimeMillis()
+        if (frame != null && (canvasFrame == null || now - lastFrameAt[0] >= CANVAS_BLUR_REFRESH_MS)) {
+            lastFrameAt[0] = now
+            canvasFrame = frame
         }
+    }
     val clipBleedAlpha by animateFloatAsState(
         targetValue = if (hasClipFrame) 1f else 0f,
         animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = FastOutSlowInEasing),
@@ -281,7 +285,8 @@ internal fun FullscreenThumbnailBackground(
                     animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
                     label = "fullscreenPortraitArtworkCrossfade",
                 ) { currentUri ->
-                    val showBleedCover = !hasVideo || videoVisible < 0.999f || currentUri != shownUri
+                    // The cover only stands in until the canvas has a frame to build the blur from.
+                    val showBleedCover = !hasVideo || videoVisible < 0.999f || canvasFrame == null || currentUri != shownUri
                     if (showBleedCover) {
                         val artworkBitmap = if (currentUri == shownUri) {
                             shownBitmap ?: currentUri?.let { loadedArtworkCache[it] }
@@ -318,12 +323,19 @@ internal fun FullscreenThumbnailBackground(
                 label = "wideOverlayFrameBlur",
             )
             Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = frameAlpha }) {
-                FullscreenMirroredBlurCanvas(
-                    artwork = blurFrame,
-                    mirrorSeamFraction = seam,
-                    mirrorFadeStart = seamFadeStart,
-                    scrimAlpha = BLURRED_ARTWORK_SCRIM_ALPHA,
-                )
+                Crossfade(
+                    targetState = blurFrame,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpec = tween(600, easing = LinearEasing),
+                    label = "wideOverlayFrameBlurSwap",
+                ) { frame ->
+                    FullscreenMirroredBlurCanvas(
+                        artwork = frame,
+                        mirrorSeamFraction = seam,
+                        mirrorFadeStart = seamFadeStart,
+                        scrimAlpha = BLURRED_ARTWORK_SCRIM_ALPHA,
+                    )
+                }
             }
         }
 
@@ -341,7 +353,7 @@ internal fun FullscreenThumbnailBackground(
                 }
                 CanvasFrameBackdrop(
                     frame = { canvasFrame },
-                    fallback = shownBitmap,
+                    fallback = null,
                 )
                 // Cover-based blur until the first canvas frame arrives, then it cross-fades to that.
                 Crossfade(
@@ -361,15 +373,6 @@ internal fun FullscreenThumbnailBackground(
                             FullscreenArtworkBleed(
                                 url = "canvas:$canvasVideoUrl:${viewport.width}:${visibleArtHeight.toInt()}",
                                 artwork = art,
-                                viewport = viewport,
-                            )
-                        }
-                    } else {
-                        val source = shownBitmap
-                        if (source != null) {
-                            FullscreenArtworkBleed(
-                                url = shownUri?.toString() ?: "cover",
-                                artwork = source,
                                 viewport = viewport,
                             )
                         }
@@ -562,6 +565,7 @@ private fun LandscapeFullscreenThumbnailBackground(
             if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap()
         }
     }
+    val lastFrameAt = remember(canvasVideoUrl, canvasContent != null) { longArrayOf(0L) }
     val animatedVideoVisible by key(artworkUri, canvasVideoUrl) {
         animateFloatAsState(
             targetValue = if (isVideoReady) 1f else 0f,
@@ -599,7 +603,20 @@ private fun LandscapeFullscreenThumbnailBackground(
         ) { currentUri ->
             val artworkBitmap = rememberFullscreenArtworkBitmap(currentUri, artworkSize)
             if (artworkBitmap != null) {
-                LandscapeBackdrop(artworkBitmap, fullWidthPx, fullHeightPx)
+                // The cover blur gives way completely to the canvas' own once it has a frame.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            this.alpha = if (hasVideo && canvasFrame != null) {
+                                1f - (videoVisible * canvasFade()).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                        }
+                ) {
+                    LandscapeBackdrop(artworkBitmap, fullWidthPx, fullHeightPx)
+                }
             }
         }
 
@@ -610,8 +627,14 @@ private fun LandscapeFullscreenThumbnailBackground(
                     .fillMaxSize()
                     .graphicsLayer { this.alpha = videoVisible * canvasFade() },
             ) {
-                val frame = canvasFrame
-                if (frame != null) LandscapeBackdrop(frame, fullWidthPx, fullHeightPx)
+                Crossfade(
+                    targetState = canvasFrame,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpec = tween(600, easing = LinearEasing),
+                    label = "landscapeCanvasBlurSwap",
+                ) { frame ->
+                    if (frame != null) LandscapeBackdrop(frame, fullWidthPx, fullHeightPx)
+                }
             }
         }
 
@@ -731,7 +754,13 @@ private fun LandscapeFullscreenThumbnailBackground(
                                 drawRect(brush = artworkFadeMask, blendMode = BlendMode.DstIn)
                             },
                 ) {
-                    canvasContent?.invoke(Modifier.fillMaxSize()) { canvasFrame = it }
+                    canvasContent?.invoke(Modifier.fillMaxSize()) { frame ->
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (frame != null && (canvasFrame == null || now - lastFrameAt[0] >= CANVAS_BLUR_REFRESH_MS)) {
+                            lastFrameAt[0] = now
+                            canvasFrame = frame
+                        }
+                    }
                 }
             }
         }
@@ -754,6 +783,9 @@ private fun LandscapeFullscreenThumbnailBackground(
         )
     }
 }
+
+/** How often the blur behind a canvas takes a fresh frame of the video. */
+private const val CANVAS_BLUR_REFRESH_MS = 1500L
 
 // Decoded artwork, so cross-fading children and returning to a song never start from nothing.
 private val loadedArtworkCache = LinkedHashMap<Uri, ImageBitmap>()

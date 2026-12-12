@@ -2,9 +2,11 @@ package app.vitune.android.ui.screens.settings
 
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import app.vitune.android.ui.components.themed.IconButton
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -80,67 +82,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 onCheckedChange = { skipOnError = it }
             )
 
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.canvas_style),
-                selectedValue = canvasStyle,
-                onValueSelect = { canvasStyle = it },
-                valueText = { it.displayName() }
-            )
-
-            AnimatedVisibility(visible = canvasStyle != PlayerPreferences.CanvasStyle.Cover) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.canvas_style_for_static_covers),
-                    text = stringResource(R.string.canvas_style_for_static_covers_description),
-                    isChecked = canvasStyleForStaticCovers,
-                    onCheckedChange = { canvasStyleForStaticCovers = it }
-                )
-            }
-
-            SwitchSettingsEntry(
-                title = "Canvas & Motion Artwork",
-                text = "Show animated video canvases and Motion Artwork in player",
-                isChecked = enableCanvas,
-                onCheckedChange = { enableCanvas = it }
-            )
-
-            AnimatedVisibility(visible = enableCanvas) {
-                Column {
-                    SettingsEntryGroupText(title = "Canvas sources (top is tried first)")
-                    val sourceOrder = PlayerPreferences.canvasSourcePriority
-                    sourceOrder.forEachIndexed { index, source ->
-                        CanvasSourceEntry(
-                            source = source,
-                            position = index + 1,
-                            isFirst = index == 0,
-                            isLast = index == sourceOrder.lastIndex
-                        )
-                    }
-                    SwitchSettingsEntry(
-                        title = stringResource(R.string.pause_canvas_with_song),
-                        text = stringResource(R.string.pause_canvas_with_song_description),
-                        isChecked = pauseCanvasWithSong,
-                        onCheckedChange = { pauseCanvasWithSong = it }
-                    )
-                    SwitchSettingsEntry(
-                        title = stringResource(R.string.hide_status_bar_on_canvas),
-                        text = stringResource(R.string.hide_status_bar_on_canvas_description),
-                        isChecked = hideStatusBarOnCanvas,
-                        onCheckedChange = { hideStatusBarOnCanvas = it }
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = enableCanvas || canvasStyle == PlayerPreferences.CanvasStyle.FullscreenArtwork
-            ) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.status_bar_gradient_contrast),
-                    text = stringResource(R.string.status_bar_gradient_contrast_description),
-                    isChecked = showStatusBarGradient,
-                    onCheckedChange = { showStatusBarGradient = it }
-                )
-            }
-
             SwitchSettingsEntry(
                 title = "Cover morph transitions",
                 text = "Morph album artwork between player, canvas, and lyrics; turn off for simple fades on low-end devices",
@@ -155,6 +96,93 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 onCheckedChange = { showQueueSwipeIndicator = it }
             )
 
+        }
+
+        SettingsGroup(title = "Animated artwork") {
+            SwitchSettingsEntry(
+                title = "Animated artwork",
+                text = null,
+                icon = R.drawable.ms_movie,
+                isChecked = enableCanvas,
+                onCheckedChange = { enableCanvas = it }
+            )
+
+            AnimatedVisibility(visible = enableCanvas) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val order = canvasSourcePriority
+                    order.forEachIndexed { index, source ->
+                        CanvasSourceEntry(
+                            source = source,
+                            isFirst = index == 0,
+                            isLast = index == order.lastIndex
+                        )
+                    }
+
+                    EnumValueSelectorSettingsEntry(
+                        title = "Quality",
+                        icon = R.drawable.ms_hd,
+                        selectedValue = canvasQuality,
+                        onValueSelect = { canvasQuality = it },
+                        valueText = { it.displayName }
+                    )
+
+                    SwitchSettingsEntry(
+                        title = "Off on mobile data",
+                        text = null,
+                        icon = R.drawable.ms_signal_cellular,
+                        isChecked = canvasLoadOnlyWifi,
+                        onCheckedChange = { canvasLoadOnlyWifi = it }
+                    )
+
+                    EnumValueSelectorSettingsEntry(
+                        title = stringResource(R.string.canvas_style),
+                        icon = R.drawable.ms_aspect_ratio,
+                        selectedValue = canvasStyle,
+                        onValueSelect = { canvasStyle = it },
+                        valueText = { it.displayName() }
+                    )
+
+                    SwitchSettingsEntry(
+                        title = "Pause with song",
+                        text = null,
+                        icon = R.drawable.ms_pause_circle,
+                        isChecked = pauseCanvasWithSong,
+                        onCheckedChange = { pauseCanvasWithSong = it }
+                    )
+
+                    SwitchSettingsEntry(
+                        title = "Hide status bar",
+                        text = null,
+                        icon = R.drawable.ms_fit_screen,
+                        isChecked = hideStatusBarOnCanvas,
+                        onCheckedChange = { hideStatusBarOnCanvas = it }
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = canvasStyle != PlayerPreferences.CanvasStyle.Cover
+            ) {
+                SwitchSettingsEntry(
+                    title = "Canvas style for covers",
+                    text = null,
+                    icon = R.drawable.ms_fullscreen,
+                    isChecked = canvasStyleForStaticCovers,
+                    onCheckedChange = { canvasStyleForStaticCovers = it }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = enableCanvas || canvasStyle == PlayerPreferences.CanvasStyle.FullscreenArtwork
+            ) {
+                SwitchSettingsEntry(
+                    title = "Status bar gradient",
+                    text = null,
+                    icon = R.drawable.ms_palette,
+                    isChecked = showStatusBarGradient,
+                    onCheckedChange = { showStatusBarGradient = it }
+                )
+            }
         }
 
         SettingsGroup(title = "Miniplayer") {
@@ -402,37 +430,36 @@ fun RestartPlayerSettingsEntry(
 @Composable
 private fun CanvasSourceEntry(
     source: CanvasSource,
-    position: Int,
     isFirst: Boolean,
     isLast: Boolean
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
+    val (colorPalette, _) = LocalAppearance.current
     val enabled = PlayerPreferences.isCanvasSourceEnabled(source)
+    val interactionSource = remember { MutableInteractionSource() }
 
     SettingsEntry(
-        title = "$position. ${source.displayName}",
-        text = source.description,
-        onClick = { PlayerPreferences.setCanvasSourceEnabled(source, !enabled) }
+        title = source.displayName,
+        icon = source.icon,
+        onClick = { PlayerPreferences.setCanvasSourceEnabled(source, !enabled) },
+        interactionSource = interactionSource
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            BasicText(
-                text = "\u25B2",
-                style = typography.s.copy(colorPalette.text.copy(alpha = if (isFirst) 0.25f else 1f)),
-                modifier = Modifier
-                    .clickable(enabled = !isFirst) { PlayerPreferences.moveCanvasSource(source, -1) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            IconButton(
+                icon = R.drawable.ms_chevron_up,
+                color = if (isFirst) colorPalette.textDisabled else colorPalette.text,
+                onClick = { if (!isFirst) PlayerPreferences.moveCanvasSource(source, -1) },
+                modifier = Modifier.size(28.dp)
             )
-            BasicText(
-                text = "\u25BC",
-                style = typography.s.copy(colorPalette.text.copy(alpha = if (isLast) 0.25f else 1f)),
-                modifier = Modifier
-                    .clickable(enabled = !isLast) { PlayerPreferences.moveCanvasSource(source, 1) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            IconButton(
+                icon = R.drawable.ms_chevron_down,
+                color = if (isLast) colorPalette.textDisabled else colorPalette.text,
+                onClick = { if (!isLast) PlayerPreferences.moveCanvasSource(source, 1) },
+                modifier = Modifier.size(28.dp)
             )
-            Switch(isChecked = enabled)
+            Switch(isChecked = enabled, interactionSource = interactionSource)
         }
     }
 }
