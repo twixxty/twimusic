@@ -59,6 +59,8 @@ import app.vitune.android.BuildConfig
 import app.vitune.android.utils.LagDiagnostics
 import app.vitune.android.utils.TrackRecomposition
 import app.vitune.android.canvas.BackgroundVideoView
+import app.vitune.android.canvas.CanvasSource
+import app.vitune.android.utils.innertube.InnerTubeXPlayer
 import app.vitune.android.canvas.Motionartwork
 import app.vitune.android.canvas.MotionartworkPlaybackCache
 import app.vitune.android.canvas.AppleMusicMotionartworkProvider
@@ -254,22 +256,24 @@ fun Player(
     var canvasArtwork by remember(mediaItem?.mediaId) { mutableStateOf<Motionartwork?>(null) }
     var spotifyCanvasUrl by remember(mediaItem?.mediaId) { mutableStateOf<String?>(null) }
 
+    var youtubeVideoUrl by remember(mediaItem?.mediaId) { mutableStateOf<String?>(null) }
+
     LaunchedEffect(
         mediaItem?.mediaId,
         PlayerPreferences.enableCanvas,
-        PlayerPreferences.canvasLoadOnlyWifi
+        PlayerPreferences.canvasLoadOnlyWifi,
+        PlayerPreferences.canvasSourceOrder,
+        PlayerPreferences.canvasSourceAppleMusic,
+        PlayerPreferences.canvasSourceSpotify,
+        PlayerPreferences.canvasSourceYouTube
     ) {
+        canvasArtwork = null
+        spotifyCanvasUrl = null
+        youtubeVideoUrl = null
+
         val item = mediaItem ?: return@LaunchedEffect
-        if (!PlayerPreferences.enableCanvas) {
-            canvasArtwork = null
-            spotifyCanvasUrl = null
-            return@LaunchedEffect
-        }
-        if (PlayerPreferences.canvasLoadOnlyWifi && context.isMobileData()) {
-            canvasArtwork = null
-            spotifyCanvasUrl = null
-            return@LaunchedEffect
-        }
+        if (!PlayerPreferences.enableCanvas) return@LaunchedEffect
+        if (PlayerPreferences.canvasLoadOnlyWifi && context.isMobileData()) return@LaunchedEffect
 
         val currentId = item.mediaId
         val rawTitle = item.mediaMetadata.title?.toString() ?: ""
@@ -278,50 +282,59 @@ fun Player(
         val artist = rawArtist.replace(Regex("(?i)\\s*-\\s*topic$"), "").trim()
         val album = item.mediaMetadata.albumTitle?.toString() ?: ""
 
-        MotionartworkPlaybackCache.get(currentId)?.let { cached ->
-            canvasArtwork = cached
-            return@LaunchedEffect
-        }
+        // Sources are tried one after another in the user's priority order; the first that has
+        // something wins, the rest are never asked.
+        val sources = PlayerPreferences.canvasSourcePriority
+            .filter { PlayerPreferences.isCanvasSourceEnabled(it) }
 
         withContext(Dispatchers.IO) {
-            val storefront = Locale.getDefault().country.lowercase(Locale.ROOT).takeIf { it.length == 2 } ?: "us"
+            for (source in sources) {
+                when (source) {
+                    CanvasSource.AppleMusic -> {
+                        val artwork = MotionartworkPlaybackCache.get(currentId) ?: run {
+                            val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
+                                .takeIf { it.length == 2 } ?: "us"
 
-            val appleArtwork = runCatching {
-                (AppleMusicMotionartworkProvider.getBySongArtist(title, artist, album, storefront)
-                    ?: if (storefront != "us") AppleMusicMotionartworkProvider.getBySongArtist(title, artist, album, "us") else null)
-                    ?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() && validateMotionartworkMatch(it, title, artist, album) }
-            }.getOrNull()
+                            val apple = runCatching {
+                                (AppleMusicMotionartworkProvider.getBySongArtist(title, artist, album, storefront)
+                                    ?: if (storefront != "us") AppleMusicMotionartworkProvider.getBySongArtist(title, artist, album, "us") else null)
+                                    ?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() && validateMotionartworkMatch(it, title, artist, album) }
+                            }.getOrNull()
+                            val tidal = apple ?: runCatching {
+                                TidalMotionartworkProvider.getBySongArtist(title, artist, album)
+                                    ?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() && validateMotionartworkMatch(it, title, artist, album) }
+                            }.getOrNull()
+                            val resolved = tidal ?: runCatching {
+                                ViviMusicMotionartworkProvider.getBySongArtist(title, artist, album)
+                                    ?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() && validateMotionartworkMatch(it, title, artist, album) }
+                            }.getOrNull()
+                            resolved?.also { MotionartworkPlaybackCache.put(currentId, it) }
+                        }
+                        if (artwork != null) {
+                            withContext(Dispatchers.Main) { canvasArtwork = artwork }
+                            break
+                        }
+                    }
 
-            val tidalArtwork = if (appleArtwork == null) {
-                runCatching {
-                    TidalMotionartworkProvider.getBySongArtist(title, artist, album)
-                        ?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() && validateMotionartworkMatch(it, title, artist, album) }
-                }.getOrNull()
-            } else null
-
-            val viviArtwork = if (appleArtwork == null && tidalArtwork == null) {
-                runCatching {
-                    ViviMusicMotionartworkProvider.getBySongArtist(title, artist, album)
-                        ?.takeIf { !it.preferredAnimationUrl.isNullOrBlank() && validateMotionartworkMatch(it, title, artist, album) }
-                }.getOrNull()
-            } else null
-
-            val resolvedArtwork = appleArtwork ?: tidalArtwork ?: viviArtwork
-            if (resolvedArtwork != null) {
-                MotionartworkPlaybackCache.put(currentId, resolvedArtwork)
-                withContext(Dispatchers.Main) {
-                    canvasArtwork = resolvedArtwork
-                }
-            } else {
-                val token = Spotify.getValidToken()
-                if (token != null) {
-                    val spTrackId = Spotify.searchTrackRest("$title $artist")
-                    if (spTrackId != null) {
-                        val spCanvas = SpotifyCanvasProvider.getCanvasUrl(spTrackId, token).getOrNull()
+                    CanvasSource.Spotify -> {
+                        val spCanvas = runCatching {
+                            val token = Spotify.getValidToken()
+                            val spTrackId = if (token != null) Spotify.searchTrackRest("$title $artist") else null
+                            if (token != null && spTrackId != null) {
+                                SpotifyCanvasProvider.getCanvasUrl(spTrackId, token).getOrNull()
+                            } else null
+                        }.getOrNull()
                         if (spCanvas != null) {
-                            withContext(Dispatchers.Main) {
-                                spotifyCanvasUrl = spCanvas
-                            }
+                            withContext(Dispatchers.Main) { spotifyCanvasUrl = spCanvas }
+                            break
+                        }
+                    }
+
+                    CanvasSource.YouTube -> {
+                        val ytUrl = InnerTubeXPlayer.videoStreamUrl(currentId)
+                        if (!ytUrl.isNullOrBlank()) {
+                            withContext(Dispatchers.Main) { youtubeVideoUrl = ytUrl }
+                            break
                         }
                     }
                 }
@@ -903,10 +916,14 @@ fun Player(
             }
         }
 
-        val isFullscreenArtworkStyle = PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.FullscreenArtwork
+        // Spotify canvases are vertical (9:16): they always use the fullscreen style, whatever the
+        // user picked for the other sources.
+        val spotifyActive = !spotifyCanvasUrl.isNullOrBlank() && canvasArtwork == null
+        val isFullscreenArtworkStyle = spotifyActive ||
+            PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.FullscreenArtwork
         val allowCanvas = PlayerPreferences.enableCanvas
         val isMobileBlocked = PlayerPreferences.canvasLoadOnlyWifi && context.isMobileData()
-        val preferCover = PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.Cover
+        val preferCover = !spotifyActive && PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.Cover
         val preferSquareCanvas = preferCover
 
         val artworkSquareVideo = canvasArtwork?.animated ?: canvasArtwork?.videoUrl
@@ -914,9 +931,9 @@ fun Player(
 
         val rawCanvasVideoUrl = if (isMobileBlocked || !allowCanvas) null else {
             if (preferSquareCanvas) {
-                artworkSquareVideo ?: artworkTallVideo ?: spotifyCanvasUrl
+                artworkSquareVideo ?: artworkTallVideo ?: spotifyCanvasUrl ?: youtubeVideoUrl
             } else {
-                artworkTallVideo ?: artworkSquareVideo ?: spotifyCanvasUrl
+                artworkTallVideo ?: artworkSquareVideo ?: spotifyCanvasUrl ?: youtubeVideoUrl
             }
         }
 
@@ -928,8 +945,8 @@ fun Player(
 
         // Wide / Bleed also show covers that have no canvas in their own style, unless the user
         // turned that off: then those covers use the normal cover box.
-        val staticUsesCanvasStyle = PlayerPreferences.canvasStyleForStaticCovers
-        val isWideStyle = PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.Wide
+        val staticUsesCanvasStyle = PlayerPreferences.canvasStyleForStaticCovers && !spotifyActive
+        val isWideStyle = !spotifyActive && PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.Wide
 
         // Wide / Bleed + "style for covers without canvas": every canvas (also square ones, e.g.
         // when a track only has a square loop) is shown in that style instead of inside the cover box.
@@ -1102,6 +1119,8 @@ fun Player(
                 else it.padding(bottom = playerBottomSheetState.collapsedBound)
             }
 
+        val youtubeSync: () -> Long = { binder?.player?.currentPosition ?: 0L }
+
         val canvasContent: @Composable (modifier: Modifier, onFrame: ((ImageBitmap?) -> Unit)?) -> Unit = { innerModifier, onFrame ->
             val videoUrl = canvasVideoUrl
             val isLandscapeInCanvas = isLandscape
@@ -1139,6 +1158,7 @@ fun Player(
                             canvasFailed = true
                         },
                         onFrame = onFrame,
+                        syncPositionMs = youtubeSync.takeIf { videoUrl == youtubeVideoUrl },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1160,6 +1180,7 @@ fun Player(
                     likedAt = likedAt,
                     setLikedAt = { likedAt = it },
                     squareCanvasUrl = if (isCanvasActive && isSquareCanvas) canvasVideoUrl else null,
+                    squareCanvasSyncPositionMs = youtubeSync.takeIf { canvasVideoUrl == youtubeVideoUrl },
                     isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
                     squareCanvasAlpha = { hero.squareCanvasAlpha() },
                     coverScale = { staticCoverScale },
