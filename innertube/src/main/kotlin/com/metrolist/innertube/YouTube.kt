@@ -2879,16 +2879,6 @@ object YouTube {
         if (it is CancellationException) throw it
     }
 
-    /** The music video that pairs with [videoId] (null when there is none). */
-    suspend fun musicVideoCounterpart(videoId: String): MusicVideoCounterpart? =
-        runCatching {
-            val text =
-                innerTube
-                    .next(WEB_REMIX, videoId, null, null, null, null)
-                    .bodyAsText()
-            parseMusicVideoCounterpart(text, videoId)
-        }.getOrNull()
-
     suspend fun next(
         endpoint: WatchEndpoint,
         continuation: String? = null,

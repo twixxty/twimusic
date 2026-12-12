@@ -1141,7 +1141,7 @@ private fun LyricsLane(
                 val stopB = ((wipe - newLeft) / span).coerceIn(0f, 1f)
                 val bounds = Rect(newLeft - edge, 0f, newRight + edge, size.height)
                 val wordBounce = if (bounceEnabled && chunk.wordLong[newest]) {
-                    1f + 0.12f * (4f * p * (1f - p))
+                    1f + 0.12f * PlayerPreferences.lyricsBounceIntensity.coerceIn(0f, 2f) * (4f * p * (1f - p))
                 } else 1f
 
                 scale(

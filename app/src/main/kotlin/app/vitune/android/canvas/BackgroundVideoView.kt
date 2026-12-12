@@ -81,9 +81,6 @@ fun BackgroundVideoView(
     onVideoReady: (Boolean) -> Unit = {},
     onError: () -> Unit = {},
     onFrame: ((ImageBitmap?) -> Unit)? = null,
-    // Set for full videos (YouTube): the video plays once, kept in sync with this position in ms
-    // instead of looping like a canvas.
-    syncPositionMs: (() -> Long)? = null,
     // Longest side the player may decode (caps the variant picked from an adaptive stream).
     maxVideoSide: Int = 1920
 ) {
@@ -119,16 +116,13 @@ fun BackgroundVideoView(
 
     val isHls = remember(videoUrl) { videoUrl.contains("m3u8", ignoreCase = true) }
 
-    val isSynced = syncPositionMs != null
-    val latestSync by rememberUpdatedState(syncPositionMs)
-
-    val exoPlayer = remember(isHls, isSynced) {
+    val exoPlayer = remember(isHls) {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(8000)
             .setReadTimeoutMs(8000)
-        val dataSourceFactory = if (isHls || isSynced) {
+        val dataSourceFactory = if (isHls) {
             DefaultDataSource.Factory(context.applicationContext, httpDataSourceFactory)
         } else {
             CanvasVideoCache.dataSourceFactory(context, httpDataSourceFactory)
@@ -145,7 +139,7 @@ fun BackgroundVideoView(
                     .build()
             )
             .build().apply {
-                repeatMode = if (isSynced) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+                repeatMode = Player.REPEAT_MODE_ONE
                 volume = 0f
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
                 playWhenReady = isPlaying
@@ -215,17 +209,6 @@ fun BackgroundVideoView(
                     return@LaunchedEffect
                 }
             }
-        }
-    }
-
-    LaunchedEffect(videoUrl, isSynced, isVideoReady) {
-        if (!isSynced || !isVideoReady) return@LaunchedEffect
-        while (true) {
-            val target = latestSync?.invoke() ?: break
-            if (kotlin.math.abs(exoPlayer.currentPosition - target) > 1500L) {
-                exoPlayer.seekTo(target.coerceAtLeast(0L))
-            }
-            delay(3000L)
         }
     }
 

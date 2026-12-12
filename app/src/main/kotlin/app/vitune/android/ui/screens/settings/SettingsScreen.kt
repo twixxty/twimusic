@@ -174,7 +174,6 @@ inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
     noinline valueText: @Composable (T) -> String = { it.name },
-    @androidx.annotation.DrawableRes icon: Int? = null,
     noinline trailingContent: (@Composable () -> Unit)? = null
 ) = ValueSelectorSettingsEntry(
     title = title,
@@ -184,7 +183,6 @@ inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     modifier = modifier,
     isEnabled = isEnabled,
     valueText = valueText,
-    icon = icon,
     trailingContent = trailingContent
 )
 
@@ -199,7 +197,6 @@ fun <T> ValueSelectorSettingsEntry(
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
     valueText: @Composable (T) -> String = { it.toString() },
-    @androidx.annotation.DrawableRes icon: Int? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     var isShowingDialog by remember { mutableStateOf(false) }
@@ -220,8 +217,7 @@ fun <T> ValueSelectorSettingsEntry(
         onClick = { isShowingDialog = true },
         isEnabled = isEnabled,
         trailingContent = trailingContent,
-        usePadding = usePadding,
-        icon = icon
+        usePadding = usePadding
     )
 }
 
@@ -233,8 +229,7 @@ fun SwitchSettingsEntry(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
-    usePadding: Boolean = true,
-    @androidx.annotation.DrawableRes icon: Int? = null
+    usePadding: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     SettingsEntry(
@@ -244,8 +239,7 @@ fun SwitchSettingsEntry(
         onClick = { onCheckedChange(!isChecked) },
         isEnabled = isEnabled,
         usePadding = usePadding,
-        interactionSource = interactionSource,
-        icon = icon
+        interactionSource = interactionSource
     ) {
         Switch(
             isChecked = isChecked,
@@ -279,13 +273,13 @@ fun SliderSettingsEntry(
         val sliderModifier = if (inSettingsGroup) {
             modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(5.dp))
                 .background(colorPalette.background1)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         } else {
             modifier
                 .padding(horizontal = 16.dp, vertical = 3.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(colorPalette.background1)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
@@ -388,7 +382,6 @@ fun SettingsEntry(
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
-    @androidx.annotation.DrawableRes icon: Int? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
     val isExpressive = LocalIsExpressiveCards.current
@@ -400,7 +393,7 @@ fun SettingsEntry(
         if (inSettingsGroup) {
             modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(5.dp))
                 .background(colorPalette.background1)
                 .clickable(
                     interactionSource = interaction,
@@ -413,7 +406,7 @@ fun SettingsEntry(
         } else {
             modifier
                 .padding(horizontal = 16.dp, vertical = 3.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(colorPalette.background1)
                 .clickable(
                     interactionSource = interaction,
@@ -445,13 +438,6 @@ fun SettingsEntry(
         verticalAlignment = Alignment.CenterVertically,
         modifier = entryModifier
     ) {
-        if (icon != null) Image(
-            painter = painterResource(icon),
-            contentDescription = null,
-            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(colorPalette.accent),
-            modifier = Modifier.size(22.dp)
-        )
-
         Column(modifier = Modifier.weight(1f)) {
             BasicText(
                 text = title,
@@ -595,7 +581,7 @@ fun SettingsGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(16.dp))
             ) {
                 CompositionLocalProvider(LocalInSettingsGroup provides true) {
                     content()

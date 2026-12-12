@@ -105,37 +105,6 @@ object InnerTubeXPlayer {
             Result.failure(error)
         }
 
-    /**
-     * Direct URL of a (video only) progressive stream of [videoId], for the muted video background.
-     * Null when the video can't be fetched as a plain stream (SABR / HLS only, age gated...).
-     */
-    suspend fun videoStreamUrl(videoId: String, maxHeight: Int = 720): String? =
-        try {
-            val hints =
-                ContentHints(wantVideo = true, maxVideoHeight = maxHeight)
-                    .withStreamCapabilities(
-                        allowHls = false,
-                        allowSabr = false,
-                        allowBoundedRange = true,
-                        allowProgressive = true,
-                        allowWebmVideo = false,
-                    )
-            val stream =
-                bundle().extractor.extract(
-                    videoId = videoId,
-                    hints = hints,
-                    excludedClients = emptySet(),
-                    audioQuality = InnerTubeXAudioQuality.LOW,
-                    clientPlaybackNonce = generateClientPlaybackNonce(),
-                )
-            stream?.takeIf { it.sabrVideoBootstrap == null }?.videoUrl
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            Timber.tag(TAG).w(error, "Video stream lookup failed for $videoId")
-            null
-        }
-
     internal fun markStreamClientFailed(
         videoId: String,
         clientName: String,
