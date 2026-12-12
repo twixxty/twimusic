@@ -257,11 +257,6 @@ fun Player(
     var canvasArtwork by remember(mediaItem?.mediaId) { mutableStateOf<Motionartwork?>(null) }
     var spotifyCanvasUrl by remember(mediaItem?.mediaId) { mutableStateOf<String?>(null) }
 
-    var youtubeVideoUrl by remember(mediaItem?.mediaId) { mutableStateOf<String?>(null) }
-    // The video of a song is usually another YouTube video, offset from the audio track.
-    var youtubeCounterpart by remember(mediaItem?.mediaId) {
-        mutableStateOf<com.metrolist.innertube.MusicVideoCounterpart?>(null)
-    }
 
     LaunchedEffect(
         mediaItem?.mediaId,
@@ -269,14 +264,10 @@ fun Player(
         PlayerPreferences.canvasLoadOnlyWifi,
         PlayerPreferences.canvasSourceOrder,
         PlayerPreferences.canvasSourceAppleMusic,
-        PlayerPreferences.canvasSourceSpotify,
-        PlayerPreferences.canvasSourceYouTube,
-        PlayerPreferences.canvasQuality
+        PlayerPreferences.canvasSourceSpotify
     ) {
         canvasArtwork = null
         spotifyCanvasUrl = null
-        youtubeVideoUrl = null
-        youtubeCounterpart = null
 
         val item = mediaItem ?: return@LaunchedEffect
         if (!PlayerPreferences.enableCanvas) return@LaunchedEffect
@@ -343,22 +334,6 @@ fun Player(
                         }
                     }
 
-                    CanvasSource.YouTube -> {
-                        // The matching music video (YouTube Music's Song | Video switch); a song
-                        // id on its own only has the audio track.
-                        val counterpart = com.metrolist.innertube.YouTube.musicVideoCounterpart(currentId)
-                        val ytUrl = InnerTubeXPlayer.videoStreamUrl(
-                            counterpart?.videoId ?: currentId,
-                            PlayerPreferences.canvasQuality.resolve(context.isMobileData()).youtubeHeight
-                        )
-                        if (!ytUrl.isNullOrBlank()) {
-                            withContext(Dispatchers.Main) {
-                                youtubeCounterpart = counterpart
-                                youtubeVideoUrl = ytUrl
-                            }
-                            break
-                        }
-                    }
                 }
             }
         }
@@ -953,9 +928,9 @@ fun Player(
 
         val rawCanvasVideoUrl = if (isMobileBlocked || !allowCanvas) null else {
             if (preferSquareCanvas) {
-                artworkSquareVideo ?: artworkTallVideo ?: spotifyCanvasUrl ?: youtubeVideoUrl
+                artworkSquareVideo ?: artworkTallVideo ?: spotifyCanvasUrl
             } else {
-                artworkTallVideo ?: artworkSquareVideo ?: spotifyCanvasUrl ?: youtubeVideoUrl
+                artworkTallVideo ?: artworkSquareVideo ?: spotifyCanvasUrl
             }
         }
 
@@ -1142,11 +1117,6 @@ fun Player(
                 else it.padding(bottom = playerBottomSheetState.collapsedBound)
             }
 
-        val youtubeSync: () -> Long = {
-            val position = binder?.player?.currentPosition ?: 0L
-            youtubeCounterpart?.videoPosition(position) ?: position
-        }
-
         val canvasContent: @Composable (modifier: Modifier, onFrame: ((ImageBitmap?) -> Unit)?) -> Unit = { innerModifier, onFrame ->
             val videoUrl = canvasVideoUrl
             val isLandscapeInCanvas = isLandscape
@@ -1185,7 +1155,6 @@ fun Player(
                             canvasFailed = true
                         },
                         onFrame = onFrame,
-                        syncPositionMs = youtubeSync.takeIf { videoUrl == youtubeVideoUrl },
                         maxVideoSide = PlayerPreferences.canvasQuality.resolve(isMobileNow).videoSide,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1208,7 +1177,6 @@ fun Player(
                     likedAt = likedAt,
                     setLikedAt = { likedAt = it },
                     squareCanvasUrl = if (isCanvasActive && isSquareCanvas) canvasVideoUrl else null,
-                    squareCanvasSyncPositionMs = youtubeSync.takeIf { canvasVideoUrl == youtubeVideoUrl },
                     isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
                     squareCanvasAlpha = { hero.squareCanvasAlpha() },
                     coverScale = { staticCoverScale },
@@ -1579,7 +1547,7 @@ fun Player(
                                     val now = android.os.SystemClock.uptimeMillis()
                                     if (frame != null && (wideCanvasFrame == null || now - wideFrameAt >= 1500L)) {
                                         wideFrameAt = now
-                                        wideCanvasFrame = frame
+                                        wideCanvasFrame = frame.liftedForBlur()
                                     }
                                 }
                             )

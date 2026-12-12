@@ -97,6 +97,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -677,10 +679,14 @@ fun Lyrics(
                     !isAutoScrollEnabled
                 }
 
+                val desyncedNow by rememberUpdatedState(isDesynced)
+                LaunchedEffect(isDesynced) {
+                    if (isDesynced && isFullscreen) onSetFullscreen?.invoke(false)
+                }
+
                 LaunchedEffect(
                     interactionNonce,
                     isFullscreen,
-                    isDesynced,
                     isPlayerPlaying,
                     shouldBePlaying,
                     shouldAutoHideFullscreen,
@@ -690,11 +696,14 @@ fun Lyrics(
                 ) {
                     if (onSetFullscreen == null) return@LaunchedEffect
 
-                    if (isFullscreen && (!shouldBePlaying || isDesynced || !isActive)) {
+                    if (isFullscreen && (!shouldBePlaying || !isActive)) {
                         onSetFullscreen(false)
-                    } else if (isActive && shouldAutoHideFullscreen && !isFullscreen && !isDesynced && isPlayerPlaying) {
+                    } else if (isActive && shouldAutoHideFullscreen && !isFullscreen && isPlayerPlaying) {
                         delay(5000L)
-                        if (isActive && !isDesynced && isPlayerPlaying && !isFullscreen) {
+                        // A brief desync (the user is previewing) only postpones it, it does not
+                        // restart the 5 seconds from scratch every time it flickers.
+                        snapshotFlow { desyncedNow }.first { !it }
+                        if (isActive && isPlayerPlaying && !isFullscreen) {
                             onSetFullscreen(true)
                         }
                     }
@@ -707,6 +716,9 @@ fun Lyrics(
                 LaunchedEffect(lazyListState.isScrollInProgress) {
                     if (lazyListState.isScrollInProgress && programmaticScrolls.get() == 0) {
                         isAutoScrollEnabled = false
+                        // Without this stamp nothing ever turns auto scroll back on, and the lyrics
+                        // stay "desynced" for good (no fullscreen, resync button stuck).
+                        lastPreviewTime = System.currentTimeMillis()
                         interactionNonce++
                         onSetFullscreen?.invoke(false)
                     }
