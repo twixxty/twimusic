@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,6 +73,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -190,13 +192,35 @@ internal fun TvTopMiniPlayer(
         label = "tvMiniPlayerMaxWidth"
     )
 
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        app.vitune.core.ui.TvMiniPlayerState.attached = true
+        onDispose { app.vitune.core.ui.TvMiniPlayerState.attached = false }
+    }
+
+    // The side buttons stay composed (just collapsed to nothing) so left / right from the title
+    // can always reach them; when they only existed while focused the first press missed them
+    // and the focus jumped to the navigation rail instead.
+    val sideButtonsOpen = isMiniPlayerFocused && !isGuest
+    val sideWidth by animateDpAsState(
+        targetValue = if (sideButtonsOpen) 74.dp else 0.dp,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "tvMiniPlayerSideWidth"
+    )
+    val prevRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val likeRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val playRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val nextRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = Dimensions.navigationRail.widthLandscape + 16.dp,
-                end = 24.dp,
+                start = if (app.vitune.android.preferences.AppearancePreferences.navRailOnRight) 24.dp
+                else Dimensions.navigationRail.widthLandscape + 16.dp,
+                end = if (app.vitune.android.preferences.AppearancePreferences.navRailOnRight)
+                    Dimensions.navigationRail.widthLandscape + 16.dp
+                else 24.dp,
                 top = topInset + 10.dp
             )
             .graphicsLayer { alpha = barAlpha }
@@ -225,26 +249,26 @@ internal fun TvTopMiniPlayer(
                 }
                 .padding(horizontal = 8.dp)
         ) {
-            AnimatedVisibility(
-                visible = isMiniPlayerFocused && !isGuest,
-                enter = expandHorizontally(
-                    expandFrom = Alignment.End,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-                exit = shrinkHorizontally(
-                    shrinkTowards = Alignment.End,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(durationMillis = 140))
+            Box(
+                modifier = Modifier
+                    .width(sideWidth)
+                    .clipToBounds()
+                    .graphicsLayer { alpha = (sideWidth.value / 74f).coerceIn(0f, 1f) }
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(end = 8.dp)
+                    modifier = Modifier
+                        .wrapContentWidth(Alignment.End, unbounded = true)
+                        .padding(end = 8.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = applyTvFocusHighlight(
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier
+                                .size(30.dp)
+                                .focusProperties { canFocus = sideButtonsOpen }
+                                .focusRequester(prevRequester),
                             shape = CircleShape,
                             scaleOnFocus = 1.12f
                         )
@@ -266,7 +290,10 @@ internal fun TvTopMiniPlayer(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = applyTvFocusHighlight(
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier
+                                .size(30.dp)
+                                .focusProperties { canFocus = sideButtonsOpen }
+                                .focusRequester(likeRequester),
                             shape = CircleShape,
                             scaleOnFocus = 1.12f
                         )
@@ -293,6 +320,12 @@ internal fun TvTopMiniPlayer(
                 modifier = applyTvFocusHighlight(
                     modifier = Modifier
                         .weight(1f)
+                        .focusProperties {
+                            if (sideButtonsOpen) {
+                                left = likeRequester
+                                right = playRequester
+                            }
+                        }
                         .let { if (tvFocusRequester != null) it.focusRequester(tvFocusRequester) else it },
                     shape = RoundedCornerShape(10.dp),
                     scaleOnFocus = 1.02f
@@ -337,26 +370,26 @@ internal fun TvTopMiniPlayer(
                 }
             }
 
-            AnimatedVisibility(
-                visible = isMiniPlayerFocused && !isGuest,
-                enter = expandHorizontally(
-                    expandFrom = Alignment.Start,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-                exit = shrinkHorizontally(
-                    shrinkTowards = Alignment.Start,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(durationMillis = 140))
+            Box(
+                modifier = Modifier
+                    .width(sideWidth)
+                    .clipToBounds()
+                    .graphicsLayer { alpha = (sideWidth.value / 74f).coerceIn(0f, 1f) }
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(start = 8.dp)
+                    modifier = Modifier
+                        .wrapContentWidth(Alignment.Start, unbounded = true)
+                        .padding(start = 8.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = applyTvFocusHighlight(
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier
+                                .size(30.dp)
+                                .focusProperties { canFocus = sideButtonsOpen }
+                                .focusRequester(playRequester),
                             shape = CircleShape,
                             scaleOnFocus = 1.12f
                         )
@@ -383,7 +416,10 @@ internal fun TvTopMiniPlayer(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = applyTvFocusHighlight(
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier
+                                .size(30.dp)
+                                .focusProperties { canFocus = sideButtonsOpen }
+                                .focusRequester(nextRequester),
                             shape = CircleShape,
                             scaleOnFocus = 1.12f
                         )
@@ -665,7 +701,7 @@ internal fun LandscapePlayerContent(
                     if (isWideLandscapeLayer || isWideCanvasActive) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fitSquare()
                                 .heroCanvasSlot(hero)
                         ) {
                             Box(
@@ -686,7 +722,7 @@ internal fun LandscapePlayerContent(
                                         drawRect(
                                             brush = Brush.horizontalGradient(
                                                 0.0f to Color.Black,
-                                                0.62f to Color.Black,
+                                                0.84f to Color.Black,
                                                 1.0f to Color.Transparent
                                             ),
                                             blendMode = BlendMode.DstIn

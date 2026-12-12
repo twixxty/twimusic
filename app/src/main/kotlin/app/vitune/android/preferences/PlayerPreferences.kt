@@ -75,6 +75,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsPlayerLineBlur by boolean(true)
     var lyricsMiniPlayer by boolean(false)
     var lyricsPlayerLineSync by enum(LyricsLineSync.Word)
+    var lyricsPlayerLineAlignment by enum(LyricsLineAlignment.Center)
     var floatingMiniPlayer by boolean(true)
     var miniPlayerCornerRadius by int(18)
     var miniPlayerBounce by boolean(true)
@@ -276,6 +277,12 @@ object PlayerPreferences : GlobalPreferencesHolder() {
             preset = PresetReverb.PRESET_PLATE,
             displayName = { stringResource(R.string.reverb_plate) }
         )
+    }
+
+    enum class LyricsLineAlignment(val displayName: @Composable () -> String) {
+        Left(displayName = { stringResource(R.string.lyrics_line_alignment_left) }),
+        Center(displayName = { stringResource(R.string.lyrics_line_alignment_center) }),
+        Right(displayName = { stringResource(R.string.lyrics_line_alignment_right) })
     }
 
     enum class LyricsLineSync(val displayName: @Composable () -> String) {

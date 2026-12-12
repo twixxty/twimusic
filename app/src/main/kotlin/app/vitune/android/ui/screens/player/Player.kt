@@ -410,7 +410,8 @@ fun Player(
                 if (isTelevision && layoutState.collapsed) alpha = 0f
             },
         verticalSlide = !isLandscapeMode && !isTelevision,
-        contentModifier = if ((isLandscapeMode || isTelevision) && layoutState.progress < 0.999f) {
+        // Landscape on a phone / tablet morphs by clipping to the bar (below), like portrait.
+        contentModifier = if (isTelevision && layoutState.progress < 0.999f) {
             val p = layoutState.progress.coerceIn(0f, 1f)
             val morphCorner = if (isTelevision) {
                 androidx.compose.ui.unit.lerp(16.dp, 0.dp, p)
@@ -1295,8 +1296,8 @@ fun Player(
             modifier = Modifier
                 .fillMaxSize()
                 .let { base ->
-                    if (isLandscape) {
-                        base.clip(if (isTelevision) androidx.compose.ui.graphics.RectangleShape else shape)
+                    if (isLandscape && isTelevision) {
+                        base.clip(androidx.compose.ui.graphics.RectangleShape)
                     } else {
                         val morphDensity = LocalDensity.current
                         val morphLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
@@ -1317,7 +1318,11 @@ fun Player(
                                 endInsetPx = with(morphDensity) { morphEnd.toPx() },
                                 bottomInsetPx = with(morphDensity) { morphBottom.toPx() },
                                 cardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() },
-                                topRadiusPx = with(morphDensity) { shape.topStart.toPx(Size.Zero, morphDensity) }
+                                topRadiusPx = with(morphDensity) { shape.topStart.toPx(Size.Zero, morphDensity) },
+                                // Landscape: the sheet does not slide, the window grows from the
+                                // bottom, and the bar is a centred card of limited width.
+                                fromBottom = isLandscape,
+                                maxCardWidthPx = if (isLandscape) with(morphDensity) { 520.dp.toPx() } else Float.MAX_VALUE
                             )
                         }
                     }
@@ -1457,10 +1462,12 @@ fun Player(
                 Box(modifier = Modifier.fillMaxSize()) {
                     // The slot itself never moves, only the layer inside it does: that keeps the
                     // measured "natural" bounds stable while the video is morphing.
+                    // A square, like the cover: the video is cropped to it instead of filling a tall
+                    // box, and its lower edge melts into the background below.
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(0.85f)
+                            .aspectRatio(1f)
                             .align(Alignment.TopCenter)
                             .heroCanvasSlot(hero)
                     ) {
@@ -1474,6 +1481,18 @@ fun Player(
                                         canvasProgress = canvasProgress.value,
                                         coverRadius = heroCoverRadius,
                                         headerRadius = heroHeaderRadius
+                                    )
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                }
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0.0f to Color.Black,
+                                            0.82f to Color.Black,
+                                            1.0f to Color.Transparent
+                                        ),
+                                        blendMode = BlendMode.DstIn
                                     )
                                 }
                         ) {
@@ -2198,7 +2217,9 @@ private data class FloatingMorphShape(
     val endInsetPx: Float,
     val bottomInsetPx: Float,
     val cardRadiusPx: Float,
-    val topRadiusPx: Float
+    val topRadiusPx: Float,
+    val fromBottom: Boolean = false,
+    val maxCardWidthPx: Float = Float.MAX_VALUE
 ) : androidx.compose.ui.graphics.Shape {
     override fun createOutline(
         size: Size,
@@ -2206,10 +2227,19 @@ private data class FloatingMorphShape(
         density: androidx.compose.ui.unit.Density
     ): androidx.compose.ui.graphics.Outline {
         val inverse = 1f - progress
-        val left = startInsetPx * inverse
-        val right = size.width - endInsetPx * inverse
-        val top = 0f
-        val bottom = (sheetHeightPx - bottomInsetPx * inverse).coerceIn(top, size.height)
+        // The bar: between the insets, no wider than maxCardWidthPx, centred in what is left.
+        val available = (size.width - startInsetPx - endInsetPx).coerceAtLeast(0f)
+        val cardWidth = minOf(available, maxCardWidthPx)
+        val cardLeft = startInsetPx + (available - cardWidth) / 2f
+        val cardRight = cardLeft + cardWidth
+        val left = cardLeft * inverse
+        val right = size.width - (size.width - cardRight) * inverse
+        val top = if (fromBottom) (size.height - sheetHeightPx).coerceIn(0f, size.height) else 0f
+        val bottom = if (fromBottom) {
+            (size.height - bottomInsetPx * inverse).coerceIn(top, size.height)
+        } else {
+            (sheetHeightPx - bottomInsetPx * inverse).coerceIn(top, size.height)
+        }
         val topRadius = cardRadiusPx + (topRadiusPx - cardRadiusPx) * progress
         val bottomRadius = cardRadiusPx * inverse
         val maxRadius = ((bottom - top) / 2f).coerceAtLeast(0f)
