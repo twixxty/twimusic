@@ -158,7 +158,7 @@ internal fun FullscreenThumbnailBackground(
         val url = canvasVideoUrl
         if (!url.isNullOrBlank() && canvasFrame == null) {
             val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
-            if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap()
+            if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap().liftedForBlur()
         }
     }
     // The blur follows the video: a fresh frame is taken every so often instead of keeping the
@@ -168,7 +168,7 @@ internal fun FullscreenThumbnailBackground(
         val now = android.os.SystemClock.uptimeMillis()
         if (frame != null && (canvasFrame == null || now - lastFrameAt[0] >= CANVAS_BLUR_REFRESH_MS)) {
             lastFrameAt[0] = now
-            canvasFrame = frame
+            canvasFrame = frame.liftedForBlur()
         }
     }
     val clipBleedAlpha by animateFloatAsState(
@@ -562,7 +562,7 @@ private fun LandscapeFullscreenThumbnailBackground(
         val url = canvasVideoUrl
         if (!url.isNullOrBlank() && canvasFrame == null) {
             val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
-            if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap()
+            if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap().liftedForBlur()
         }
     }
     val lastFrameAt = remember(canvasVideoUrl, canvasContent != null) { longArrayOf(0L) }
@@ -758,7 +758,7 @@ private fun LandscapeFullscreenThumbnailBackground(
                         val now = android.os.SystemClock.uptimeMillis()
                         if (frame != null && (canvasFrame == null || now - lastFrameAt[0] >= CANVAS_BLUR_REFRESH_MS)) {
                             lastFrameAt[0] = now
-                            canvasFrame = frame
+                            canvasFrame = frame.liftedForBlur()
                         }
                     }
                 }
@@ -986,3 +986,38 @@ private fun cropFrameForBleed(
             ).asImageBitmap()
     }.getOrNull()
 }
+
+/**
+ * Frames of dark scenes make a very dark blur. Lifts the frame towards a mid brightness (never
+ * darker, never more than 2x) so the blur under the controls stays readable as colour.
+ */
+internal fun ImageBitmap.liftedForBlur(): ImageBitmap = runCatching {
+    val src = asAndroidBitmap()
+    var sum = 0f
+    var count = 0
+    val stepX = (src.width / 8).coerceAtLeast(1)
+    val stepY = (src.height / 8).coerceAtLeast(1)
+    var y = stepY / 2
+    while (y < src.height) {
+        var x = stepX / 2
+        while (x < src.width) {
+            val c = src.getPixel(x, y)
+            sum += (0.299f * android.graphics.Color.red(c) + 0.587f * android.graphics.Color.green(c) +
+                0.114f * android.graphics.Color.blue(c)) / 255f
+            count++
+            x += stepX
+        }
+        y += stepY
+    }
+    val luma = if (count > 0) sum / count else 1f
+    val gain = (0.5f / luma.coerceAtLeast(0.1f)).coerceIn(1f, 2f)
+    if (gain < 1.05f) return@runCatching this
+    val out = android.graphics.Bitmap.createBitmap(src.width, src.height, android.graphics.Bitmap.Config.ARGB_8888)
+    val paint = android.graphics.Paint().apply {
+        colorFilter = android.graphics.ColorMatrixColorFilter(
+            android.graphics.ColorMatrix().apply { setScale(gain, gain, gain, 1f) }
+        )
+    }
+    android.graphics.Canvas(out).drawBitmap(src, 0f, 0f, paint)
+    out.asImageBitmap()
+}.getOrDefault(this)

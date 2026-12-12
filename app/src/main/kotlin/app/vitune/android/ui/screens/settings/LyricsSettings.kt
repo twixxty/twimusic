@@ -128,6 +128,23 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsBounce = it }
             )
 
+            AnimatedVisibility(visible = lyricsBounce) {
+                var bounceSlider by remember(lyricsBounceIntensity) {
+                    mutableFloatStateOf(lyricsBounceIntensity)
+                }
+                SliderSettingsEntry(
+                    title = "Bounce intensity",
+                    text = "How far long words swell while they are sung",
+                    state = bounceSlider,
+                    onSlide = { bounceSlider = it },
+                    onSlideComplete = { lyricsBounceIntensity = bounceSlider.coerceIn(0f, 2f) },
+                    toDisplay = { "${(it * 100).toInt()}%" },
+                    range = 0f..2f,
+                    steps = 7,
+                    showTicks = true
+                )
+            }
+
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_bouncy_scroll),
                 text = stringResource(R.string.lyrics_bouncy_scroll_description),

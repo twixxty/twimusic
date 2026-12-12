@@ -102,7 +102,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
             SwitchSettingsEntry(
                 title = "Animated artwork",
                 text = null,
-                icon = R.drawable.ms_movie,
                 isChecked = enableCanvas,
                 onCheckedChange = { enableCanvas = it }
             )
@@ -113,6 +112,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     order.forEachIndexed { index, source ->
                         CanvasSourceEntry(
                             source = source,
+                            position = index + 1,
                             isFirst = index == 0,
                             isLast = index == order.lastIndex
                         )
@@ -120,7 +120,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
 
                     EnumValueSelectorSettingsEntry(
                         title = "Quality",
-                        icon = R.drawable.ms_hd,
                         selectedValue = canvasQuality,
                         onValueSelect = { canvasQuality = it },
                         valueText = { it.displayName }
@@ -129,14 +128,12 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     SwitchSettingsEntry(
                         title = "Off on mobile data",
                         text = null,
-                        icon = R.drawable.ms_signal_cellular,
                         isChecked = canvasLoadOnlyWifi,
                         onCheckedChange = { canvasLoadOnlyWifi = it }
                     )
 
                     EnumValueSelectorSettingsEntry(
                         title = stringResource(R.string.canvas_style),
-                        icon = R.drawable.ms_aspect_ratio,
                         selectedValue = canvasStyle,
                         onValueSelect = { canvasStyle = it },
                         valueText = { it.displayName() }
@@ -145,7 +142,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     SwitchSettingsEntry(
                         title = "Pause with song",
                         text = null,
-                        icon = R.drawable.ms_pause_circle,
                         isChecked = pauseCanvasWithSong,
                         onCheckedChange = { pauseCanvasWithSong = it }
                     )
@@ -153,7 +149,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     SwitchSettingsEntry(
                         title = "Hide status bar",
                         text = null,
-                        icon = R.drawable.ms_fit_screen,
                         isChecked = hideStatusBarOnCanvas,
                         onCheckedChange = { hideStatusBarOnCanvas = it }
                     )
@@ -166,7 +161,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 SwitchSettingsEntry(
                     title = "Canvas style for covers",
                     text = null,
-                    icon = R.drawable.ms_fullscreen,
                     isChecked = canvasStyleForStaticCovers,
                     onCheckedChange = { canvasStyleForStaticCovers = it }
                 )
@@ -178,7 +172,6 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 SwitchSettingsEntry(
                     title = "Status bar gradient",
                     text = null,
-                    icon = R.drawable.ms_palette,
                     isChecked = showStatusBarGradient,
                     onCheckedChange = { showStatusBarGradient = it }
                 )
@@ -430,6 +423,7 @@ fun RestartPlayerSettingsEntry(
 @Composable
 private fun CanvasSourceEntry(
     source: CanvasSource,
+    position: Int,
     isFirst: Boolean,
     isLast: Boolean
 ) {
@@ -439,7 +433,7 @@ private fun CanvasSourceEntry(
 
     SettingsEntry(
         title = source.displayName,
-        icon = source.icon,
+        text = "Priority $position",
         onClick = { PlayerPreferences.setCanvasSourceEnabled(source, !enabled) },
         interactionSource = interactionSource
     ) {

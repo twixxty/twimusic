@@ -71,6 +71,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsFade by boolean(true)
     var lyricsGlow by boolean(true)
     var lyricsBounce by boolean(true)
+    var lyricsBounceIntensity by float(1f)
     var lyricsPlayerLine by boolean(true)
     var lyricsPlayerLineBlur by boolean(true)
     var lyricsMiniPlayer by boolean(false)
@@ -95,15 +96,14 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     // Where the player's animated background comes from. Tried in the saved order, first hit wins.
     var canvasSourceAppleMusic by boolean(true)
     var canvasSourceSpotify by boolean(true)
-    var canvasSourceYouTube by boolean(false)
-    var canvasSourceOrder by string("apple,spotify,youtube")
+    var canvasSourceOrder by string("apple,spotify")
     var canvasQuality by enum(CanvasQuality.Auto)
 
-    enum class CanvasQuality(val displayName: String, val videoSide: Int, val youtubeHeight: Int) {
-        Auto("Auto", 1920, 1080),
-        Low("Low", 854, 360),
-        Medium("Medium", 1280, 720),
-        High("High", 1920, 1080);
+    enum class CanvasQuality(val displayName: String, val videoSide: Int) {
+        Auto("Auto", 1920),
+        Low("Low", 854),
+        Medium("Medium", 1280),
+        High("High", 1920);
 
         /** Auto drops to Medium on mobile data and goes High on Wi-Fi. */
         fun resolve(onMobileData: Boolean): CanvasQuality =
@@ -122,14 +122,12 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     fun isCanvasSourceEnabled(source: app.vitune.android.canvas.CanvasSource) = when (source) {
         app.vitune.android.canvas.CanvasSource.AppleMusic -> canvasSourceAppleMusic
         app.vitune.android.canvas.CanvasSource.Spotify -> canvasSourceSpotify
-        app.vitune.android.canvas.CanvasSource.YouTube -> canvasSourceYouTube
     }
 
     fun setCanvasSourceEnabled(source: app.vitune.android.canvas.CanvasSource, enabled: Boolean) {
         when (source) {
             app.vitune.android.canvas.CanvasSource.AppleMusic -> canvasSourceAppleMusic = enabled
             app.vitune.android.canvas.CanvasSource.Spotify -> canvasSourceSpotify = enabled
-            app.vitune.android.canvas.CanvasSource.YouTube -> canvasSourceYouTube = enabled
         }
     }
 
