@@ -7,11 +7,41 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.readBytes
 import io.ktor.http.HttpStatusCode
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 object SpotifyCanvasProvider {
     private val client = HttpClient(OkHttp) {
         expectSuccess = false
     }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Spotify canvas through artwork.boidu.dev: no Spotify login needed. [durationSeconds] helps
+     * the server pick the right version of the track.
+     */
+    suspend fun getCanvasUrlFromApi(
+        title: String,
+        artist: String,
+        album: String?,
+        durationSeconds: Int?
+    ): String? = runCatching {
+        val response = client.get("https://artwork.boidu.dev/canvas") {
+            parameter("s", title)
+            parameter("a", artist)
+            if (!album.isNullOrBlank()) parameter("al", album)
+            if (durationSeconds != null && durationSeconds > 0) parameter("d", durationSeconds)
+        }
+        if (response.status != HttpStatusCode.OK) return@runCatching null
+        val root = json.parseToJsonElement(String(response.readBytes(), Charsets.UTF_8)).jsonObject
+        if (root["error"]?.jsonPrimitive?.contentOrNull != null) return@runCatching null
+        root["videoUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+    }.getOrNull()
 
     suspend fun getCanvasUrl(trackId: String, accessToken: String): Result<String> = runCatching {
         val trackUri = "spotify:track:$trackId"
