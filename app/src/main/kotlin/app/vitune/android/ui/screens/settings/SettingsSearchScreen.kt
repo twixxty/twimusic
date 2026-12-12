@@ -129,6 +129,7 @@ fun SettingsSearchScreen(
     val allSettings = remember(
         AppearancePreferences.themeMode,
         AppearancePreferences.useMaterialSymbols,
+        AppearancePreferences.navRailOnRight,
         AppearancePreferences.darkness,
         AppearancePreferences.fontFamily,
         AppearancePreferences.colorSource,
@@ -189,6 +190,14 @@ fun SettingsSearchScreen(
                     }
                 },
                 trailingContent = { Switch(isChecked = AppearancePreferences.themeMode == AppearancePreferences.ThemeMode.Material3Expressive) }
+            ),
+            SearchSettingEntry(
+                title = "Navigation rail on the right",
+                description = "Move the navigation rail to the right edge on every screen",
+                categoryName = "Appearance",
+                tabIndex = 0,
+                onInteract = { AppearancePreferences.navRailOnRight = !AppearancePreferences.navRailOnRight },
+                trailingContent = { Switch(isChecked = AppearancePreferences.navRailOnRight) }
             ),
             SearchSettingEntry(
                 title = "Material Symbols & Icons",

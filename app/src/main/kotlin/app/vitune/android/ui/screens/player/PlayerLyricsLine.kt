@@ -719,14 +719,27 @@ private fun LyricsLane(
     var retired by remember(mediaId, lines) { mutableIntStateOf(-1) }
     val lastKey = remember { intArrayOf(-1) }
 
-    // Where a finished line comes to rest: centred if it fits, otherwise showing its end.
+    // Where the line sits: by the chosen alignment while it fits, and with its newest word kept
+    // in view once it is wider than the lane. `shownRight` is the right edge of what is lit so
+    // far, `fullRight` the right edge of the whole line.
+    val alignment = PlayerPreferences.lyricsPlayerLineAlignment
+    fun alignedOffset(shownRight: Float, fullRight: Float): Float {
+        val usable = widthPx - 2 * edgePad
+        return when {
+            shownRight > usable -> widthPx - edgePad - shownRight
+            alignment == PlayerPreferences.LyricsLineAlignment.Left -> edgePad
+            alignment == PlayerPreferences.LyricsLineAlignment.Right ->
+                if (fullRight <= usable) edgePad + usable - fullRight else edgePad
+            else -> edgePad + (usable - shownRight) / 2f // grows from the centre
+        }
+    }
+
+    // Where a finished line comes to rest: by the alignment if it fits, otherwise showing its end.
     fun restingOffset(chunk: LineChunk): Float {
         if (widthPx <= 0) return offsetX.value
         val layout = measureChunk(chunk)
         val right = layout.wordRight(chunk, chunk.wordCount - 1)
-        val usable = widthPx - 2 * edgePad
-        return if (right <= usable) edgePad + (usable - right) / 2f
-        else widthPx - edgePad - right
+        return alignedOffset(right, right)
     }
 
     LaunchedEffect(cursor) {
@@ -788,7 +801,7 @@ private fun LyricsLane(
     }
 
     // Scroll / re-centre as words arrive and wipe the newest word in.
-    LaunchedEffect(shown?.key, revealed, widthPx, currentLayout, edgePad, isPlaying) {
+    LaunchedEffect(shown?.key, revealed, widthPx, currentLayout, edgePad, isPlaying, alignment) {
         val chunk = shown ?: return@LaunchedEffect
         val layout = currentLayout ?: return@LaunchedEffect
         if (widthPx <= 0) return@LaunchedEffect
@@ -796,9 +809,8 @@ private fun LyricsLane(
         val count = if (layout.isRtl()) chunk.wordCount else revealed.coerceIn(1, chunk.wordCount)
         val right = layout.wordRight(chunk, count - 1)
         val usable = widthPx - 2 * edgePad
-        val target =
-            if (right <= usable) edgePad + (usable - right) / 2f // grows from the centre
-            else widthPx - edgePad - right // reached the edges: keep the newest word in view
+        val fullRight = layout.wordRight(chunk, chunk.wordCount - 1)
+        val target = alignedOffset(right, fullRight)
         val isNewLine = lastKey[0] != chunk.key
         lastKey[0] = chunk.key
 

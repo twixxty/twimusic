@@ -215,7 +215,11 @@ inline fun NavigationRail(
     val isLandscape = isLandscape
 
     val paddingValues = LocalPlayerAwareWindowInsets.current
-        .only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
+        .only(
+            WindowInsetsSides.Vertical +
+                if (app.vitune.android.preferences.AppearancePreferences.navRailOnRight) WindowInsetsSides.End
+                else WindowInsetsSides.Start
+        )
         .asPaddingValues()
 
     var editing by remember { mutableStateOf(false) }
@@ -409,7 +413,11 @@ inline fun NavigationRail(
                 )
                 .focusProperties {
                     onEnter = {
-                        if (requestedFocusDirection == FocusDirection.Left) {
+                        if (
+                            requestedFocusDirection == if (app.vitune.android.preferences.AppearancePreferences.navRailOnRight) {
+                                FocusDirection.Right
+                            } else FocusDirection.Left
+                        ) {
                             tabFocusRequesters.getOrNull(tabIndex)?.let {
                                 runCatching { it.requestFocus() }
                             }

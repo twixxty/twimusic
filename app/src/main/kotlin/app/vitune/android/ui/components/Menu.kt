@@ -64,7 +64,10 @@ class MenuState {
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     fun saveFocus() {
-        savedOwner = focusOwners.firstOrNull { runCatching { it.saveFocusedChild() }.getOrDefault(false) }
+        // Keep an earlier save when this one finds nothing: menus open from menus, and then the
+        // focus is already inside the first menu, not in the screen below it.
+        val owner = focusOwners.firstOrNull { runCatching { it.saveFocusedChild() }.getOrDefault(false) }
+        if (owner != null) savedOwner = owner
     }
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)

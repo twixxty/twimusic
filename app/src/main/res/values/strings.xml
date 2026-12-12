@@ -43,6 +43,8 @@
     <string name="use_material_symbols_desc">Display Material Design symbols throughout the app</string>
     <string name="customize_expressive_elements">Customize Expressive elements</string>
     <string name="customize_expressive_elements_desc">Choose which UI elements use Expressive or Classic style</string>
+    <string name="nav_rail_on_right">Navigation rail on the right</string>
+    <string name="nav_rail_on_right_desc">Move the navigation rail to the right edge on every screen</string>
     <string name="expressive_nav_rail">Navigation rail</string>
     <string name="expressive_nav_rail_desc">Use the pill-shaped Expressive navigation rail instead of Classic</string>
     <string name="expressive_color_palette">Material You color palette</string>
@@ -475,6 +477,10 @@
     <string name="lyrics_use_app_font_description">Show lyrics in the font chosen above instead of the system font</string>
     <string name="lyrics_player_line">Lyrics line in player</string>
     <string name="lyrics_player_line_description">Show the current lyric line, word by word, above the song title while the lyrics page is closed</string>
+    <string name="lyrics_line_alignment">Lyric line alignment</string>
+    <string name="lyrics_line_alignment_left">Left</string>
+    <string name="lyrics_line_alignment_center">Center</string>
+    <string name="lyrics_line_alignment_right">Right</string>
     <string name="lyrics_line_sync">Lyric line sync</string>
     <string name="lyrics_line_sync_description">How the active lyric line follows the song: word by word or a whole line at a time</string>
     <string name="lyrics_line_sync_word">Word synced</string>

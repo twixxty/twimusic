@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -465,3 +466,13 @@ fun Modifier.heroCanvasSlot(hero: CoverHeroState) = onGloballyPositioned { hero.
 
 /** Marks the cover slot to the left of the title / artist while lyrics are open. */
 fun Modifier.heroHeaderSlot(hero: CoverHeroState) = onGloballyPositioned { hero.onHeader(it) }
+
+/**
+ * The biggest square that fits the available space. A canvas shown in the wide style is cropped
+ * (the video zooms to fill) to this square instead of stretching across the whole pane.
+ */
+internal fun Modifier.fitSquare(): Modifier = layout { measurable, constraints ->
+    val side = minOf(constraints.maxWidth, constraints.maxHeight)
+    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(side, side))
+    layout(side, side) { placeable.place(0, 0) }
+}

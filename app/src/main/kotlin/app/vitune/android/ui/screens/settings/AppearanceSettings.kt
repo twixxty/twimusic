@@ -64,6 +64,12 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 onValueSelect = { themeMode = it },
                 valueText = { stringResource(it.displayNameRes) }
             )
+            SwitchSettingsEntry(
+                title = stringResource(R.string.nav_rail_on_right),
+                text = stringResource(R.string.nav_rail_on_right_desc),
+                isChecked = AppearancePreferences.navRailOnRight,
+                onCheckedChange = { AppearancePreferences.navRailOnRight = it }
+            )
             AnimatedVisibility(visible = themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
                 SettingsEntry(
                     title = stringResource(R.string.customize_expressive_elements),

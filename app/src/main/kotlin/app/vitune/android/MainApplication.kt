@@ -382,7 +382,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             )
 
             val currentMediaItem = vm.binder?.player?.currentMediaItem
-            LaunchedEffect(vm.binder, currentMediaItem) {
+            LaunchedEffect(vm.binder, currentMediaItem, playerBottomSheetState.dismissed) {
                 if (currentMediaItem != null && playerBottomSheetState.dismissed && !playerBottomSheetState.isExpanding) {
                     playerBottomSheetState.collapseSoft()
                 }
