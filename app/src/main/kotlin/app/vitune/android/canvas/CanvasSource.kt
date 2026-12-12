@@ -10,7 +10,7 @@ enum class CanvasSource(val id: String, val displayName: String, val description
     Spotify(
         id = "spotify",
         displayName = "Spotify Canvas",
-        description = "Vertical loops, always shown fullscreen. Needs a Spotify login"
+        description = "Vertical loops, always shown fullscreen. No login needed"
     ),
     YouTube(
         id = "youtube",
