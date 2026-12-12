@@ -1319,6 +1319,24 @@ fun Player(
             }
         }
 
+        val morphDensity = LocalDensity.current
+        val morphLayoutDirection = LocalLayoutDirection.current
+        val morphProgress = layoutState.progress.coerceIn(0f, 1f)
+        val morphSheetHeightPx = with(morphDensity) { layoutState.value.toPx() }
+        val morphStartPx = with(morphDensity) {
+            (horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) + FloatingPlayerMargin).toPx()
+        }
+        val morphEndPx = with(morphDensity) {
+            (horizontalBottomPaddingValues.calculateEndPadding(morphLayoutDirection) + FloatingPlayerMargin).toPx()
+        }
+        val morphBottomPx = with(morphDensity) {
+            (horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin).toPx()
+        }
+        val morphCardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() }
+        val morphTopRadiusPx = shape.topStart.toPx(Size.Zero, morphDensity)
+        val morphFromBottom = isLandscape
+        val morphMaxCardWidthPx = if (isLandscape) with(morphDensity) { 520.dp.toPx() } else Float.MAX_VALUE
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1326,30 +1344,23 @@ fun Player(
                     if (isLandscape && isTelevision) {
                         base.clip(androidx.compose.ui.graphics.RectangleShape)
                     } else {
-                        val morphDensity = LocalDensity.current
-                        val morphLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-                        val morphStart = horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) +
-                            FloatingPlayerMargin
-                        val morphEnd = horizontalBottomPaddingValues.calculateEndPadding(morphLayoutDirection) +
-                            FloatingPlayerMargin
-                        val morphBottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
                         // The expanded player is clipped to a window that is the floating bar when
                         // collapsed and grows into the full sheet: the edges and the bottom lift away
                         // as it opens, so the morph from the bar never shows a square slab.
                         base.graphicsLayer {
                             clip = true
                             this.shape = FloatingMorphShape(
-                                progress = layoutState.progress.coerceIn(0f, 1f),
-                                sheetHeightPx = with(morphDensity) { layoutState.value.toPx() },
-                                startInsetPx = with(morphDensity) { morphStart.toPx() },
-                                endInsetPx = with(morphDensity) { morphEnd.toPx() },
-                                bottomInsetPx = with(morphDensity) { morphBottom.toPx() },
-                                cardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() },
-                                topRadiusPx = with(morphDensity) { shape.topStart.toPx(Size.Zero, morphDensity) },
+                                progress = morphProgress,
+                                sheetHeightPx = morphSheetHeightPx,
+                                startInsetPx = morphStartPx,
+                                endInsetPx = morphEndPx,
+                                bottomInsetPx = morphBottomPx,
+                                cardRadiusPx = morphCardRadiusPx,
+                                topRadiusPx = morphTopRadiusPx,
                                 // Landscape: the sheet does not slide, the window grows from the
                                 // bottom, and the bar is a centred card of limited width.
-                                fromBottom = isLandscape,
-                                maxCardWidthPx = if (isLandscape) with(morphDensity) { 520.dp.toPx() } else Float.MAX_VALUE
+                                fromBottom = morphFromBottom,
+                                maxCardWidthPx = morphMaxCardWidthPx
                             )
                         }
                     }
