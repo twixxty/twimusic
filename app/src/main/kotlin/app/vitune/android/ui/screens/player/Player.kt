@@ -317,13 +317,19 @@ fun Player(
                     }
 
                     CanvasSource.Spotify -> {
-                        val spCanvas = runCatching {
-                            val token = Spotify.getValidToken()
-                            val spTrackId = if (token != null) Spotify.searchTrackRest("$title $artist") else null
-                            if (token != null && spTrackId != null) {
-                                SpotifyCanvasProvider.getCanvasUrl(spTrackId, token).getOrNull()
-                            } else null
-                        }.getOrNull()
+                        val durationSeconds = item.mediaMetadata.extras?.songBundle?.durationText
+                            ?.split(':')
+                            ?.mapNotNull { it.trim().toIntOrNull() }
+                            ?.fold(0) { acc, part -> acc * 60 + part }
+                        val spCanvas = SpotifyCanvasProvider.getCanvasUrlFromApi(title, artist, album, durationSeconds)
+                            ?: runCatching {
+                                // Only when signed in to Spotify in the app: direct lookup.
+                                val token = Spotify.getValidToken()
+                                val spTrackId = if (token != null) Spotify.searchTrackRest("$title $artist") else null
+                                if (token != null && spTrackId != null) {
+                                    SpotifyCanvasProvider.getCanvasUrl(spTrackId, token).getOrNull()
+                                } else null
+                            }.getOrNull()
                         if (spCanvas != null) {
                             withContext(Dispatchers.Main) { spotifyCanvasUrl = spCanvas }
                             break
