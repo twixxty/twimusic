@@ -986,8 +986,13 @@ fun Lyrics(
                                         LyricsFade.ToAnchor(16.dp)
                                 },
                                 bottomFade = if (isLandscape) LyricsFade.Fraction(0.18f) else LyricsFade.Fraction(0.5f),
-                                scrollChain = remember(PlayerPreferences.lyricsBouncyScroll) {
-                                    if (PlayerPreferences.lyricsBouncyScroll) LyricsScrollChain() else null
+                                scrollChain = remember(
+                                    PlayerPreferences.lyricsBouncyScroll,
+                                    PlayerPreferences.lyricsScrollBounceIntensity
+                                ) {
+                                    if (PlayerPreferences.lyricsBouncyScroll) {
+                                        LyricsScrollChain.forBounce(PlayerPreferences.lyricsScrollBounceIntensity)
+                                    } else null
                                 },
                                 footer = if (hasCredits) {
                                     {
