@@ -174,6 +174,7 @@ inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
     noinline valueText: @Composable (T) -> String = { it.name },
+    @androidx.annotation.DrawableRes icon: Int? = null,
     noinline trailingContent: (@Composable () -> Unit)? = null
 ) = ValueSelectorSettingsEntry(
     title = title,
@@ -183,6 +184,7 @@ inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     modifier = modifier,
     isEnabled = isEnabled,
     valueText = valueText,
+    icon = icon,
     trailingContent = trailingContent
 )
 
@@ -197,6 +199,7 @@ fun <T> ValueSelectorSettingsEntry(
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
     valueText: @Composable (T) -> String = { it.toString() },
+    @androidx.annotation.DrawableRes icon: Int? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     var isShowingDialog by remember { mutableStateOf(false) }
@@ -217,7 +220,8 @@ fun <T> ValueSelectorSettingsEntry(
         onClick = { isShowingDialog = true },
         isEnabled = isEnabled,
         trailingContent = trailingContent,
-        usePadding = usePadding
+        usePadding = usePadding,
+        icon = icon
     )
 }
 
@@ -229,7 +233,8 @@ fun SwitchSettingsEntry(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
-    usePadding: Boolean = true
+    usePadding: Boolean = true,
+    @androidx.annotation.DrawableRes icon: Int? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     SettingsEntry(
@@ -239,7 +244,8 @@ fun SwitchSettingsEntry(
         onClick = { onCheckedChange(!isChecked) },
         isEnabled = isEnabled,
         usePadding = usePadding,
-        interactionSource = interactionSource
+        interactionSource = interactionSource,
+        icon = icon
     ) {
         Switch(
             isChecked = isChecked,
@@ -382,6 +388,7 @@ fun SettingsEntry(
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
+    @androidx.annotation.DrawableRes icon: Int? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
     val isExpressive = LocalIsExpressiveCards.current
@@ -438,6 +445,13 @@ fun SettingsEntry(
         verticalAlignment = Alignment.CenterVertically,
         modifier = entryModifier
     ) {
+        if (icon != null) Image(
+            painter = painterResource(icon),
+            contentDescription = null,
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(colorPalette.accent),
+            modifier = Modifier.size(22.dp)
+        )
+
         Column(modifier = Modifier.weight(1f)) {
             BasicText(
                 text = title,

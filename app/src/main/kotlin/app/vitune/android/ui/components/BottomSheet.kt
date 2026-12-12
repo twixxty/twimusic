@@ -51,6 +51,32 @@ import app.vitune.compose.routing.CallbackPredictiveBackHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/**
+ * Vertical drag handling for the sheet. A sliding sheet (portrait) only covers the screen where it
+ * really is, so the handler sits on the whole sheet; a non sliding one (landscape) fills the screen
+ * even when it is just a small bar, so there it is attached to the visible bar / opened sheet only.
+ */
+private fun sheetDragModifier(state: BottomSheetState, onDismiss: (() -> Unit)?): Modifier =
+    Modifier.pointerInput(state, onDismiss) {
+        val velocityTracker = VelocityTracker()
+
+        detectVerticalDragGestures(
+            onVerticalDrag = { change, dragAmount ->
+                velocityTracker.addPointerInputChange(change)
+                state.dispatchRawDelta(dragAmount)
+            },
+            onDragCancel = {
+                velocityTracker.resetTracking()
+                state.snapTo(state.collapsedBound)
+            },
+            onDragEnd = {
+                val velocity = -velocityTracker.calculateVelocity().y
+                velocityTracker.resetTracking()
+                state.fling(velocity, onDismiss)
+            }
+        )
+    }
+
 @Composable
 fun BottomSheet(
     state: BottomSheetState,
@@ -68,25 +94,7 @@ fun BottomSheet(
             if (verticalSlide) it.offset(y = (state.expandedBound - state.value).coerceAtLeast(0.dp))
             else it
         }
-        .pointerInput(state) {
-            val velocityTracker = VelocityTracker()
-
-            detectVerticalDragGestures(
-                onVerticalDrag = { change, dragAmount ->
-                    velocityTracker.addPointerInputChange(change)
-                    state.dispatchRawDelta(dragAmount)
-                },
-                onDragCancel = {
-                    velocityTracker.resetTracking()
-                    state.snapTo(state.collapsedBound)
-                },
-                onDragEnd = {
-                    val velocity = -velocityTracker.calculateVelocity().y
-                    velocityTracker.resetTracking()
-                    state.fling(velocity, onDismiss)
-                }
-            )
-        }
+        .then(if (verticalSlide) sheetDragModifier(state, onDismiss) else Modifier)
 ) {
     if (state.value > state.collapsedBound) {
         CallbackPredictiveBackHandler(
@@ -104,6 +112,10 @@ fun BottomSheet(
                     // Cross-fades with the collapsed bar (whose alpha is 1 - progress * 16).
                     alpha = (state.progress * 16f).coerceIn(0f, 1f)
                 }
+                .then(
+                    if (verticalSlide || state.value <= state.collapsedBound) Modifier
+                    else sheetDragModifier(state, onDismiss)
+                )
         ) {
             content()
         }
@@ -118,6 +130,7 @@ fun BottomSheet(
                 }
                 .fillMaxWidth()
                 .height(state.collapsedBound)
+                .then(if (verticalSlide) Modifier else sheetDragModifier(state, onDismiss))
         ) {
             collapsedContent(
                 Modifier.clickable(

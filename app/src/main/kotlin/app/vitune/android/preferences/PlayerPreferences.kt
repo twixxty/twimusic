@@ -97,6 +97,18 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var canvasSourceSpotify by boolean(true)
     var canvasSourceYouTube by boolean(false)
     var canvasSourceOrder by string("apple,spotify,youtube")
+    var canvasQuality by enum(CanvasQuality.Auto)
+
+    enum class CanvasQuality(val displayName: String, val videoSide: Int, val youtubeHeight: Int) {
+        Auto("Auto", 1920, 1080),
+        Low("Low", 854, 360),
+        Medium("Medium", 1280, 720),
+        High("High", 1920, 1080);
+
+        /** Auto drops to Medium on mobile data and goes High on Wi-Fi. */
+        fun resolve(onMobileData: Boolean): CanvasQuality =
+            if (this == Auto) (if (onMobileData) Medium else High) else this
+    }
 
     /** Enabled sources, best first. Unknown or missing entries are repaired to the default order. */
     val canvasSourcePriority: List<app.vitune.android.canvas.CanvasSource>

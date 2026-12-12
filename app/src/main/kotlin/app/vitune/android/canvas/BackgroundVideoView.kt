@@ -83,7 +83,9 @@ fun BackgroundVideoView(
     onFrame: ((ImageBitmap?) -> Unit)? = null,
     // Set for full videos (YouTube): the video plays once, kept in sync with this position in ms
     // instead of looping like a canvas.
-    syncPositionMs: (() -> Long)? = null
+    syncPositionMs: (() -> Long)? = null,
+    // Longest side the player may decode (caps the variant picked from an adaptive stream).
+    maxVideoSide: Int = 1920
 ) {
     if (videoUrl.isBlank()) return
 
@@ -97,15 +99,22 @@ fun BackgroundVideoView(
     val latestOnFrame by rememberUpdatedState(onFrame)
     val latestIsVideoReady by rememberUpdatedState(isVideoReady)
     val frameSampler = remember { CanvasFrameSampler() }
+    var textureRef by remember { mutableStateOf<TextureView?>(null) }
 
     val trackSelector = remember {
         DefaultTrackSelector(context).apply {
             parameters = buildUponParameters()
-                .setMaxVideoSize(1080, 1920)
+                .setMaxVideoSize(maxVideoSide, maxVideoSide)
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
         }
+    }
+
+    LaunchedEffect(maxVideoSide) {
+        trackSelector.parameters = trackSelector.buildUponParameters()
+            .setMaxVideoSize(maxVideoSide, maxVideoSide)
+            .build()
     }
 
     val isHls = remember(videoUrl) { videoUrl.contains("m3u8", ignoreCase = true) }
@@ -181,6 +190,32 @@ fun BackgroundVideoView(
             .build()
         exoPlayer.setMediaItem(mediaItem)
         exoPlayer.prepare()
+    }
+
+    // The first frame is rendered before the ready flag flips, and a paused player draws nothing
+    // after it, so the texture callback alone can miss it. Grab it explicitly once ready.
+    LaunchedEffect(videoUrl, isVideoReady, textureRef) {
+        if (!isVideoReady || latestOnFrame == null) return@LaunchedEffect
+        val view = textureRef ?: return@LaunchedEffect
+        repeat(16) {
+            delay(150L)
+            val w = view.width
+            val h = view.height
+            if (w > 0 && h > 0) {
+                val side = 256
+                val longest = maxOf(w, h)
+                val bitmap = runCatching {
+                    view.getBitmap(
+                        (side * w / longest).coerceAtLeast(1),
+                        (side * h / longest).coerceAtLeast(1)
+                    )
+                }.getOrNull()
+                if (bitmap != null && bitmap.hasVisiblePixels()) {
+                    latestOnFrame?.invoke(bitmap.asImageBitmap())
+                    return@LaunchedEffect
+                }
+            }
+        }
     }
 
     LaunchedEffect(videoUrl, isSynced, isVideoReady) {
@@ -297,7 +332,7 @@ fun BackgroundVideoView(
                                 val sampledBitmap = runCatching {
                                     this@apply.getBitmap(sample.first, sample.second)
                                 }.getOrNull()
-                                if (sampledBitmap != null) {
+                                if (sampledBitmap != null && sampledBitmap.hasVisiblePixels()) {
                                     callback(sampledBitmap.asImageBitmap())
                                 }
                             }
@@ -308,6 +343,7 @@ fun BackgroundVideoView(
                         FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
                     )
                     exoPlayer.setVideoTextureView(textureView)
+                    textureRef = textureView
                 }
             },
             update = { layout ->
@@ -321,4 +357,22 @@ fun BackgroundVideoView(
                 .graphicsLayer { this.alpha = alpha }
         )
     }
+}
+
+/** False for an empty / fully transparent capture (a texture that has not drawn anything yet). */
+private fun android.graphics.Bitmap.hasVisiblePixels(): Boolean {
+    if (width < 1 || height < 1) return false
+    var visible = 0
+    val stepX = (width / 6).coerceAtLeast(1)
+    val stepY = (height / 6).coerceAtLeast(1)
+    var y = stepY / 2
+    while (y < height) {
+        var x = stepX / 2
+        while (x < width) {
+            if (android.graphics.Color.alpha(getPixel(x, y)) > 8) visible++
+            x += stepX
+        }
+        y += stepY
+    }
+    return visible >= 4
 }
