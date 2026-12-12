@@ -258,6 +258,10 @@ fun Player(
     var spotifyCanvasUrl by remember(mediaItem?.mediaId) { mutableStateOf<String?>(null) }
 
     var youtubeVideoUrl by remember(mediaItem?.mediaId) { mutableStateOf<String?>(null) }
+    // The video of a song is usually another YouTube video, offset from the audio track.
+    var youtubeCounterpart by remember(mediaItem?.mediaId) {
+        mutableStateOf<com.metrolist.innertube.MusicVideoCounterpart?>(null)
+    }
 
     LaunchedEffect(
         mediaItem?.mediaId,
@@ -272,6 +276,7 @@ fun Player(
         canvasArtwork = null
         spotifyCanvasUrl = null
         youtubeVideoUrl = null
+        youtubeCounterpart = null
 
         val item = mediaItem ?: return@LaunchedEffect
         if (!PlayerPreferences.enableCanvas) return@LaunchedEffect
@@ -339,12 +344,18 @@ fun Player(
                     }
 
                     CanvasSource.YouTube -> {
+                        // The matching music video (YouTube Music's Song | Video switch); a song
+                        // id on its own only has the audio track.
+                        val counterpart = com.metrolist.innertube.YouTube.musicVideoCounterpart(currentId)
                         val ytUrl = InnerTubeXPlayer.videoStreamUrl(
-                            currentId,
+                            counterpart?.videoId ?: currentId,
                             PlayerPreferences.canvasQuality.resolve(context.isMobileData()).youtubeHeight
                         )
                         if (!ytUrl.isNullOrBlank()) {
-                            withContext(Dispatchers.Main) { youtubeVideoUrl = ytUrl }
+                            withContext(Dispatchers.Main) {
+                                youtubeCounterpart = counterpart
+                                youtubeVideoUrl = ytUrl
+                            }
                             break
                         }
                     }
@@ -1131,7 +1142,10 @@ fun Player(
                 else it.padding(bottom = playerBottomSheetState.collapsedBound)
             }
 
-        val youtubeSync: () -> Long = { binder?.player?.currentPosition ?: 0L }
+        val youtubeSync: () -> Long = {
+            val position = binder?.player?.currentPosition ?: 0L
+            youtubeCounterpart?.videoPosition(position) ?: position
+        }
 
         val canvasContent: @Composable (modifier: Modifier, onFrame: ((ImageBitmap?) -> Unit)?) -> Unit = { innerModifier, onFrame ->
             val videoUrl = canvasVideoUrl
