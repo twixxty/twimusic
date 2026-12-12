@@ -266,7 +266,8 @@ fun Player(
         PlayerPreferences.canvasSourceOrder,
         PlayerPreferences.canvasSourceAppleMusic,
         PlayerPreferences.canvasSourceSpotify,
-        PlayerPreferences.canvasSourceYouTube
+        PlayerPreferences.canvasSourceYouTube,
+        PlayerPreferences.canvasQuality
     ) {
         canvasArtwork = null
         spotifyCanvasUrl = null
@@ -338,7 +339,10 @@ fun Player(
                     }
 
                     CanvasSource.YouTube -> {
-                        val ytUrl = InnerTubeXPlayer.videoStreamUrl(currentId)
+                        val ytUrl = InnerTubeXPlayer.videoStreamUrl(
+                            currentId,
+                            PlayerPreferences.canvasQuality.resolve(context.isMobileData()).youtubeHeight
+                        )
                         if (!ytUrl.isNullOrBlank()) {
                             withContext(Dispatchers.Main) { youtubeVideoUrl = ytUrl }
                             break
@@ -987,6 +991,7 @@ fun Player(
         val hero = remember { CoverHeroState() }
         // First frame of the wide canvas: the blur under the controls is built from it.
         var wideCanvasFrame by remember(canvasVideoUrl) { mutableStateOf<ImageBitmap?>(null) }
+        var wideFrameAt by remember(canvasVideoUrl) { mutableLongStateOf(0L) }
         LaunchedEffect(canvasVideoUrl) {
             val url = canvasVideoUrl
             if (!url.isNullOrBlank() && wideCanvasFrame == null) {
@@ -1132,6 +1137,7 @@ fun Player(
             val videoUrl = canvasVideoUrl
             val isLandscapeInCanvas = isLandscape
             val isTvInCanvas = LocalIsTelevision.current
+            val isMobileNow = remember { context.isMobileData() }
             if (!videoUrl.isNullOrBlank()) {
                 Box(
                     modifier = innerModifier.fillMaxSize()
@@ -1166,6 +1172,7 @@ fun Player(
                         },
                         onFrame = onFrame,
                         syncPositionMs = youtubeSync.takeIf { videoUrl == youtubeVideoUrl },
+                        maxVideoSide = PlayerPreferences.canvasQuality.resolve(isMobileNow).videoSide,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1554,12 +1561,12 @@ fun Player(
                             }
                             if (isCanvasActive) canvasContent(
                                 Modifier.fillMaxSize(),
-                                if (wideCanvasFrame == null) {
-                                    { frame: ImageBitmap? ->
-                                        if (frame != null && wideCanvasFrame == null) wideCanvasFrame = frame
+                                { frame: ImageBitmap? ->
+                                    val now = android.os.SystemClock.uptimeMillis()
+                                    if (frame != null && (wideCanvasFrame == null || now - wideFrameAt >= 1500L)) {
+                                        wideFrameAt = now
+                                        wideCanvasFrame = frame
                                     }
-                                } else {
-                                    null
                                 }
                             )
                         }
