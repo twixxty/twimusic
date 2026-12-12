@@ -93,6 +93,7 @@ fun Thumbnail(
     },
     showLyricsControls: Boolean = true,
     squareCanvasUrl: String? = null,
+    squareCanvasSyncPositionMs: (() -> Long)? = null,
     isPlaying: Boolean = true,
     // Read in the draw phase only; lets the player fade a square canvas back into the static art
     // while the cover is flying to the lyrics header.
@@ -234,6 +235,7 @@ fun Thumbnail(
                                 isPlaying = isPlaying,
                                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
                                 useSurfaceView = isTv,
+                                syncPositionMs = squareCanvasSyncPositionMs,
                                 surfaceVisible = squareCanvasAlpha() > 0.01f,
                                 modifier = Modifier
                                     .fillMaxSize()

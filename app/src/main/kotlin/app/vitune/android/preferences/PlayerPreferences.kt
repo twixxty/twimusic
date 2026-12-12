@@ -92,6 +92,44 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var enableCanvas by boolean(true)
     var canvasLoadOnlyWifi by boolean(false)
 
+    // Where the player's animated background comes from. Tried in the saved order, first hit wins.
+    var canvasSourceAppleMusic by boolean(true)
+    var canvasSourceSpotify by boolean(true)
+    var canvasSourceYouTube by boolean(false)
+    var canvasSourceOrder by string("apple,spotify,youtube")
+
+    /** Enabled sources, best first. Unknown or missing entries are repaired to the default order. */
+    val canvasSourcePriority: List<app.vitune.android.canvas.CanvasSource>
+        get() {
+            val saved = canvasSourceOrder.split(',')
+                .mapNotNull { id -> app.vitune.android.canvas.CanvasSource.entries.firstOrNull { it.id == id } }
+                .distinct()
+            return saved + app.vitune.android.canvas.CanvasSource.entries.filter { it !in saved }
+        }
+
+    fun isCanvasSourceEnabled(source: app.vitune.android.canvas.CanvasSource) = when (source) {
+        app.vitune.android.canvas.CanvasSource.AppleMusic -> canvasSourceAppleMusic
+        app.vitune.android.canvas.CanvasSource.Spotify -> canvasSourceSpotify
+        app.vitune.android.canvas.CanvasSource.YouTube -> canvasSourceYouTube
+    }
+
+    fun setCanvasSourceEnabled(source: app.vitune.android.canvas.CanvasSource, enabled: Boolean) {
+        when (source) {
+            app.vitune.android.canvas.CanvasSource.AppleMusic -> canvasSourceAppleMusic = enabled
+            app.vitune.android.canvas.CanvasSource.Spotify -> canvasSourceSpotify = enabled
+            app.vitune.android.canvas.CanvasSource.YouTube -> canvasSourceYouTube = enabled
+        }
+    }
+
+    fun moveCanvasSource(source: app.vitune.android.canvas.CanvasSource, by: Int) {
+        val list = canvasSourcePriority.toMutableList()
+        val from = list.indexOf(source)
+        val to = (from + by).coerceIn(0, list.lastIndex)
+        if (from < 0 || from == to) return
+        list.add(to, list.removeAt(from))
+        canvasSourceOrder = list.joinToString(",") { it.id }
+    }
+
     enum class CanvasStyle(val displayName: @Composable () -> String) {
         Cover(displayName = { stringResource(R.string.canvas_style_cover) }),
         Wide(displayName = { stringResource(R.string.canvas_style_wide) }),

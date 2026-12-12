@@ -2,7 +2,9 @@ package app.vitune.android.ui.screens.settings
 
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -22,7 +24,10 @@ import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.R
 import app.vitune.android.preferences.PlayerPreferences
 import app.vitune.android.service.PlayerService
+import app.vitune.android.canvas.CanvasSource
 import app.vitune.android.ui.components.themed.SecondaryTextButton
+import app.vitune.android.ui.components.themed.Switch
+import app.vitune.core.ui.LocalAppearance
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.ui.theme.LocalIsExpressiveTheme
 import app.vitune.android.utils.rememberEqualizerLauncher
@@ -100,6 +105,16 @@ fun PlayerSettings() = with(PlayerPreferences) {
 
             AnimatedVisibility(visible = enableCanvas) {
                 Column {
+                    SettingsEntryGroupText(title = "Canvas sources (top is tried first)")
+                    val sourceOrder = PlayerPreferences.canvasSourcePriority
+                    sourceOrder.forEachIndexed { index, source ->
+                        CanvasSourceEntry(
+                            source = source,
+                            position = index + 1,
+                            isFirst = index == 0,
+                            isLast = index == sourceOrder.lastIndex
+                        )
+                    }
                     SwitchSettingsEntry(
                         title = stringResource(R.string.pause_canvas_with_song),
                         text = stringResource(R.string.pause_canvas_with_song_description),
@@ -382,4 +397,42 @@ fun RestartPlayerSettingsEntry(
             .weight(1f)
             .padding(end = 24.dp)
     )
+}
+
+@Composable
+private fun CanvasSourceEntry(
+    source: CanvasSource,
+    position: Int,
+    isFirst: Boolean,
+    isLast: Boolean
+) {
+    val (colorPalette, typography) = LocalAppearance.current
+    val enabled = PlayerPreferences.isCanvasSourceEnabled(source)
+
+    SettingsEntry(
+        title = "$position. ${source.displayName}",
+        text = source.description,
+        onClick = { PlayerPreferences.setCanvasSourceEnabled(source, !enabled) }
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            BasicText(
+                text = "\u25B2",
+                style = typography.s.copy(colorPalette.text.copy(alpha = if (isFirst) 0.25f else 1f)),
+                modifier = Modifier
+                    .clickable(enabled = !isFirst) { PlayerPreferences.moveCanvasSource(source, -1) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            BasicText(
+                text = "\u25BC",
+                style = typography.s.copy(colorPalette.text.copy(alpha = if (isLast) 0.25f else 1f)),
+                modifier = Modifier
+                    .clickable(enabled = !isLast) { PlayerPreferences.moveCanvasSource(source, 1) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            Switch(isChecked = enabled)
+        }
+    }
 }
