@@ -112,12 +112,13 @@ object InnerTubeXPlayer {
     suspend fun videoStreamUrl(videoId: String, maxHeight: Int = 720): String? =
         try {
             val hints =
-                ContentHints(wantVideo = true, maxVideoHeight = maxHeight, allowWebmVideo = false)
+                ContentHints(wantVideo = true, maxVideoHeight = maxHeight)
                     .withStreamCapabilities(
                         allowHls = false,
                         allowSabr = false,
                         allowBoundedRange = true,
                         allowProgressive = true,
+                        allowWebmVideo = false,
                     )
             val stream =
                 bundle().extractor.extract(
