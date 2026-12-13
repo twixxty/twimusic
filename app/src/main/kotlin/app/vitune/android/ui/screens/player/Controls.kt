@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import app.vitune.android.utils.thumbnail
 import app.vitune.android.BuildConfig
 import app.vitune.android.utils.TrackRecomposition
