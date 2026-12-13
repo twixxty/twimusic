@@ -102,7 +102,11 @@ suspend fun fetchCanvasSampleFrames(
             val factor = minOf(1f, maxSide / longest)
             val tw = (w * factor).toInt().coerceAtLeast(2)
             val th = (h * factor).toInt().coerceAtLeast(2)
-            val count = if (durationMs > 1200L) maxFrames else 1
+            val count = when {
+                durationMs <= 1200L -> 1
+                exactFrames && maxFrames > 18 -> (durationMs / 64L).toInt().coerceIn(6, maxFrames)
+                else -> maxFrames
+            }
             val stepUs = if (count > 1) (durationMs * 920L) / (count - 1).coerceAtLeast(1) else 0L
             val option = if (exactFrames) MediaMetadataRetriever.OPTION_CLOSEST else MediaMetadataRetriever.OPTION_CLOSEST_SYNC
             buildList {
