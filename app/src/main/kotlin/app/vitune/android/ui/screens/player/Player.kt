@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1431,7 +1432,7 @@ fun Player(
                                         androidx.compose.ui.graphics.TileMode.Clamp
                                     )
                                     revealBlurLayer.alpha = amount
-                                    androidx.compose.ui.graphics.layer.drawLayer(revealBlurLayer)
+                                    drawLayer(revealBlurLayer)
                                 }
                             }
                         } else {
