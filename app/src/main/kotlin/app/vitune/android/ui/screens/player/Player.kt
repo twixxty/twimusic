@@ -985,7 +985,8 @@ fun Player(
         val (wideCanvasFrame, onWideCanvasFrame) = rememberCachedCanvasBleedFrame(
             canvasVideoUrl = canvasVideoUrl,
             isPlaying = !layoutState.collapsed && !layoutState.dismissed && !activeLyricsShowing &&
-                (!PlayerPreferences.pauseCanvasWithSong || isPlayingState)
+                (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
+            isVideoReady = isVideoReady
         )
         val isWideCanvasPresent = !isBleedActive && isCanvasActive && !isSquareCanvas
         val isWideCanvasActive = !isBleedActive && isCanvasActive && !isSquareCanvas && isVideoReady
@@ -1444,14 +1445,16 @@ fun Player(
                             }
                         }
                     } else if (revealBlurFrost) {
+                        val revealBackdropColor = colorPalette.background0
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                             // Optimised blur on Android 12+: draw from 3 pre-baked static blurred
-                            // ImageBitmaps interpolated continuously by layoutState.progress.
+                            // ImageBitmaps with a true two-sided crossfade by layoutState.progress.
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
-                                if (!revealBlurCaptured && p > 0.005f) {
+                                if (!revealBlurCaptured && p >= 0.08f) {
                                     revealBlurLayer.renderEffect = null
                                     revealBlurLayer.record {
+                                        drawRect(revealBackdropColor)
                                         this@drawWithContent.drawContent()
                                     }
                                     revealBlurCaptured = true
@@ -1464,18 +1467,19 @@ fun Player(
                                         size.width.toInt().coerceAtLeast(1),
                                         size.height.toInt().coerceAtLeast(1)
                                     )
+                                    drawRect(revealBackdropColor)
                                     when {
                                         p < 0.25f -> {
                                             drawImage(image = levels[0], dstSize = dst, alpha = 1f)
                                         }
                                         p < 0.50f -> {
                                             val t = ((p - 0.25f) / 0.25f).coerceIn(0f, 1f)
-                                            drawImage(image = levels[0], dstSize = dst, alpha = 1f)
+                                            drawImage(image = levels[0], dstSize = dst, alpha = 1f - t)
                                             drawImage(image = levels[1], dstSize = dst, alpha = t)
                                         }
                                         p < 0.75f -> {
                                             val t = ((p - 0.50f) / 0.25f).coerceIn(0f, 1f)
-                                            drawImage(image = levels[1], dstSize = dst, alpha = 1f)
+                                            drawImage(image = levels[1], dstSize = dst, alpha = 1f - t)
                                             drawImage(image = levels[2], dstSize = dst, alpha = t)
                                         }
                                         else -> {
@@ -1487,6 +1491,7 @@ fun Player(
                                 } else if (revealBlurCaptured) {
                                     // First 1-2 frames while the 3 static levels bake.
                                     val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
+                                    drawRect(revealBackdropColor)
                                     if (amount < 0.999f) {
                                         drawContent()
                                     }
@@ -1499,6 +1504,7 @@ fun Player(
                                     revealBlurLayer.alpha = amount
                                     drawLayer(revealBlurLayer)
                                 } else {
+                                    drawRect(revealBackdropColor)
                                     drawContent()
                                 }
                             }
@@ -1555,7 +1561,7 @@ fun Player(
                     .fillMaxSize()
                     .graphicsLayer {
                         // Alpha 0 layers are skipped by the renderer, so this costs no GPU time at all.
-                        alpha = if (layoutState.collapsed || (isBleedVisible && fullscreenBgAlpha() >= 0.999f)) 0f else 1f
+                        alpha = if (layoutState.progress <= 0.001f || (isBleedVisible && fullscreenBgAlpha() >= 0.999f)) 0f else 1f
                     }
             ) {
             when (playerBackgroundStyle) {
