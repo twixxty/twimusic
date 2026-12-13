@@ -138,6 +138,8 @@ fun SettingsSearchScreen(
         PlayerPreferences.enableCanvas,
         PlayerPreferences.pauseCanvasWithSong,
         PlayerPreferences.hideStatusBar,
+        PlayerPreferences.miniPlayerTransition,
+        PlayerPreferences.miniPlayerRevealBlur,
         PlayerPreferences.hideNavigationBar,
         PlayerPreferences.systemBarsScope,
         PlayerPreferences.showStatusBarGradient,

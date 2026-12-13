@@ -171,6 +171,16 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     }
     var showStatusBarGradient by boolean(true)
     var coverMorphTransitions by boolean(true)
+
+    /** How the player opens from / closes into the miniplayer. */
+    enum class MiniPlayerTransition(val displayName: String) {
+        Classic("Classic"),
+        Reveal("Reveal"),
+        Morph("Morph")
+    }
+    var miniPlayerTransition by enum(MiniPlayerTransition.Morph)
+    /** Reveal only: the player starts blurred and sharpens as it opens. */
+    var miniPlayerRevealBlur by boolean(false)
     var showQueueSwipeIndicator by boolean(true)
 
     /** Comma-separated list of active bottom-bar button keys (enum names). */
