@@ -151,10 +151,12 @@ fun BackgroundVideoView(
     LaunchedEffect(exoPlayer, isPlaying, isVideoReady) {
         val cb = latestOnPositionUpdate ?: return@LaunchedEffect
         if (!isVideoReady) return@LaunchedEffect
-        cb(exoPlayer.currentPosition, exoPlayer.duration)
+        val dur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
+        cb(exoPlayer.currentPosition, dur)
         while (isPlaying) {
             delay(64L)
-            cb(exoPlayer.currentPosition, exoPlayer.duration)
+            val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
+            cb(exoPlayer.currentPosition, liveDur)
         }
     }
 
