@@ -152,24 +152,12 @@ internal fun FullscreenThumbnailBackground(
     // lives), so it matches the video instead of the cover art. Sampling stops once it is captured.
     var canvasFrame by remember(canvasVideoUrl, canvasContent != null) { mutableStateOf<ImageBitmap?>(null) }
     val hasClipFrame by remember(canvasVideoUrl, canvasContent != null) { derivedStateOf { canvasFrame != null } }
-    // Read the first frame straight from the file so the blur doesn't depend on the live player
-    // sample (which never arrived on some devices) and is ready as soon as the canvas is known.
-    LaunchedEffect(canvasVideoUrl) {
-        val url = canvasVideoUrl
-        if (!url.isNullOrBlank() && canvasFrame == null) {
-            val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
-            if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap().liftedForBlur()
-        }
-    }
-    // The blur follows the video: a fresh frame is taken every so often instead of keeping the
-    // first one for ever (a canvas can open on a very different frame than the rest of its loop).
-    val lastFrameAt = remember(canvasVideoUrl) { longArrayOf(0L) }
-    val frameSink: ((ImageBitmap?) -> Unit)? = { frame: ImageBitmap? ->
-        val now = android.os.SystemClock.uptimeMillis()
-        if (frame != null && (canvasFrame == null || now - lastFrameAt[0] >= CANVAS_BLUR_REFRESH_MS)) {
-            lastFrameAt[0] = now
-            canvasFrame = frame.liftedForBlur()
-        }
+    val (cachedBleedFrame, frameSink) = rememberCachedCanvasBleedFrame(
+        canvasVideoUrl = canvasVideoUrl,
+        isPlaying = !canvasSuppressed && isVideoReady
+    )
+    LaunchedEffect(cachedBleedFrame) {
+        if (cachedBleedFrame != null) canvasFrame = cachedBleedFrame
     }
     val clipBleedAlpha by animateFloatAsState(
         targetValue = if (hasClipFrame) 1f else 0f,
@@ -315,8 +303,8 @@ internal fun FullscreenThumbnailBackground(
         }
 
         if (overlayMode && blurFrame != null) {
-            var frameShown by remember(blurFrame) { mutableStateOf(false) }
-            LaunchedEffect(blurFrame) { frameShown = true }
+            var frameShown by remember(overlayMode) { mutableStateOf(false) }
+            LaunchedEffect(overlayMode) { frameShown = true }
             val frameAlpha by animateFloatAsState(
                 targetValue = if (frameShown) 1f else 0f,
                 animationSpec = tween(400, easing = LinearEasing),
@@ -326,7 +314,7 @@ internal fun FullscreenThumbnailBackground(
                 Crossfade(
                     targetState = blurFrame,
                     modifier = Modifier.fillMaxSize(),
-                    animationSpec = tween(600, easing = LinearEasing),
+                    animationSpec = tween(850, easing = LinearEasing),
                     label = "wideOverlayFrameBlurSwap",
                 ) { frame ->
                     FullscreenMirroredBlurCanvas(
@@ -1014,12 +1002,90 @@ private fun cropFrameForBleed(
     }.getOrNull()
 }
 
+private object CanvasBleedFrameCache {
+    private val cache = android.util.LruCache<String, List<ImageBitmap>>(8)
+    fun get(url: String): List<ImageBitmap>? = cache.get(url)
+    fun put(url: String, frames: List<ImageBitmap>) {
+        if (frames.isNotEmpty()) cache.put(url, frames)
+    }
+}
+
 /**
- * Frames of dark scenes make a very dark blur. Lifts the frame towards a mid brightness (never
- * darker, never more than 2x) so the blur under the controls stays readable as colour.
+ * Records up to 8 downscaled, brightness-lifted frames during the canvas's first loop (~8.5s) and
+ * caches them in memory by [canvasVideoUrl]. Once cached, sampling stops completely and playback
+ * cycles smoothly through the cached frames at zero readback/blur cost.
+ */
+@Composable
+internal fun rememberCachedCanvasBleedFrame(
+    canvasVideoUrl: String?,
+    isPlaying: Boolean
+): Pair<ImageBitmap?, (ImageBitmap?) -> Unit> {
+    val cachedInitial = remember(canvasVideoUrl) { canvasVideoUrl?.let { CanvasBleedFrameCache.get(it) } }
+    var cachedFrames by remember(canvasVideoUrl) { mutableStateOf(cachedInitial) }
+    var currentFrame by remember(canvasVideoUrl) { mutableStateOf(cachedInitial?.firstOrNull()) }
+    val recorded = remember(canvasVideoUrl) { mutableListOf<ImageBitmap>() }
+    val lastSampleAt = remember(canvasVideoUrl) { longArrayOf(0L) }
+    val firstSampleAt = remember(canvasVideoUrl) { longArrayOf(0L) }
+
+    LaunchedEffect(canvasVideoUrl) {
+        val url = canvasVideoUrl
+        if (!url.isNullOrBlank() && currentFrame == null && cachedFrames == null) {
+            val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
+            if (bitmap != null && currentFrame == null) {
+                currentFrame = bitmap.asImageBitmap().liftedForBlur()
+            }
+        }
+    }
+
+    LaunchedEffect(cachedFrames, isPlaying) {
+        val frames = cachedFrames ?: return@LaunchedEffect
+        if (frames.size <= 1) return@LaunchedEffect
+        var idx = frames.indexOf(currentFrame).takeIf { it >= 0 } ?: 0
+        while (true) {
+            kotlinx.coroutines.delay(1100L)
+            if (isPlaying) {
+                idx = (idx + 1) % frames.size
+                currentFrame = frames[idx]
+            }
+        }
+    }
+
+    val onFrame: (ImageBitmap?) -> Unit = { frame ->
+        if (cachedFrames == null && frame != null) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (currentFrame == null || now - lastSampleAt[0] >= 1100L) {
+                lastSampleAt[0] = now
+                if (firstSampleAt[0] == 0L) firstSampleAt[0] = now
+                val lifted = frame.liftedForBlur()
+                currentFrame = lifted
+                recorded.add(lifted)
+                if (recorded.size >= 8 || (recorded.size >= 3 && now - firstSampleAt[0] >= 8500L)) {
+                    val frozen = recorded.toList()
+                    canvasVideoUrl?.let { CanvasBleedFrameCache.put(it, frozen) }
+                    cachedFrames = frozen
+                }
+            }
+        }
+    }
+    return currentFrame to onFrame
+}
+
+/**
+ * Frames of dark scenes make a very dark blur. Downscales to a tiny thumbnail (max 72px) so
+ * cached bleed frames use minimal RAM, and lifts dark scenes towards a mid brightness.
  */
 internal fun ImageBitmap.liftedForBlur(): ImageBitmap = runCatching {
-    val src = asAndroidBitmap()
+    val raw = asAndroidBitmap()
+    val maxSide = maxOf(raw.width, raw.height)
+    val src = if (maxSide > 72) {
+        val scale = 72f / maxSide
+        android.graphics.Bitmap.createScaledBitmap(
+            raw,
+            (raw.width * scale).toInt().coerceAtLeast(1),
+            (raw.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
+    } else raw
     var sum = 0f
     var count = 0
     val stepX = (src.width / 8).coerceAtLeast(1)
@@ -1038,7 +1104,7 @@ internal fun ImageBitmap.liftedForBlur(): ImageBitmap = runCatching {
     }
     val luma = if (count > 0) sum / count else 1f
     val gain = (0.58f / luma.coerceAtLeast(0.1f)).coerceIn(1f, 2.6f)
-    if (gain < 1.05f) return@runCatching this
+    if (gain < 1.05f) return@runCatching src.asImageBitmap()
     val out = android.graphics.Bitmap.createBitmap(src.width, src.height, android.graphics.Bitmap.Config.ARGB_8888)
     val paint = android.graphics.Paint().apply {
         colorFilter = android.graphics.ColorMatrixColorFilter(

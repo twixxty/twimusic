@@ -981,16 +981,11 @@ fun Player(
         // progress values are only ever read in the draw phase, so animating them is free of
         // recomposition and layout work.
         val hero = remember { CoverHeroState() }
-        // First frame of the wide canvas: the blur under the controls is built from it.
-        var wideCanvasFrame by remember(canvasVideoUrl) { mutableStateOf<ImageBitmap?>(null) }
-        var wideFrameAt by remember(canvasVideoUrl) { mutableLongStateOf(0L) }
-        LaunchedEffect(canvasVideoUrl) {
-            val url = canvasVideoUrl
-            if (!url.isNullOrBlank() && wideCanvasFrame == null) {
-                val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
-                if (bitmap != null && wideCanvasFrame == null) wideCanvasFrame = bitmap.asImageBitmap()
-            }
-        }
+        val (wideCanvasFrame, onWideCanvasFrame) = rememberCachedCanvasBleedFrame(
+            canvasVideoUrl = canvasVideoUrl,
+            isPlaying = !layoutState.collapsed && !layoutState.dismissed && !activeLyricsShowing &&
+                (!PlayerPreferences.pauseCanvasWithSong || isPlayingState)
+        )
         val isWideCanvasPresent = !isBleedActive && isCanvasActive && !isSquareCanvas
         val isWideCanvasActive = !isBleedActive && isCanvasActive && !isSquareCanvas && isVideoReady
         val isSquareCanvasActive = !isBleedActive && isCanvasActive && isSquareCanvas
@@ -1732,13 +1727,7 @@ fun Player(
                             }
                             if (isCanvasActive) canvasContent(
                                 Modifier.fillMaxSize(),
-                                { frame: ImageBitmap? ->
-                                    val now = android.os.SystemClock.uptimeMillis()
-                                    if (frame != null && (wideCanvasFrame == null || now - wideFrameAt >= 1500L)) {
-                                        wideFrameAt = now
-                                        wideCanvasFrame = frame.liftedForBlur()
-                                    }
-                                }
+                                onWideCanvasFrame
                             )
                         }
                     }
