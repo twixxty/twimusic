@@ -347,19 +347,19 @@ internal fun FullscreenThumbnailBackground(
                 Crossfade(
                     targetState = canvasFrame,
                     modifier = Modifier.fillMaxSize(),
-                    animationSpec = tween(400, easing = LinearEasing),
+                    animationSpec = tween(850, easing = LinearEasing),
                     label = "fullscreenBleedBlurSource",
                 ) { frame ->
                     if (frame != null && visibleArtHeight > 0f && viewport.width > 0) {
-                        // Same progressive blur as the cover Bleed, built from the canvas' own first
-                        // frame (cropped to what the canvas shows in the top of the screen), so the
+                        // Same progressive blur as the cover Bleed, built from the canvas' own frame
+                        // (cropped to what the canvas shows in the top of the screen), so the
                         // blur is a true continuation of the video instead of a blurred overlay.
                         val art = remember(frame, viewport.width, visibleArtHeight, bleedCanvasHeightPx) {
                             cropFrameForBleed(frame, viewport.width.toFloat(), visibleArtHeight, bleedCanvasHeightPx)
                         }
                         if (art != null) {
                             FullscreenArtworkBleed(
-                                url = "canvas:$canvasVideoUrl:${viewport.width}:${visibleArtHeight.toInt()}",
+                                url = "canvas:$canvasVideoUrl:${System.identityHashCode(frame)}:${viewport.width}:${visibleArtHeight.toInt()}",
                                 artwork = art,
                                 viewport = viewport,
                             )
