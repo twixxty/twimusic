@@ -1347,32 +1347,46 @@ fun Player(
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
             !PlayerPreferences.lyricsOptimizedAndroid12
         val revealBlurFrost = revealBlurWanted && !revealBlurLive
-        val revealBlurLayerA = androidx.compose.ui.graphics.rememberGraphicsLayer()
-        val revealBlurLayerB = androidx.compose.ui.graphics.rememberGraphicsLayer()
-        var revealBlurActiveSlot by remember(mediaItem?.mediaId) { mutableStateOf(0) }
-        var revealBlurCaptured by remember(mediaItem?.mediaId) { mutableStateOf(false) }
-        var revealBlurStage by remember(mediaItem?.mediaId) { mutableStateOf(0) }
-        var revealBlurStartMs by remember(mediaItem?.mediaId) { mutableLongStateOf(0L) }
-        val revealBlurBlend = remember(mediaItem?.mediaId) { androidx.compose.animation.core.Animatable(1f) }
-        var revealBlurSlowMode by remember(mediaItem?.mediaId) { mutableStateOf(false) }
-        var revealBlurClosing by remember(mediaItem?.mediaId) { mutableStateOf(false) }
-        var revealBlurPrevRadius by remember(mediaItem?.mediaId) { mutableStateOf(1f) }
-        var revealBlurCurrRadius by remember(mediaItem?.mediaId) { mutableStateOf(1f) }
-        LaunchedEffect(revealBlurStage) {
-            if (revealBlurStage > 0) {
-                revealBlurBlend.snapTo(0f)
-                revealBlurBlend.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
-            } else {
-                revealBlurBlend.snapTo(1f)
-            }
-        }
-        LaunchedEffect(layoutState.collapsed, layoutState.dismissed, layoutState.expanded) {
-            if (layoutState.collapsed || layoutState.dismissed || layoutState.expanded) {
-                revealBlurCaptured = false
-                revealBlurStage = 0
-                revealBlurStartMs = 0L
-                revealBlurSlowMode = false
-                revealBlurClosing = false
+        val revealBlurLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        val revealBlurKey = Triple(
+            mediaItem?.mediaId,
+            PlayerPreferences.miniPlayerRevealBlurRadius,
+            isLandscape
+        )
+        var revealBlurCaptured by remember(revealBlurKey) { mutableStateOf(false) }
+        var revealBlurLevels by remember(revealBlurKey) { mutableStateOf<List<ImageBitmap>?>(null) }
+        LaunchedEffect(revealBlurCaptured, revealBlurKey) {
+            if (!revealBlurCaptured || revealBlurLevels != null) return@LaunchedEffect
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+                val scales = listOf(1f, 0.65f, 0.32f)
+                val baked = mutableListOf<ImageBitmap>()
+                for (scale in scales) {
+                    val r = (maxR * scale).coerceAtLeast(1f)
+                    revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                        r,
+                        r,
+                        androidx.compose.ui.graphics.TileMode.Clamp
+                    )
+                    val full = runCatching { revealBlurLayer.toImageBitmap() }.getOrNull() ?: break
+                    val downscaled = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val raw = full.asAndroidBitmap()
+                        val maxSide = maxOf(raw.width, raw.height)
+                        if (maxSide > 420) {
+                            val s = 420f / maxSide
+                            android.graphics.Bitmap.createScaledBitmap(
+                                raw,
+                                (raw.width * s).toInt().coerceAtLeast(1),
+                                (raw.height * s).toInt().coerceAtLeast(1),
+                                true
+                            ).asImageBitmap()
+                        } else full
+                    }
+                    baked.add(downscaled)
+                }
+                if (baked.size == scales.size) {
+                    revealBlurLevels = baked
+                }
             }
         }
         val revealFrostContext = androidx.compose.ui.platform.LocalContext.current
@@ -1430,94 +1444,59 @@ fun Player(
                         }
                     } else if (revealBlurFrost) {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                            // Optimised blur on Android 12+: capture 1 static-blurred snapshot on tap,
-                            // or up to 3 progressive blur levels when swiping slowly, crossfading
-                            // between stages for both opening and closing.
+                            // Optimised blur on Android 12+: draw from 3 pre-baked static blurred
+                            // ImageBitmaps interpolated continuously by layoutState.progress.
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
-                                val nowMs = android.os.SystemClock.uptimeMillis()
-                                val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
-                                if (!revealBlurCaptured && p > 0.005f && p < 0.995f) {
-                                    revealBlurClosing = p >= 0.5f
-                                    revealBlurStartMs = nowMs
-                                    revealBlurStage = 0
-                                    revealBlurActiveSlot = 0
-                                    val r0 = if (revealBlurClosing) (maxR * 0.32f).coerceAtLeast(1f) else maxR
-                                    revealBlurCurrRadius = r0
-                                    revealBlurPrevRadius = r0
-                                    revealBlurLayerA.record {
+                                if (!revealBlurCaptured && p > 0.005f) {
+                                    revealBlurLayer.renderEffect = null
+                                    revealBlurLayer.record {
                                         this@drawWithContent.drawContent()
                                     }
                                     revealBlurCaptured = true
+                                }
+                                val levels = revealBlurLevels
+                                if (p >= 0.999f) {
+                                    drawContent()
+                                } else if (levels != null && levels.size == 3) {
+                                    val dst = IntSize(
+                                        size.width.toInt().coerceAtLeast(1),
+                                        size.height.toInt().coerceAtLeast(1)
+                                    )
+                                    when {
+                                        p < 0.25f -> {
+                                            drawImage(image = levels[0], dstSize = dst, alpha = 1f)
+                                        }
+                                        p < 0.50f -> {
+                                            val t = ((p - 0.25f) / 0.25f).coerceIn(0f, 1f)
+                                            drawImage(image = levels[0], dstSize = dst, alpha = 1f)
+                                            drawImage(image = levels[1], dstSize = dst, alpha = t)
+                                        }
+                                        p < 0.75f -> {
+                                            val t = ((p - 0.50f) / 0.25f).coerceIn(0f, 1f)
+                                            drawImage(image = levels[1], dstSize = dst, alpha = 1f)
+                                            drawImage(image = levels[2], dstSize = dst, alpha = t)
+                                        }
+                                        else -> {
+                                            val t = ((p - 0.75f) / 0.25f).coerceIn(0f, 1f)
+                                            drawContent()
+                                            drawImage(image = levels[2], dstSize = dst, alpha = 1f - t)
+                                        }
+                                    }
                                 } else if (revealBlurCaptured) {
-                                    val u = if (revealBlurClosing) (1f - p) else p
-                                    val elapsed = nowMs - revealBlurStartMs
-                                    if (!revealBlurSlowMode && u >= 0.28f && elapsed >= 160L) {
-                                        revealBlurSlowMode = true
-                                    }
-                                    if (revealBlurSlowMode) {
-                                        val targetStage = when {
-                                            u >= 0.56f -> 2
-                                            u >= 0.28f -> 1
-                                            else -> 0
-                                        }
-                                        if (targetStage > revealBlurStage) {
-                                            revealBlurStage = targetStage
-                                            revealBlurPrevRadius = revealBlurCurrRadius
-                                            val nextScale = if (revealBlurClosing) {
-                                                when (targetStage) {
-                                                    1 -> 0.65f
-                                                    else -> 1f
-                                                }
-                                            } else {
-                                                when (targetStage) {
-                                                    1 -> 0.65f
-                                                    else -> 0.32f
-                                                }
-                                            }
-                                            revealBlurCurrRadius = (maxR * nextScale).coerceAtLeast(1f)
-                                            val nextSlot = 1 - revealBlurActiveSlot
-                                            val nextLayer = if (nextSlot == 0) revealBlurLayerA else revealBlurLayerB
-                                            nextLayer.record {
-                                                this@drawWithContent.drawContent()
-                                            }
-                                            revealBlurActiveSlot = nextSlot
-                                        }
-                                    } else if (revealBlurClosing && u >= 0.28f) {
-                                        revealBlurCurrRadius = maxR
-                                    }
-                                }
-                                val u = if (revealBlurClosing) (1f - p) else p
-                                val amount = if (revealBlurClosing) {
-                                    val fadeEnd = if (revealBlurSlowMode) 0.28f else 0.75f
-                                    (u / fadeEnd).coerceIn(0f, 1f)
-                                } else {
-                                    val fadeStart = if (revealBlurSlowMode) 0.72f else 0.25f
-                                    (1f - ((u - fadeStart) / (1f - fadeStart))).coerceIn(0f, 1f)
-                                }
-                                if (amount > 0.01f && revealBlurCaptured) {
+                                    // First 1-2 frames while the 3 static levels bake.
+                                    val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                     if (amount < 0.999f) {
                                         drawContent()
                                     }
-                                    val currLayer = if (revealBlurActiveSlot == 0) revealBlurLayerA else revealBlurLayerB
-                                    val prevLayer = if (revealBlurActiveSlot == 0) revealBlurLayerB else revealBlurLayerA
-                                    val blend = if (revealBlurStage > 0) revealBlurBlend.value.coerceIn(0f, 1f) else 1f
-                                    if (blend < 0.999f && revealBlurStage > 0) {
-                                        prevLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                            revealBlurPrevRadius,
-                                            revealBlurPrevRadius,
-                                            androidx.compose.ui.graphics.TileMode.Clamp
-                                        )
-                                        prevLayer.alpha = amount
-                                        drawLayer(prevLayer)
-                                    }
-                                    currLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                        revealBlurCurrRadius,
-                                        revealBlurCurrRadius,
+                                    val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+                                    revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                        r,
+                                        r,
                                         androidx.compose.ui.graphics.TileMode.Clamp
                                     )
-                                    currLayer.alpha = amount * blend
-                                    drawLayer(currLayer)
+                                    revealBlurLayer.alpha = amount
+                                    drawLayer(revealBlurLayer)
                                 } else {
                                     drawContent()
                                 }
@@ -1527,11 +1506,7 @@ fun Player(
                             base.drawWithContent {
                                 drawContent()
                                 val p = layoutState.progress.coerceIn(0f, 1f)
-                                val amount = if (revealBlurClosing || (p > 0.5f && layoutState.collapsing)) {
-                                    ((1f - p) / 0.75f).coerceIn(0f, 1f)
-                                } else {
-                                    (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
-                                }
+                                val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                 if (amount > 0.01f) {
                                     with(revealFrostPainter) { draw(size, alpha = amount) }
                                 }
