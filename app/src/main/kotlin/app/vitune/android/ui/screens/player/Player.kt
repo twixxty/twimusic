@@ -1354,7 +1354,7 @@ fun Player(
         val revealBlurFrost = revealBlurWanted && !revealBlurLive
         val revealBlurLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
         var revealBlurCaptured by remember(mediaItem?.mediaId) { mutableStateOf(false) }
-        var revealBlurStage by remember(mediaItem?.mediaId) { mutableIntStateOf(0) }
+        var revealBlurStage by remember(mediaItem?.mediaId) { mutableStateOf(0) }
         var revealBlurStartMs by remember(mediaItem?.mediaId) { mutableLongStateOf(0L) }
         var revealBlurSlowMode by remember(mediaItem?.mediaId) { mutableStateOf(false) }
         LaunchedEffect(layoutState.collapsed, layoutState.dismissed) {
