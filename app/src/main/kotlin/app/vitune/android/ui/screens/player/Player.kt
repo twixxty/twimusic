@@ -982,12 +982,13 @@ fun Player(
         // progress values are only ever read in the draw phase, so animating them is free of
         // recomposition and layout work.
         val hero = remember { CoverHeroState() }
-        val (wideCanvasFrame, onWideCanvasFrame) = rememberCachedCanvasBleedFrame(
+        val wideBleedSync = rememberCachedCanvasBleedFrame(
             canvasVideoUrl = canvasVideoUrl,
-            isPlaying = !layoutState.collapsed && !layoutState.dismissed && !activeLyricsShowing &&
-                (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
             isVideoReady = isVideoReady
         )
+        val wideCanvasFrame = wideBleedSync.currentFrame
+        val onWideCanvasFrame = wideBleedSync.onFrame
+        val onWidePositionUpdate = wideBleedSync.onPositionUpdate
         val isWideCanvasPresent = !isBleedActive && isCanvasActive && !isSquareCanvas
         val isWideCanvasActive = !isBleedActive && isCanvasActive && !isSquareCanvas && isVideoReady
         val isSquareCanvasActive = !isBleedActive && isCanvasActive && isSquareCanvas
@@ -1172,6 +1173,7 @@ fun Player(
                             canvasFailed = true
                         },
                         onFrame = onFrame,
+                        onPositionUpdate = LocalCanvasPositionCallback.current,
                         maxVideoSide = PlayerPreferences.canvasQuality.resolve(isMobileNow).videoSide,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1357,6 +1359,12 @@ fun Player(
         )
         var revealBlurCaptured by remember(revealBlurKey) { mutableStateOf(false) }
         var revealBlurLevels by remember(revealBlurKey) { mutableStateOf<List<ImageBitmap>?>(null) }
+        LaunchedEffect(layoutState.collapsed, layoutState.dismissed, layoutState.expanded) {
+            if (layoutState.collapsed || layoutState.dismissed || layoutState.expanded) {
+                revealBlurCaptured = false
+                revealBlurLevels = null
+            }
+        }
         LaunchedEffect(revealBlurCaptured, revealBlurKey) {
             if (!revealBlurCaptured || revealBlurLevels != null) return@LaunchedEffect
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -1451,7 +1459,7 @@ fun Player(
                             // ImageBitmaps with a true two-sided crossfade by layoutState.progress.
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
-                                if (!revealBlurCaptured && p >= 0.08f) {
+                                if (!revealBlurCaptured && p in 0.08f..0.995f) {
                                     revealBlurLayer.renderEffect = null
                                     revealBlurLayer.record {
                                         drawRect(revealBackdropColor)
@@ -1474,12 +1482,12 @@ fun Player(
                                         }
                                         p < 0.50f -> {
                                             val t = ((p - 0.25f) / 0.25f).coerceIn(0f, 1f)
-                                            drawImage(image = levels[0], dstSize = dst, alpha = 1f - t)
+                                            drawImage(image = levels[0], dstSize = dst, alpha = 1f)
                                             drawImage(image = levels[1], dstSize = dst, alpha = t)
                                         }
                                         p < 0.75f -> {
                                             val t = ((p - 0.50f) / 0.25f).coerceIn(0f, 1f)
-                                            drawImage(image = levels[1], dstSize = dst, alpha = 1f - t)
+                                            drawImage(image = levels[1], dstSize = dst, alpha = 1f)
                                             drawImage(image = levels[2], dstSize = dst, alpha = t)
                                         }
                                         else -> {
@@ -1707,10 +1715,12 @@ fun Player(
                                     )
                                 }
                             }
-                            if (isCanvasActive) canvasContent(
-                                Modifier.fillMaxSize(),
-                                onWideCanvasFrame
-                            )
+                            if (isCanvasActive) CompositionLocalProvider(LocalCanvasPositionCallback provides onWidePositionUpdate) {
+                                canvasContent(
+                                    Modifier.fillMaxSize(),
+                                    onWideCanvasFrame
+                                )
+                            }
                         }
                     }
                 }
