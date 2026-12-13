@@ -202,6 +202,22 @@ fun PlayerSettings() = with(PlayerPreferences) {
         }
 
         SettingsGroup(title = "Miniplayer") {
+            EnumValueSelectorSettingsEntry(
+                title = "Miniplayer transition",
+                selectedValue = miniPlayerTransition,
+                onValueSelect = { miniPlayerTransition = it },
+                valueText = { it.displayName }
+            )
+
+            AnimatedVisibility(visible = miniPlayerTransition == PlayerPreferences.MiniPlayerTransition.Reveal) {
+                SwitchSettingsEntry(
+                    title = "Blur while revealing",
+                    text = "The player starts blurred and sharpens as it opens; uses a soft image instead when optimised blur is on",
+                    isChecked = miniPlayerRevealBlur,
+                    onCheckedChange = { miniPlayerRevealBlur = it }
+                )
+            }
+
             SwitchSettingsEntry(
                 title = "Floating miniplayer",
                 text = "Use the rounded floating pill miniplayer; turn off to revert to the classic full-width bar",

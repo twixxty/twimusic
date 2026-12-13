@@ -73,6 +73,13 @@ private const val HandoffThreshold = 0.999f
 @Stable
 class CoverHeroState {
     var morphEnabled: Boolean = true
+
+    /**
+     * `true` when the canvas is just a video (Spotify) and not the animated cover itself (Apple
+     * Music). The video then stays a full background that fades away while the still cover flies
+     * to the lyrics header; an animated cover instead shrinks into the header as it is.
+     */
+    var canvasIsSeparateVideo: Boolean = false
     private var root: LayoutCoordinates? = null
     private var cover: LayoutCoordinates? = null
     private var canvas: LayoutCoordinates? = null
@@ -186,6 +193,9 @@ class CoverHeroState {
     /** How far the sheet's content is pushed down the screen right now (px). */
     var miniShift: () -> Float = { 0f }
 
+    /** Width of the node every tracked position is measured against (px), 0 when unknown. */
+    fun rootWidthPx(): Float = root?.size?.width?.toFloat() ?: 0f
+
     /** Side of the (square) lyrics header cover in px, or null when there is none. */
     fun headerSidePx(): Float? = headerRect()?.let { min(it.width, it.height) }
 
@@ -226,6 +236,18 @@ class CoverHeroState {
         val headerBounds = headerRect()
         val morph = headerBounds != null
         val canvasWeight = if (canvasBounds != null) canvasProgress else 0f
+
+        if (canvasIsSeparateVideo && canvasBounds != null) {
+            return separateVideoFrame(
+                lyrics = lyrics,
+                canvasWeight = canvasWeight,
+                coverBounds = coverBounds,
+                canvasBounds = canvasBounds,
+                headerBounds = headerBounds,
+                coverRadius = coverRadius,
+                headerRadius = headerRadius
+            )
+        }
 
         var window = if (canvasBounds != null) lerp(coverBounds, canvasBounds, canvasWeight) else coverBounds
         var radius = lerp(coverRadius, 0f, canvasWeight)
@@ -278,6 +300,44 @@ class CoverHeroState {
             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
             cover = coverBounds,
             canvas = canvasBounds
+        )
+    }
+
+    /**
+     * Canvas that is a plain video: it stays put and fades with the lyrics, while the still cover
+     * appears at its own slot and flies to the lyrics header.
+     */
+    private fun separateVideoFrame(
+        lyrics: Float,
+        canvasWeight: Float,
+        coverBounds: Rect,
+        canvasBounds: Rect,
+        headerBounds: Rect?,
+        coverRadius: Float,
+        headerRadius: Float
+    ): Frame {
+        val morph = headerBounds != null
+        val window = if (headerBounds != null) lerp(coverBounds, headerBounds, lyrics) else coverBounds
+        val radius = if (headerBounds != null) lerp(coverRadius, headerRadius, lyrics) else coverRadius
+        val mini = miniProgress()
+        val handedOff = morph && lyrics >= HandoffThreshold && headerImageReady() && mini <= 0.001f
+        // The cover is hidden under the video at rest and fades in as it starts to fly.
+        val appear = (lyrics / 0.3f).coerceIn(0f, 1f)
+        val coverAlpha = when {
+            handedOff -> 0f
+            morph -> (1f - canvasWeight) + canvasWeight * appear
+            else -> (1f - canvasWeight) * (1f - lyrics)
+        }
+        return Frame(
+            window = window,
+            radius = radius,
+            coverAlpha = coverAlpha,
+            canvasAlpha = (1f - lyrics).coerceIn(0f, 1f),
+            atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
+            cover = coverBounds,
+            canvas = canvasBounds,
+            canvasWindow = canvasBounds,
+            canvasRadius = 0f
         )
     }
 
@@ -364,7 +424,13 @@ class CoverHeroState {
             return
         }
 
-        scope.applyWindow(natural = natural, frame = frame, alpha = frame.canvasAlpha)
+        scope.applyWindow(
+            natural = natural,
+            frame = frame,
+            alpha = frame.canvasAlpha,
+            window = frame.canvasWindow ?: frame.window,
+            radius = frame.canvasWindow?.let { frame.canvasRadius } ?: frame.radius
+        )
     }
 
     private fun GraphicsLayerScope.resetTransform() {
@@ -376,8 +442,13 @@ class CoverHeroState {
         shape = RectangleShape
     }
 
-    private fun GraphicsLayerScope.applyWindow(natural: Rect, frame: Frame, alpha: Float) {
-        val window = frame.window
+    private fun GraphicsLayerScope.applyWindow(
+        natural: Rect,
+        frame: Frame,
+        alpha: Float,
+        window: Rect = frame.window,
+        radius: Float = frame.radius
+    ) {
         // "Cover fill": the layer always covers the whole window, extra content is cropped. This is
         // what keeps a square canvas / cover undistorted while the window changes aspect ratio.
         val scale = max(window.width / natural.width, window.height / natural.height)
@@ -391,7 +462,7 @@ class CoverHeroState {
         translationY = dy
 
         val isIdentity = abs(scale - 1f) < 0.001f && abs(dx) < 0.5f && abs(dy) < 0.5f
-        val needsClip = !(frame.atRest || (isIdentity && frame.radius < 0.5f))
+        val needsClip = !(frame.atRest || (isIdentity && radius < 0.5f))
 
         clip = needsClip
         shape = if (needsClip) {
@@ -408,7 +479,7 @@ class CoverHeroState {
                     right = centerX + halfWidth,
                     bottom = centerY + halfHeight
                 ),
-                radius = frame.radius / scale
+                radius = radius / scale
             )
         } else RectangleShape
     }
@@ -420,7 +491,9 @@ class CoverHeroState {
         val canvasAlpha: Float,
         val atRest: Boolean,
         val cover: Rect,
-        val canvas: Rect?
+        val canvas: Rect?,
+        val canvasWindow: Rect? = null,
+        val canvasRadius: Float = 0f
     )
 }
 

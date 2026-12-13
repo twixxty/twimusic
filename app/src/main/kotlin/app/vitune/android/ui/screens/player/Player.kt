@@ -407,6 +407,11 @@ fun Player(
         .asPaddingValues()
     val isTelevision = LocalIsTelevision.current
     val isLandscapeMode = isLandscape
+    val miniTransition = PlayerPreferences.miniPlayerTransition
+    // Classic and Morph slide the sheet up from the bar; Reveal grows a window out of the bar.
+    // Only Morph flies the cover between the miniplayer and the player.
+    val sheetSlides = !isTelevision && miniTransition != PlayerPreferences.MiniPlayerTransition.Reveal
+    val coverFlies = sheetSlides && miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
 
     OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
 
@@ -419,7 +424,7 @@ fun Player(
             .graphicsLayer {
                 if (isTelevision && layoutState.collapsed) alpha = 0f
             },
-        verticalSlide = !isLandscapeMode && !isTelevision,
+        verticalSlide = sheetSlides,
         // Landscape on a phone / tablet morphs by clipping to the bar (below), like portrait.
         contentModifier = if (isTelevision && layoutState.progress < 0.999f) {
             val p = layoutState.progress.coerceIn(0f, 1f)
@@ -1035,26 +1040,39 @@ fun Player(
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.morphEnabled = coverMorphTransitions
+            hero.canvasIsSeparateVideo = spotifyActive
             // Disable miniplayer-to-player cover morph completely in landscape.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 FloatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
-            hero.miniProgress = if (isLandscapeMode) ({ 0f }) else ({ (1f - layoutState.progress).coerceIn(0f, 1f) })
-            hero.miniRect = if (isLandscapeMode) ({ null }) else ({
+            hero.miniProgress = if (!coverFlies) ({ 0f }) else ({ (1f - layoutState.progress).coerceIn(0f, 1f) })
+            hero.miniRect = if (!coverFlies) ({ null }) else ({
                 val room = (
                     layoutState.collapsedBound - heroBottomInset - FloatingPlayerMargin -
                         Dimensions.items.collapsedPlayerHeight
                     ).coerceAtLeast(0.dp)
                 with(heroDensity) {
                     val side = MiniCoverSize.toPx()
-                    val left = heroStart.toPx()
+                    val left = if (isLandscapeMode) {
+                        // The landscape bar is a centred card of limited width.
+                        val startPad = (heroStart - MiniCoverInset).toPx()
+                        val endPad = (
+                            horizontalBottomPaddingValues.calculateEndPadding(heroLayoutDirection) +
+                                FloatingPlayerMargin
+                            ).toPx()
+                        val available = (hero.rootWidthPx() - startPad - endPad).coerceAtLeast(0f)
+                        val cardWidth = minOf(available, 520.dp.toPx())
+                        startPad + (available - cardWidth) / 2f + MiniCoverInset.toPx()
+                    } else {
+                        heroStart.toPx()
+                    }
                     // Screen coordinates of the miniplayer cover (the bar rests at the bottom).
                     val barTop = (layoutState.expandedBound - layoutState.collapsedBound).toPx()
                     val top = barTop + room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
                     androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
                 }
             })
-            hero.miniShift = if (isLandscapeMode) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
+            hero.miniShift = if (!sheetSlides) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
             hero.miniRadius = {
                 with(heroDensity) {
                     if (PlayerPreferences.floatingMiniPlayer) {
@@ -1324,7 +1342,22 @@ fun Player(
         }
         val morphCardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() }
         val morphTopRadiusPx = shape.topStart.toPx(Size.Zero, morphDensity)
-        val morphFromBottom = isLandscape
+        val morphFromBottom = !sheetSlides
+        val revealBlurWanted = miniTransition == PlayerPreferences.MiniPlayerTransition.Reveal &&
+            PlayerPreferences.miniPlayerRevealBlur && !isTelevision
+        val revealBlurLive = revealBlurWanted &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            !PlayerPreferences.lyricsOptimizedAndroid12
+        val revealBlurFrost = revealBlurWanted && !revealBlurLive
+        val revealFrostContext = androidx.compose.ui.platform.LocalContext.current
+        val revealFrostPainter = coil3.compose.rememberAsyncImagePainter(
+            model = remember(metadata?.artworkUri) {
+                coil3.request.ImageRequest.Builder(revealFrostContext)
+                    .data(metadata?.artworkUri?.thumbnail(48))
+                    .size(48)
+                    .build()
+            }
+        )
         val morphMaxCardWidthPx = if (isLandscape) with(morphDensity) { 520.dp.toPx() } else Float.MAX_VALUE
 
         Box(
@@ -1354,6 +1387,32 @@ fun Player(
                             )
                         }
                     }
+                }
+                .let { base ->
+                    // Reveal: the player opens blurred and sharpens as it grows out of the bar.
+                    if (revealBlurLive) {
+                        base.graphicsLayer {
+                            val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
+                            if (amount > 0.02f) {
+                                val radius = 36f * amount
+                                renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                    radius,
+                                    radius,
+                                    androidx.compose.ui.graphics.TileMode.Decal
+                                )
+                            }
+                        }
+                    } else if (revealBlurFrost) {
+                        // No live blur (optimised blur / old Android): a soft, low-resolution copy of the
+                        // artwork covers the player and fades away as it opens.
+                        base.drawWithContent {
+                            drawContent()
+                            val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
+                            if (amount > 0.01f) {
+                                with(revealFrostPainter) { draw(size, alpha = amount) }
+                            }
+                        }
+                    } else base
                 }
                 .heroRoot(hero)
                 .onPlaced { playerRootCoordinates = it }
@@ -1828,7 +1887,7 @@ fun Player(
 
         }
 
-            if (!isLandscape) {
+            if (coverFlies) {
                 // Closing the player: the flying cover is drawn here, outside the clipped player window and
                 // above every control, so it travels straight across the screen to the miniplayer.
                 val overlayContext = androidx.compose.ui.platform.LocalContext.current
