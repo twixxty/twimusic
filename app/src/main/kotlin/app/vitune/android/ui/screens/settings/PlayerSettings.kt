@@ -101,7 +101,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
         SettingsGroup(title = "Animated artwork") {
             SwitchSettingsEntry(
                 title = "Animated artwork",
-                text = null,
+                text = "Play looping videos behind the player when a source has one for the song",
                 isChecked = enableCanvas,
                 onCheckedChange = { enableCanvas = it }
             )
@@ -127,7 +127,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
 
                     SwitchSettingsEntry(
                         title = "Off on mobile data",
-                        text = null,
+                        text = "Only load animated artwork on Wi-Fi",
                         isChecked = canvasLoadOnlyWifi,
                         onCheckedChange = { canvasLoadOnlyWifi = it }
                     )
@@ -141,16 +141,9 @@ fun PlayerSettings() = with(PlayerPreferences) {
 
                     SwitchSettingsEntry(
                         title = "Pause with song",
-                        text = null,
+                        text = "Pause the video when playback is paused",
                         isChecked = pauseCanvasWithSong,
                         onCheckedChange = { pauseCanvasWithSong = it }
-                    )
-
-                    SwitchSettingsEntry(
-                        title = "Hide status bar",
-                        text = null,
-                        isChecked = hideStatusBarOnCanvas,
-                        onCheckedChange = { hideStatusBarOnCanvas = it }
                     )
                 }
             }
@@ -160,7 +153,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
             ) {
                 SwitchSettingsEntry(
                     title = "Canvas style for covers",
-                    text = null,
+                    text = "Use the same layout for songs that only have a cover",
                     isChecked = canvasStyleForStaticCovers,
                     onCheckedChange = { canvasStyleForStaticCovers = it }
                 )
@@ -171,11 +164,41 @@ fun PlayerSettings() = with(PlayerPreferences) {
             ) {
                 SwitchSettingsEntry(
                     title = "Status bar gradient",
-                    text = null,
+                    text = "Darken the top edge so the status bar stays readable",
                     isChecked = showStatusBarGradient,
                     onCheckedChange = { showStatusBarGradient = it }
                 )
             }
+        }
+
+        SettingsGroup(title = "System bars") {
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(R.string.system_bars_apply_in),
+                selectedValue = systemBarsScope,
+                onValueSelect = { systemBarsScope = it },
+                valueText = { it.displayName }
+            )
+
+            SwitchSettingsEntry(
+                title = stringResource(R.string.hide_status_bar),
+                text = stringResource(R.string.hide_status_bar_description),
+                isChecked = hideStatusBar,
+                onCheckedChange = { hideStatusBar = it }
+            )
+
+            SwitchSettingsEntry(
+                title = stringResource(R.string.hide_navigation_bar),
+                text = stringResource(R.string.hide_navigation_bar_description),
+                isChecked = hideNavigationBar,
+                onCheckedChange = { hideNavigationBar = it }
+            )
+
+            SwitchSettingsEntry(
+                title = stringResource(R.string.keep_screen_awake),
+                text = stringResource(R.string.keep_screen_awake_description),
+                isChecked = lyricsKeepScreenAwake,
+                onCheckedChange = { lyricsKeepScreenAwake = it }
+            )
         }
 
         SettingsGroup(title = "Miniplayer") {
@@ -433,7 +456,7 @@ private fun CanvasSourceEntry(
 
     SettingsEntry(
         title = source.displayName,
-        text = "Priority $position",
+        text = "${source.hint} · Priority $position",
         onClick = { PlayerPreferences.setCanvasSourceEnabled(source, !enabled) },
         interactionSource = interactionSource
     ) {

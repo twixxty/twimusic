@@ -225,6 +225,14 @@
     <string name="swipe_to_remove_item_description">Swipe left to remove an item from the queue</string>
     <string name="lyrics_keep_screen_awake">Keep screen awake (lyrics)</string>
     <string name="lyrics_keep_screen_awake_description">Keeps the screen awake while the lyrics are showing</string>
+    <string name="hide_status_bar">Hide status bar</string>
+    <string name="hide_status_bar_description">Hide the status bar in the areas chosen under Apply in</string>
+    <string name="hide_navigation_bar">Hide navigation bar</string>
+    <string name="hide_navigation_bar_description">Hide the navigation bar; swipe from the screen edge to bring it back</string>
+    <string name="keep_screen_awake">Keep screen awake</string>
+    <string name="keep_screen_awake_description">Stop the display from sleeping while music is playing</string>
+    <string name="system_bars_apply_in">Apply in</string>
+    <string name="system_bars_apply_in_description">Where hiding the bars and keeping the screen awake take effect</string>
     <string name="lyrics_show_system_bars">Show system bars (lyrics)</string>
     <string name="lyrics_show_system_bars_description">Turning this off enables system-wide full-screen</string>
     <string name="pip">PIP</string>

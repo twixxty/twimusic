@@ -674,6 +674,25 @@ private fun ExpressiveControls(
             )
         }
 
+        // The lyrics header cover is decoded ahead of time, so the first time lyrics open it is
+        // already in memory and the flying cover can hand over to it without a flicker.
+        val headerContext = androidx.compose.ui.platform.LocalContext.current
+        val headerSidePx = 140.dp.px
+        val headerArtworkUri = binder.player.currentMediaItem?.mediaMetadata?.artworkUri
+            ?: binder.player.mediaMetadata.artworkUri
+        val headerRequest = remember(headerArtworkUri, headerSidePx) {
+            headerArtworkUri?.let {
+                coil3.request.ImageRequest.Builder(headerContext)
+                    .data(it.thumbnail(headerSidePx))
+                    .size(headerSidePx)
+                    .crossfade(false)
+                    .build()
+            }
+        }
+        LaunchedEffect(headerRequest) {
+            headerRequest?.let { coil3.SingletonImageLoader.get(headerContext).enqueue(it) }
+        }
+
         // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with cover art thumbnail sliding in during lyrics
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -707,7 +726,7 @@ private fun ExpressiveControls(
                             ?: binder.player.mediaMetadata.artworkUri
                         if (hero != null) SideEffect { hero.headerExpectedUri = artworkUri }
                         AsyncImage(
-                            model = artworkUri?.thumbnail(140.dp.px),
+                            model = headerRequest,
                             // No placeholder: while this loads the flying cover stays on screen.
                             onSuccess = { hero?.headerReadyUri = artworkUri },
                             error = painterResource(id = AppearancePreferences.appLogo.iconDrawableRes),

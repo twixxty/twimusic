@@ -150,6 +150,25 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var canvasStyleForStaticCovers by boolean(false)
     var pauseCanvasWithSong by boolean(true)
     var hideStatusBarOnCanvas by boolean(false)
+
+    /** Where the system bar / keep-awake options below apply. */
+    enum class SystemBarsScope(val displayName: String) {
+        Player("Player"),
+        Lyrics("Lyrics"),
+        PlayerAndLyrics("Player and lyrics"),
+        Always("Always")
+    }
+    var systemBarsScope by enum(SystemBarsScope.PlayerAndLyrics)
+    var hideStatusBar by boolean(false)
+    var hideNavigationBar by boolean(false)
+
+    /** Whether the chosen [systemBarsScope] covers the current screen. */
+    fun isSystemBarsScopeActive(playerOpen: Boolean, lyricsOpen: Boolean) = when (systemBarsScope) {
+        SystemBarsScope.Player -> playerOpen && !lyricsOpen
+        SystemBarsScope.Lyrics -> playerOpen && lyricsOpen
+        SystemBarsScope.PlayerAndLyrics -> playerOpen
+        SystemBarsScope.Always -> true
+    }
     var showStatusBarGradient by boolean(true)
     var coverMorphTransitions by boolean(true)
     var showQueueSwipeIndicator by boolean(true)

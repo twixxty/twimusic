@@ -198,7 +198,7 @@ fun Lyrics(
     setShouldShowSynchronizedLyrics: (Boolean) -> Unit = {
         PlayerPreferences.isShowingSynchronizedLyrics = it
     },
-    shouldKeepScreenAwake: Boolean = PlayerPreferences.lyricsKeepScreenAwake,
+    shouldKeepScreenAwake: Boolean = false,
     shouldUpdateLyrics: Boolean = true,
     showControls: Boolean = true,
     isFullscreen: Boolean = false,
@@ -285,10 +285,10 @@ fun Lyrics(
     }
 
     DisposableEffect(shouldKeepScreenAwake) {
-        view.keepScreenOn = shouldKeepScreenAwake
+        if (shouldKeepScreenAwake) view.keepScreenOn = true
 
         onDispose {
-            view.keepScreenOn = false
+            if (shouldKeepScreenAwake) view.keepScreenOn = false
         }
     }
 
@@ -654,13 +654,19 @@ fun Lyrics(
             var isAutoScrollEnabled by rememberSaveable { mutableStateOf(true) }
             var lastPreviewTime by remember { mutableLongStateOf(0L) }
 
+            // Re-opening the player must not re-target a list that is already following the song:
+            // that restarts every row's spring and made the lines jump around.
+            var hasResumed by remember(parsedEntries) { mutableStateOf(false) }
             LaunchedEffect(synchronized, isActive, parsedEntries) {
                 if (synchronized && isActive && parsedEntries.isNotEmpty()) {
                     val rawPos = ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L)).coerceAtLeast(0L)
                     currentPositionMs = rawPos
                     isAutoScrollEnabled = true
                     lastPreviewTime = 0L
-                    accompanistListState.resumeAutoScroll(rawPos.toInt(), activeIndex.coerceAtLeast(0))
+                    if (!hasResumed || accompanistListState.isManualScrolling) {
+                        hasResumed = true
+                        accompanistListState.resumeAutoScroll(rawPos.toInt(), activeIndex.coerceAtLeast(0))
+                    }
                 }
             }
 
