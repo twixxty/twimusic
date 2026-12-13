@@ -784,7 +784,7 @@ fun Player(
             expandedBound = layoutState.expandedBound
         )
 
-        val renderBottomActions: @Composable RowScope.(Color, Boolean, () -> Unit) -> Unit = { baseTint, ensureQueue, onAfterAction ->
+        val renderBottomActions: @Composable RowScope.(Color, Color, Boolean, () -> Unit) -> Unit = { baseTint, idleContainerColor, ensureQueue, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
                 val actionsToRender = if (ensureQueue && PlayerPreferences.PlayerBottomAction.Queue !in activeActions) {
@@ -897,7 +897,7 @@ fun Player(
                             active = isActive,
                             activeColor = activeColor,
                             onActiveColor = colorPalette.onAccent,
-                            idleContainer = baseTint.copy(alpha = 0.12f),
+                            idleContainer = idleContainerColor,
                             idleContent = baseTint,
                             onClick = onActionClick
                         )
@@ -1040,6 +1040,7 @@ fun Player(
         val heroLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
+            hero.canvasProgress = { canvasProgress.value }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
             // Disable miniplayer-to-player cover morph completely in landscape.
@@ -1229,7 +1230,7 @@ fun Player(
         val sampleBitmap = binder.collectProvidedBitmapAsState(mediaItem?.mediaId ?: Unit)
         val appearance = LocalAppearance.current
         // Bleed and Wide use translucent white controls / text styling.
-        val useWhiteFullscreenControls = usesTranslucentUi && (isLandscape || !isShowingLyrics)
+        val useWhiteFullscreenControls = usesTranslucentUi || activeLyricsShowing
         val whiteControlsProgress by animateFloatAsState(
             targetValue = if (useWhiteFullscreenControls) 1f else 0f,
             animationSpec = tween(350, easing = FastOutSlowInEasing),
@@ -1414,16 +1415,18 @@ fun Player(
                     } else if (revealBlurFrost) {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                             // Optimised blur on Android 12+: capture a single static-blurred snapshot
-                            // of the player itself and fade its alpha out as the player opens.
+                            // of the player itself and fade its alpha out after 25% reveal progress.
                             base.drawWithContent {
-                                drawContent()
-                                val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
+                                val amount = (1f - ((layoutState.progress - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                 if (amount > 0.01f) {
                                     if (!revealBlurCaptured) {
                                         revealBlurLayer.record {
                                             this@drawWithContent.drawContent()
                                         }
                                         revealBlurCaptured = true
+                                    }
+                                    if (amount < 0.999f) {
+                                        drawContent()
                                     }
                                     val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
                                     revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
@@ -1433,13 +1436,15 @@ fun Player(
                                     )
                                     revealBlurLayer.alpha = amount
                                     drawLayer(revealBlurLayer)
+                                } else {
+                                    drawContent()
                                 }
                             }
                         } else {
                             // Android 11 and below: no RenderEffect; fade a soft artwork layer.
                             base.drawWithContent {
                                 drawContent()
-                                val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
+                                val amount = (1f - ((layoutState.progress - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                 if (amount > 0.01f) {
                                     with(revealFrostPainter) { draw(size, alpha = amount) }
                                 }
@@ -1770,7 +1775,14 @@ fun Player(
                     thumbnailContent = landscapeAwareThumbnailContent,
                     canvasContent = canvasContent,
                     lyricsContent = lyricsContent,
-                    bottomActionsContent = { onAfter -> renderBottomActions(colorPalette.text, true, onAfter) },
+                    bottomActionsContent = { onAfter ->
+                        renderBottomActions(
+                            lerpColor(colorPalette.text, Color.White, whiteControlsProgress),
+                            lerpColor(colorPalette.background2, Color.White.copy(alpha = 0.20f), whiteControlsProgress),
+                            true,
+                            onAfter
+                        )
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             } else BoxWithConstraints(
@@ -2129,12 +2141,13 @@ fun Player(
                 },
                 modifier = queueModifier.zIndex(10f)
             ) {
-                val isBleedBarTranslucent = usesTranslucentUi && (isLandscape || !isShowingLyrics)
+                val isBleedBarTranslucent = usesTranslucentUi || activeLyricsShowing
                 val barBaseColor = lerpColor(colorPalette.text, Color.White, whiteControlsProgress)
+                val barIdleContainerColor = lerpColor(colorPalette.background2, Color.White.copy(alpha = 0.20f), whiteControlsProgress)
 
                 // Build a custom collapsed bar row from the user's configured action list
                 val customActionsContent: @Composable RowScope.() -> Unit = {
-                    renderBottomActions(barBaseColor, false) {}
+                    renderBottomActions(barBaseColor, barIdleContainerColor, false) {}
                 }
 
                 Queue(

@@ -183,6 +183,9 @@ class CoverHeroState {
      */
     var lyricsProgress: () -> Float = { 0f }
 
+    /** Animated canvas progress (0 = cover, 1 = canvas). Draw phase only. */
+    var canvasProgress: () -> Float = { 0f }
+
     /** Closing the player: 0 = open, 1 = collapsed into the miniplayer. Draw phase only. */
     var miniProgress: () -> Float = { 0f }
 
@@ -213,8 +216,15 @@ class CoverHeroState {
     private fun hasSourceSlot() = coverRect() != null || canvasRect() != null
 
     /** Alpha of the real cover in the lyrics header: hard swap right before the flight lands. */
-    fun headerArtAlpha() =
-        if (!hasSourceSlot() || (lyricsProgress() >= HandoffThreshold && headerImageReady() && miniProgress() <= 0.001f)) 1f else 0f
+    fun headerArtAlpha(): Float {
+        if (!hasSourceSlot()) return 1f
+        val progress = if (canvasIsSeparateVideo) {
+            maxOf(lyricsProgress(), canvasProgress())
+        } else {
+            lyricsProgress()
+        }
+        return if (progress >= HandoffThreshold && headerImageReady() && miniProgress() <= 0.001f) 1f else 0f
+    }
 
     /**
      * Alpha of a canvas video that lives *inside* the cover (square canvas). It fades to the
