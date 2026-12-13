@@ -151,6 +151,7 @@ internal fun FullscreenThumbnailBackground(
     // The bottom blur is built from the FIRST frame of the canvas (kept for as long as this canvas
     // lives), so it matches the video instead of the cover art. Sampling stops once it is captured.
     var canvasFrame by remember(canvasVideoUrl, canvasContent != null) { mutableStateOf<ImageBitmap?>(null) }
+    var firstCanvasFrame by remember(canvasVideoUrl, canvasContent != null) { mutableStateOf<ImageBitmap?>(null) }
     val hasClipFrame by remember(canvasVideoUrl, canvasContent != null) { derivedStateOf { canvasFrame != null } }
     val bleedSync = rememberCachedCanvasBleedFrame(
         canvasVideoUrl = canvasVideoUrl,
@@ -159,7 +160,11 @@ internal fun FullscreenThumbnailBackground(
     val frameSink = bleedSync.onFrame
     val positionSink = bleedSync.onPositionUpdate
     LaunchedEffect(bleedSync.currentFrame) {
-        if (bleedSync.currentFrame != null) canvasFrame = bleedSync.currentFrame
+        val f = bleedSync.currentFrame
+        if (f != null) {
+            if (firstCanvasFrame == null) firstCanvasFrame = f
+            canvasFrame = f
+        }
     }
     val clipBleedAlpha by animateFloatAsState(
         targetValue = if (hasClipFrame) 1f else 0f,
@@ -304,7 +309,7 @@ internal fun FullscreenThumbnailBackground(
             }
         }
 
-        val bleedCrossfadeMs = if (!app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12) 140 else 850
+        val bleedCrossfadeMs = if (!app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12) 50 else 850
 
         if (overlayMode && blurFrame != null) {
             var frameShown by remember(overlayMode) { mutableStateOf(false) }
@@ -342,24 +347,34 @@ internal fun FullscreenThumbnailBackground(
                 if (!isBlurredBackgroundStyle) {
                     fallbackBackground()
                 }
-                CanvasFrameBackdrop(
-                    frame = { canvasFrame },
-                    fallback = null,
-                )
-                // Cover-based blur until the first canvas frame arrives, then it fades in over that.
                 val liveFrame = canvasFrame
-                if (liveFrame != null && visibleArtHeight > 0f && viewport.width > 0) {
+                if (liveFrame != null) {
                     OverlayFadeFrame(
                         targetFrame = liveFrame,
                         durationMs = bleedCrossfadeMs,
                         modifier = Modifier.fillMaxSize(),
                     ) { frame ->
+                        CanvasFrameBackdrop(
+                            frame = { frame },
+                            fallback = null,
+                        )
+                    }
+                }
+                // Cover-based blur until the first canvas frame arrives, then keep static bleed
+                // from the initial frame so cropFrameForBleed's seam edge never pulses.
+                Crossfade(
+                    targetState = firstCanvasFrame,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpec = tween(400, easing = LinearEasing),
+                    label = "fullscreenBleedBlurSource",
+                ) { frame ->
+                    if (frame != null && visibleArtHeight > 0f && viewport.width > 0) {
                         val art = remember(frame, viewport.width, visibleArtHeight, bleedCanvasHeightPx) {
                             cropFrameForBleed(frame, viewport.width.toFloat(), visibleArtHeight, bleedCanvasHeightPx)
                         }
                         if (art != null) {
                             FullscreenArtworkBleed(
-                                url = "canvas:$canvasVideoUrl:${System.identityHashCode(frame)}:${viewport.width}:${visibleArtHeight.toInt()}",
+                                url = "canvas:$canvasVideoUrl:${viewport.width}:${visibleArtHeight.toInt()}",
                                 artwork = art,
                                 viewport = viewport,
                             )
@@ -369,7 +384,7 @@ internal fun FullscreenThumbnailBackground(
 
                 // A wide, colourful blur of the canvas frame under the lower part of the screen, so
                 // the bottom visibly carries on the video's colours instead of only fading to dark.
-                if (canvasFrame != null) {
+                if (liveFrame != null) {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -387,10 +402,16 @@ internal fun FullscreenThumbnailBackground(
                                 )
                             },
                     ) {
-                        CanvasFrameBackdrop(
-                            frame = { canvasFrame },
-                            fallback = null,
-                        )
+                        OverlayFadeFrame(
+                            targetFrame = liveFrame,
+                            durationMs = bleedCrossfadeMs,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { frame ->
+                            CanvasFrameBackdrop(
+                                frame = { frame },
+                                fallback = null,
+                            )
+                        }
                     }
                 }
 
@@ -1103,7 +1124,8 @@ internal fun rememberCachedCanvasBleedFrame(
 ): CanvasBleedSync {
     val highDetail = !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
     val cacheKey = canvasVideoUrl?.let { "$it:$highDetail" }
-    val targetFrames = if (highDetail) 24 else 6
+    val targetFrames = if (highDetail) 48 else 6
+    val isHls = canvasVideoUrl?.contains("m3u8", ignoreCase = true) == true
     val cachedInitial = remember(cacheKey) { cacheKey?.let { CanvasBleedFrameCache.get(it) } }
     var cachedFrames by remember(cacheKey) { mutableStateOf(cachedInitial) }
     var currentFrame by remember(cacheKey) { mutableStateOf(cachedInitial?.firstOrNull()) }
@@ -1124,9 +1146,9 @@ internal fun rememberCachedCanvasBleedFrame(
     LaunchedEffect(cacheKey, isVideoReady, liveEnabled) {
         val url = canvasVideoUrl
         val key = cacheKey
-        if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || key == null || cachedFrames != null) return@LaunchedEffect
+        if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || isHls || key == null || cachedFrames != null) return@LaunchedEffect
         if (highDetail) {
-            // Fast 6-keyframe warmup so motion begins right away while 24 exact frames decode.
+            // Fast 6-keyframe warmup so motion begins right away while 48 exact frames decode.
             val quick = app.vitune.android.canvas.fetchCanvasSampleFrames(
                 url = url,
                 maxFrames = 6,
@@ -1144,7 +1166,7 @@ internal fun rememberCachedCanvasBleedFrame(
         val samples = app.vitune.android.canvas.fetchCanvasSampleFrames(
             url = url,
             maxFrames = targetFrames,
-            maxSide = if (highDetail) 56 else 96,
+            maxSide = if (highDetail) 48 else 96,
             exactFrames = highDetail
         )
         if (samples.size >= 4 || (samples.isNotEmpty() && cachedFrames == null)) {
@@ -1182,7 +1204,7 @@ internal fun rememberCachedCanvasBleedFrame(
                 val lifted = frame.liftedForBlur()
                 currentFrame = lifted
                 recorded.add(lifted)
-                if (recorded.size >= targetFrames || (recorded.size >= 3 && now - firstSampleAt[0] >= 7500L)) {
+                if (recorded.size >= targetFrames || (recorded.size >= 3 && now - firstSampleAt[0] >= 8500L)) {
                     val frozen = recorded.toList()
                     cacheKey?.let { CanvasBleedFrameCache.put(it, frozen) }
                     cachedFrames = frozen
