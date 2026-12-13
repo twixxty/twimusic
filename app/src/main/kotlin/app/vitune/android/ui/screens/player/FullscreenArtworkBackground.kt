@@ -190,8 +190,8 @@ internal fun FullscreenThumbnailBackground(
             colorStops =
                 arrayOf(
                     0.0f to Color.Black,
-                    0.66f to Color.Black,
-                    0.84f to Color.Black.copy(alpha = 0.55f),
+                    0.60f to Color.Black,
+                    0.80f to Color.Black.copy(alpha = 0.50f),
                     1.0f to Color.Transparent,
                 ),
         )
@@ -376,6 +376,33 @@ internal fun FullscreenThumbnailBackground(
                                 viewport = viewport,
                             )
                         }
+                    }
+                }
+
+                // A wide, colourful blur of the canvas frame under the lower part of the screen, so
+                // the bottom visibly carries on the video's colours instead of only fading to dark.
+                if (canvasFrame != null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        (seam - 0.12f).coerceAtLeast(0.2f) to Color.Transparent,
+                                        (seam + 0.10f).coerceAtMost(0.9f) to Color.Black.copy(alpha = 0.70f),
+                                        1.0f to Color.Black.copy(alpha = 0.85f),
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            },
+                    ) {
+                        CanvasFrameBackdrop(
+                            frame = { canvasFrame },
+                            fallback = null,
+                        )
                     }
                 }
 
@@ -1010,7 +1037,7 @@ internal fun ImageBitmap.liftedForBlur(): ImageBitmap = runCatching {
         y += stepY
     }
     val luma = if (count > 0) sum / count else 1f
-    val gain = (0.5f / luma.coerceAtLeast(0.1f)).coerceIn(1f, 2f)
+    val gain = (0.58f / luma.coerceAtLeast(0.1f)).coerceIn(1f, 2.6f)
     if (gain < 1.05f) return@runCatching this
     val out = android.graphics.Bitmap.createBitmap(src.width, src.height, android.graphics.Bitmap.Config.ARGB_8888)
     val paint = android.graphics.Paint().apply {

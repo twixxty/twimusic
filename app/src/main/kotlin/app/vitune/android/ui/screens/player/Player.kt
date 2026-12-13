@@ -1596,11 +1596,27 @@ fun Player(
                 }
             }
 
-            if (PlayerPreferences.hideStatusBarOnCanvas && isCanvasActive && !isSquareCanvas && !isShowingLyrics && !layoutState.collapsed && !layoutState.dismissed) {
+            val systemBarsInScope = PlayerPreferences.isSystemBarsScopeActive(
+                playerOpen = layoutState.expanded,
+                lyricsOpen = activeLyricsShowing
+            )
+            if (systemBarsInScope && PlayerPreferences.hideStatusBar) {
                 FullScreenState(
                     shown = false,
                     type = WindowInsetsCompat.Type.statusBars()
                 )
+            }
+            if (systemBarsInScope && PlayerPreferences.hideNavigationBar) {
+                FullScreenState(
+                    shown = false,
+                    type = WindowInsetsCompat.Type.navigationBars()
+                )
+            }
+            val keepAwakeView = androidx.compose.ui.platform.LocalView.current
+            val keepAwake = systemBarsInScope && PlayerPreferences.lyricsKeepScreenAwake && isPlayingState
+            androidx.compose.runtime.DisposableEffect(keepAwake) {
+                if (keepAwake) keepAwakeView.keepScreenOn = true
+                onDispose { if (keepAwake) keepAwakeView.keepScreenOn = false }
             }
 
             if (isLandscape) {

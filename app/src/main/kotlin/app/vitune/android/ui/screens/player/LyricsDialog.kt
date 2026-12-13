@@ -43,7 +43,15 @@ fun LyricsDialog(
 ) = Dialog(onDismissRequest = onDismiss) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
 
-    FullScreenState(shown = PlayerPreferences.lyricsShowSystemBars)
+    val dialogBarsInScope = PlayerPreferences.isSystemBarsScopeActive(playerOpen = true, lyricsOpen = true)
+    FullScreenState(
+        shown = !(dialogBarsInScope && PlayerPreferences.hideStatusBar),
+        type = androidx.core.view.WindowInsetsCompat.Type.statusBars()
+    )
+    FullScreenState(
+        shown = !(dialogBarsInScope && PlayerPreferences.hideNavigationBar),
+        type = androidx.core.view.WindowInsetsCompat.Type.navigationBars()
+    )
 
     val [colorPalette, _, _, thumbnailShape] = LocalAppearance.current
 

@@ -137,7 +137,9 @@ fun SettingsSearchScreen(
         AppearancePreferences.openPlayer,
         PlayerPreferences.enableCanvas,
         PlayerPreferences.pauseCanvasWithSong,
-        PlayerPreferences.hideStatusBarOnCanvas,
+        PlayerPreferences.hideStatusBar,
+        PlayerPreferences.hideNavigationBar,
+        PlayerPreferences.systemBarsScope,
         PlayerPreferences.showStatusBarGradient,
         PlayerPreferences.canvasStyle,
         PlayerPreferences.playerBottomBarActions,
@@ -290,12 +292,20 @@ fun SettingsSearchScreen(
                 trailingContent = { Switch(isChecked = PlayerPreferences.coverMorphTransitions) }
             ),
             SearchSettingEntry(
-                title = "Hide status bar on canvas",
-                description = "Hide system status bar in player when canvas video is active",
+                title = "Hide status bar",
+                description = "Hide the status bar in the player, lyrics or everywhere",
                 categoryName = "Player",
                 tabIndex = 1,
-                onInteract = { PlayerPreferences.hideStatusBarOnCanvas = !PlayerPreferences.hideStatusBarOnCanvas },
-                trailingContent = { Switch(isChecked = PlayerPreferences.hideStatusBarOnCanvas) }
+                onInteract = { PlayerPreferences.hideStatusBar = !PlayerPreferences.hideStatusBar },
+                trailingContent = { Switch(isChecked = PlayerPreferences.hideStatusBar) }
+            ),
+            SearchSettingEntry(
+                title = "Hide navigation bar",
+                description = "Hide the navigation bar in the player, lyrics or everywhere",
+                categoryName = "Player",
+                tabIndex = 1,
+                onInteract = { PlayerPreferences.hideNavigationBar = !PlayerPreferences.hideNavigationBar },
+                trailingContent = { Switch(isChecked = PlayerPreferences.hideNavigationBar) }
             ),
             SearchSettingEntry(
                 title = "Status bar contrast gradient",
@@ -570,10 +580,10 @@ fun SettingsSearchScreen(
                 }
             ),
             SearchSettingEntry(
-                title = "Keep Screen Awake in Lyrics",
-                description = "Prevent display from sleeping while viewing synchronized lyrics",
-                categoryName = "Lyrics",
-                tabIndex = 2,
+                title = "Keep screen awake",
+                description = "Stop the display from sleeping while music is playing",
+                categoryName = "Player",
+                tabIndex = 1,
                 onInteract = { PlayerPreferences.lyricsKeepScreenAwake = !PlayerPreferences.lyricsKeepScreenAwake },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsKeepScreenAwake) }
             ),

@@ -1027,14 +1027,6 @@ private fun LyricsLane(
         Canvas(
             modifier = Modifier
                 .matchParentSize()
-                .let { mod ->
-                    if (blurEnabled && !optimisedBlur) {
-                        val own = ghostAnimFor === ghost
-                        val p = if (own) ghostProgress.value else 0f
-                        val radius = (3.5f * FastOutSlowInEasing.transform(p)).dp
-                        if (radius > 0.dp) mod.blur(radius, BlurredEdgeTreatment.Unbounded) else mod
-                    } else mod
-                }
                 .graphicsLayer {
                     val own = ghostAnimFor === ghost
                     val p = if (own) ghostProgress.value else 0f
@@ -1050,6 +1042,14 @@ private fun LyricsLane(
                     }
                     alpha = (1f - (1f - ghostEndAlpha) * dimCurve) *
                         (if (own) ghostFade.value else 1f)
+                }
+                .let { mod ->
+                    if (blurEnabled && !optimisedBlur) {
+                        val own = ghostAnimFor === ghost
+                        val p = if (own) ghostProgress.value else 0f
+                        val radius = (3.5f * FastOutSlowInEasing.transform(p)).dp
+                        if (radius > 0.dp) mod.blur(radius, BlurredEdgeTreatment.Unbounded) else mod
+                    } else mod
                 }
         ) {
             val g = ghost ?: return@Canvas
