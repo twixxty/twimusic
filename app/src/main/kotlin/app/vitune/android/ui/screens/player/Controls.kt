@@ -122,6 +122,7 @@ fun Controls(
     onOpenLyricsMenu: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
     isBleedMode: Boolean = false,
+    isSpotifyCanvas: Boolean = false,
 ) {
     if (BuildConfig.DEBUG) {
         TrackRecomposition("Controls")
@@ -182,6 +183,7 @@ fun Controls(
             hero = hero,
             onOpenLyricsMenu = onOpenLyricsMenu,
             mediaInfoModifier = mediaInfoModifier,
+            isSpotifyCanvas = isSpotifyCanvas,
             modifier = modifier
         )
     }
@@ -640,7 +642,8 @@ private fun ExpressiveControls(
     controlHeight: Dp = 64.dp,
     hero: CoverHeroState? = null,
     onOpenLyricsMenu: (() -> Unit)? = null,
-    mediaInfoModifier: Modifier = Modifier
+    mediaInfoModifier: Modifier = Modifier,
+    isSpotifyCanvas: Boolean = false
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -700,7 +703,7 @@ private fun ExpressiveControls(
             modifier = Modifier.fillMaxWidth()
         ) {
             AnimatedVisibility(
-                visible = isShowingLyrics && !isLandscape,
+                visible = (isShowingLyrics || isSpotifyCanvas) && !isLandscape,
                 enter = expandHorizontally(
                     animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
                     expandFrom = Alignment.Start
