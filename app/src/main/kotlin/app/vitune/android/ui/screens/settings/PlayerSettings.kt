@@ -210,12 +210,26 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = miniPlayerTransition == PlayerPreferences.MiniPlayerTransition.Reveal) {
-                SwitchSettingsEntry(
-                    title = "Blur while revealing",
-                    text = "The player starts blurred and sharpens as it opens; uses a soft image instead when optimised blur is on",
-                    isChecked = miniPlayerRevealBlur,
-                    onCheckedChange = { miniPlayerRevealBlur = it }
-                )
+                Column {
+                    SwitchSettingsEntry(
+                        title = "Blur while revealing",
+                        text = "The player starts blurred and sharpens as it opens; uses a static player blur when optimised blur is on",
+                        isChecked = miniPlayerRevealBlur,
+                        onCheckedChange = { miniPlayerRevealBlur = it }
+                    )
+
+                    AnimatedVisibility(visible = miniPlayerRevealBlur) {
+                        SliderSettingsEntry(
+                            title = "Reveal blur strength",
+                            text = "Adjust how strong the blur is while revealing the player",
+                            state = miniPlayerRevealBlurRadius,
+                            onSlide = { miniPlayerRevealBlurRadius = it },
+                            onSlideComplete = { },
+                            toDisplay = { "${it.toInt()} px" },
+                            range = 10f..80f
+                        )
+                    }
+                }
             }
 
             SwitchSettingsEntry(

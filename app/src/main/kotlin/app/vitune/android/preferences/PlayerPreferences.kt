@@ -181,6 +181,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var miniPlayerTransition by enum(MiniPlayerTransition.Morph)
     /** Reveal only: the player starts blurred and sharpens as it opens. */
     var miniPlayerRevealBlur by boolean(false)
+    var miniPlayerRevealBlurRadius by float(36f)
     var showQueueSwipeIndicator by boolean(true)
 
     /** Comma-separated list of active bottom-bar button keys (enum names). */

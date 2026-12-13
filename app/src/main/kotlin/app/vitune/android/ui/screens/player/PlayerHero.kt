@@ -316,16 +316,15 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ): Frame {
+        val t = maxOf(canvasWeight, lyrics).coerceIn(0f, 1f)
         val morph = headerBounds != null
-        val window = if (headerBounds != null) lerp(coverBounds, headerBounds, lyrics) else coverBounds
-        val radius = if (headerBounds != null) lerp(coverRadius, headerRadius, lyrics) else coverRadius
+        val window = if (headerBounds != null) lerp(coverBounds, headerBounds, t) else coverBounds
+        val radius = if (headerBounds != null) lerp(coverRadius, headerRadius, t) else coverRadius
         val mini = miniProgress()
-        val handedOff = morph && lyrics >= HandoffThreshold && headerImageReady() && mini <= 0.001f
-        // The cover is hidden under the video at rest and fades in as it starts to fly.
-        val appear = (lyrics / 0.3f).coerceIn(0f, 1f)
+        val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.001f
         val coverAlpha = when {
             handedOff -> 0f
-            morph -> (1f - canvasWeight) + canvasWeight * appear
+            morph -> 1f
             else -> (1f - canvasWeight) * (1f - lyrics)
         }
         return Frame(

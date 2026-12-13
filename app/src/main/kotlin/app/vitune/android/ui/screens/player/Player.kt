@@ -1285,6 +1285,7 @@ fun Player(
                     onOpenLyricsMenu = openLyricsMenu,
                     mediaInfoModifier = mediaInfoBoundsModifier,
                     isBleedMode = usesTranslucentUi,
+                    isSpotifyCanvas = spotifyActive && isVideoReady,
                     // Draw above the cover so the lyric line, which sits just above the title and
                     // can overlap the cover area, is never hidden behind it.
                     modifier = innerModifier.zIndex(1f)
@@ -1349,6 +1350,13 @@ fun Player(
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
             !PlayerPreferences.lyricsOptimizedAndroid12
         val revealBlurFrost = revealBlurWanted && !revealBlurLive
+        val revealBlurLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        var revealBlurCaptured by remember(mediaItem?.mediaId) { mutableStateOf(false) }
+        LaunchedEffect(layoutState.collapsed, layoutState.dismissed) {
+            if (layoutState.collapsed || layoutState.dismissed) {
+                revealBlurCaptured = false
+            }
+        }
         val revealFrostContext = androidx.compose.ui.platform.LocalContext.current
         val revealFrostPainter = coil3.compose.rememberAsyncImagePainter(
             model = remember(metadata?.artworkUri) {
@@ -1394,22 +1402,46 @@ fun Player(
                         base.graphicsLayer {
                             val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
                             if (amount > 0.02f) {
-                                val radius = 36f * amount
+                                val radius = PlayerPreferences.miniPlayerRevealBlurRadius * amount
                                 renderEffect = androidx.compose.ui.graphics.BlurEffect(
                                     radius,
                                     radius,
-                                    androidx.compose.ui.graphics.TileMode.Decal
+                                    androidx.compose.ui.graphics.TileMode.Clamp
                                 )
                             }
                         }
                     } else if (revealBlurFrost) {
-                        // No live blur (optimised blur / old Android): a soft, low-resolution copy of the
-                        // artwork covers the player and fades away as it opens.
-                        base.drawWithContent {
-                            drawContent()
-                            val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
-                            if (amount > 0.01f) {
-                                with(revealFrostPainter) { draw(size, alpha = amount) }
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            // Optimised blur on Android 12+: capture a single static-blurred snapshot
+                            // of the player itself and fade its alpha out as the player opens.
+                            base.drawWithContent {
+                                drawContent()
+                                val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
+                                if (amount > 0.01f) {
+                                    if (!revealBlurCaptured) {
+                                        revealBlurLayer.record {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                        revealBlurCaptured = true
+                                    }
+                                    val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+                                    revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                        r,
+                                        r,
+                                        androidx.compose.ui.graphics.TileMode.Clamp
+                                    )
+                                    revealBlurLayer.alpha = amount
+                                    androidx.compose.ui.graphics.layer.drawLayer(revealBlurLayer)
+                                }
+                            }
+                        } else {
+                            // Android 11 and below: no RenderEffect; fade a soft artwork layer.
+                            base.drawWithContent {
+                                drawContent()
+                                val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
+                                if (amount > 0.01f) {
+                                    with(revealFrostPainter) { draw(size, alpha = amount) }
+                                }
                             }
                         }
                     } else base
