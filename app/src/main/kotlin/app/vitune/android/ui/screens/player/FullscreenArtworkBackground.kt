@@ -303,6 +303,8 @@ internal fun FullscreenThumbnailBackground(
             }
         }
 
+        val bleedCrossfadeMs = if (!app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12) 260 else 850
+
         if (overlayMode && blurFrame != null) {
             var frameShown by remember(overlayMode) { mutableStateOf(false) }
             LaunchedEffect(overlayMode) { frameShown = true }
@@ -315,7 +317,7 @@ internal fun FullscreenThumbnailBackground(
                 Crossfade(
                     targetState = blurFrame,
                     modifier = Modifier.fillMaxSize(),
-                    animationSpec = tween(850, easing = LinearEasing),
+                    animationSpec = tween(bleedCrossfadeMs, easing = LinearEasing),
                     label = "wideOverlayFrameBlurSwap",
                 ) { frame ->
                     FullscreenMirroredBlurCanvas(
@@ -348,7 +350,7 @@ internal fun FullscreenThumbnailBackground(
                 Crossfade(
                     targetState = canvasFrame,
                     modifier = Modifier.fillMaxSize(),
-                    animationSpec = tween(850, easing = LinearEasing),
+                    animationSpec = tween(bleedCrossfadeMs, easing = LinearEasing),
                     label = "fullscreenBleedBlurSource",
                 ) { frame ->
                     if (frame != null && visibleArtHeight > 0f && viewport.width > 0) {
@@ -1023,12 +1025,16 @@ internal fun rememberCachedCanvasBleedFrame(
     isVideoReady: Boolean = true,
     liveEnabled: Boolean = app.vitune.android.preferences.PlayerPreferences.liveCanvasBleed
 ): Pair<ImageBitmap?, (ImageBitmap?) -> Unit> {
-    val cachedInitial = remember(canvasVideoUrl) { canvasVideoUrl?.let { CanvasBleedFrameCache.get(it) } }
-    var cachedFrames by remember(canvasVideoUrl) { mutableStateOf(cachedInitial) }
-    var currentFrame by remember(canvasVideoUrl) { mutableStateOf(cachedInitial?.firstOrNull()) }
-    val recorded = remember(canvasVideoUrl) { mutableListOf<ImageBitmap>() }
-    val lastSampleAt = remember(canvasVideoUrl) { longArrayOf(0L) }
-    val firstSampleAt = remember(canvasVideoUrl) { longArrayOf(0L) }
+    val highDetail = !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
+    val cacheKey = canvasVideoUrl?.let { "$it:$highDetail" }
+    val targetFrames = if (highDetail) 18 else 6
+    val stepIntervalMs = if (highDetail) 320L else 1100L
+    val cachedInitial = remember(cacheKey) { cacheKey?.let { CanvasBleedFrameCache.get(it) } }
+    var cachedFrames by remember(cacheKey) { mutableStateOf(cachedInitial) }
+    var currentFrame by remember(cacheKey) { mutableStateOf(cachedInitial?.firstOrNull()) }
+    val recorded = remember(cacheKey) { mutableListOf<ImageBitmap>() }
+    val lastSampleAt = remember(cacheKey) { longArrayOf(0L) }
+    val firstSampleAt = remember(cacheKey) { longArrayOf(0L) }
 
     LaunchedEffect(canvasVideoUrl) {
         val url = canvasVideoUrl
@@ -1040,21 +1046,27 @@ internal fun rememberCachedCanvasBleedFrame(
         }
     }
 
-    LaunchedEffect(canvasVideoUrl, isVideoReady, liveEnabled) {
+    LaunchedEffect(cacheKey, isVideoReady, liveEnabled) {
         val url = canvasVideoUrl
-        if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || cachedFrames != null) return@LaunchedEffect
-        val samples = app.vitune.android.canvas.fetchCanvasSampleFrames(url, maxFrames = 6, maxSide = 96)
+        val key = cacheKey
+        if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || key == null || cachedFrames != null) return@LaunchedEffect
+        val samples = app.vitune.android.canvas.fetchCanvasSampleFrames(
+            url = url,
+            maxFrames = targetFrames,
+            maxSide = if (highDetail) 72 else 96,
+            exactFrames = highDetail
+        )
         if (samples.isNotEmpty() && cachedFrames == null) {
             val lifted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 samples.map { it.asImageBitmap().liftedForBlur() }
             }
-            CanvasBleedFrameCache.put(url, lifted)
+            CanvasBleedFrameCache.put(key, lifted)
             cachedFrames = lifted
             if (currentFrame == null) currentFrame = lifted.firstOrNull()
         }
     }
 
-    LaunchedEffect(cachedFrames, isPlaying, liveEnabled) {
+    LaunchedEffect(cachedFrames, isPlaying, liveEnabled, stepIntervalMs) {
         val frames = cachedFrames ?: return@LaunchedEffect
         if (!liveEnabled) {
             currentFrame = frames.firstOrNull()
@@ -1063,7 +1075,7 @@ internal fun rememberCachedCanvasBleedFrame(
         if (frames.size <= 1) return@LaunchedEffect
         var idx = frames.indexOf(currentFrame).takeIf { it >= 0 } ?: 0
         while (true) {
-            kotlinx.coroutines.delay(1100L)
+            kotlinx.coroutines.delay(stepIntervalMs)
             if (isPlaying) {
                 idx = (idx + 1) % frames.size
                 currentFrame = frames[idx]
@@ -1074,15 +1086,15 @@ internal fun rememberCachedCanvasBleedFrame(
     val onFrame: (ImageBitmap?) -> Unit = { frame ->
         if (liveEnabled && cachedFrames == null && frame != null) {
             val now = android.os.SystemClock.uptimeMillis()
-            if (currentFrame == null || now - lastSampleAt[0] >= 1100L) {
+            if (currentFrame == null || now - lastSampleAt[0] >= stepIntervalMs) {
                 lastSampleAt[0] = now
                 if (firstSampleAt[0] == 0L) firstSampleAt[0] = now
                 val lifted = frame.liftedForBlur()
                 currentFrame = lifted
                 recorded.add(lifted)
-                if (recorded.size >= 6 || (recorded.size >= 3 && now - firstSampleAt[0] >= 7500L)) {
+                if (recorded.size >= targetFrames || (recorded.size >= 3 && now - firstSampleAt[0] >= 7500L)) {
                     val frozen = recorded.toList()
-                    canvasVideoUrl?.let { CanvasBleedFrameCache.put(it, frozen) }
+                    cacheKey?.let { CanvasBleedFrameCache.put(it, frozen) }
                     cachedFrames = frozen
                 }
             }
