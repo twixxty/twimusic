@@ -169,6 +169,15 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     onCheckedChange = { showStatusBarGradient = it }
                 )
             }
+
+            AnimatedVisibility(visible = enableCanvas) {
+                SwitchSettingsEntry(
+                    title = "Live canvas bleed blur",
+                    text = "Sample and crossfade multiple blurred frames from the canvas instead of only the first frame",
+                    isChecked = liveCanvasBleed,
+                    onCheckedChange = { liveCanvasBleed = it }
+                )
+            }
         }
 
         SettingsGroup(title = "System bars") {

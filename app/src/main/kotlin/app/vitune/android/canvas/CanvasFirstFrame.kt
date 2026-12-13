@@ -67,3 +67,59 @@ suspend fun fetchCanvasFirstFrame(url: String, maxSide: Int = 256): Bitmap? {
         }
     }
 }
+
+/**
+ * Samples up to [maxFrames] small frames evenly across the canvas video loop on [Dispatchers.IO]
+ * so the live bleed blur works even on devices where TextureView.getBitmap() does not deliver
+ * live frames.
+ */
+suspend fun fetchCanvasSampleFrames(
+    url: String,
+    maxFrames: Int = 6,
+    maxSide: Int = 96
+): List<Bitmap> {
+    if (url.isBlank() || url.contains("m3u8", ignoreCase = true) || maxFrames <= 0) return emptyList()
+    return withContext(Dispatchers.IO) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            if (url.startsWith("http", ignoreCase = true)) {
+                retriever.setDataSource(
+                    url,
+                    mapOf(
+                        "User-Agent" to
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    )
+                )
+            } else {
+                retriever.setDataSource(url)
+            }
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            if (w <= 0 || h <= 0) return@withContext emptyList()
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val longest = maxOf(w, h).toFloat()
+            val factor = minOf(1f, maxSide / longest)
+            val tw = (w * factor).toInt().coerceAtLeast(2)
+            val th = (h * factor).toInt().coerceAtLeast(2)
+            val count = if (durationMs > 1200L) maxFrames else 1
+            val stepUs = if (count > 1) (durationMs * 880L) / (count - 1).coerceAtLeast(1) else 0L
+            buildList {
+                for (i in 0 until count) {
+                    val timeUs = i * stepUs
+                    val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, tw, th)
+                    } else {
+                        retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            ?.let { Bitmap.createScaledBitmap(it, tw, th, true) }
+                    }
+                    if (frame != null) add(frame)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w("CanvasFirstFrame", "sample frames unavailable", t)
+            emptyList()
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+}

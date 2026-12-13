@@ -154,7 +154,8 @@ internal fun FullscreenThumbnailBackground(
     val hasClipFrame by remember(canvasVideoUrl, canvasContent != null) { derivedStateOf { canvasFrame != null } }
     val (cachedBleedFrame, frameSink) = rememberCachedCanvasBleedFrame(
         canvasVideoUrl = canvasVideoUrl,
-        isPlaying = !canvasSuppressed && isVideoReady
+        isPlaying = !canvasSuppressed && isVideoReady,
+        isVideoReady = isVideoReady
     )
     LaunchedEffect(cachedBleedFrame) {
         if (cachedBleedFrame != null) canvasFrame = cachedBleedFrame
@@ -1018,7 +1019,9 @@ private object CanvasBleedFrameCache {
 @Composable
 internal fun rememberCachedCanvasBleedFrame(
     canvasVideoUrl: String?,
-    isPlaying: Boolean
+    isPlaying: Boolean,
+    isVideoReady: Boolean = true,
+    liveEnabled: Boolean = app.vitune.android.preferences.PlayerPreferences.liveCanvasBleed
 ): Pair<ImageBitmap?, (ImageBitmap?) -> Unit> {
     val cachedInitial = remember(canvasVideoUrl) { canvasVideoUrl?.let { CanvasBleedFrameCache.get(it) } }
     var cachedFrames by remember(canvasVideoUrl) { mutableStateOf(cachedInitial) }
@@ -1037,8 +1040,26 @@ internal fun rememberCachedCanvasBleedFrame(
         }
     }
 
-    LaunchedEffect(cachedFrames, isPlaying) {
+    LaunchedEffect(canvasVideoUrl, isVideoReady, liveEnabled) {
+        val url = canvasVideoUrl
+        if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || cachedFrames != null) return@LaunchedEffect
+        val samples = app.vitune.android.canvas.fetchCanvasSampleFrames(url, maxFrames = 6, maxSide = 96)
+        if (samples.isNotEmpty() && cachedFrames == null) {
+            val lifted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                samples.map { it.asImageBitmap().liftedForBlur() }
+            }
+            CanvasBleedFrameCache.put(url, lifted)
+            cachedFrames = lifted
+            if (currentFrame == null) currentFrame = lifted.firstOrNull()
+        }
+    }
+
+    LaunchedEffect(cachedFrames, isPlaying, liveEnabled) {
         val frames = cachedFrames ?: return@LaunchedEffect
+        if (!liveEnabled) {
+            currentFrame = frames.firstOrNull()
+            return@LaunchedEffect
+        }
         if (frames.size <= 1) return@LaunchedEffect
         var idx = frames.indexOf(currentFrame).takeIf { it >= 0 } ?: 0
         while (true) {
@@ -1051,7 +1072,7 @@ internal fun rememberCachedCanvasBleedFrame(
     }
 
     val onFrame: (ImageBitmap?) -> Unit = { frame ->
-        if (cachedFrames == null && frame != null) {
+        if (liveEnabled && cachedFrames == null && frame != null) {
             val now = android.os.SystemClock.uptimeMillis()
             if (currentFrame == null || now - lastSampleAt[0] >= 1100L) {
                 lastSampleAt[0] = now
@@ -1059,7 +1080,7 @@ internal fun rememberCachedCanvasBleedFrame(
                 val lifted = frame.liftedForBlur()
                 currentFrame = lifted
                 recorded.add(lifted)
-                if (recorded.size >= 8 || (recorded.size >= 3 && now - firstSampleAt[0] >= 8500L)) {
+                if (recorded.size >= 6 || (recorded.size >= 3 && now - firstSampleAt[0] >= 7500L)) {
                     val frozen = recorded.toList()
                     canvasVideoUrl?.let { CanvasBleedFrameCache.put(it, frozen) }
                     cachedFrames = frozen
