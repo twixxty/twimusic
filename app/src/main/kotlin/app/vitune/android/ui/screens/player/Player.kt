@@ -1352,17 +1352,32 @@ fun Player(
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
             !PlayerPreferences.lyricsOptimizedAndroid12
         val revealBlurFrost = revealBlurWanted && !revealBlurLive
-        val revealBlurLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        val revealBlurLayerA = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        val revealBlurLayerB = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        var revealBlurActiveSlot by remember(mediaItem?.mediaId) { mutableStateOf(0) }
         var revealBlurCaptured by remember(mediaItem?.mediaId) { mutableStateOf(false) }
         var revealBlurStage by remember(mediaItem?.mediaId) { mutableStateOf(0) }
         var revealBlurStartMs by remember(mediaItem?.mediaId) { mutableLongStateOf(0L) }
+        val revealBlurBlend = remember(mediaItem?.mediaId) { androidx.compose.animation.core.Animatable(1f) }
         var revealBlurSlowMode by remember(mediaItem?.mediaId) { mutableStateOf(false) }
-        LaunchedEffect(layoutState.collapsed, layoutState.dismissed) {
-            if (layoutState.collapsed || layoutState.dismissed) {
+        var revealBlurClosing by remember(mediaItem?.mediaId) { mutableStateOf(false) }
+        var revealBlurPrevRadius by remember(mediaItem?.mediaId) { mutableStateOf(1f) }
+        var revealBlurCurrRadius by remember(mediaItem?.mediaId) { mutableStateOf(1f) }
+        LaunchedEffect(revealBlurStage) {
+            if (revealBlurStage > 0) {
+                revealBlurBlend.snapTo(0f)
+                revealBlurBlend.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
+            } else {
+                revealBlurBlend.snapTo(1f)
+            }
+        }
+        LaunchedEffect(layoutState.collapsed, layoutState.dismissed, layoutState.expanded) {
+            if (layoutState.collapsed || layoutState.dismissed || layoutState.expanded) {
                 revealBlurCaptured = false
                 revealBlurStage = 0
                 revealBlurStartMs = 0L
                 revealBlurSlowMode = false
+                revealBlurClosing = false
             }
         }
         val revealFrostContext = androidx.compose.ui.platform.LocalContext.current
@@ -1421,56 +1436,93 @@ fun Player(
                     } else if (revealBlurFrost) {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                             // Optimised blur on Android 12+: capture 1 static-blurred snapshot on tap,
-                            // or up to 3 progressive blur levels when swiping slowly, then fade out.
+                            // or up to 3 progressive blur levels when swiping slowly, crossfading
+                            // between stages for both opening and closing.
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
                                 val nowMs = android.os.SystemClock.uptimeMillis()
-                                if (!revealBlurCaptured && p > 0.005f) {
+                                val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+                                if (!revealBlurCaptured && p > 0.005f && p < 0.995f) {
+                                    revealBlurClosing = p >= 0.5f
                                     revealBlurStartMs = nowMs
                                     revealBlurStage = 0
-                                    revealBlurLayer.record {
+                                    revealBlurActiveSlot = 0
+                                    val r0 = if (revealBlurClosing) (maxR * 0.32f).coerceAtLeast(1f) else maxR
+                                    revealBlurCurrRadius = r0
+                                    revealBlurPrevRadius = r0
+                                    revealBlurLayerA.record {
                                         this@drawWithContent.drawContent()
                                     }
                                     revealBlurCaptured = true
                                 } else if (revealBlurCaptured) {
+                                    val u = if (revealBlurClosing) (1f - p) else p
                                     val elapsed = nowMs - revealBlurStartMs
-                                    if (!revealBlurSlowMode && p >= 0.28f && elapsed >= 160L) {
+                                    if (!revealBlurSlowMode && u >= 0.28f && elapsed >= 160L) {
                                         revealBlurSlowMode = true
                                     }
                                     if (revealBlurSlowMode) {
                                         val targetStage = when {
-                                            p >= 0.56f -> 2
-                                            p >= 0.28f -> 1
+                                            u >= 0.56f -> 2
+                                            u >= 0.28f -> 1
                                             else -> 0
                                         }
                                         if (targetStage > revealBlurStage) {
                                             revealBlurStage = targetStage
-                                            revealBlurLayer.record {
+                                            revealBlurPrevRadius = revealBlurCurrRadius
+                                            val nextScale = if (revealBlurClosing) {
+                                                when (targetStage) {
+                                                    1 -> 0.65f
+                                                    else -> 1f
+                                                }
+                                            } else {
+                                                when (targetStage) {
+                                                    1 -> 0.65f
+                                                    else -> 0.32f
+                                                }
+                                            }
+                                            revealBlurCurrRadius = (maxR * nextScale).coerceAtLeast(1f)
+                                            val nextSlot = 1 - revealBlurActiveSlot
+                                            val nextLayer = if (nextSlot == 0) revealBlurLayerA else revealBlurLayerB
+                                            nextLayer.record {
                                                 this@drawWithContent.drawContent()
                                             }
+                                            revealBlurActiveSlot = nextSlot
                                         }
+                                    } else if (revealBlurClosing && u >= 0.28f) {
+                                        revealBlurCurrRadius = maxR
                                     }
                                 }
-                                val fadeStart = if (revealBlurSlowMode) 0.72f else 0.25f
-                                val amount = (1f - ((p - fadeStart) / (1f - fadeStart))).coerceIn(0f, 1f)
+                                val u = if (revealBlurClosing) (1f - p) else p
+                                val amount = if (revealBlurClosing) {
+                                    val fadeEnd = if (revealBlurSlowMode) 0.28f else 0.75f
+                                    (u / fadeEnd).coerceIn(0f, 1f)
+                                } else {
+                                    val fadeStart = if (revealBlurSlowMode) 0.72f else 0.25f
+                                    (1f - ((u - fadeStart) / (1f - fadeStart))).coerceIn(0f, 1f)
+                                }
                                 if (amount > 0.01f && revealBlurCaptured) {
                                     if (amount < 0.999f) {
                                         drawContent()
                                     }
-                                    val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
-                                    val stageScale = when (revealBlurStage) {
-                                        1 -> 0.65f
-                                        2 -> 0.32f
-                                        else -> 1f
+                                    val currLayer = if (revealBlurActiveSlot == 0) revealBlurLayerA else revealBlurLayerB
+                                    val prevLayer = if (revealBlurActiveSlot == 0) revealBlurLayerB else revealBlurLayerA
+                                    val blend = if (revealBlurStage > 0) revealBlurBlend.value.coerceIn(0f, 1f) else 1f
+                                    if (blend < 0.999f && revealBlurStage > 0) {
+                                        prevLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                            revealBlurPrevRadius,
+                                            revealBlurPrevRadius,
+                                            androidx.compose.ui.graphics.TileMode.Clamp
+                                        )
+                                        prevLayer.alpha = amount
+                                        drawLayer(prevLayer)
                                     }
-                                    val r = (maxR * stageScale).coerceAtLeast(1f)
-                                    revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                        r,
-                                        r,
+                                    currLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                        revealBlurCurrRadius,
+                                        revealBlurCurrRadius,
                                         androidx.compose.ui.graphics.TileMode.Clamp
                                     )
-                                    revealBlurLayer.alpha = amount
-                                    drawLayer(revealBlurLayer)
+                                    currLayer.alpha = amount * blend
+                                    drawLayer(currLayer)
                                 } else {
                                     drawContent()
                                 }
@@ -1479,7 +1531,12 @@ fun Player(
                             // Android 11 and below: no RenderEffect; fade a soft artwork layer.
                             base.drawWithContent {
                                 drawContent()
-                                val amount = (1f - ((layoutState.progress - 0.25f) / 0.75f)).coerceIn(0f, 1f)
+                                val p = layoutState.progress.coerceIn(0f, 1f)
+                                val amount = if (revealBlurClosing || (p > 0.5f && layoutState.collapsing)) {
+                                    ((1f - p) / 0.75f).coerceIn(0f, 1f)
+                                } else {
+                                    (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
+                                }
                                 if (amount > 0.01f) {
                                     with(revealFrostPainter) { draw(size, alpha = amount) }
                                 }
@@ -2160,20 +2217,46 @@ fun Player(
                 visible = ((!isLandscapeMode && !isTelevision) &&
                     (!isRevealPortrait || layoutState.progress >= 0.92f)) ||
                     !playerBottomSheetState.collapsed,
-                enter = if (isLandscapeMode || isRevealPortrait) {
+                enter = if (isRevealPortrait) {
                     slideInVertically(
-                        animationSpec = tween(durationMillis = if (isRevealPortrait) 280 else 350, easing = FastOutSlowInEasing),
+                        animationSpec = tween(
+                            durationMillis = 500,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                        ),
+                        initialOffsetY = { it }
+                    ) + fadeIn(
+                        animationSpec = tween(
+                            durationMillis = 360,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                        )
+                    )
+                } else if (isLandscapeMode) {
+                    slideInVertically(
+                        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
                         initialOffsetY = { it }
                     ) + fadeIn(animationSpec = tween(durationMillis = 250))
                 } else {
                     expandHorizontally(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)) +
                         fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing))
                 },
-                exit = if (isLandscapeMode || isRevealPortrait) {
+                exit = if (isRevealPortrait) {
                     slideOutVertically(
-                        animationSpec = tween(durationMillis = if (isRevealPortrait) 200 else 300, easing = FastOutSlowInEasing),
+                        animationSpec = tween(
+                            durationMillis = 320,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                        ),
                         targetOffsetY = { it }
-                    ) + fadeOut(animationSpec = tween(durationMillis = if (isRevealPortrait) 160 else 200))
+                    ) + fadeOut(
+                        animationSpec = tween(
+                            durationMillis = 240,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+                        )
+                    )
+                } else if (isLandscapeMode) {
+                    slideOutVertically(
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        targetOffsetY = { it }
+                    ) + fadeOut(animationSpec = tween(durationMillis = 200))
                 } else {
                     shrinkHorizontally(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
                         fadeOut(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing))
