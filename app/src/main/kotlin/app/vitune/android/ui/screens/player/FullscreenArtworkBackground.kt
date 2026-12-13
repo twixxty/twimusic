@@ -304,7 +304,7 @@ internal fun FullscreenThumbnailBackground(
             }
         }
 
-        val bleedCrossfadeMs = if (!app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12) 50 else 850
+        val bleedCrossfadeMs = if (!app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12) 140 else 850
 
         if (overlayMode && blurFrame != null) {
             var frameShown by remember(overlayMode) { mutableStateOf(false) }
@@ -380,8 +380,8 @@ internal fun FullscreenThumbnailBackground(
                                     brush = Brush.verticalGradient(
                                         0.0f to Color.Transparent,
                                         (seam - 0.12f).coerceAtLeast(0.2f) to Color.Transparent,
-                                        (seam + 0.10f).coerceAtMost(0.9f) to Color.Black.copy(alpha = 0.88f),
-                                        1.0f to Color.Black.copy(alpha = 0.98f),
+                                        (seam + 0.10f).coerceAtMost(0.9f) to Color.Black.copy(alpha = 0.95f),
+                                        1.0f to Color.Black,
                                     ),
                                     blendMode = BlendMode.DstIn,
                                 )
@@ -1022,9 +1022,15 @@ internal class CanvasBleedSync(
     val onPositionUpdate: (Long, Long) -> Unit
 )
 
+private class FadeLayer(
+    val id: Long,
+    val frame: ImageBitmap,
+    val alpha: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>
+)
+
 /**
- * Fades the new [targetFrame] in on top of the previous frame (keeping the previous frame at
- * 1.0 alpha underneath), avoiding the opacity dip of a two-way Crossfade.
+ * Supports multiple overlapping frames fading in on top of the active base layer, pruning any
+ * older layers as soon as a newer layer on top reaches full opacity. Never dips opacity.
  */
 @Composable
 internal fun OverlayFadeFrame(
@@ -1033,33 +1039,53 @@ internal fun OverlayFadeFrame(
     modifier: Modifier = Modifier,
     content: @Composable (ImageBitmap) -> Unit
 ) {
-    var prevFrame by remember { mutableStateOf<ImageBitmap?>(null) }
-    var currFrame by remember { mutableStateOf(targetFrame) }
-    val fadeAnim = remember { androidx.compose.animation.core.Animatable(1f) }
+    val layers = remember { androidx.compose.runtime.mutableStateListOf<FadeLayer>() }
+    var nextId by remember { mutableLongStateOf(1L) }
+
+    if (layers.isEmpty()) {
+        layers.add(
+            FadeLayer(
+                id = 0L,
+                frame = targetFrame,
+                alpha = androidx.compose.animation.core.Animatable(1f)
+            )
+        )
+    }
 
     LaunchedEffect(targetFrame) {
-        if (currFrame !== targetFrame) {
-            prevFrame = currFrame
-            currFrame = targetFrame
-            if (durationMs <= 0) {
-                fadeAnim.snapTo(1f)
-            } else {
-                fadeAnim.snapTo(0f)
-                fadeAnim.animateTo(1f, tween(durationMs, easing = LinearEasing))
-            }
+        if (layers.lastOrNull()?.frame === targetFrame) return@LaunchedEffect
+        val layer = FadeLayer(
+            id = nextId++,
+            frame = targetFrame,
+            alpha = androidx.compose.animation.core.Animatable(if (durationMs <= 0) 1f else 0f)
+        )
+        layers.add(layer)
+        // Keep stack bounded if frames arrive very rapidly.
+        while (layers.size > 5) {
+            layers.removeAt(0)
+        }
+        if (durationMs > 0) {
+            layer.alpha.animateTo(1f, tween(durationMs, easing = LinearEasing))
+        }
+        val idx = layers.indexOfFirst { it.id == layer.id }
+        if (idx > 0) {
+            layers.subList(0, idx).clear()
         }
     }
 
     Box(modifier) {
-        val prev = prevFrame
-        val progress = fadeAnim.value
-        if (prev != null && progress < 0.999f) {
-            Box(Modifier.fillMaxSize()) {
-                content(prev)
+        layers.forEachIndexed { index, layer ->
+            androidx.compose.runtime.key(layer.id) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            this.alpha = if (index == 0) 1f else layer.alpha.value
+                        }
+                ) {
+                    content(layer.frame)
+                }
             }
-        }
-        Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = progress }) {
-            content(currFrame)
         }
     }
 }
@@ -1077,7 +1103,7 @@ internal fun rememberCachedCanvasBleedFrame(
 ): CanvasBleedSync {
     val highDetail = !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
     val cacheKey = canvasVideoUrl?.let { "$it:$highDetail" }
-    val targetFrames = if (highDetail) 96 else 6
+    val targetFrames = if (highDetail) 24 else 6
     val cachedInitial = remember(cacheKey) { cacheKey?.let { CanvasBleedFrameCache.get(it) } }
     var cachedFrames by remember(cacheKey) { mutableStateOf(cachedInitial) }
     var currentFrame by remember(cacheKey) { mutableStateOf(cachedInitial?.firstOrNull()) }
@@ -1100,7 +1126,7 @@ internal fun rememberCachedCanvasBleedFrame(
         val key = cacheKey
         if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || key == null || cachedFrames != null) return@LaunchedEffect
         if (highDetail) {
-            // Fast 6-keyframe warmup so motion begins right away while ~16fps decodes.
+            // Fast 6-keyframe warmup so motion begins right away while 24 exact frames decode.
             val quick = app.vitune.android.canvas.fetchCanvasSampleFrames(
                 url = url,
                 maxFrames = 6,
@@ -1118,10 +1144,10 @@ internal fun rememberCachedCanvasBleedFrame(
         val samples = app.vitune.android.canvas.fetchCanvasSampleFrames(
             url = url,
             maxFrames = targetFrames,
-            maxSide = if (highDetail) 48 else 96,
+            maxSide = if (highDetail) 56 else 96,
             exactFrames = highDetail
         )
-        if (samples.isNotEmpty()) {
+        if (samples.size >= 4 || (samples.isNotEmpty() && cachedFrames == null)) {
             val lifted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 samples.map { it.asImageBitmap().liftedForBlur() }
             }

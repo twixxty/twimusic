@@ -1459,7 +1459,7 @@ fun Player(
                             // ImageBitmaps with a true two-sided crossfade by layoutState.progress.
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
-                                if (!revealBlurCaptured && p in 0.08f..0.995f) {
+                                if (!revealBlurCaptured && p in 0.08f..0.92f) {
                                     revealBlurLayer.renderEffect = null
                                     revealBlurLayer.record {
                                         drawRect(revealBackdropColor)
@@ -1496,8 +1496,8 @@ fun Player(
                                             drawImage(image = levels[2], dstSize = dst, alpha = 1f - t)
                                         }
                                     }
-                                } else if (revealBlurCaptured) {
-                                    // First 1-2 frames while the 3 static levels bake.
+                                } else if (revealBlurCaptured && p < 0.5f) {
+                                    // First 1-2 frames on open while the 3 static levels bake.
                                     val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                     drawRect(revealBackdropColor)
                                     if (amount < 0.999f) {
@@ -1512,7 +1512,6 @@ fun Player(
                                     revealBlurLayer.alpha = amount
                                     drawLayer(revealBlurLayer)
                                 } else {
-                                    drawRect(revealBackdropColor)
                                     drawContent()
                                 }
                             }
@@ -1755,11 +1754,11 @@ fun Player(
                             .background(
                                 Brush.verticalGradient(
                                     0.0f to Color.Transparent,
-                                    0.22f to Color.Black.copy(alpha = 0.12f),
-                                    0.42f to Color.Black.copy(alpha = 0.32f),
-                                    0.64f to Color.Black.copy(alpha = 0.52f),
-                                    0.84f to Color.Black.copy(alpha = 0.66f),
-                                    1.0f to Color.Black.copy(alpha = 0.76f)
+                                    0.22f to Color.Black.copy(alpha = 0.08f),
+                                    0.42f to Color.Black.copy(alpha = 0.22f),
+                                    0.64f to Color.Black.copy(alpha = 0.40f),
+                                    0.84f to Color.Black.copy(alpha = 0.54f),
+                                    1.0f to Color.Black.copy(alpha = 0.64f)
                                 )
                             )
                     )
