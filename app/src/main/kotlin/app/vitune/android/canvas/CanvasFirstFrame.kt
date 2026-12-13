@@ -75,8 +75,8 @@ suspend fun fetchCanvasFirstFrame(url: String, maxSide: Int = 256): Bitmap? {
  */
 suspend fun fetchCanvasSampleFrames(
     url: String,
-    maxFrames: Int = 6,
-    maxSide: Int = 96,
+    maxFrames: Int = 12,
+    maxSide: Int = 56,
     exactFrames: Boolean = false
 ): List<Bitmap> {
     if (url.isBlank() || url.contains("m3u8", ignoreCase = true) || maxFrames <= 0) return emptyList()
@@ -102,13 +102,11 @@ suspend fun fetchCanvasSampleFrames(
             val factor = minOf(1f, maxSide / longest)
             val tw = (w * factor).toInt().coerceAtLeast(2)
             val th = (h * factor).toInt().coerceAtLeast(2)
-            val count = when {
-                durationMs <= 1200L -> 1
-                exactFrames && maxFrames > 18 -> (durationMs / 64L).toInt().coerceIn(6, maxFrames)
-                else -> maxFrames
-            }
+            val count = if (durationMs <= 1200L) 1 else maxFrames.coerceIn(1, 12)
             val stepUs = if (count > 1) (durationMs * 920L) / (count - 1).coerceAtLeast(1) else 0L
-            val option = if (exactFrames) MediaMetadataRetriever.OPTION_CLOSEST else MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+            // Always use OPTION_CLOSEST_SYNC to avoid slow B/P-frame decode stalls and
+            // MediaMetadataRetrieverJNI NULL frame errors on streamed MP4 files.
+            val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
             buildList {
                 for (i in 0 until count) {
                     val timeUs = i * stepUs
