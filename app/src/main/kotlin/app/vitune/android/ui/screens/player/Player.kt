@@ -1745,11 +1745,11 @@ fun Player(
                             .background(
                                 Brush.verticalGradient(
                                     0.0f to Color.Transparent,
-                                    0.22f to Color.Black.copy(alpha = 0.16f),
-                                    0.42f to Color.Black.copy(alpha = 0.44f),
-                                    0.64f to Color.Black.copy(alpha = 0.68f),
-                                    0.84f to Color.Black.copy(alpha = 0.80f),
-                                    1.0f to Color.Black.copy(alpha = 0.88f)
+                                    0.22f to Color.Black.copy(alpha = 0.12f),
+                                    0.42f to Color.Black.copy(alpha = 0.32f),
+                                    0.64f to Color.Black.copy(alpha = 0.52f),
+                                    0.84f to Color.Black.copy(alpha = 0.66f),
+                                    1.0f to Color.Black.copy(alpha = 0.76f)
                                 )
                             )
                     )
