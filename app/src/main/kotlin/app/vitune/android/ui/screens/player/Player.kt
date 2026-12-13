@@ -2182,11 +2182,18 @@ fun Player(
                 )
             }
 
-            val isRevealPortrait = !isLandscapeMode && !isTelevision &&
-                miniTransition == PlayerPreferences.MiniPlayerTransition.Reveal
+            val isRevealPortrait = !isLandscapeMode && !isTelevision && revealBlurFrost
+            var revealBarShown by remember(isRevealPortrait) {
+                mutableStateOf(!isRevealPortrait || layoutState.progress >= 0.92f)
+            }
+            if (isRevealPortrait) {
+                val p = layoutState.progress
+                if (!revealBarShown && p >= 0.92f) revealBarShown = true
+                else if (revealBarShown && p < 0.72f) revealBarShown = false
+            }
             AnimatedVisibility(
                 visible = ((!isLandscapeMode && !isTelevision) &&
-                    (!isRevealPortrait || layoutState.progress >= 0.92f)) ||
+                    (!isRevealPortrait || revealBarShown)) ||
                     !playerBottomSheetState.collapsed,
                 enter = if (isRevealPortrait) {
                     slideInVertically(
@@ -2213,13 +2220,13 @@ fun Player(
                 exit = if (isRevealPortrait) {
                     slideOutVertically(
                         animationSpec = tween(
-                            durationMillis = 320,
+                            durationMillis = 220,
                             easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
                         ),
                         targetOffsetY = { it }
                     ) + fadeOut(
                         animationSpec = tween(
-                            durationMillis = 240,
+                            durationMillis = 180,
                             easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
                         )
                     )
