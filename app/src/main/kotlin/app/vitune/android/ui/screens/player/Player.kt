@@ -920,18 +920,19 @@ fun Player(
             }
         }
 
-        // Spotify canvases are vertical (9:16): they always use the fullscreen style, whatever the
-        // user picked for the other sources.
-        val spotifyActive = !spotifyCanvasUrl.isNullOrBlank() && canvasArtwork == null
-        val isFullscreenArtworkStyle = spotifyActive ||
-            PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.FullscreenArtwork
         val allowCanvas = PlayerPreferences.enableCanvas
         val isMobileBlocked = PlayerPreferences.canvasLoadOnlyWifi && context.isMobileData()
-        val preferCover = !spotifyActive && PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.Cover
-        val preferSquareCanvas = preferCover
-
         val artworkSquareVideo = canvasArtwork?.animated ?: canvasArtwork?.videoUrl
         val artworkTallVideo = canvasArtwork?.animatedTall
+
+        // Spotify canvases are vertical (9:16): they always use the fullscreen style, whatever the
+        // user picked for the other sources.
+        val spotifyActive = !spotifyCanvasUrl.isNullOrBlank() &&
+            (canvasArtwork == null || (artworkSquareVideo.isNullOrBlank() && artworkTallVideo.isNullOrBlank()))
+        val isFullscreenArtworkStyle = spotifyActive ||
+            PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.FullscreenArtwork
+        val preferCover = !spotifyActive && PlayerPreferences.canvasStyle == PlayerPreferences.CanvasStyle.Cover
+        val preferSquareCanvas = preferCover
 
         val rawCanvasVideoUrl = if (isMobileBlocked || !allowCanvas) null else {
             if (preferSquareCanvas) {
@@ -1358,15 +1359,17 @@ fun Player(
             isLandscape
         )
         var revealBlurCaptured by remember(revealBlurKey) { mutableStateOf(false) }
+        var revealBlurClosing by remember(revealBlurKey) { mutableStateOf(false) }
         var revealBlurLevels by remember(revealBlurKey) { mutableStateOf<List<ImageBitmap>?>(null) }
         LaunchedEffect(layoutState.collapsed, layoutState.dismissed, layoutState.expanded) {
             if (layoutState.collapsed || layoutState.dismissed || layoutState.expanded) {
                 revealBlurCaptured = false
+                revealBlurClosing = false
                 revealBlurLevels = null
             }
         }
-        LaunchedEffect(revealBlurCaptured, revealBlurKey) {
-            if (!revealBlurCaptured || revealBlurLevels != null) return@LaunchedEffect
+        LaunchedEffect(revealBlurCaptured, revealBlurClosing, revealBlurKey) {
+            if (!revealBlurCaptured || revealBlurClosing || revealBlurLevels != null) return@LaunchedEffect
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
                 val scales = listOf(1f, 0.65f, 0.32f)
@@ -1460,6 +1463,7 @@ fun Player(
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
                                 if (!revealBlurCaptured && p in 0.08f..0.92f) {
+                                    revealBlurClosing = p > 0.5f
                                     revealBlurLayer.renderEffect = null
                                     revealBlurLayer.record {
                                         drawRect(revealBackdropColor)
@@ -1470,6 +1474,21 @@ fun Player(
                                 val levels = revealBlurLevels
                                 if (p >= 0.999f) {
                                     drawContent()
+                                } else if (revealBlurClosing) {
+                                    drawContent()
+                                    if (revealBlurCaptured) {
+                                        val amount = ((0.92f - p) / 0.65f).coerceIn(0f, 1f)
+                                        if (amount > 0.01f) {
+                                            val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+                                            revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                                r,
+                                                r,
+                                                androidx.compose.ui.graphics.TileMode.Clamp
+                                            )
+                                            revealBlurLayer.alpha = amount
+                                            drawLayer(revealBlurLayer)
+                                        }
+                                    }
                                 } else if (levels != null && levels.size == 3) {
                                     val dst = IntSize(
                                         size.width.toInt().coerceAtLeast(1),
@@ -2191,15 +2210,9 @@ fun Player(
                 )
             }
 
-            val isRevealPortrait = !isLandscapeMode && !isTelevision && revealBlurFrost
-            var revealBarShown by remember(isRevealPortrait) {
-                mutableStateOf(!isRevealPortrait || layoutState.progress >= 0.92f)
-            }
-            if (isRevealPortrait) {
-                val p = layoutState.progress
-                if (!revealBarShown && p >= 0.92f) revealBarShown = true
-                else if (revealBarShown && p < 0.72f) revealBarShown = false
-            }
+            val isRevealPortrait = !isLandscapeMode && !isTelevision &&
+                miniTransition == PlayerPreferences.MiniPlayerTransition.Reveal
+            val revealBarShown = !isRevealPortrait || (!layoutState.collapsing && layoutState.progress >= 0.94f)
             AnimatedVisibility(
                 visible = ((!isLandscapeMode && !isTelevision) &&
                     (!isRevealPortrait || revealBarShown)) ||
@@ -2207,13 +2220,13 @@ fun Player(
                 enter = if (isRevealPortrait) {
                     slideInVertically(
                         animationSpec = tween(
-                            durationMillis = 500,
+                            durationMillis = 480,
                             easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
                         ),
                         initialOffsetY = { it }
                     ) + fadeIn(
                         animationSpec = tween(
-                            durationMillis = 360,
+                            durationMillis = 320,
                             easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
                         )
                     )
@@ -2229,13 +2242,13 @@ fun Player(
                 exit = if (isRevealPortrait) {
                     slideOutVertically(
                         animationSpec = tween(
-                            durationMillis = 220,
+                            durationMillis = 160,
                             easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
                         ),
                         targetOffsetY = { it }
                     ) + fadeOut(
                         animationSpec = tween(
-                            durationMillis = 180,
+                            durationMillis = 140,
                             easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
                         )
                     )

@@ -47,8 +47,8 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 
 private class CanvasFrameSampler(
-    private val intervalMs: Long = 100L,
-    private val maxSide: Int = 256
+    private val intervalMs: Long = 64L,
+    private val maxSide: Int = 128
 ) {
     private var lastSampleMs: Long? = null
 
