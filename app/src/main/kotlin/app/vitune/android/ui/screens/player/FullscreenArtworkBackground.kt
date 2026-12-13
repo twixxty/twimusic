@@ -1040,7 +1040,7 @@ internal fun OverlayFadeFrame(
     content: @Composable (ImageBitmap) -> Unit
 ) {
     val layers = remember { androidx.compose.runtime.mutableStateListOf<FadeLayer>() }
-    var nextId by remember { mutableLongStateOf(1L) }
+    var nextId by remember { mutableStateOf(1L) }
 
     if (layers.isEmpty()) {
         layers.add(
