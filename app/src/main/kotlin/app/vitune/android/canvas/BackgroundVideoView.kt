@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +48,8 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 
 private class CanvasFrameSampler(
-    private val intervalMs: Long = 64L,
-    private val maxSide: Int = 128
+    private val intervalMs: Long = 135L,
+    private val maxSide: Int = 56
 ) {
     private var lastSampleMs: Long? = null
 
@@ -82,6 +83,7 @@ fun BackgroundVideoView(
     onError: () -> Unit = {},
     onFrame: ((ImageBitmap?) -> Unit)? = null,
     onPositionUpdate: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
+    frameSampleIntervalMs: Long = 135L,
     // Longest side the player may decode (caps the variant picked from an adaptive stream).
     maxVideoSide: Int = 1920
 ) {
@@ -97,7 +99,9 @@ fun BackgroundVideoView(
     val latestOnFrame by rememberUpdatedState(onFrame)
     val latestOnPositionUpdate by rememberUpdatedState(onPositionUpdate)
     val latestIsVideoReady by rememberUpdatedState(isVideoReady)
-    val frameSampler = remember { CanvasFrameSampler() }
+    val frameSampler = remember(frameSampleIntervalMs) {
+        CanvasFrameSampler(intervalMs = frameSampleIntervalMs)
+    }
     var textureRef by remember { mutableStateOf<TextureView?>(null) }
 
     val trackSelector = remember {
@@ -154,7 +158,7 @@ fun BackgroundVideoView(
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
         cb(exoPlayer.currentPosition, dur)
         while (isPlaying) {
-            delay(64L)
+            delay(120L)
             val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
             cb(exoPlayer.currentPosition, liveDur)
         }
@@ -261,98 +265,102 @@ fun BackgroundVideoView(
 
     if (useSurfaceView) {
         val showSurface = surfaceVisible && isVideoReady
-        AndroidView(
-            factory = { viewContext ->
-                AspectRatioFrameLayout(viewContext).apply {
-                    this.resizeMode = resizeMode
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    isEnabled = false
-                    isClickable = false
-                    isFocusable = false
+        key(exoPlayer) {
+            AndroidView(
+                factory = { viewContext ->
+                    AspectRatioFrameLayout(viewContext).apply {
+                        this.resizeMode = resizeMode
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        isEnabled = false
+                        isClickable = false
+                        isFocusable = false
 
-                    val surfaceView = android.view.SurfaceView(viewContext).apply {
-                        visibility = if (showSurface) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                        val surfaceView = android.view.SurfaceView(viewContext).apply {
+                            visibility = if (showSurface) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                        }
+                        addView(
+                            surfaceView,
+                            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+                        )
+                        exoPlayer.setVideoSurfaceView(surfaceView)
                     }
-                    addView(
-                        surfaceView,
-                        FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
-                    )
-                    exoPlayer.setVideoSurfaceView(surfaceView)
-                }
-            },
-            update = { layout ->
-                if (layout.resizeMode != resizeMode) {
-                    layout.resizeMode = resizeMode
-                }
-                layout.setAspectRatio(videoAspectRatio)
-                val child = layout.getChildAt(0)
-                if (child != null) {
-                    val targetVis = if (showSurface) android.view.View.VISIBLE else android.view.View.INVISIBLE
-                    if (child.visibility != targetVis) {
-                        child.visibility = targetVis
+                },
+                update = { layout ->
+                    if (layout.resizeMode != resizeMode) {
+                        layout.resizeMode = resizeMode
                     }
-                }
-            },
-            modifier = modifier.clipToBounds()
-        )
+                    layout.setAspectRatio(videoAspectRatio)
+                    val child = layout.getChildAt(0)
+                    if (child != null) {
+                        val targetVis = if (showSurface) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                        if (child.visibility != targetVis) {
+                            child.visibility = targetVis
+                        }
+                    }
+                },
+                modifier = modifier.clipToBounds()
+            )
+        }
     } else {
-        AndroidView(
-            factory = { viewContext ->
-                AspectRatioFrameLayout(viewContext).apply {
-                    this.resizeMode = resizeMode
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    isEnabled = false
-                    isClickable = false
-                    isFocusable = false
+        key(exoPlayer) {
+            AndroidView(
+                factory = { viewContext ->
+                    AspectRatioFrameLayout(viewContext).apply {
+                        this.resizeMode = resizeMode
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        isEnabled = false
+                        isClickable = false
+                        isFocusable = false
 
-                    val textureView = TextureView(viewContext).apply {
-                        isOpaque = false
-                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                                exoPlayer.setVideoTextureView(this@apply)
-                            }
-                            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
-                            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                                frameSampler.reset()
-                                latestOnFrame?.invoke(null)
-                                exoPlayer.clearVideoTextureView(this@apply)
-                                return true
-                            }
-                            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                                val callback = latestOnFrame ?: return
-                                if (!latestIsVideoReady) return
-                                val sample = frameSampler.sampleSize(
-                                    nowMs = SystemClock.uptimeMillis(),
-                                    width = this@apply.width,
-                                    height = this@apply.height
-                                ) ?: return
-                                val sampledBitmap = runCatching {
-                                    this@apply.getBitmap(sample.first, sample.second)
-                                }.getOrNull()
-                                if (sampledBitmap != null && sampledBitmap.hasVisiblePixels()) {
-                                    callback(sampledBitmap.asImageBitmap())
+                        val textureView = TextureView(viewContext).apply {
+                            isOpaque = false
+                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                                    exoPlayer.setVideoTextureView(this@apply)
+                                }
+                                override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
+                                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                                    frameSampler.reset()
+                                    latestOnFrame?.invoke(null)
+                                    exoPlayer.clearVideoTextureView(this@apply)
+                                    return true
+                                }
+                                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                                    val callback = latestOnFrame ?: return
+                                    if (!latestIsVideoReady) return
+                                    val sample = frameSampler.sampleSize(
+                                        nowMs = SystemClock.uptimeMillis(),
+                                        width = this@apply.width,
+                                        height = this@apply.height
+                                    ) ?: return
+                                    val sampledBitmap = runCatching {
+                                        this@apply.getBitmap(sample.first, sample.second)
+                                    }.getOrNull()
+                                    if (sampledBitmap != null && sampledBitmap.hasVisiblePixels()) {
+                                        callback(sampledBitmap.asImageBitmap())
+                                    }
                                 }
                             }
                         }
+                        addView(
+                            textureView,
+                            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
+                        )
+                        exoPlayer.setVideoTextureView(textureView)
+                        textureRef = textureView
                     }
-                    addView(
-                        textureView,
-                        FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER)
-                    )
-                    exoPlayer.setVideoTextureView(textureView)
-                    textureRef = textureView
-                }
-            },
-            update = { layout ->
-                if (layout.resizeMode != resizeMode) {
-                    layout.resizeMode = resizeMode
-                }
-                layout.setAspectRatio(videoAspectRatio)
-            },
-            modifier = modifier
-                .clipToBounds()
-                .graphicsLayer { this.alpha = alpha }
-        )
+                },
+                update = { layout ->
+                    if (layout.resizeMode != resizeMode) {
+                        layout.resizeMode = resizeMode
+                    }
+                    layout.setAspectRatio(videoAspectRatio)
+                },
+                modifier = modifier
+                    .clipToBounds()
+                    .graphicsLayer { this.alpha = alpha }
+            )
+        }
     }
 }
 

@@ -309,7 +309,7 @@ internal fun FullscreenThumbnailBackground(
             }
         }
 
-        val bleedCrossfadeMs = if (!app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12) 50 else 850
+        val bleedCrossfadeMs = if (!app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12) 220 else 850
 
         if (overlayMode && blurFrame != null) {
             var frameShown by remember(overlayMode) { mutableStateOf(false) }
@@ -348,17 +348,11 @@ internal fun FullscreenThumbnailBackground(
                     fallbackBackground()
                 }
                 val liveFrame = canvasFrame
-                if (liveFrame != null) {
-                    OverlayFadeFrame(
-                        targetFrame = liveFrame,
-                        durationMs = bleedCrossfadeMs,
-                        modifier = Modifier.fillMaxSize(),
-                    ) { frame ->
-                        CanvasFrameBackdrop(
-                            frame = { frame },
-                            fallback = null,
-                        )
-                    }
+                if (firstCanvasFrame == null && liveFrame != null) {
+                    CanvasFrameBackdrop(
+                        frame = { liveFrame },
+                        fallback = null,
+                    )
                 }
                 // Cover-based blur until the first canvas frame arrives, then keep static bleed
                 // from the initial frame so cropFrameForBleed's seam edge never pulses.
@@ -394,8 +388,8 @@ internal fun FullscreenThumbnailBackground(
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         0.0f to Color.Transparent,
-                                        (seam - 0.12f).coerceAtLeast(0.2f) to Color.Transparent,
-                                        (seam + 0.10f).coerceAtMost(0.9f) to Color.Black.copy(alpha = 0.95f),
+                                        (seam - 0.14f).coerceAtLeast(0.18f) to Color.Transparent,
+                                        (seam + 0.06f).coerceAtMost(0.88f) to Color.Black,
                                         1.0f to Color.Black,
                                     ),
                                     blendMode = BlendMode.DstIn,
@@ -1081,8 +1075,8 @@ internal fun OverlayFadeFrame(
             alpha = androidx.compose.animation.core.Animatable(if (durationMs <= 0) 1f else 0f)
         )
         layers.add(layer)
-        // Keep stack bounded if frames arrive very rapidly.
-        while (layers.size > 5) {
+        // Keep stack bounded to at most 3 layers so GPU shader work stays light.
+        while (layers.size > 3) {
             layers.removeAt(0)
         }
         if (durationMs > 0) {
@@ -1114,7 +1108,8 @@ internal fun OverlayFadeFrame(
 /**
  * Caches sampled, brightness-lifted frames for [canvasVideoUrl] and selects the frame matching
  * ExoPlayer's live playback position via [CanvasBleedSync.onPositionUpdate] (pausing automatically
- * when the video pauses).
+ * when the video pauses). HLS streams remain driven continuously by live [CanvasBleedSync.onFrame]
+ * updates (lifted off the UI thread) so Apple Music animated covers animate smoothly.
  */
 @Composable
 internal fun rememberCachedCanvasBleedFrame(
@@ -1124,21 +1119,46 @@ internal fun rememberCachedCanvasBleedFrame(
 ): CanvasBleedSync {
     val highDetail = !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
     val cacheKey = canvasVideoUrl?.let { "$it:$highDetail" }
-    val targetFrames = if (highDetail) 48 else 6
+    val targetFrames = if (highDetail) 12 else 6
     val isHls = canvasVideoUrl?.contains("m3u8", ignoreCase = true) == true
-    val cachedInitial = remember(cacheKey) { cacheKey?.let { CanvasBleedFrameCache.get(it) } }
+    val cachedInitial = remember(cacheKey) { if (isHls) null else cacheKey?.let { CanvasBleedFrameCache.get(it) } }
     var cachedFrames by remember(cacheKey) { mutableStateOf(cachedInitial) }
     var currentFrame by remember(cacheKey) { mutableStateOf(cachedInitial?.firstOrNull()) }
     val recorded = remember(cacheKey) { mutableListOf<ImageBitmap>() }
     val lastSampleAt = remember(cacheKey) { longArrayOf(0L) }
     val firstSampleAt = remember(cacheKey) { longArrayOf(0L) }
+    val liveFrameChannel = remember(cacheKey) {
+        kotlinx.coroutines.channels.Channel<ImageBitmap>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    }
+
+    LaunchedEffect(cacheKey, liveEnabled) {
+        for (raw in liveFrameChannel) {
+            val lifted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                raw.liftedForBlur()
+            }
+            if (!liveEnabled && currentFrame != null) continue
+            currentFrame = lifted
+            if (!isHls && liveEnabled && cachedFrames == null) {
+                recorded.add(lifted)
+                val elapsed = android.os.SystemClock.uptimeMillis() - firstSampleAt[0]
+                if (recorded.size >= targetFrames || (recorded.size >= 4 && elapsed >= 8500L)) {
+                    val frozen = recorded.toList()
+                    cacheKey?.let { CanvasBleedFrameCache.put(it, frozen) }
+                    cachedFrames = frozen
+                }
+            }
+        }
+    }
 
     LaunchedEffect(canvasVideoUrl) {
         val url = canvasVideoUrl
         if (!url.isNullOrBlank() && currentFrame == null && cachedFrames == null) {
             val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
             if (bitmap != null && currentFrame == null) {
-                currentFrame = bitmap.asImageBitmap().liftedForBlur()
+                val lifted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    bitmap.asImageBitmap().liftedForBlur()
+                }
+                if (currentFrame == null) currentFrame = lifted
             }
         }
     }
@@ -1147,29 +1167,13 @@ internal fun rememberCachedCanvasBleedFrame(
         val url = canvasVideoUrl
         val key = cacheKey
         if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || isHls || key == null || cachedFrames != null) return@LaunchedEffect
-        if (highDetail) {
-            // Fast 6-keyframe warmup so motion begins right away while 48 exact frames decode.
-            val quick = app.vitune.android.canvas.fetchCanvasSampleFrames(
-                url = url,
-                maxFrames = 6,
-                maxSide = 64,
-                exactFrames = false
-            )
-            if (quick.isNotEmpty() && cachedFrames == null) {
-                val quickLifted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    quick.map { it.asImageBitmap().liftedForBlur() }
-                }
-                cachedFrames = quickLifted
-                if (currentFrame == null) currentFrame = quickLifted.firstOrNull()
-            }
-        }
         val samples = app.vitune.android.canvas.fetchCanvasSampleFrames(
             url = url,
             maxFrames = targetFrames,
-            maxSide = if (highDetail) 48 else 96,
-            exactFrames = highDetail
+            maxSide = 56,
+            exactFrames = false
         )
-        if (samples.size >= 4 || (samples.isNotEmpty() && cachedFrames == null)) {
+        if (samples.size >= 3 || (samples.isNotEmpty() && cachedFrames == null)) {
             val lifted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 samples.map { it.asImageBitmap().liftedForBlur() }
             }
@@ -1181,7 +1185,7 @@ internal fun rememberCachedCanvasBleedFrame(
 
     val onPositionUpdate: (Long, Long) -> Unit = { positionMs, durationMs ->
         val frames = cachedFrames
-        if (frames != null && frames.isNotEmpty()) {
+        if (!isHls && frames != null && frames.isNotEmpty()) {
             if (!liveEnabled || frames.size == 1 || durationMs <= 0L) {
                 val first = frames.first()
                 if (currentFrame !== first) currentFrame = first
@@ -1194,21 +1198,14 @@ internal fun rememberCachedCanvasBleedFrame(
         }
     }
 
-    val stepFallbackMs = if (highDetail) 64L else 1100L
+    val stepFallbackMs = if (highDetail) 135L else 850L
     val onFrame: (ImageBitmap?) -> Unit = { frame ->
-        if (liveEnabled && cachedFrames == null && frame != null) {
+        if (frame != null && (currentFrame == null || (liveEnabled && (isHls || cachedFrames == null)))) {
             val now = android.os.SystemClock.uptimeMillis()
             if (currentFrame == null || now - lastSampleAt[0] >= stepFallbackMs) {
                 lastSampleAt[0] = now
                 if (firstSampleAt[0] == 0L) firstSampleAt[0] = now
-                val lifted = frame.liftedForBlur()
-                currentFrame = lifted
-                recorded.add(lifted)
-                if (recorded.size >= targetFrames || (recorded.size >= 3 && now - firstSampleAt[0] >= 8500L)) {
-                    val frozen = recorded.toList()
-                    cacheKey?.let { CanvasBleedFrameCache.put(it, frozen) }
-                    cachedFrames = frozen
-                }
+                liveFrameChannel.trySend(frame)
             }
         }
     }
