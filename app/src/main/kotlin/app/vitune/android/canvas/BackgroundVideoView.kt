@@ -81,6 +81,7 @@ fun BackgroundVideoView(
     onVideoReady: (Boolean) -> Unit = {},
     onError: () -> Unit = {},
     onFrame: ((ImageBitmap?) -> Unit)? = null,
+    onPositionUpdate: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
     // Longest side the player may decode (caps the variant picked from an adaptive stream).
     maxVideoSide: Int = 1920
 ) {
@@ -94,9 +95,20 @@ fun BackgroundVideoView(
     var isVideoReady by remember(videoUrl) { mutableStateOf(false) }
     var videoAspectRatio by remember(videoUrl) { mutableFloatStateOf(1f) }
     val latestOnFrame by rememberUpdatedState(onFrame)
+    val latestOnPositionUpdate by rememberUpdatedState(onPositionUpdate)
     val latestIsVideoReady by rememberUpdatedState(isVideoReady)
     val frameSampler = remember { CanvasFrameSampler() }
     var textureRef by remember { mutableStateOf<TextureView?>(null) }
+
+    LaunchedEffect(exoPlayer, isPlaying, isVideoReady) {
+        val cb = latestOnPositionUpdate ?: return@LaunchedEffect
+        if (!isVideoReady) return@LaunchedEffect
+        cb(exoPlayer.currentPosition, exoPlayer.duration)
+        while (isPlaying) {
+            delay(64L)
+            cb(exoPlayer.currentPosition, exoPlayer.duration)
+        }
+    }
 
     val trackSelector = remember {
         DefaultTrackSelector(context).apply {
