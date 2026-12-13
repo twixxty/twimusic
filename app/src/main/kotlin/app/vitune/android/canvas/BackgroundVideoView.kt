@@ -100,16 +100,6 @@ fun BackgroundVideoView(
     val frameSampler = remember { CanvasFrameSampler() }
     var textureRef by remember { mutableStateOf<TextureView?>(null) }
 
-    LaunchedEffect(exoPlayer, isPlaying, isVideoReady) {
-        val cb = latestOnPositionUpdate ?: return@LaunchedEffect
-        if (!isVideoReady) return@LaunchedEffect
-        cb(exoPlayer.currentPosition, exoPlayer.duration)
-        while (isPlaying) {
-            delay(64L)
-            cb(exoPlayer.currentPosition, exoPlayer.duration)
-        }
-    }
-
     val trackSelector = remember {
         DefaultTrackSelector(context).apply {
             parameters = buildUponParameters()
@@ -156,6 +146,16 @@ fun BackgroundVideoView(
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
                 playWhenReady = isPlaying
             }
+    }
+
+    LaunchedEffect(exoPlayer, isPlaying, isVideoReady) {
+        val cb = latestOnPositionUpdate ?: return@LaunchedEffect
+        if (!isVideoReady) return@LaunchedEffect
+        cb(exoPlayer.currentPosition, exoPlayer.duration)
+        while (isPlaying) {
+            delay(64L)
+            cb(exoPlayer.currentPosition, exoPlayer.duration)
+        }
     }
 
     DisposableEffect(exoPlayer) {
