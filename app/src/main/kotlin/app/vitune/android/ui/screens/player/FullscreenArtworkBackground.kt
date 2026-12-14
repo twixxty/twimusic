@@ -192,8 +192,8 @@ internal fun FullscreenThumbnailBackground(
             colorStops =
                 arrayOf(
                     0.0f to Color.Black,
-                    0.60f to Color.Black,
-                    0.80f to Color.Black.copy(alpha = 0.50f),
+                    0.54f to Color.Black,
+                    0.76f to Color.Black.copy(alpha = 0.45f),
                     1.0f to Color.Transparent,
                 ),
         )
@@ -257,8 +257,8 @@ internal fun FullscreenThumbnailBackground(
                             drawRect(
                                 brush = Brush.verticalGradient(
                                     0.0f to Color.Transparent,
-                                    0.46f to Color.Transparent,
-                                    0.74f to Color.Black,
+                                    0.35f to Color.Transparent,
+                                    0.48f to Color.Black,
                                     1.0f to Color.Black,
                                 ),
                                 blendMode = BlendMode.DstIn,
@@ -327,7 +327,7 @@ internal fun FullscreenThumbnailBackground(
             Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = frameAlpha }) {
                 PreblurredCanvasBackdrop(
                     bitmap = blurFrame,
-                    scrimAlpha = BLURRED_ARTWORK_SCRIM_ALPHA,
+                    scrimAlpha = 0f,
                     mirrorSeamFraction = seam,
                 )
             }
@@ -349,7 +349,7 @@ internal fun FullscreenThumbnailBackground(
                 if (firstCanvasFrame == null && liveFrame != null) {
                     PreblurredCanvasBackdrop(
                         bitmap = liveFrame,
-                        scrimAlpha = BLURRED_ARTWORK_SCRIM_ALPHA,
+                        scrimAlpha = 0f,
                     )
                 }
                 // Cover-based blur until the first canvas frame arrives, then keep static bleed
@@ -374,8 +374,8 @@ internal fun FullscreenThumbnailBackground(
                     }
                 }
 
-                // A wide, colourful blur of the pre-blurred & pre-faded canvas frame under the lower
-                // part of the screen, carrying the live video's colours with minimal GPU cost.
+                // Opaque, vivid live canvas blur under the bottom edge and controls, matching static
+                // cover-art Bleed instead of fading down into a low-opacity tint.
                 if (liveFrame != null) {
                     Box(
                         Modifier
@@ -386,8 +386,8 @@ internal fun FullscreenThumbnailBackground(
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         0.0f to Color.Transparent,
-                                        (seam - 0.14f).coerceAtLeast(0.18f) to Color.Transparent,
-                                        (seam + 0.06f).coerceAtMost(0.88f) to Color.Black,
+                                        (seam - 0.24f).coerceAtLeast(0.24f) to Color.Transparent,
+                                        (seam - 0.06f).coerceAtMost(0.76f) to Color.Black,
                                         1.0f to Color.Black,
                                     ),
                                     blendMode = BlendMode.DstIn,
@@ -396,7 +396,7 @@ internal fun FullscreenThumbnailBackground(
                     ) {
                         PreblurredCanvasBackdrop(
                             bitmap = liveFrame,
-                            scrimAlpha = BLURRED_ARTWORK_SCRIM_ALPHA,
+                            scrimAlpha = 0f,
                         )
                     }
                 }
@@ -547,11 +547,11 @@ internal fun FullscreenThumbnailBackground(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.0f to Color.Transparent,
-                                0.44f to Color.Transparent,
-                                0.58f to Color.Black.copy(alpha = 0.26f),
-                                0.70f to Color.Black.copy(alpha = 0.48f),
-                                0.85f to Color.Black.copy(alpha = 0.68f),
-                                1.0f to Color.Black.copy(alpha = 0.80f),
+                                0.48f to Color.Transparent,
+                                0.64f to Color.Black.copy(alpha = 0.18f),
+                                0.78f to Color.Black.copy(alpha = 0.34f),
+                                0.90f to Color.Black.copy(alpha = 0.48f),
+                                1.0f to Color.Black.copy(alpha = 0.56f),
                             ),
                         ),
                     ),
@@ -1201,7 +1201,7 @@ private class PreblurredBleedData(
         android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
-private fun android.graphics.Bitmap.toPreblurredBleedData(blurSigma: Int = 6): PreblurredBleedData {
+private fun android.graphics.Bitmap.toPreblurredBleedData(blurSigma: Int = 7): PreblurredBleedData {
     val maxSide = maxOf(width, height).coerceAtLeast(1)
     val src = if (maxSide > 52) {
         val scale = 52f / maxSide
@@ -1237,16 +1237,13 @@ private fun android.graphics.Bitmap.toPreblurredBleedData(blurSigma: Int = 6): P
         i += step
     }
     val luma = if (count > 0) sum / count else 1f
-    val gain = (0.58f / luma.coerceAtLeast(0.1f)).coerceIn(1f, 2.6f)
-    if (gain >= 1.05f) {
-        for (idx in pixels.indices) {
-            val c = pixels[idx]
-            val a = c ushr 24
-            val r = (((c ushr 16) and 0xFF) * gain).toInt().coerceIn(0, 255)
-            val g = (((c ushr 8) and 0xFF) * gain).toInt().coerceIn(0, 255)
-            val b = ((c and 0xFF) * gain).toInt().coerceIn(0, 255)
-            pixels[idx] = (a shl 24) or (r shl 16) or (g shl 8) or b
-        }
+    val gain = (0.58f / luma.coerceAtLeast(0.1f)).coerceIn(1f, 2.4f)
+    for (idx in pixels.indices) {
+        val c = pixels[idx]
+        val r = (((c ushr 16) and 0xFF) * gain).toInt().coerceIn(0, 255)
+        val g = (((c ushr 8) and 0xFF) * gain).toInt().coerceIn(0, 255)
+        val b = ((c and 0xFF) * gain).toInt().coerceIn(0, 255)
+        pixels[idx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
     blurArtworkPixels(pixels, w, h, blurSigma)
     return PreblurredBleedData(pixels, w, h)
