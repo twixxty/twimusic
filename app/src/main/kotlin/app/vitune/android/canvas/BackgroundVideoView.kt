@@ -86,7 +86,7 @@ fun BackgroundVideoView(
     onError: () -> Unit = {},
     onFrame: ((ImageBitmap?) -> Unit)? = null,
     onPositionUpdate: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
-    frameSampleIntervalMs: Long = 60L,
+    frameSampleIntervalMs: Long = 33L,
     enableLiveFrameSampling: Boolean = true,
     allowPixelCopyFallback: Boolean = true,
     // Longest side the player may decode (caps the variant picked from an adaptive stream).
@@ -198,7 +198,7 @@ fun BackgroundVideoView(
         if (latestOnFrame == null) return@LaunchedEffect
         delay(350L)
         val window = context.findHostWindow() ?: return@LaunchedEffect
-        val stepMs = frameSampleIntervalMs.coerceAtLeast(65L)
+        val stepMs = frameSampleIntervalMs.coerceAtLeast(33L)
         while (isPlaying && isVideoReady && latestSampleEnabled) {
             val cb = latestOnFrame
             if (cb != null && SystemClock.uptimeMillis() - textureFingerprintState[1] >= 350L) {
