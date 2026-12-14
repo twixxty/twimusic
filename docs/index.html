@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TwiMusic</title>
+<link rel="icon" href="icon.webp">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=swap">
+<style>
+
+:root {
+  --bg: #191011;
+  --surface: #25181a;
+  --surface-2: #392326;
+  --primary: #dbb3b8;
+  --on-primary: #321519;
+  --fg: #f1eeef;
+  --fg-dim: #c2a3a7;
+  --outline: #8d5d64;
+  --veil: rgba(25, 16, 17, .62);
+  --r-big: 32px;
+  --r-small: 8px;
+  --gl: max(16px, env(safe-area-inset-left, 0px));
+  --gr: max(16px, env(safe-area-inset-right, 0px));
+  --peek-r: 44px;
+  --gap: 12px;
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --font: "Roboto Flex", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f7f3f3;
+    --surface: #efe6e8;
+    --surface-2: #e4d3d5;
+    --primary: #96404b;
+    --on-primary: #ffffff;
+    --fg: #221c1c;
+    --fg-dim: #754d52;
+    --outline: #b89498;
+    --veil: rgba(247, 243, 243, .86);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f7f3f3;
+  --surface: #efe6e8;
+  --surface-2: #e4d3d5;
+  --primary: #96404b;
+  --on-primary: #ffffff;
+  --fg: #221c1c;
+  --fg-dim: #754d52;
+  --outline: #b89498;
+  --veil: rgba(247, 243, 243, .86);
+  color-scheme: light;
+}
+html { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  padding-left: var(--gl);
+  padding-right: var(--gr);
+  padding-top: 48px;
+  padding-bottom: 24px;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--veil), var(--veil)), url(bg.webp) center / cover no-repeat;
+}
+.hero {
+  max-width: 460px;
+  margin: 0 auto;
+}
+
+.scroller {
+  --w: min(280px, 74vw, 36svh);
+  position: relative;
+  display: flex;
+  gap: var(--gap);
+  overflow-x: hidden;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  margin-right: calc(-1 * var(--gr));
+  padding-right: var(--gr);
+  overscroll-behavior-x: contain;
+  min-height: calc(var(--w) * 2.2222 + 2px);
+}
+.scroller::-webkit-scrollbar { display: none; }
+
+.content {
+  flex: 0 0 calc(100% + var(--gr) - var(--peek-r) - var(--gap));
+  min-width: 0;
+  transform: translateX(calc(var(--sx, 0) * 1px));
+  opacity: calc(1 - var(--p, 0) * 0.65);
+  will-change: transform;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  gap: 16px;
+}
+
+.shots { display: contents; }
+.shots img {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: calc(var(--w) * (0.7 + 0.3 * var(--p, 0)));
+  margin-right: calc(var(--w) * 0.3 * (1 - var(--p, 0)));
+  height: calc(var(--w) * (2 + var(--p, 0) * 0.2222));
+  object-fit: cover;
+  object-position: 50% 38%;
+  border-radius: 28px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  align-self: center;
+  position: relative;
+  z-index: 1;
+  opacity: calc(.62 + .38 * var(--p, 0));
+}
+
+.icon {
+  width: 120px;
+  height: 120px;
+  display: block;
+  object-fit: cover;
+  background: var(--surface-2);
+  border-radius: 30% 34% 32% 28% / 32% 28% 34% 30%;
+  margin-bottom: 8px;
+  animation: drift 7s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  from { border-radius: 30% 34% 32% 28% / 32% 28% 34% 30%; transform: rotate(-2deg); }
+  to   { border-radius: 34% 28% 30% 34% / 28% 34% 30% 32%; transform: rotate(2deg); }
+}
+h1 {
+  margin: 0;
+  font-size: clamp(2.2rem, 11vw, 4.5rem);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-wrap: balance;
+}
+.tagline {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: 1.05rem;
+  line-height: 1.5;
+  max-width: 34ch;
+  text-wrap: balance;
+}
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+  margin-top: 20px;
+  text-align: center;
+}
+.actions > * { min-width: 0; }
+.btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  text-decoration: none;
+  font-family: var(--font);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .35s var(--spring), background-color .2s, border-color .2s;
+}
+.btn:active { transform: scale(.96); }
+.btn:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+.primary {
+  grid-column: 1 / -1;
+  height: 64px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 1.25rem;
+  font-weight: 700;
+  border-radius: var(--r-big) var(--r-big) var(--r-small) var(--r-small);
+}
+.primary .ic { width: 28px; height: 28px; flex: none; }
+.primary:hover { background: color-mix(in srgb, var(--primary) 88%, var(--fg)); }
+.secondary {
+  height: 56px;
+  background: transparent;
+  color: var(--fg);
+  border: 1.5px solid var(--outline);
+  font-size: .95rem;
+  font-weight: 600;
+}
+.secondary .ic, .secondary .gh { width: 22px; height: 22px; flex: none; }
+.secondary:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); border-color: var(--primary); }
+.left  { border-radius: var(--r-small) var(--r-small) var(--r-small) var(--r-big); }
+.right { border-radius: var(--r-small) var(--r-small) var(--r-big) var(--r-small); }
+.meta {
+  margin: 12px 0 0;
+  color: var(--fg-dim);
+  font-size: .875rem;
+  letter-spacing: .04em;
+}
+
+@media (min-width: 780px) {
+  .hero { max-width: 1040px; }
+  .scroller {
+    display: grid;
+    grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+    gap: 72px;
+    align-items: center;
+    overflow: visible;
+    touch-action: auto;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+  }
+  .content { flex: none; transform: none; opacity: 1; will-change: auto; }
+  .shots { display: none; }
+  .stage {
+    display: block;
+    position: relative;
+    justify-self: center;
+    height: clamp(360px, calc(100svh - 120px), 680px);
+    aspect-ratio: 9 / 20;
+    padding: 0;
+    border: 1px solid var(--outline);
+    border-radius: 28px;
+    overflow: hidden;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    cursor: zoom-in;
+    box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .6);
+    transition: transform .45s var(--spring);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .stage img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  .stage img.on { opacity: 1; }
+  .stage:focus-visible { outline: 3px solid var(--fg); outline-offset: 4px; }
+}
+@media (min-width: 780px) and (hover: hover) {
+  .stage:hover { transform: scale(.95); }
+}
+.stage { display: none; }
+@media (min-width: 780px) { .stage { display: block; } }
+
+.lb {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  box-sizing: border-box;
+  outline: none;
+}
+.lb.open { display: flex; }
+.lb-bg {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.lb-row {
+  position: relative;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+}
+.lb-row img {
+  --h: min(80svh, calc((100vw - 144px) / 6 / .45));
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: var(--h);
+  width: calc(var(--h) * .45);
+  max-width: none;
+  box-sizing: border-box;
+  object-fit: cover;
+  border-radius: 28px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .6);
+}
+.lb-row img.pick { z-index: 2; }
+.lb-row { transition: opacity .3s ease; }
+.lb-row img { cursor: zoom-in; }
+.lb.zoomed .lb-row { opacity: 0; pointer-events: none; }
+.zf {
+  display: none;
+  position: fixed;
+  z-index: 3;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  cursor: zoom-out;
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .6);
+}
+.zf.show { display: block; }
+.zf { touch-action: none; }
+.zf img { display: block; width: 100%; height: auto; max-width: none; will-change: transform; transform-origin: 0 0; -webkit-user-drag: none; user-select: none; }
+.credit {
+  max-width: 460px;
+  margin: 20px auto 0;
+  text-align: right;
+  padding-right: calc(var(--peek-r) + var(--gap));
+  --w: min(280px, 74vw, 36svh);
+  transform: translateY(calc(var(--p, 0) * clamp(0px, calc(100svh - 118px - var(--w) * 2.2222), 40px)));
+  font-size: .875rem;
+  letter-spacing: .04em;
+  color: var(--fg-dim);
+}
+.credit a { color: var(--primary); text-decoration: none; font-weight: 600; border-radius: 6px; }
+.credit a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.credit a:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+@media (min-width: 780px) { .credit { max-width: 1040px; text-align: center; padding-right: 0; margin-top: 36px; } body { padding-bottom: 48px; } }
+@media (prefers-reduced-motion: reduce) {
+  .icon { animation: none; }
+  .btn { transition: none; }
+  .stage, .stage img { transition: none; }
+}
+</style>
+
+</head>
+<body>
+<main class="hero">
+  <div class="scroller">
+
+    <section class="content">
+      <img class="icon" src="icon.webp" width="256" height="256" alt="TwiMusic icon">
+      <h1>TwiMusic</h1>
+      <p class="tagline">An Android music player for YouTube Music, with synced lyrics and listening rooms.</p>
+
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/twixxty/TwiMusic/releases/latest" target="_blank" rel="noopener">
+          <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path fill="currentColor" d="M467.34-331.32q-5.95-2.48-11.45-7.94L302.26-492.89q-10.19-10.47-9.69-24.51.5-14.04 10.3-24.23 10.68-10.23 24.81-10.1 14.12.14 24.32 10.34l93.93 94.69v-325.21q0-14.4 9.88-24.35 9.87-9.96 24.37-9.96 14.49 0 24.19 9.96 9.7 9.95 9.7 24.35v325.21L609-541.39q10-10.2 23.61-9.96 13.62.25 24.23 10.46 10.09 10.22 9.98 24.47-.12 14.25-10.32 24.53L504.11-339.26q-5.52 5.46-11.62 7.94-6.09 2.49-12.65 2.49-6.56 0-12.5-2.49Zm-245.19 177.3q-27.6 0-47.86-20.27-20.27-20.26-20.27-47.86v-108.94q0-14.42 9.87-24.24 9.87-9.82 24.37-9.82 14.5 0 24.2 9.82 9.69 9.82 9.69 24.24v108.94h515.7v-108.94q0-14.42 9.87-24.24 9.87-9.82 24.35-9.82 14.48 0 24.31 9.82 9.84 9.82 9.84 24.24v108.94q0 27.6-20.34 47.86-20.33 20.27-48.03 20.27h-515.7Z"/></svg>Download
+        </a>
+        <a class="btn secondary left" href="https://github.com/twixxty/TwiMusic" target="_blank" rel="noopener">
+          <svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 1C4.133 1 1 4.13 1 7.993c0 3.09 2.006 5.71 4.787 6.635.35.064.478-.152.478-.337 0-.166-.006-.606-.01-1.19-1.947.423-2.357-.937-2.357-.937-.319-.808-.778-1.023-.778-1.023-.635-.434.048-.425.048-.425.703.05 1.073.72 1.073.72.624 1.07 1.638.76 2.037.582.063-.452.244-.76.444-.935-1.554-.176-3.188-.776-3.188-3.456 0-.763.273-1.388.72-1.876-.072-.177-.312-.888.07-1.85 0 0 .586-.189 1.924.716A6.711 6.711 0 018 4.381c.595.003 1.194.08 1.753.236 1.336-.905 1.923-.717 1.923-.717.382.963.142 1.674.07 1.85.448.49.72 1.114.72 1.877 0 2.686-1.638 3.278-3.197 3.45.251.216.475.643.475 1.296 0 .934-.009 1.688-.009 1.918 0 .187.127.404.482.336A6.996 6.996 0 0015 7.993 6.997 6.997 0 008 1z" clip-rule="evenodd"/></svg>GitHub
+        </a>
+        <a class="btn secondary right" href="https://github.com/twixxty/TwiMusic/blob/main/CHANGELOG.md" target="_blank" rel="noopener">
+          <svg class="ic" viewBox="0 -960 960 960" aria-hidden="true"><path fill="currentColor" d="M476.79-114.02q-143.21 0-246.03-95.86-102.83-95.86-115.02-236.58-1.72-13.46 7.86-23.64 9.57-10.18 24.23-10.42 13.69-.24 23.63 8.98 9.93 9.21 12.65 23.65 11.72 112.61 94.44 189.17 82.71 76.57 198.21 76.57 125.81 0 213.33-88.36 87.52-88.36 87.52-214.45 0-123.08-88.37-207.99-88.38-84.9-212.48-84.9-66.09 0-124.15 29.45-58.07 29.44-101.35 78.29h68.54q13.52 0 22.48 9t8.96 22.58q0 13.57-8.96 22.55T319.8-607H171.52q-14.67 0-24.37-9.7-9.69-9.69-9.69-24.37v-147.28q0-13.51 8.86-22.35 8.85-8.84 22.43-8.84 13.57 0 22.46 8.84 8.88 8.84 8.88 22.35v72.18q52.71-60.53 124.45-95.29 71.74-34.76 152.22-34.76 76.2 0 143.27 28.6 67.08 28.6 117.47 77.94 50.4 49.34 79.32 115.41Q845.74-558.2 845.74-482q0 76.2-28.92 143.27-28.92 67.07-79.32 116.91-50.39 49.84-117.47 78.82-67.07 28.98-143.24 28.98Zm35.64-379.92 113.28 110.99q9.77 9.75 9.77 22.7t-9.6 22.49q-9.6 9.72-22.14 9.72-12.53 0-22.13-9.72L459.76-457.61q-5.48-5.24-7.72-11.42-2.24-6.18-2.24-13.21V-651.8q0-13.52 8.96-22.36 8.95-8.84 22.45-8.84 13.51 0 22.37 8.84 8.85 8.84 8.85 22.36v157.86Z"/></svg>Changelog
+        </a>
+      </div>
+      <p class="meta">Android · Open source · GPL-3.0</p>
+    </section>
+
+    <div class="shots">
+      <img src="shot1.webp" width="540" height="1200" alt="TwiMusic home screen" decoding="async">
+      <img src="shot2.webp" width="540" height="1200" alt="TwiMusic screenshot 2" decoding="async">
+      <img src="shot3.webp" width="540" height="1200" alt="TwiMusic screenshot 3" decoding="async">
+      <img src="shot4.webp" width="540" height="1200" alt="TwiMusic screenshot 4" decoding="async">
+      <img src="shot5.webp" width="540" height="1200" alt="TwiMusic screenshot 5" decoding="async">
+      <img src="shot6.webp" width="540" height="1200" alt="TwiMusic screenshot 6" decoding="async">
+    </div>
+    <button class="stage" type="button" aria-label="View screenshots larger">
+      <img class="on" src="shot1.webp" width="540" height="1200" alt="" decoding="async">
+      <img src="shot2.webp" width="540" height="1200" alt="" decoding="async">
+      <img src="shot3.webp" width="540" height="1200" alt="" decoding="async">
+      <img src="shot4.webp" width="540" height="1200" alt="" decoding="async">
+      <img src="shot5.webp" width="540" height="1200" alt="" decoding="async">
+      <img src="shot6.webp" width="540" height="1200" alt="" decoding="async">
+    </button>
+  </div>
+</main>
+<footer class="credit">Made by <a href="https://github.com/twixxty" target="_blank" rel="noopener">@twixxty</a></footer>
+
+<div class="lb" role="dialog" aria-modal="true" aria-label="Screenshots" tabindex="-1">
+  <div class="lb-bg"></div>
+  <div class="lb-row">
+    <img src="shot1.webp" width="540" height="1200" alt="TwiMusic screenshot 1">
+    <img src="shot2.webp" width="540" height="1200" alt="TwiMusic screenshot 2">
+    <img src="shot3.webp" width="540" height="1200" alt="TwiMusic screenshot 3">
+    <img src="shot4.webp" width="540" height="1200" alt="TwiMusic screenshot 4">
+    <img src="shot5.webp" width="540" height="1200" alt="TwiMusic screenshot 5">
+    <img src="shot6.webp" width="540" height="1200" alt="TwiMusic screenshot 6">
+  </div>
+  <div class="zf"><img alt=""></div>
+</div>
+
+<script>
+
+(function () {
+  var s = document.querySelector('.scroller');
+  if (!s) return;
+  var root = document.documentElement;
+  var shots = [].slice.call(s.querySelectorAll('.shots img'));
+  if (!shots.length) return;
+  var mq = window.matchMedia('(max-width: 779.98px)');
+  function phone() { return mq.matches; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function vib(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+
+  var K_FINGER = 400, C_FINGER = 50;
+  var M_MAX = K_FINGER * 110;
+  var X_PEAK = 44, X_FIELD = 80;
+  var C_FIELD = 40, FRICTION = 1 / 0.35;
+  var K_SNAP = 340, C_SNAP = 33;
+  function mag(d) {
+    if (d <= 0) return 0;
+    if (d <= X_PEAK) return M_MAX * d / X_PEAK;
+    if (d < X_FIELD) return M_MAX * (1 - (d - X_PEAK) / (X_FIELD - X_PEAK));
+    return 0;
+  }
+
+  var R1 = 0, gr = 0, midX = 0, centers = [], signs = [];
+  function marginRight(el) { return parseFloat(getComputedStyle(el).marginRight) || 0; }
+  function rightEdge(el) { return el.offsetLeft + el.offsetWidth + marginRight(el); }
+  function measure() {
+    gr = parseFloat(getComputedStyle(s).paddingRight) || 0;
+    R1 = rightEdge(shots[0]) - (s.clientWidth - gr);
+    centers = [];
+    for (var i = 0; i < shots.length; i++) centers.push(shots[i].offsetLeft + (shots[i].offsetWidth + marginRight(shots[i])) / 2);
+    midX = window.innerWidth / 2 - s.getBoundingClientRect().left;
+    signs = [];
+    for (var k = 0; k < centers.length; k++) signs.push(centers[k] - s.scrollLeft > midX);
+  }
+  function crossTick() {
+    var hit = false;
+    for (var i = 0; i < centers.length; i++) {
+      var side = centers[i] - s.scrollLeft > midX;
+      if (side !== signs[i]) { signs[i] = side; hit = true; }
+    }
+    if (hit) vib(8);
+  }
+  function maxScroll() { return Math.max(0, s.scrollWidth - s.clientWidth); }
+  function stops() {
+    var max = maxScroll();
+    var raw = [0];
+    for (var i = 0; i < shots.length; i++) raw.push(rightEdge(shots[i]) - (s.clientWidth - gr));
+    raw = raw.map(function (v) { return clamp(v, 0, max); }).sort(function (a, b) { return a - b; });
+    var out = [];
+    for (var j = 0; j < raw.length; j++) if (!out.length || raw[j] - out[out.length - 1] > 1) out.push(raw[j]);
+    return out;
+  }
+
+  var a = { x: 0, v: 0, f: 0, base: 0, finger: false, nav: false, snap: null, latched: true, on: false, jumpUntil: 0, lastMove: -1000, lastPulse: 0 };
+  function step(ts, dt) {
+    if (!a.on) return false;
+    var max = maxScroll(), h = dt / 4;
+    var jumping = ts < a.jumpUntil;
+    var kf = jumping ? 560 : K_FINGER, cf = jumping ? 46 : C_FINGER;
+    for (var i = 0; i < 4; i++) {
+      var acc = ((a.finger && !a.latched) || a.nav) ? 0 : -mag(a.x);
+      if (a.finger) acc += kf * (a.f - a.x) - cf * a.v;
+      else if (a.snap !== null) acc += K_SNAP * (a.snap - a.x) - C_SNAP * a.v;
+      else acc -= (a.x < X_FIELD ? C_FIELD : FRICTION) * a.v;
+      a.v += acc * h;
+      a.x += a.v * h;
+      if (a.x <= 0) { a.x = 0; if (a.v < 0) a.v = 0; }
+      if (a.x >= max) { a.x = max; if (a.v > 0) a.v = 0; }
+    }
+    s.scrollLeft = a.x;
+    crossTick();
+    if (a.finger) {
+      if (a.latched && a.x > X_PEAK + 4) {
+        a.latched = false; a.jumpUntil = ts + 260; a.v += 140; vib([45, 30, 70]);
+      } else if (!a.latched && a.x < X_PEAK * 0.6) {
+        a.latched = true; vib(12);
+      }
+      if (a.latched && a.x > 3 && ts - a.lastMove < 90 && ts - a.lastPulse >= 55) { a.lastPulse = ts; vib(16); }
+      return true;
+    }
+    if (a.snap !== null) {
+      if (Math.abs(a.snap - a.x) < 0.5 && Math.abs(a.v) < 8) {
+        a.x = a.snap; a.v = 0; s.scrollLeft = a.x;
+        if (a.snap > 1) vib(28);
+        a.snap = null; a.nav = false; a.on = false; return false;
+      }
+      return true;
+    }
+    if (a.x <= 0.4 && Math.abs(a.v) < 8) { a.x = 0; a.v = 0; s.scrollLeft = 0; a.on = false; return false; }
+    if (a.x >= X_FIELD && Math.abs(a.v) < 6) { a.on = false; return false; }
+    return true;
+  }
+
+  var rafId = 0, lastTs = 0;
+  function setVar(n, v) { root.style.setProperty(n, v); }
+  function updateVars() {
+    if (!phone()) return;
+    var x = s.scrollLeft;
+    var p = R1 > 0 ? clamp(x / R1, 0, 1) : 0;
+    setVar('--p', p.toFixed(3));
+    setVar('--sx', (clamp(x, 0, Math.max(R1, 0)) * 0.25).toFixed(1));
+  }
+  function loop(ts) {
+    var dt = Math.min(0.032, (ts - lastTs) / 1000);
+    lastTs = ts;
+    var any = true;
+    if (dt > 0) any = step(ts, dt);
+    updateVars();
+    rafId = any ? requestAnimationFrame(loop) : 0;
+  }
+  function kick() {
+    if (!rafId) { lastTs = performance.now(); rafId = requestAnimationFrame(loop); }
+  }
+
+  function pickSnap() {
+    var list = stops();
+    a.v = clamp(a.v, -1500, 1500);
+    var near = 0, nd = Infinity, i;
+    for (i = 0; i < list.length; i++) { var d0 = Math.abs(list[i] - a.x); if (d0 < nd) { nd = d0; near = i; } }
+    var proj = a.x + a.v * 0.16, best = list[near], bd = Infinity;
+    for (var j = Math.max(0, near - 1); j <= Math.min(list.length - 1, near + 1); j++) {
+      var d = Math.abs(list[j] - proj);
+      if (d < bd) { bd = d; best = list[j]; }
+    }
+    return best;
+  }
+
+  var active = false, pid = -1, dragging = false, dragged = false, sx = 0, sy = 0, samples = [];
+  document.addEventListener('pointerdown', function (e) {
+    if (!phone() || active) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    active = true; pid = e.pointerId; dragging = false; dragged = false;
+    sx = e.clientX; sy = e.clientY;
+    a.x = s.scrollLeft; a.v = 0; a.snap = null; a.on = false; a.nav = false;
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!active || e.pointerId !== pid) return;
+    var dx = sx - e.clientX, dy = sy - e.clientY;
+    if (!dragging) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) return;
+      if (Math.abs(dy) > Math.abs(dx)) { active = false; return; }
+      dragging = true; dragged = true;
+      a.finger = true; a.on = true; a.base = a.x; a.f = a.x;
+      a.latched = a.x <= X_PEAK;
+      samples = [];
+      kick();
+    }
+    a.f = a.base + dx;
+    samples.push({ t: e.timeStamp, x: e.clientX });
+    if (samples.length > 6) samples.shift();
+    a.lastMove = performance.now();
+  });
+  function release(e) {
+    if (!active || e.pointerId !== pid) return;
+    active = false;
+    if (!dragging) return;
+    dragging = false;
+    a.finger = false;
+    if (a.x >= X_FIELD * 0.75 && samples.length > 1) {
+      var f = samples[0], l = samples[samples.length - 1];
+      if (l.t > f.t) a.v = (f.x - l.x) / (l.t - f.t) * 1000;
+    }
+    if (a.x >= X_FIELD) a.snap = pickSnap();
+    a.on = true;
+    kick();
+  }
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
+
+  document.addEventListener('click', function (e) {
+    if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; return; }
+    if (!phone() || !e.target.closest) return;
+    if (e.target.closest('.shots img') && s.scrollLeft < R1 - 5) {
+      a.x = s.scrollLeft; a.v = 0; a.finger = false; a.snap = R1; a.nav = true; a.on = true;
+      kick(); e.preventDefault();
+    }
+  }, true);
+
+  function reset() {
+    measure();
+    if (!phone()) {
+      s.scrollLeft = 0;
+      setVar('--p', '0'); setVar('--sx', '0');
+    }
+    updateVars();
+  }
+  window.addEventListener('resize', reset);
+  window.addEventListener('load', reset);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(reset);
+  reset();
+})();
+</script>
+<script>
+
+(function(){
+  var a=document.querySelector('a.primary');
+  if(!a||!window.fetch)return;
+  fetch('https://api.github.com/repos/twixxty/TwiMusic/releases/latest',{headers:{Accept:'application/vnd.github+json'}})
+    .then(function(r){return r.ok?r.json():Promise.reject()})
+    .then(function(d){
+      var f=(d.assets||[]).filter(function(x){return /universal.*\.apk$/i.test(x.name)})[0];
+      if(f){a.href=f.browser_download_url;a.removeAttribute('target');a.setAttribute('download','')}
+    }).catch(function(){});
+})();
+</script>
+<script>
+
+(function () {
+  var stage = document.querySelector('.stage');
+  var lb = document.querySelector('.lb');
+  if (!stage || !lb || !window.matchMedia) return;
+  var mq = window.matchMedia('(min-width: 780px)');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var imgs = [].slice.call(stage.querySelectorAll('img'));
+  var bg = lb.querySelector('.lb-bg');
+  var big = [].slice.call(lb.querySelectorAll('.lb-row img'));
+  var cur = 0, timer = null, isOpen = false, busy = false, landHover = false;
+  var EASE = 'cubic-bezier(.2,.8,.2,1)', R = 28;
+
+  function show(i) { imgs[cur].classList.remove('on'); cur = i; imgs[cur].classList.add('on'); }
+  function stop() { clearInterval(timer); timer = null; }
+  function start() {
+    stop();
+    if (!mq.matches || isOpen) return;
+    timer = setInterval(function () { if (!document.hidden) show((cur + 1) % imgs.length); }, 3600);
+  }
+  function reset() {
+    big.forEach(function (el) { el.getAnimations().forEach(function (a) { a.cancel(); }); el.classList.remove('pick'); });
+    bg.getAnimations().forEach(function (a) { a.cancel(); });
+  }
+
+  function openLb() {
+    if (isOpen || busy || !mq.matches) return;
+    isOpen = true; stop();
+    var from = stage.getBoundingClientRect();
+    lb.classList.add('open');
+    document.documentElement.style.overflow = 'hidden';
+    var t = big[cur];
+    t.classList.add('pick');
+    var to = t.getBoundingClientRect();
+    stage.style.visibility = 'hidden';
+    lb.focus({ preventScroll: true });
+    var dur = reduce ? 0 : 560;
+    var sc = from.width / to.width;
+    bg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur * .8, easing: 'ease-out' });
+    t.animate([
+      { transformOrigin: '0 0', transform: 'translate(' + (from.left - to.left) + 'px,' + (from.top - to.top) + 'px) scale(' + sc + ')', borderRadius: (R / sc) + 'px', borderWidth: (1 / sc) + 'px' },
+      { transformOrigin: '0 0', transform: 'none', borderRadius: R + 'px', borderWidth: '1px' }
+    ], { duration: dur, easing: EASE });
+    big.forEach(function (el, i) {
+      if (el === t) return;
+      el.animate([
+        { opacity: 0, transform: 'translateX(' + ((cur - i) * (to.width + 16)) + 'px) scale(.92)' },
+        { opacity: 1, transform: 'none' }
+      ], { duration: dur, delay: reduce ? 0 : 50 * Math.abs(i - cur), easing: EASE, fill: 'backwards' });
+    });
+  }
+
+  function finish() {
+    lb.classList.remove('open');
+    resetZoom();
+    reset();
+    document.documentElement.style.overflow = '';
+    stage.style.transition = 'none';
+    if (landHover) stage.style.transform = 'scale(.95)';
+    stage.style.visibility = '';
+    setTimeout(function () { stage.style.transition = ''; stage.style.transform = ''; }, 140);
+    landHover = false;
+    busy = false;
+    start();
+  }
+  function closeLb(instant) {
+    if (!isOpen || busy || zoomed || zbusy) return;
+    isOpen = false;
+    if (instant || reduce) { finish(); return; }
+    busy = true;
+    var t = big[cur];
+    var to = t.getBoundingClientRect();
+    var from = stage.getBoundingClientRect();
+    landHover = mouseX >= from.left && mouseX <= from.right && mouseY >= from.top && mouseY <= from.bottom && window.matchMedia('(hover: hover)').matches;
+    if (landHover) {
+      var cx = from.left + from.width / 2, cy = from.top + from.height / 2;
+      from = { left: cx - from.width * .475, top: cy - from.height * .475, width: from.width * .95, height: from.height * .95 };
+    }
+    var sc = from.width / to.width, dur = 460;
+    bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur, easing: 'ease-in', fill: 'forwards' });
+    var a = t.animate([
+      { transformOrigin: '0 0', transform: 'none', borderRadius: R + 'px', borderWidth: '1px' },
+      { transformOrigin: '0 0', transform: 'translate(' + (from.left - to.left) + 'px,' + (from.top - to.top) + 'px) scale(' + sc + ')', borderRadius: (R / sc) + 'px', borderWidth: (1 / sc) + 'px' }
+    ], { duration: dur, easing: EASE, fill: 'forwards' });
+    big.forEach(function (el, i) {
+      if (el === t) return;
+      el.animate([
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: 'translateX(' + ((cur - i) * (to.width + 16)) + 'px) scale(.92)' }
+      ], { duration: dur * .8, easing: EASE, fill: 'forwards' });
+    });
+    a.onfinish = function () { finish(); stage.focus({ preventScroll: true }); };
+  }
+
+  var zf = lb.querySelector('.zf'), zimg = zf.querySelector('img');
+  var zoomed = false, zbusy = false, zIdx = -1, zy = 0, raf = 0, mouseY = window.innerHeight / 2, mouseX = 0, range = 0;
+  var hdDone = {};
+
+  var touchMode = false, gs = { tx: 0, ty: 0, s: 1 }, ptrs = {}, g0 = null, tapOK = false;
+  function fsize() { var r = zf.getBoundingClientRect(); return { w: r.width - 2, h: r.height - 2, l: r.left + 1, t: r.top + 1 }; }
+  function applyT() {
+    var f = fsize();
+    gs.s = Math.max(1, Math.min(4, gs.s));
+    gs.tx = Math.min(0, Math.max(f.w - gs.s * f.w, gs.tx));
+    gs.ty = Math.min(0, Math.max(f.h - gs.s * f.w * 20 / 9, gs.ty));
+    zimg.style.transform = 'translate(' + gs.tx + 'px,' + gs.ty + 'px) scale(' + gs.s + ')';
+  }
+  function begin() {
+    var k = Object.keys(ptrs);
+    if (k.length === 1) {
+      var p = ptrs[k[0]];
+      g0 = { type: 'pan', x: p.x, y: p.y, tx: gs.tx, ty: gs.ty };
+    } else if (k.length >= 2) {
+      var a = ptrs[k[0]], b = ptrs[k[1]], f = fsize();
+      var mx = (a.x + b.x) / 2 - f.l, my = (a.y + b.y) / 2 - f.t;
+      g0 = { type: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: gs.s, px: (mx - gs.tx) / gs.s, py: (my - gs.ty) / gs.s };
+    } else g0 = null;
+  }
+  zf.addEventListener('pointerdown', function (e) {
+    if (!zoomed || !touchMode || e.pointerType === 'mouse') return;
+    try { zf.setPointerCapture(e.pointerId); } catch (x) {}
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    tapOK = Object.keys(ptrs).length === 1;
+    begin();
+  });
+  zf.addEventListener('pointermove', function (e) {
+    if (!ptrs[e.pointerId] || !g0) return;
+    ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var k = Object.keys(ptrs);
+    if (g0.type === 'pinch' && k.length >= 2) {
+      var a = ptrs[k[0]], b = ptrs[k[1]], f = fsize();
+      var s = Math.max(1, Math.min(4, g0.s * Math.hypot(a.x - b.x, a.y - b.y) / g0.d));
+      var mx = (a.x + b.x) / 2 - f.l, my = (a.y + b.y) / 2 - f.t;
+      gs.s = s; gs.tx = mx - g0.px * s; gs.ty = my - g0.py * s;
+      applyT();
+    } else if (g0.type === 'pan') {
+      var dx = e.clientX - g0.x, dy = e.clientY - g0.y;
+      if (Math.hypot(dx, dy) > 10) tapOK = false;
+      gs.tx = g0.tx + dx; gs.ty = g0.ty + dy;
+      applyT();
+    }
+  });
+  function lift(e) {
+    if (!ptrs[e.pointerId]) return;
+    delete ptrs[e.pointerId];
+    if (Object.keys(ptrs).length === 0) {
+      var tap = tapOK && e.type === 'pointerup';
+      tapOK = false; g0 = null;
+      if (tap) zoomOut();
+    } else { tapOK = false; begin(); }
+  }
+  zf.addEventListener('pointerup', lift);
+  zf.addEventListener('pointercancel', lift);
+  document.addEventListener('mousemove', function (e) { mouseY = e.clientY; mouseX = e.clientX; }, { passive: true });
+  function hdSrc(i) { return 'shot' + (i + 1) + '-hd.webp'; }
+  function preloadHD(i, cb) {
+    if (hdDone[i]) { if (cb) cb(); return; }
+    var im = new Image();
+    im.onload = function () { hdDone[i] = true; if (cb) cb(); };
+    im.src = hdSrc(i);
+  }
+  function target() {
+    var w = Math.min(window.innerWidth - 64, 720), h = window.innerHeight - 64;
+    return { left: (window.innerWidth - w) / 2, top: 32, width: w, height: h };
+  }
+  function place(r) {
+    zf.style.left = r.left + 'px'; zf.style.top = r.top + 'px';
+    zf.style.width = r.width + 'px'; zf.style.height = r.height + 'px';
+  }
+  function measure() {
+    var g = target();
+    range = Math.max(0, (g.width - 2) * 20 / 9 - (g.height - 2));
+  }
+  function loop() {
+    var vh = window.innerHeight;
+    var u = Math.max(0, Math.min(1, (mouseY - vh * .1) / (vh * .8)));
+    zy += (u * range - zy) * .12;
+    zimg.style.transform = 'translateY(' + (-zy) + 'px)';
+    raf = requestAnimationFrame(loop);
+  }
+  function zoomIn(i) {
+    if (zoomed || zbusy) return;
+    zbusy = true; zIdx = i; touchMode = window.matchMedia('(pointer: coarse)').matches;
+    var c = big[i], r = c.getBoundingClientRect(), g = target();
+    zimg.src = c.src;
+    preloadHD(i, function () { if (zIdx === i && (zoomed || zbusy)) zimg.src = hdSrc(i); });
+    zy = 0; zimg.style.transform = 'none';
+    zf.classList.add('show'); lb.classList.add('zoomed');
+    place(g); c.style.visibility = 'hidden';
+    var dur = reduce ? 0 : 620;
+    var a = zf.animate([
+      { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' },
+      { left: g.left + 'px', top: g.top + 'px', width: g.width + 'px', height: g.height + 'px' }
+    ], { duration: dur, easing: EASE });
+    a.onfinish = function () { zbusy = false; zoomed = true; measure(); gs = { tx: 0, ty: 0, s: 1 }; cancelAnimationFrame(raf); if (!touchMode) raf = requestAnimationFrame(loop); };
+  }
+  function zoomOut() {
+    if (!zoomed || zbusy) return;
+    zbusy = true; zoomed = false; cancelAnimationFrame(raf);
+    var c = big[zIdx], r = c.getBoundingClientRect(), g = zf.getBoundingClientRect();
+    lb.classList.remove('zoomed');
+    var dur = reduce ? 0 : 520;
+    zimg.animate([{ transform: touchMode ? 'translate(' + gs.tx + 'px,' + gs.ty + 'px) scale(' + gs.s + ')' : 'translateY(' + (-zy) + 'px)' }, { transform: touchMode ? 'translate(0px,0px) scale(1)' : 'translateY(0px)' }], { duration: dur, easing: EASE, fill: 'forwards' });
+    var a = zf.animate([
+      { left: g.left + 'px', top: g.top + 'px', width: g.width + 'px', height: g.height + 'px' },
+      { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }
+    ], { duration: dur, easing: EASE, fill: 'forwards' });
+    a.onfinish = function () { resetZoom(); };
+  }
+  function resetZoom() {
+    cancelAnimationFrame(raf);
+    zoomed = false; zbusy = false;
+    zf.getAnimations().forEach(function (a) { a.cancel(); });
+    zimg.getAnimations().forEach(function (a) { a.cancel(); });
+    zf.classList.remove('show'); lb.classList.remove('zoomed');
+    zimg.style.transform = 'none';
+    ptrs = {}; g0 = null; tapOK = false; gs = { tx: 0, ty: 0, s: 1 };
+    big.forEach(function (el) { el.style.visibility = ''; });
+  }
+  window.addEventListener('resize', function () { if (zoomed) { place(target()); measure(); if (touchMode) applyT(); } });
+
+  stage.addEventListener('click', openLb);
+  lb.addEventListener('click', function (e) {
+    if (zoomed) { if (!touchMode || !zf.contains(e.target)) zoomOut(); return; }
+    if (zbusy) return;
+    var i = big.indexOf(e.target);
+    if (i > -1) zoomIn(i); else closeLb();
+  });
+  big.forEach(function (el, i) { el.addEventListener('pointerenter', function () { preloadHD(i); }); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen) { e.preventDefault(); if (zoomed) zoomOut(); else closeLb(); } });
+  var onMq = function () { if (!mq.matches) { if (isOpen) { isOpen = false; finish(); } stop(); } else start(); };
+  if (mq.addEventListener) mq.addEventListener('change', onMq); else mq.addListener(onMq);
+  start();
+})();
+</script>
+</body>
+</html>
