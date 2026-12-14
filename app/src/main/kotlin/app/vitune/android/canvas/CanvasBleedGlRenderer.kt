@@ -323,9 +323,10 @@ internal class CanvasBleedGlRenderer(
             GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uSeam"), seam)
             drawQuad(stitchProgram)
 
-            // 2. Separable 9-tap (5-fetch bilinear) Gaussian pyramid (~5.5px -> 22px -> 65px -> 210px equiv).
+            // 2. Multi-pass separable 9-tap (5-fetch bilinear) Gaussian pyramid (~14px -> 38px -> 115px -> 225px equiv).
             var srcTex = baseFbo.tex
-            val strides = floatArrayOf(1.0f, 1.35f, 1.5f, 1.6f)
+            val strides = floatArrayOf(1.3f, 2.0f, 2.4f, 2.8f)
+            val passes = intArrayOf(1, 2, 2, 3)
             GLES20.glUseProgram(blurProgram)
             val blurTexLoc = GLES20.glGetUniformLocation(blurProgram, "uTex")
             val blurStepLoc = GLES20.glGetUniformLocation(blurProgram, "uStep")
@@ -333,23 +334,26 @@ internal class CanvasBleedGlRenderer(
                 val dst = blurFbos[level]
                 val tmp = blurTmpFbos[level]
                 val stride = strides[level]
+                var passSrc = srcTex
+                repeat(passes[level]) {
+                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, tmp.fbo)
+                    GLES20.glViewport(0, 0, tmp.width, tmp.height)
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, passSrc)
+                    GLES20.glUniform1i(blurTexLoc, 0)
+                    GLES20.glUniform2f(blurStepLoc, stride / dst.width.toFloat(), 0f)
+                    drawQuad(blurProgram)
 
-                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, tmp.fbo)
-                GLES20.glViewport(0, 0, tmp.width, tmp.height)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, srcTex)
-                GLES20.glUniform1i(blurTexLoc, 0)
-                GLES20.glUniform2f(blurStepLoc, stride / dst.width.toFloat(), 0f)
-                drawQuad(blurProgram)
+                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dst.fbo)
+                    GLES20.glViewport(0, 0, dst.width, dst.height)
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tmp.tex)
+                    GLES20.glUniform1i(blurTexLoc, 0)
+                    GLES20.glUniform2f(blurStepLoc, 0f, stride / dst.height.toFloat())
+                    drawQuad(blurProgram)
 
-                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dst.fbo)
-                GLES20.glViewport(0, 0, dst.width, dst.height)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tmp.tex)
-                GLES20.glUniform1i(blurTexLoc, 0)
-                GLES20.glUniform2f(blurStepLoc, 0f, stride / dst.height.toFloat())
-                drawQuad(blurProgram)
-
+                    passSrc = dst.tex
+                }
                 srcTex = dst.tex
             }
         }
@@ -628,11 +632,13 @@ void main() {
     }
 
     float normArt = topY / max(uSeam, 0.001);
-    float u = clamp((normArt - uBlurStart) / 0.92, 0.0, 1.0);
-    float b = pow(u, 1.65);
+    float maxNorm = 1.0 / max(uSeam, 0.001);
+    float blurSpan = min(0.85, max(0.32, maxNorm - uBlurStart));
+    float u = clamp((normArt - uBlurStart) / blurSpan, 0.0, 1.0);
+    float b = pow(u, 1.8);
 
     vec3 rgb;
-    if (b < 0.10) {
+    if (b < 0.08) {
         float boxAspect = uViewAspect / max(uSeam, 0.001);
         float sx = min(1.0, boxAspect / max(uVideoAspect, 0.001));
         float sy = min(1.0, uVideoAspect / max(boxAspect, 0.001));
@@ -647,24 +653,25 @@ void main() {
             rgb = sharp;
         } else {
             vec3 b0 = texture2D(uBlur0, vUv).rgb;
-            rgb = mix(sharp, b0, b / 0.10);
+            rgb = mix(sharp, b0, b / 0.08);
         }
-    } else if (b < 0.30) {
+    } else if (b < 0.22) {
         vec3 b0 = texture2D(uBlur0, vUv).rgb;
         vec3 b1 = texture2D(uBlur1, vUv).rgb;
-        rgb = mix(b0, b1, (b - 0.10) / 0.20);
-    } else if (b < 0.60) {
+        rgb = mix(b0, b1, (b - 0.08) / 0.14);
+    } else if (b < 0.52) {
         vec3 b1 = texture2D(uBlur1, vUv).rgb;
         vec3 b2 = texture2D(uBlur2, vUv).rgb;
-        rgb = mix(b1, b2, (b - 0.30) / 0.30);
+        rgb = mix(b1, b2, (b - 0.22) / 0.30);
     } else {
         vec3 b2 = texture2D(uBlur2, vUv).rgb;
         vec3 b3 = texture2D(uBlur3, vUv).rgb;
-        rgb = mix(b2, b3, clamp((b - 0.60) / 0.40, 0.0, 1.0));
+        rgb = mix(b2, b3, clamp((b - 0.52) / 0.48, 0.0, 1.0));
     }
 
     if (normArt > uToneStart) {
-        float tu = clamp((normArt - uToneStart) / 0.95, 0.0, 1.0);
+        float toneSpan = min(0.95, max(0.28, maxNorm - uToneStart));
+        float tu = clamp((normArt - uToneStart) / toneSpan, 0.0, 1.0);
         float ts = tu * tu * tu * (tu * (tu * 6.0 - 15.0) + 10.0);
         vec3 tone = extractBleedTone();
         rgb = mix(rgb, tone, 0.90 * ts);
