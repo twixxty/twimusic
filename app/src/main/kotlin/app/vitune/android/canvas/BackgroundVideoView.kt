@@ -49,7 +49,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 
 private class CanvasFrameSampler(
     private val intervalMs: Long = 60L,
-    private val maxSide: Int = 52
+    private val maxSide: Int = 88
 ) {
     private var lastSampleMs: Long? = null
 
@@ -155,14 +155,13 @@ fun BackgroundVideoView(
     }
 
     LaunchedEffect(exoPlayer, isPlaying, isVideoReady) {
-        val cb = latestOnPositionUpdate ?: return@LaunchedEffect
         if (!isVideoReady) return@LaunchedEffect
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
-        cb(exoPlayer.currentPosition, dur)
+        latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, dur)
         while (isPlaying) {
             delay(40L)
             val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
-            cb(exoPlayer.currentPosition, liveDur)
+            latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, liveDur)
         }
     }
 

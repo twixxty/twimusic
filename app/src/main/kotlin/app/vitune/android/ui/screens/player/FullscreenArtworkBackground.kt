@@ -1067,7 +1067,6 @@ internal fun rememberCachedCanvasBleedFrame(
     var rawFirstFrame by remember(cacheKey) { mutableStateOf<ImageBitmap?>(null) }
 
     val latestPos = remember(cacheKey) { longArrayOf(0L, 0L) }
-    val lastSampleAt = remember(cacheKey) { longArrayOf(0L) }
     val liveFrameChannel = remember(cacheKey) {
         kotlinx.coroutines.channels.Channel<Pair<Long, ImageBitmap>>(
             capacity = 3,
@@ -1086,7 +1085,7 @@ internal fun rememberCachedCanvasBleedFrame(
                 if (rawFirstFrame == null) rawFirstFrame = rawLifted
                 if (currentFrame == null) {
                     currentFrame = withContext(Dispatchers.Default) {
-                        bitmap.toPreblurredBleedData(blurSigma = 6).toImageBitmap()
+                        bitmap.toPreblurredBleedData(blurSigma = 3).toImageBitmap()
                     }
                 }
             }
@@ -1105,7 +1104,7 @@ internal fun rememberCachedCanvasBleedFrame(
         for ((samplePosMs, rawFrame) in liveFrameChannel) {
             if (!liveEnabled && currentFrame != null) continue
             val blurred = withContext(Dispatchers.Default) {
-                rawFrame.asAndroidBitmap().toPreblurredBleedData(blurSigma = 6)
+                rawFrame.asAndroidBitmap().toPreblurredBleedData(blurSigma = 3)
             }
             if (!isHls && cachedFrames == null && liveEnabled) {
                 if (maxRecordedPos > 600L && samplePosMs + 350L < maxRecordedPos) {
@@ -1168,18 +1167,13 @@ internal fun rememberCachedCanvasBleedFrame(
         }
     }
 
-    val sampleStepMs = if (highDetail) 50L else 110L
     val onFrame: (ImageBitmap?) -> Unit = { frame ->
         if (frame != null) {
             if (rawFirstFrame == null) {
                 rawFirstFrame = frame
             }
             if (currentFrame == null || (liveEnabled && (isHls || cachedFrames == null))) {
-                val now = android.os.SystemClock.uptimeMillis()
-                if (currentFrame == null || now - lastSampleAt[0] >= sampleStepMs) {
-                    lastSampleAt[0] = now
-                    liveFrameChannel.trySend(latestPos[0] to frame)
-                }
+                liveFrameChannel.trySend(latestPos[0] to frame)
             }
         }
     }
@@ -1201,10 +1195,10 @@ private class PreblurredBleedData(
         android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
-private fun android.graphics.Bitmap.toPreblurredBleedData(blurSigma: Int = 7): PreblurredBleedData {
+private fun android.graphics.Bitmap.toPreblurredBleedData(blurSigma: Int = 3): PreblurredBleedData {
     val maxSide = maxOf(width, height).coerceAtLeast(1)
-    val src = if (maxSide > 52) {
-        val scale = 52f / maxSide
+    val src = if (maxSide > 88) {
+        val scale = 88f / maxSide
         android.graphics.Bitmap.createScaledBitmap(
             this,
             (width * scale).toInt().coerceAtLeast(2),
