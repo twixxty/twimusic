@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,6 +72,15 @@ private class CanvasFrameSampler(
     }
 }
 
+internal data class CanvasBleedSpec(
+    val seamFraction: Float = 1f,
+    val blurStartFraction: Float = 0.68f,
+    val toneStartFraction: Float = 0.90f,
+    val grainAlpha: Float = 0.0117f,
+)
+
+internal val LocalCanvasBleedSpec = androidx.compose.runtime.compositionLocalOf<(() -> CanvasBleedSpec)?> { null }
+
 @OptIn(UnstableApi::class)
 @Composable
 fun BackgroundVideoView(
@@ -98,6 +108,9 @@ fun BackgroundVideoView(
         TrackRecomposition("BackgroundVideoView")
     }
 
+    val bleedSpecProvider = LocalCanvasBleedSpec.current
+    val useGlBleed = !useSurfaceView && bleedSpecProvider != null
+
     val context = LocalContext.current
     var isVideoReady by remember(videoUrl) { mutableStateOf(false) }
     var videoAspectRatio by remember(videoUrl) { mutableFloatStateOf(1f) }
@@ -111,14 +124,14 @@ fun BackgroundVideoView(
     var textureRef by remember { mutableStateOf<TextureView?>(null) }
     var canvasCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val textureFingerprintState = remember(videoUrl) { longArrayOf(0L, 0L) }
-    val pixelCopyThread = remember {
-        android.os.HandlerThread("CanvasBleedCopy").apply { start() }
+    val pixelCopyThread = remember(useGlBleed) {
+        if (useGlBleed) null else android.os.HandlerThread("CanvasBleedCopy").apply { start() }
     }
     val pixelCopyHandler = remember(pixelCopyThread) {
-        android.os.Handler(pixelCopyThread.looper)
+        pixelCopyThread?.let { android.os.Handler(it.looper) }
     }
     DisposableEffect(pixelCopyThread) {
-        onDispose { pixelCopyThread.quitSafely() }
+        onDispose { pixelCopyThread?.quitSafely() }
     }
 
     val trackSelector = remember {
@@ -169,8 +182,8 @@ fun BackgroundVideoView(
             }
     }
 
-    LaunchedEffect(exoPlayer, isPlaying, isVideoReady) {
-        if (!isVideoReady) return@LaunchedEffect
+    LaunchedEffect(exoPlayer, isPlaying, isVideoReady, useGlBleed) {
+        if (useGlBleed || !isVideoReady) return@LaunchedEffect
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
         latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, dur)
         while (isPlaying) {
@@ -189,12 +202,14 @@ fun BackgroundVideoView(
         enableLiveFrameSampling,
         allowPixelCopyFallback,
         useSurfaceView,
+        useGlBleed,
         frameSampleIntervalMs
     ) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return@LaunchedEffect
+        if (useGlBleed || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return@LaunchedEffect
         if (useSurfaceView || !isVideoReady || !isPlaying || !enableLiveFrameSampling || !allowPixelCopyFallback) {
             return@LaunchedEffect
         }
+        val handler = pixelCopyHandler ?: return@LaunchedEffect
         if (latestOnFrame == null) return@LaunchedEffect
         delay(350L)
         val window = context.findHostWindow() ?: return@LaunchedEffect
@@ -205,7 +220,7 @@ fun BackgroundVideoView(
                 val bmp = captureVideoBandPixelCopy(
                     window = window,
                     coords = canvasCoords,
-                    handler = pixelCopyHandler
+                    handler = handler
                 )
                 if (bmp != null && bmp.hasVisiblePixels()) {
                     val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
@@ -259,8 +274,8 @@ fun BackgroundVideoView(
 
     // The first frame is rendered before the ready flag flips, and a paused player draws nothing
     // after it, so the texture callback alone can miss it. Grab it explicitly once ready.
-    LaunchedEffect(videoUrl, isVideoReady, textureRef) {
-        if (!isVideoReady || latestOnFrame == null) return@LaunchedEffect
+    LaunchedEffect(videoUrl, isVideoReady, textureRef, useGlBleed) {
+        if (useGlBleed || !isVideoReady || latestOnFrame == null) return@LaunchedEffect
         val view = textureRef ?: return@LaunchedEffect
         repeat(16) {
             delay(150L)
@@ -352,6 +367,42 @@ fun BackgroundVideoView(
                     }
                 },
                 modifier = modifier.clipToBounds()
+            )
+        }
+    } else if (useGlBleed) {
+        key(exoPlayer) {
+            val glRenderer = remember(exoPlayer) {
+                CanvasBleedGlRenderer(
+                    onVideoSurfaceReady = { surface -> runCatching { exoPlayer.setVideoSurface(surface) } },
+                    onVideoSurfaceDestroyed = { surface -> runCatching { exoPlayer.clearVideoSurface(surface) } },
+                )
+            }
+            AndroidView(
+                factory = { viewContext ->
+                    TextureView(viewContext).apply {
+                        isOpaque = false
+                        isEnabled = false
+                        isClickable = false
+                        isFocusable = false
+                        surfaceTextureListener = glRenderer
+                    }
+                },
+                modifier = modifier
+                    .drawWithContent {
+                        val spec = bleedSpecProvider?.invoke()
+                        if (spec != null) {
+                            glRenderer.updateParams(
+                                videoAspectRatio = videoAspectRatio,
+                                seam = spec.seamFraction,
+                                blurStart = spec.blurStartFraction,
+                                toneStart = spec.toneStartFraction,
+                                grain = spec.grainAlpha,
+                            )
+                        }
+                        drawContent()
+                    }
+                    .clipToBounds()
+                    .graphicsLayer { this.alpha = alpha }
             )
         }
     } else {

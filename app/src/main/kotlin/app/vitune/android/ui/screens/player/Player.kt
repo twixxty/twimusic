@@ -1363,24 +1363,18 @@ fun Player(
         var cachedRevealEntry by remember(revealBlurCacheKey) {
             mutableStateOf(RevealBlurSnapshotCache.get(revealBlurCacheKey))
         }
-        var revealBlurCloseImage by remember { mutableStateOf<ImageBitmap?>(null) }
+        var revealBlurCloseEntry by remember { mutableStateOf<RevealBlurEntry?>(null) }
         var revealBlurCloseCaptured by remember { mutableStateOf(false) }
-        var revealBlurOpenLevels by remember { mutableStateOf<List<ImageBitmap>?>(null) }
-        var revealBlurManualDrag by remember { mutableStateOf(false) }
         var revealWasExpanded by remember(isLandscape) { mutableStateOf(layoutState.expanded) }
         LaunchedEffect(layoutState.collapsed, layoutState.dismissed, layoutState.expanded, layoutState.progress) {
             if (layoutState.collapsed || layoutState.dismissed) {
-                revealBlurCloseImage = null
+                revealBlurCloseEntry = null
                 revealBlurCloseCaptured = false
-                revealBlurOpenLevels = null
-                revealBlurManualDrag = false
                 revealWasExpanded = false
             } else if (layoutState.expanded || layoutState.progress >= 0.985f) {
                 revealWasExpanded = true
-                revealBlurCloseImage = null
+                revealBlurCloseEntry = null
                 revealBlurCloseCaptured = false
-                revealBlurOpenLevels = null
-                revealBlurManualDrag = false
             }
         }
         // Pre-capture 1 hardware compositor snapshot via PixelCopy once settled while expanded so
@@ -1401,29 +1395,14 @@ fun Player(
         // On back-button / swipe close: capture 1 fresh PixelCopy snapshot right as closing starts
         // so both canvas video frames and UI reflect the live player and refresh the open cache.
         LaunchedEffect(revealBlurCloseCaptured, revealBlurCacheKey) {
-            if (!revealBlurFrost || !revealBlurCloseCaptured || revealBlurCloseImage != null) return@LaunchedEffect
+            if (!revealBlurFrost || !revealBlurCloseCaptured || revealBlurCloseEntry != null) return@LaunchedEffect
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return@LaunchedEffect
             val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
             val entry = captureRevealBlurEntry(revealBlurHostView, playerRootCoordinates, maxR)
             if (entry != null) {
-                revealBlurCloseImage = entry.heavy
+                revealBlurCloseEntry = entry
                 RevealBlurSnapshotCache.put(revealBlurCacheKey, entry)
                 cachedRevealEntry = entry
-            }
-        }
-        // On slow manual drag open: derive 3 progressive blur intensity levels from the cached raw
-        // snapshot on Dispatchers.Default (~4ms) without re-capturing or lagging tap opens.
-        LaunchedEffect(revealBlurManualDrag, cachedRevealEntry, revealBlurCacheKey) {
-            if (!revealBlurFrost || !revealBlurManualDrag || revealBlurOpenLevels != null) return@LaunchedEffect
-            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return@LaunchedEffect
-            val entry = cachedRevealEntry ?: return@LaunchedEffect
-            val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
-            val fullW = playerRootCoordinates?.size?.width ?: revealBlurHostView.width
-            val baked = withContext(Dispatchers.Default) {
-                entry.bakeLevels(maxR, fullW)
-            }
-            if (baked.size == 3) {
-                revealBlurOpenLevels = baked
             }
         }
         val revealFrostContext = androidx.compose.ui.platform.LocalContext.current
@@ -1483,10 +1462,9 @@ fun Player(
                     } else if (revealBlurFrost) {
                         val revealBackdropColor = colorPalette.background0
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                            // Optimised blur on Android 12+ via PixelCopy snapshots:
-                            // - Closing captures 1 fresh PixelCopy image (capturing canvas video cleanly).
-                            // - Tap / fast-fling open draws the cached blurred snapshot with 0 lag.
-                            // - Slow manual drag triggers 3 progressive blur intensity levels.
+                            // Optimised blur on Android 12+ via 3 pre-baked PixelCopy blur levels:
+                            // sharp drawContent() is skipped below 0.80 progress so high-contrast bottom bar
+                            // buttons never peek sharply through partially transparent blur.
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
                                 if (p >= 0.999f) {
@@ -1498,95 +1476,128 @@ fun Player(
                                         size.height.toInt().coerceAtLeast(1)
                                     )
                                     if (closing) {
-                                        if (!revealBlurCloseCaptured && p in 0.70f..0.99f) {
+                                        if (!revealBlurCloseCaptured && p in 0.65f..0.995f) {
                                             revealBlurCloseCaptured = true
                                         }
-                                        drawContent()
-                                        val amount = ((0.94f - p) / 0.66f).coerceIn(0f, 1f)
-                                        val img = revealBlurCloseImage ?: cachedRevealEntry?.heavy
-                                        if (amount > 0.01f) {
-                                            if (img != null) {
-                                                drawImage(
-                                                    image = img,
-                                                    dstSize = dst,
-                                                    alpha = amount,
-                                                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High
-                                                )
-                                            } else {
-                                                with(revealFrostPainter) { draw(size, alpha = amount) }
-                                            }
-                                        }
-                                    } else {
-                                        if (!revealBlurManualDrag && !layoutState.isExpanding && p in 0.02f..0.85f) {
-                                            revealBlurManualDrag = true
-                                        }
-                                        val levels = revealBlurOpenLevels
-                                        val cached = cachedRevealEntry?.heavy
-                                        if (levels != null && levels.size == 3) {
-                                            drawRect(revealBackdropColor)
+                                        val entry = revealBlurCloseEntry ?: cachedRevealEntry
+                                        if (entry != null) {
                                             when {
-                                                p < 0.25f -> {
-                                                    drawImage(
-                                                        image = levels[0],
-                                                        dstSize = dst,
-                                                        alpha = 1f,
-                                                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
-                                                    )
+                                                p >= 0.80f -> {
+                                                    val t = ((0.97f - p) / 0.17f).coerceIn(0f, 1f)
+                                                    drawContent()
+                                                    if (t > 0.01f) {
+                                                        drawImage(
+                                                            image = entry.light,
+                                                            dstSize = dst,
+                                                            alpha = t,
+                                                            filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                                        )
+                                                    }
                                                 }
-                                                p < 0.50f -> {
-                                                    val t = ((p - 0.25f) / 0.25f).coerceIn(0f, 1f)
+                                                p >= 0.54f -> {
+                                                    val t = ((0.80f - p) / 0.26f).coerceIn(0f, 1f)
+                                                    drawRect(revealBackdropColor)
                                                     drawImage(
-                                                        image = levels[0],
+                                                        image = entry.light,
                                                         dstSize = dst,
                                                         alpha = 1f,
                                                         filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                                                     )
                                                     drawImage(
-                                                        image = levels[1],
+                                                        image = entry.med,
                                                         dstSize = dst,
                                                         alpha = t,
                                                         filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                                                     )
                                                 }
-                                                p < 0.75f -> {
-                                                    val t = ((p - 0.50f) / 0.25f).coerceIn(0f, 1f)
+                                                p >= 0.28f -> {
+                                                    val t = ((0.54f - p) / 0.26f).coerceIn(0f, 1f)
+                                                    drawRect(revealBackdropColor)
                                                     drawImage(
-                                                        image = levels[1],
+                                                        image = entry.med,
                                                         dstSize = dst,
                                                         alpha = 1f,
                                                         filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                                                     )
                                                     drawImage(
-                                                        image = levels[2],
+                                                        image = entry.heavy,
                                                         dstSize = dst,
                                                         alpha = t,
                                                         filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                                                     )
                                                 }
                                                 else -> {
-                                                    val t = ((p - 0.75f) / 0.25f).coerceIn(0f, 1f)
+                                                    drawRect(revealBackdropColor)
+                                                    drawImage(
+                                                        image = entry.heavy,
+                                                        dstSize = dst,
+                                                        alpha = 1f,
+                                                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            drawContent()
+                                            val amount = ((0.95f - p) / 0.65f).coerceIn(0f, 1f)
+                                            if (amount > 0.01f) {
+                                                with(revealFrostPainter) { draw(size, alpha = amount) }
+                                            }
+                                        }
+                                    } else {
+                                        val entry = cachedRevealEntry
+                                        if (entry != null) {
+                                            when {
+                                                p < 0.25f -> {
+                                                    drawRect(revealBackdropColor)
+                                                    drawImage(
+                                                        image = entry.heavy,
+                                                        dstSize = dst,
+                                                        alpha = 1f,
+                                                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                                    )
+                                                }
+                                                p < 0.52f -> {
+                                                    val t = ((p - 0.25f) / 0.27f).coerceIn(0f, 1f)
+                                                    drawRect(revealBackdropColor)
+                                                    drawImage(
+                                                        image = entry.heavy,
+                                                        dstSize = dst,
+                                                        alpha = 1f,
+                                                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                                    )
+                                                    drawImage(
+                                                        image = entry.med,
+                                                        dstSize = dst,
+                                                        alpha = t,
+                                                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                                    )
+                                                }
+                                                p < 0.78f -> {
+                                                    val t = ((p - 0.52f) / 0.26f).coerceIn(0f, 1f)
+                                                    drawRect(revealBackdropColor)
+                                                    drawImage(
+                                                        image = entry.med,
+                                                        dstSize = dst,
+                                                        alpha = 1f,
+                                                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                                    )
+                                                    drawImage(
+                                                        image = entry.light,
+                                                        dstSize = dst,
+                                                        alpha = t,
+                                                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                                    )
+                                                }
+                                                else -> {
+                                                    val t = ((p - 0.78f) / 0.22f).coerceIn(0f, 1f)
                                                     drawContent()
                                                     drawImage(
-                                                        image = levels[2],
+                                                        image = entry.light,
                                                         dstSize = dst,
                                                         alpha = 1f - t,
                                                         filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                                                     )
                                                 }
-                                            }
-                                        } else if (cached != null) {
-                                            val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
-                                            drawRect(revealBackdropColor)
-                                            if (amount < 0.999f) {
-                                                drawContent()
-                                            }
-                                            if (amount > 0.01f) {
-                                                drawImage(
-                                                    image = cached,
-                                                    dstSize = dst,
-                                                    alpha = amount,
-                                                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High
-                                                )
                                             }
                                         } else {
                                             val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
@@ -2576,17 +2587,9 @@ private data class FloatingMorphShape(
 
 private class RevealBlurEntry(
     val heavy: ImageBitmap,
-    val rawPixels: IntArray,
-    val width: Int,
-    val height: Int
-) {
-    fun bakeLevels(maxRadiusPx: Float, fullWidthPx: Int): List<ImageBitmap> {
-        val fullSigma = revealBlurSigma(maxRadiusPx, width, fullWidthPx)
-        val med = revealBlurFromPixels(rawPixels, width, height, (fullSigma * 0.58f).roundToInt().coerceAtLeast(1))
-        val light = revealBlurFromPixels(rawPixels, width, height, (fullSigma * 0.24f).roundToInt().coerceAtLeast(1))
-        return listOf(heavy, med, light)
-    }
-}
+    val med: ImageBitmap,
+    val light: ImageBitmap
+)
 
 private object RevealBlurSnapshotCache {
     private val cache = android.util.LruCache<String, RevealBlurEntry>(4)
@@ -2681,6 +2684,8 @@ private suspend fun captureRevealBlurEntry(
         captured.recycle()
         val sigma = revealBlurSigma(maxRadiusPx, tw, rw)
         val heavy = revealBlurFromPixels(raw, tw, th, sigma)
-        RevealBlurEntry(heavy = heavy, rawPixels = raw, width = tw, height = th)
+        val med = revealBlurFromPixels(raw, tw, th, (sigma * 0.55f).roundToInt().coerceAtLeast(1))
+        val light = revealBlurFromPixels(raw, tw, th, (sigma * 0.24f).roundToInt().coerceAtLeast(1))
+        RevealBlurEntry(heavy = heavy, med = med, light = light)
     }
 }
