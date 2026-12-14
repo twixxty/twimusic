@@ -1469,9 +1469,10 @@ fun Player(
                     // Reveal: the player opens blurred and sharpens as it grows out of the bar.
                     if (revealBlurLive) {
                         base.graphicsLayer {
-                            val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
-                            if (amount > 0.02f) {
-                                val radius = PlayerPreferences.miniPlayerRevealBlurRadius * amount
+                            val raw = (1f - layoutState.progress).coerceIn(0f, 1f)
+                            val amount = raw * raw * (3f - 2f * raw)
+                            val radius = PlayerPreferences.miniPlayerRevealBlurRadius * amount
+                            if (radius >= 0.4f) {
                                 renderEffect = androidx.compose.ui.graphics.BlurEffect(
                                     radius,
                                     radius,
@@ -2351,41 +2352,25 @@ fun Player(
                     renderBottomActions(barBaseColor, barIdleContainerColor, false) {}
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .let { barBase ->
-                            if (revealBlurLive &&
-                                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
-                                playerBottomSheetState.collapsed
-                            ) {
-                                barBase.graphicsLayer {
-                                    val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
-                                    if (amount > 0.02f) {
-                                        val r = (PlayerPreferences.miniPlayerRevealBlurRadius * 0.85f * amount).coerceAtLeast(0.5f)
-                                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                            r,
-                                            r,
-                                            androidx.compose.ui.graphics.TileMode.Clamp
-                                        )
-                                    }
-                                }
-                            } else {
-                                barBase
-                            }
+                Queue(
+                    layoutState = playerBottomSheetState,
+                    binder = binder,
+                    beforeContent = {},
+                    afterContent = {},
+                    customActionsContent = customActionsContent,
+                    isTranslucentBar = isBleedBarTranslucent,
+                    collapsedBlurRadius = {
+                        if (revealBlurLive && playerBottomSheetState.collapsed) {
+                            val raw = (1f - layoutState.progress).coerceIn(0f, 1f)
+                            val amount = raw * raw * (3f - 2f * raw)
+                            PlayerPreferences.miniPlayerRevealBlurRadius * 0.9f * amount
+                        } else {
+                            0f
                         }
-                ) {
-                    Queue(
-                        layoutState = playerBottomSheetState,
-                        binder = binder,
-                        beforeContent = {},
-                        afterContent = {},
-                        customActionsContent = customActionsContent,
-                        isTranslucentBar = isBleedBarTranslucent,
-                        shape = if (isTelevision) RoundedCornerShape(0.dp) else shape,
-                        windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
-                    )
-                }
+                    },
+                    shape = if (isTelevision) RoundedCornerShape(0.dp) else shape,
+                    windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
+                )
             }
         }
 

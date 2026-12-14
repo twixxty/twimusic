@@ -161,16 +161,17 @@ internal fun FullscreenThumbnailBackground(
     }
     val videoVisible = if (showStaticBleed) animatedVideoVisible else if (isVideoReady) 1f else 0f
     val hasVideo = !overlayMode && !canvasVideoUrl.isNullOrBlank() && canvasContent != null
-    // Match FullscreenArtworkBleed BLUR_START (~0.70): video stays 100% crisp above 0.66f, then
-    // dissolves directly into exact-cropped, progressive 100%-opaque live bleed below.
+    // Keep the top 50% of the canvas 100% crisp, then dissolve over 0.50..0.84 directly into
+    // progressive live blur so the bottom edge of the canvas itself visibly blurs without haze.
     val videoBottomMask = remember {
         Brush.verticalGradient(
             colorStops =
                 arrayOf(
                     0.0f to Color.Black,
-                    0.66f to Color.Black,
-                    0.80f to Color.Black.copy(alpha = 0.62f),
-                    0.92f to Color.Black.copy(alpha = 0.18f),
+                    0.50f to Color.Black,
+                    0.62f to Color.Black.copy(alpha = 0.65f),
+                    0.74f to Color.Black.copy(alpha = 0.22f),
+                    0.84f to Color.Transparent,
                     1.0f to Color.Transparent,
                 ),
         )
@@ -353,7 +354,7 @@ internal fun FullscreenThumbnailBackground(
                     PreblurredCanvasBackdrop(
                         bitmap = liveFrame,
                         scrimAlpha = 0f,
-                        grainStartFraction = seam * 0.70f,
+                        grainStartFraction = seam * 0.52f,
                     )
                 }
                 // Show cover/first-frame bleed only until live pre-baked frames take over so static
@@ -1239,12 +1240,12 @@ private fun android.graphics.Bitmap.toPreblurredBleedData(
     targetArtAspect: Float = 0.75f,
     seamFraction: Float = 0.60f,
 ): PreblurredBleedData {
-    // Replicate FullscreenArtworkBleed proportions & formulas exactly:
-    // center-crop video to slot aspect ratio -> bleedCanvas (0..artH + mirrored bottom-18%) ->
-    // 0px blur above 0.70*unit -> progressive 0..250px equiv (BLUR_CURVE 1.8) + bleedTone (0.90/0.95).
-    val w = 64
-    val h = 128
-    val artH = (h * seamFraction.coerceIn(0.45f, 0.70f)).roundToInt().coerceIn(54, 88)
+    // Center-crop video to slot aspect ratio -> bleedCanvas (0..artH + mirrored bottom-18%) ->
+    // 0px blur above 0.50*artH -> progressive 0..52px blur across bottom half of canvas ->
+    // 250px equiv bleed + bleedTone starting at 0.94*artH so bottom edge blurs vividly with zero haze.
+    val w = 72
+    val h = 144
+    val artH = (h * seamFraction.coerceIn(0.45f, 0.70f)).roundToInt().coerceIn(60, 100)
     val safeSrc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == android.graphics.Bitmap.Config.HARDWARE) {
         copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: this
     } else {
@@ -1294,30 +1295,26 @@ private fun android.graphics.Bitmap.toPreblurredBleedData(
     val l0 = bleedCanvas(artPixels, w, artH, h)
     val l1 = l0.copyOf().also { blurArtworkPixels(it, w, h, 1) }
     val l2 = l0.copyOf().also { blurArtworkPixels(it, w, h, 2) }
-    val l3 = l0.copyOf().also { blurArtworkPixels(it, w, h, 4) }
-    val l4 = l0.copyOf().also { blurArtworkPixels(it, w, h, 8) }
-    val sigmas = floatArrayOf(0f, 1f, 2f, 4f, 8f)
+    val l3 = l0.copyOf().also { blurArtworkPixels(it, w, h, 5) }
+    val l4 = l0.copyOf().also { blurArtworkPixels(it, w, h, 9) }
+    val sigmas = floatArrayOf(0f, 1f, 2f, 5f, 9f)
     val levels = arrayOf(l0, l1, l2, l3, l4)
 
-    val unit = max(w.toFloat(), artH.toFloat())
-    val sigmaScale = unit / 1080f / 2f
     val out = l0.copyOf()
-    val startRow = (unit * 0.70f).toInt().coerceIn(0, h - 1)
+    val startRow = (artH * 0.50f).toInt().coerceIn(0, h - 1)
     for (y in startRow until h) {
-        val normY = y / unit
-        val blurPx = if (normY <= 0.70f) 0f else {
-            250f * ((normY - 0.70f) / 0.85f).coerceAtMost(1f).pow(1.8f)
-        }
-        val sigma64 = (blurPx * sigmaScale).coerceIn(0f, 8f)
+        val normArt = y.toFloat() / artH.toFloat()
+        val uBlur = ((normArt - 0.50f) / 1.15f).coerceIn(0f, 1f)
+        val sigma72 = (9.0f * uBlur.pow(1.55f)).coerceIn(0f, 9f)
         var hiIdx = 1
-        while (hiIdx < sigmas.lastIndex && sigmas[hiIdx] < sigma64) hiIdx++
+        while (hiIdx < sigmas.lastIndex && sigmas[hiIdx] < sigma72) hiIdx++
         val loIdx = hiIdx - 1
         val span = (sigmas[hiIdx] - sigmas[loIdx]).coerceAtLeast(0.001f)
-        val mix = ((sigma64 - sigmas[loIdx]) / span).coerceIn(0f, 1f)
+        val mix = ((sigma72 - sigmas[loIdx]) / span).coerceIn(0f, 1f)
         val loArr = levels[loIdx]
         val hiArr = levels[hiIdx]
 
-        val uTone = ((normY - 0.90f) / 0.95f).coerceIn(0f, 1f)
+        val uTone = ((normArt - 0.94f) / 0.90f).coerceIn(0f, 1f)
         val smoothTone = uTone * uTone * uTone * (uTone * (uTone * 6f - 15f) + 10f)
         val toneMix = 0.90f * smoothTone
 
