@@ -649,8 +649,8 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "Optimised Blur",
                 description = "Blur once on the CPU instead of a live GPU blur: lyrics page, player lyric line and player background (Android 12+)",
-                categoryName = "Lyrics",
-                tabIndex = 3,
+                categoryName = "Appearance",
+                tabIndex = 0,
                 onInteract = { PlayerPreferences.lyricsOptimizedAndroid12 = !PlayerPreferences.lyricsOptimizedAndroid12 },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsOptimizedAndroid12) }
             ),

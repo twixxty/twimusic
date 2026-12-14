@@ -133,7 +133,57 @@ fun RichPresenceSettings() {
             )
         }
 
-        AnimatedVisibility(visible = enabled) {
+        SettingsGroupSpacer()
+
+        // Account Group
+        SettingsGroup(
+            title = stringResource(R.string.account),
+            footerContent = {
+                error?.let { info ->
+                    val resId = context.resources.getIdentifier(info.type, "string", context.packageName)
+                    val baseMsg = if (resId != 0) context.getString(resId) else info.type
+                    val displayMsg = if (info.message.isNotBlank() && info.message != info.type) {
+                        "$baseMsg\n${info.message}"
+                    } else baseMsg
+                    SettingsDescription(
+                        text = displayMsg,
+                        important = true
+                    )
+                }
+            }
+        ) {
+            SettingsEntry(
+                title = if (loggedIn) stringResource(R.string.discord_logout)
+                else stringResource(R.string.discord_login),
+                text = when {
+                    DiscordLoginFlow.exchanging -> stringResource(R.string.discord_logging_in)
+                    loggedIn -> (user?.name?.takeIf { it.isNotBlank() }
+                        ?: DiscordPreferences.name.takeIf { it.isNotBlank() }
+                        ?: DiscordPreferences.username).let {
+                        "$it · ${status.name}"
+                    }
+                    else -> stringResource(R.string.discord_login_description)
+                },
+                onClick = {
+                    if (loggedIn) DiscordRpcManager.logout()
+                    else runCatching {
+                        DiscordRpcManager.init(app.vitune.android.discord.DiscordHttp.client)
+                        DiscordRpcManager.clearLastError()
+                        val session = DiscordRpcManager.auth.createSession()
+                        DiscordLoginFlow.start(session)
+                        launchCustomTab(context, session.authorizeUrl)
+                    }.onFailure {
+                        Toast.makeText(
+                            context,
+                            R.string.discord_error_token_exchange_failed,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            )
+        }
+
+        AnimatedVisibility(visible = loggedIn) {
             Column {
                 SettingsGroupSpacer()
 
@@ -291,7 +341,8 @@ fun RichPresenceSettings() {
                         onClick = {
                             DiscordRpcManager.notifySettingsChanged()
                             Toast.makeText(context, R.string.discord_refresh_rpc_description, Toast.LENGTH_SHORT).show()
-                        }
+                        },
+                        isEnabled = enabled
                     )
 
                     SwitchSettingsEntry(
@@ -301,7 +352,8 @@ fun RichPresenceSettings() {
                         onCheckedChange = {
                             DiscordPreferences.showArtistIcon = it
                             DiscordRpcManager.notifySettingsChanged()
-                        }
+                        },
+                        isEnabled = enabled
                     )
 
                     ValueSelectorSettingsEntry(
@@ -319,179 +371,135 @@ fun RichPresenceSettings() {
                                 "5" -> stringResource(R.string.discord_type_competing)
                                 else -> stringResource(R.string.discord_type_listening)
                             }
+                        },
+                        isEnabled = enabled
+                    )
+                }
+
+                SettingsGroupSpacer()
+
+                // Advanced Mode Group matching Screenshot 4
+                SettingsGroup(
+                    title = stringResource(R.string.advanced),
+                    footerContent = {
+                        if (DiscordPreferences.advancedMode) {
+                            SettingsDescription(text = stringResource(R.string.discord_placeholders))
                         }
-                    )
-                }
-            }
-        }
-
-        SettingsGroupSpacer()
-
-        // Account Group
-        SettingsGroup(
-            title = stringResource(R.string.account)
-        ) {
-            SettingsEntry(
-                title = if (loggedIn) stringResource(R.string.discord_logout)
-                else stringResource(R.string.discord_login),
-                text = when {
-                    DiscordLoginFlow.exchanging -> stringResource(R.string.discord_logging_in)
-                    loggedIn -> (user?.name?.takeIf { it.isNotBlank() }
-                        ?: DiscordPreferences.name.takeIf { it.isNotBlank() }
-                        ?: DiscordPreferences.username).let {
-                        "$it · ${status.name}"
                     }
-                    else -> stringResource(R.string.discord_login_description)
-                },
-                onClick = {
-                    if (loggedIn) DiscordRpcManager.logout()
-                    else runCatching {
-                        DiscordRpcManager.init(app.vitune.android.discord.DiscordHttp.client)
-                        DiscordRpcManager.clearLastError()
-                        val session = DiscordRpcManager.auth.createSession()
-                        DiscordLoginFlow.start(session)
-                        launchCustomTab(context, session.authorizeUrl)
-                    }.onFailure {
-                        Toast.makeText(
-                            context,
-                            R.string.discord_error_token_exchange_failed,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            )
-
-            error?.let { info ->
-                val resId = context.resources.getIdentifier(info.type, "string", context.packageName)
-                val baseMsg = if (resId != 0) context.getString(resId) else info.type
-                val displayMsg = if (info.message.isNotBlank() && info.message != info.type) {
-                    "$baseMsg\n${info.message}"
-                } else baseMsg
-                SettingsDescription(
-                    text = displayMsg,
-                    important = true
-                )
-            }
-        }
-
-        SettingsGroupSpacer()
-
-        // Advanced Mode Group matching Screenshot 4
-        SettingsGroup(
-            title = stringResource(R.string.advanced)
-        ) {
-            SwitchSettingsEntry(
-                title = stringResource(R.string.discord_advanced_mode),
-                text = stringResource(R.string.discord_advanced_mode_description),
-                isChecked = DiscordPreferences.advancedMode,
-                onCheckedChange = {
-                    DiscordPreferences.advancedMode = it
-                    DiscordRpcManager.notifySettingsChanged()
-                },
-                isEnabled = enabled
-            )
-
-            if (DiscordPreferences.advancedMode) {
-                TextSettingsEntry(
-                    title = stringResource(R.string.discord_activity_name),
-                    value = DiscordPreferences.activityName,
-                    hint = stringResource(R.string.discord_activity_name_hint),
-                    onValue = {
-                        DiscordPreferences.activityName = it
-                        DiscordRpcManager.notifySettingsChanged()
-                    },
-                    isEnabled = enabled
-                )
-
-                TextSettingsEntry(
-                    title = stringResource(R.string.discord_details_template),
-                    value = DiscordPreferences.detailsTemplate,
-                    hint = "{song.name}",
-                    onValue = {
-                        DiscordPreferences.detailsTemplate = it
-                        DiscordRpcManager.notifySettingsChanged()
-                    },
-                    isEnabled = enabled
-                )
-                TextSettingsEntry(
-                    title = stringResource(R.string.discord_state_template),
-                    value = DiscordPreferences.stateTemplate,
-                    hint = "{artist.name}",
-                    onValue = {
-                        DiscordPreferences.stateTemplate = it
-                        DiscordRpcManager.notifySettingsChanged()
-                    },
-                    isEnabled = enabled
-                )
-                SettingsDescription(text = stringResource(R.string.discord_placeholders))
-
-                // Buttons
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.discord_button_1),
-                    text = null,
-                    isChecked = DiscordPreferences.button1Enabled,
-                    onCheckedChange = {
-                        DiscordPreferences.button1Enabled = it
-                        DiscordRpcManager.notifySettingsChanged()
-                    },
-                    isEnabled = enabled
-                )
-                if (DiscordPreferences.button1Enabled) {
-                    TextSettingsEntry(
-                        title = stringResource(R.string.discord_button_text),
-                        value = DiscordPreferences.button1Text,
-                        hint = stringResource(R.string.discord_button1_text_default),
-                        onValue = {
-                            DiscordPreferences.button1Text = it
+                ) {
+                    SwitchSettingsEntry(
+                        title = stringResource(R.string.discord_advanced_mode),
+                        text = stringResource(R.string.discord_advanced_mode_description),
+                        isChecked = DiscordPreferences.advancedMode,
+                        onCheckedChange = {
+                            DiscordPreferences.advancedMode = it
                             DiscordRpcManager.notifySettingsChanged()
                         },
                         isEnabled = enabled
                     )
-                    TextSettingsEntry(
-                        title = stringResource(R.string.discord_button_url),
-                        value = DiscordPreferences.button1Url,
-                        hint = "{song.url}",
-                        onValue = {
-                            DiscordPreferences.button1Url = it
-                            DiscordRpcManager.notifySettingsChanged()
-                        },
-                        isEnabled = enabled,
-                        keyboardType = KeyboardType.Uri
-                    )
-                }
 
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.discord_button_2),
-                    text = null,
-                    isChecked = DiscordPreferences.button2Enabled,
-                    onCheckedChange = {
-                        DiscordPreferences.button2Enabled = it
-                        DiscordRpcManager.notifySettingsChanged()
-                    },
-                    isEnabled = enabled
-                )
-                if (DiscordPreferences.button2Enabled) {
-                    TextSettingsEntry(
-                        title = stringResource(R.string.discord_button_text),
-                        value = DiscordPreferences.button2Text,
-                        hint = stringResource(R.string.discord_button2_text_default),
-                        onValue = {
-                            DiscordPreferences.button2Text = it
-                            DiscordRpcManager.notifySettingsChanged()
-                        },
-                        isEnabled = enabled
-                    )
-                    TextSettingsEntry(
-                        title = stringResource(R.string.discord_button_url),
-                        value = DiscordPreferences.button2Url,
-                        hint = DiscordDefaults.BUTTON2_URL,
-                        onValue = {
-                            DiscordPreferences.button2Url = it
-                            DiscordRpcManager.notifySettingsChanged()
-                        },
-                        isEnabled = enabled,
-                        keyboardType = KeyboardType.Uri
-                    )
+                    if (DiscordPreferences.advancedMode) {
+                        TextSettingsEntry(
+                            title = stringResource(R.string.discord_activity_name),
+                            value = DiscordPreferences.activityName,
+                            hint = stringResource(R.string.discord_activity_name_hint),
+                            onValue = {
+                                DiscordPreferences.activityName = it
+                                DiscordRpcManager.notifySettingsChanged()
+                            },
+                            isEnabled = enabled
+                        )
+
+                        TextSettingsEntry(
+                            title = stringResource(R.string.discord_details_template),
+                            value = DiscordPreferences.detailsTemplate,
+                            hint = "{song.name}",
+                            onValue = {
+                                DiscordPreferences.detailsTemplate = it
+                                DiscordRpcManager.notifySettingsChanged()
+                            },
+                            isEnabled = enabled
+                        )
+                        TextSettingsEntry(
+                            title = stringResource(R.string.discord_state_template),
+                            value = DiscordPreferences.stateTemplate,
+                            hint = "{artist.name}",
+                            onValue = {
+                                DiscordPreferences.stateTemplate = it
+                                DiscordRpcManager.notifySettingsChanged()
+                            },
+                            isEnabled = enabled
+                        )
+
+                        // Buttons
+                        SwitchSettingsEntry(
+                            title = stringResource(R.string.discord_button_1),
+                            text = null,
+                            isChecked = DiscordPreferences.button1Enabled,
+                            onCheckedChange = {
+                                DiscordPreferences.button1Enabled = it
+                                DiscordRpcManager.notifySettingsChanged()
+                            },
+                            isEnabled = enabled
+                        )
+                        if (DiscordPreferences.button1Enabled) {
+                            TextSettingsEntry(
+                                title = stringResource(R.string.discord_button_text),
+                                value = DiscordPreferences.button1Text,
+                                hint = stringResource(R.string.discord_button1_text_default),
+                                onValue = {
+                                    DiscordPreferences.button1Text = it
+                                    DiscordRpcManager.notifySettingsChanged()
+                                },
+                                isEnabled = enabled
+                            )
+                            TextSettingsEntry(
+                                title = stringResource(R.string.discord_button_url),
+                                value = DiscordPreferences.button1Url,
+                                hint = "{song.url}",
+                                onValue = {
+                                    DiscordPreferences.button1Url = it
+                                    DiscordRpcManager.notifySettingsChanged()
+                                },
+                                isEnabled = enabled,
+                                keyboardType = KeyboardType.Uri
+                            )
+                        }
+
+                        SwitchSettingsEntry(
+                            title = stringResource(R.string.discord_button_2),
+                            text = null,
+                            isChecked = DiscordPreferences.button2Enabled,
+                            onCheckedChange = {
+                                DiscordPreferences.button2Enabled = it
+                                DiscordRpcManager.notifySettingsChanged()
+                            },
+                            isEnabled = enabled
+                        )
+                        if (DiscordPreferences.button2Enabled) {
+                            TextSettingsEntry(
+                                title = stringResource(R.string.discord_button_text),
+                                value = DiscordPreferences.button2Text,
+                                hint = stringResource(R.string.discord_button2_text_default),
+                                onValue = {
+                                    DiscordPreferences.button2Text = it
+                                    DiscordRpcManager.notifySettingsChanged()
+                                },
+                                isEnabled = enabled
+                            )
+                            TextSettingsEntry(
+                                title = stringResource(R.string.discord_button_url),
+                                value = DiscordPreferences.button2Url,
+                                hint = DiscordDefaults.BUTTON2_URL,
+                                onValue = {
+                                    DiscordPreferences.button2Url = it
+                                    DiscordRpcManager.notifySettingsChanged()
+                                },
+                                isEnabled = enabled,
+                                keyboardType = KeyboardType.Uri
+                            )
+                        }
+                    }
                 }
             }
         }

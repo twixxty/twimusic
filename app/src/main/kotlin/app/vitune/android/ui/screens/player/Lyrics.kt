@@ -12,11 +12,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.ScrollView
 import androidx.compose.ui.viewinterop.AndroidView
-import app.vitune.android.accord.lyrics.Lyric
-import app.vitune.android.accord.lyrics.LyricBase
-import app.vitune.android.accord.lyrics.LyricViewGroup
-import app.vitune.android.accord.lyrics.SyncedLyric
-import app.vitune.android.accord.lyrics.UiUtils
 import androidx.compose.foundation.layout.heightIn
 import app.vitune.android.lyrics.LyricsProviderRegistry
 import app.vitune.android.preferences.LyricsPreferences
@@ -139,7 +134,6 @@ import app.vitune.android.query
 import app.vitune.android.service.LOCAL_KEY_PREFIX
 import app.vitune.android.transaction
 import app.vitune.android.ui.components.LocalMenuState
-import app.vitune.android.ui.components.MetrolistLyricsLine
 import app.vitune.android.ui.components.themed.CircularProgressIndicator
 import app.vitune.android.ui.components.themed.DefaultDialog
 import app.vitune.android.ui.components.themed.Menu

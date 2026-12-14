@@ -177,7 +177,7 @@ fun About() = SettingsCategoryScreen(
                     author = "FoedusProgramme",
                     license = "GPL-3.0",
                     url = "https://github.com/FoedusProgramme/AccordLegacy",
-                    description = "Accord lyrics renderer, timing model & BlendView lava lamp background",
+                    description = "BlendView lava lamp background",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -257,7 +257,7 @@ fun About() = SettingsCategoryScreen(
                     author = "MetrolistGroup",
                     license = "GPL-3.0",
                     url = "https://github.com/MetrolistGroup/Metrolist",
-                    description = "Listen Together, Discord Rich Presence, Canvas & Lyrics Styles, Color Spec 2025",
+                    description = "Listen Together, Discord Rich Presence, Canvas & Color Spec 2025",
                     uriHandler = uriHandler
                 )
                 LicenseItem(

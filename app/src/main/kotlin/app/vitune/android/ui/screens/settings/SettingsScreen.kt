@@ -405,7 +405,6 @@ fun SettingsEntry(
                     enabled = isEnabled,
                     onClick = onClick
                 )
-                .alpha(if (isEnabled) 1f else 0.5f)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         } else {
             modifier
@@ -418,7 +417,6 @@ fun SettingsEntry(
                     enabled = isEnabled,
                     onClick = onClick
                 )
-                .alpha(if (isEnabled) 1f else 0.5f)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .fillMaxWidth()
         }
@@ -431,18 +429,19 @@ fun SettingsEntry(
                 enabled = isEnabled,
                 onClick = onClick
             )
-            .alpha(if (isEnabled) 1f else 0.5f)
             .let { if (usePadding) it.padding(start = 16.dp, end = 16.dp) else it }
             .padding(vertical = 16.dp)
             .fillMaxWidth()
     }
+
+    val contentAlpha = if (isEnabled) 1f else 0.5f
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = entryModifier
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).alpha(contentAlpha)) {
             BasicText(
                 text = title,
                 style = typography.xs.semiBold.copy(color = colorPalette.text)
@@ -454,7 +453,11 @@ fun SettingsEntry(
             )
         }
 
-        trailingContent?.invoke()
+        trailingContent?.let { content ->
+            Box(modifier = Modifier.alpha(contentAlpha)) {
+                content()
+            }
+        }
     }
 }
 
@@ -539,6 +542,8 @@ fun SettingsGroup(
     description: String? = null,
     important: Boolean = false,
     trailingContent: @Composable (() -> Unit)? = null,
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
+    footerContent: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isExpressive = LocalIsExpressiveCards.current
@@ -578,6 +583,13 @@ fun SettingsGroup(
                 }
             }
 
+            headerContent?.let { header ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    content = header
+                )
+            }
+
             Spacer(Modifier.height(4.dp))
 
             Column(
@@ -590,6 +602,14 @@ fun SettingsGroup(
                 CompositionLocalProvider(LocalInSettingsGroup provides true) {
                     content()
                 }
+            }
+
+            footerContent?.let { footer ->
+                Spacer(Modifier.height(4.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    content = footer
+                )
             }
 
             SettingsGroupSpacer()
@@ -616,7 +636,11 @@ fun SettingsGroup(
             }
         }
 
+        headerContent?.invoke(this)
+
         content()
+
+        footerContent?.invoke(this)
 
         SettingsGroupSpacer()
     }

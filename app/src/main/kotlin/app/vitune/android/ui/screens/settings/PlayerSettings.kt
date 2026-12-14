@@ -71,7 +71,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
             }
 
             AnimatedVisibility(visible = seekBarStyle == PlayerPreferences.SeekBarStyle.TaperedWave) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     EnumValueSelectorSettingsEntry(
                         title = stringResource(R.string.tapered_wave_frequency),
                         selectedValue = taperedWaveFrequency,
@@ -121,7 +121,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = enableCanvas) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val priorityList = canvasSourcePriority
                     priorityList.forEachIndexed { index, source ->
                         CanvasSourceEntry(
@@ -199,7 +199,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = miniPlayerTransition == PlayerPreferences.MiniPlayerTransition.Reveal) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SwitchSettingsEntry(
                         title = "Blur while revealing",
                         text = "The player starts blurred and sharpens as it opens; uses a static player blur when optimised blur is on",

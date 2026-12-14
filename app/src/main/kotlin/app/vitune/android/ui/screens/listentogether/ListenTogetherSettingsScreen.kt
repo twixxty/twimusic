@@ -281,7 +281,12 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
 
         // Custom Servers
         SettingsGroup(
-            title = stringResource(R.string.servers)
+            title = stringResource(R.string.servers),
+            footerContent = {
+                SettingsDescription(
+                    text = stringResource(R.string.lt_server_attribution_caption)
+                )
+            }
         ) {
             SettingsEntry(
                 title = stringResource(R.string.lt_add_server),
@@ -298,10 +303,6 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
                     isEnabled = enabled
                 )
             }
-
-            SettingsDescription(
-                text = stringResource(R.string.lt_server_attribution_caption)
-            )
         }
 
         if (blocked.isNotEmpty()) {
