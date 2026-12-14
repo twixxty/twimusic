@@ -145,6 +145,9 @@ internal fun FullscreenThumbnailBackground(
             canvasVideoUrl = canvasVideoUrl,
             isVideoReady = isVideoReady,
             canvasTall = canvasTall,
+            isSpotifyCanvas = isSpotifyCanvas,
+            isBlurredBackgroundStyle = isBlurredBackgroundStyle,
+            fallbackBackground = fallbackBackground,
             canvasSuppressed = canvasSuppressed,
             canvasFade = canvasFade,
             showStaticBleed = showStaticBleed,
@@ -477,6 +480,9 @@ private fun LandscapeFullscreenThumbnailBackground(
     canvasVideoUrl: String? = null,
     isVideoReady: Boolean = false,
     canvasTall: Boolean = false,
+    isSpotifyCanvas: Boolean = false,
+    isBlurredBackgroundStyle: Boolean = true,
+    fallbackBackground: @Composable () -> Unit = {},
     canvasSuppressed: Boolean = false,
     canvasFade: () -> Float = { 1f },
     showStaticBleed: Boolean = true,
@@ -484,15 +490,6 @@ private fun LandscapeFullscreenThumbnailBackground(
     heroProgress: () -> Float = { 1f },
     canvasContent: (@Composable (Modifier, ((ImageBitmap?) -> Unit)?) -> Unit)? = null,
 ) {
-    var canvasFrame by remember(canvasVideoUrl, canvasContent != null) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(canvasVideoUrl) {
-        val url = canvasVideoUrl
-        if (!url.isNullOrBlank() && canvasFrame == null) {
-            val bitmap = app.vitune.android.canvas.fetchCanvasFirstFrame(url)
-            if (bitmap != null && canvasFrame == null) canvasFrame = bitmap.asImageBitmap().liftedForBlur()
-        }
-    }
-    val lastFrameAt = remember(canvasVideoUrl, canvasContent != null) { longArrayOf(0L) }
     val animatedVideoVisible by key(artworkUri, canvasVideoUrl) {
         animateFloatAsState(
             targetValue = if (isVideoReady) 1f else 0f,
@@ -521,46 +518,42 @@ private fun LandscapeFullscreenThumbnailBackground(
         val cutoutStart = WindowInsets.displayCutout.asPaddingValues().calculateStartPadding(layoutDirection)
         val containerMaxHeight = maxHeight
         val artWidth = maxOf(containerMaxHeight * 1.25f, maxWidth * 0.62f).coerceAtMost(maxWidth * 0.70f)
-
-        Crossfade(
-            targetState = shownUri,
-            modifier = Modifier.fillMaxSize(),
-            animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
-            label = "landscapeFullscreenBackdropCrossfade",
-        ) { currentUri ->
-            val artworkBitmap = rememberFullscreenArtworkBitmap(currentUri, artworkSize)
-            if (artworkBitmap != null) {
-                // The cover blur gives way completely to the canvas' own once it has a frame.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            this.alpha = if (hasVideo && canvasFrame != null) {
-                                1f - (videoVisible * canvasFade()).coerceIn(0f, 1f)
-                            } else {
-                                1f
-                            }
-                        }
-                ) {
-                    LandscapeBackdrop(artworkBitmap, fullWidthPx, fullHeightPx)
-                }
-            }
+        val artWidthPx = with(density) { artWidth.toPx() }
+        val bleedCanvasWidthPx = when {
+            isSpotifyCanvas ->
+                (fullHeightPx * 0.92f).coerceIn(fullWidthPx * 0.34f, fullWidthPx * 0.52f)
+            canvasTall ->
+                (fullHeightPx * 1.05f).coerceIn(fullWidthPx * 0.42f, fullWidthPx * 0.60f)
+            else ->
+                artWidthPx.coerceIn(fullWidthPx * 0.50f, fullWidthPx * 0.66f)
+        }
+        val bleedWidthDp = with(density) { bleedCanvasWidthPx.toDp() }
+        val seam = (bleedCanvasWidthPx / fullWidthPx.toFloat()).coerceIn(0.34f, 0.68f)
+        val forcedAspect = if (isSpotifyCanvas) 9f / 16f else 0f
+        val bleedSpecProvider: () -> CanvasBleedSpec = {
+            CanvasBleedSpec(
+                seamFraction = seam,
+                blurStartFraction = 0.70f,
+                toneStartFraction = 0.90f,
+                grainAlpha = 0.0117f,
+                forcedVideoAspect = forcedAspect,
+                horizontal = true,
+            )
         }
 
-        // The canvas' own colours fade in over the artwork backdrop instead of swapping abruptly.
-        if (hasVideo) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { this.alpha = videoVisible * canvasFade() },
-            ) {
-                Crossfade(
-                    targetState = canvasFrame,
-                    modifier = Modifier.fillMaxSize(),
-                    animationSpec = tween(600, easing = LinearEasing),
-                    label = "landscapeCanvasBlurSwap",
-                ) { frame ->
-                    if (frame != null) LandscapeBackdrop(frame, fullWidthPx, fullHeightPx)
+        if (showStaticBleed) {
+            Crossfade(
+                targetState = shownUri,
+                modifier = Modifier.fillMaxSize(),
+                animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
+                label = "landscapeFullscreenBackdropCrossfade",
+            ) { currentUri ->
+                val showBleedBackdrop = !hasVideo || (videoVisible * canvasFade()) < 0.999f || currentUri != shownUri
+                if (showBleedBackdrop) {
+                    val artworkBitmap = rememberFullscreenArtworkBitmap(currentUri, artworkSize)
+                    if (artworkBitmap != null) {
+                        LandscapeBackdrop(artworkBitmap, fullWidthPx, fullHeightPx)
+                    }
                 }
             }
         }
@@ -612,7 +605,7 @@ private fun LandscapeFullscreenThumbnailBackground(
             modifier =
                 Modifier
                     .fillMaxHeight()
-                    .width(artWidth)
+                    .width(if (hasVideo) bleedWidthDp else artWidth)
                     .align(Alignment.CenterStart)
                     .let { if (hero != null) it.heroCanvasSlot(hero) else it }
                     .artworkHorizontalProgressiveBlur(
@@ -630,8 +623,8 @@ private fun LandscapeFullscreenThumbnailBackground(
                     animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
                     label = "landscapeFullscreenArtCrossfade",
                 ) { currentUri ->
-                    val coverAlpha = if (!hasVideo || currentUri != shownUri) 1f else (1f - videoVisible).coerceIn(0f, 1f)
-                    if (coverAlpha > 0f || hasVideo) {
+                    val showBleedCover = !hasVideo || (videoVisible * canvasFade()) < 0.999f || currentUri != shownUri
+                    if (showBleedCover) {
                         AsyncImage(
                             model = currentUri?.thumbnail(max(fullWidthPx, fullHeightPx).coerceAtLeast(1080)),
                             contentDescription = null,
@@ -639,15 +632,6 @@ private fun LandscapeFullscreenThumbnailBackground(
                                 Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        // The cover is the opaque bottom layer: it only goes away once the
-                                        // canvas is fully visible, and comes back as lyrics hide the canvas.
-                                        val zoomProgress =
-                                            if (!hasVideo || currentUri != shownUri) 0f else videoVisible * canvasFade()
-                                        // The cover zooms towards the canvas while it fades into it.
-                                        val zoom = 1f + 0.10f * zoomProgress
-                                        scaleX = zoom
-                                        scaleY = zoom
-                                        this.alpha = (1f - zoomProgress).coerceIn(0f, 1f)
                                         compositingStrategy = CompositingStrategy.Offscreen
                                     }
                                     .drawWithContent {
@@ -659,60 +643,47 @@ private fun LandscapeFullscreenThumbnailBackground(
                     }
                 }
             }
+        }
 
-            if (hasVideo) {
-                val videoWidth = if (canvasTall) minOf(artWidth, containerMaxHeight * 0.92f) else artWidth
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxHeight()
-                            .width(videoWidth)
-                            .align(Alignment.CenterStart)
-                            .graphicsLayer {
-                                val shown = videoVisible * canvasFade()
-                                // ...and the canvas settles in from a slight zoom (zoom-out).
-                                val zoom = 1.10f - 0.10f * shown
-                                scaleX = zoom
-                                scaleY = zoom
-                                this.alpha = shown
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }.drawWithContent {
-                                drawContent()
-                                drawRect(brush = artworkFadeMask, blendMode = BlendMode.DstIn)
-                            },
+        if (hasVideo) {
+            // Single stitched GPU video (left canvas + horizontal reflected progressive bleed right)
+            // matching Portrait Bleed with zero periodic frame sampling or crossfade haze.
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { this.alpha = (videoVisible * canvasFade()).coerceIn(0f, 1f) },
+            ) {
+                if (!isBlurredBackgroundStyle) {
+                    fallbackBackground()
+                }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalCanvasBleedSpec provides bleedSpecProvider,
+                    LocalCanvasLiveSamplingEnabled provides false,
                 ) {
-                    canvasContent?.invoke(Modifier.fillMaxSize()) { frame ->
-                        val now = android.os.SystemClock.uptimeMillis()
-                        if (frame != null && (canvasFrame == null || now - lastFrameAt[0] >= CANVAS_BLUR_REFRESH_MS)) {
-                            lastFrameAt[0] = now
-                            canvasFrame = frame.liftedForBlur()
-                        }
-                    }
+                    canvasContent(Modifier.fillMaxSize(), null)
                 }
             }
         }
+
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.16f))
                 .background(
                     Brush.horizontalGradient(
                         colorStops =
                             arrayOf(
                                 0.0f to Color.Transparent,
-                                0.42f to Color.Transparent,
-                                0.62f to Color.Black.copy(alpha = 0.22f),
-                                0.82f to Color.Black.copy(alpha = 0.42f),
-                                1.0f to Color.Black.copy(alpha = 0.56f),
+                                0.44f to Color.Transparent,
+                                0.64f to Color.Black.copy(alpha = 0.18f),
+                                0.82f to Color.Black.copy(alpha = 0.34f),
+                                1.0f to Color.Black.copy(alpha = 0.48f),
                             ),
                     ),
                 ),
         )
     }
 }
-
-/** How often the blur behind a canvas takes a fresh frame of the video. */
-private const val CANVAS_BLUR_REFRESH_MS = 1500L
 
 // Decoded artwork, so cross-fading children and returning to a song never start from nothing.
 private val loadedArtworkCache = LinkedHashMap<Uri, ImageBitmap>()
