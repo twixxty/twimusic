@@ -1948,20 +1948,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             chunkLength: Long? = DEFAULT_CHUNK_LENGTH,
             findMediaItem: suspend (videoId: String) -> MediaItem? = { null },
             uriCache: UriCache<String, Long?> = UriCache()
-        ): DataSource.Factory = ResolvingDataSource.Factory(
-            ConditionalCacheDataSourceFactory(
-                cacheDataSourceFactory = cache.readOnlyWhen { PlayerPreferences.pauseCache }.asDataSource,
-                upstreamDataSourceFactory = context.defaultDataSource,
-                shouldCache = { !it.isLocal }
-            )
-        ) { dataSpec ->
-            val mediaId = dataSpec.key?.removePrefix("https://youtube.com/watch?v=")
-                ?: error("A key must be set")
-
+        ): DataSource.Factory {
             fun DataSpec.ranged(contentLength: Long?) = contentLength?.let {
                 if (chunkLength == null) return@let null
 
-                val start = dataSpec.uriPositionOffset
+                val start = uriPositionOffset
                 val length = (contentLength - start).coerceAtMost(chunkLength)
                 val rangeText = "$start-${start + length}"
 
@@ -1969,21 +1960,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     .withAdditionalHeaders(mapOf("Range" to "bytes=$rangeText"))
             } ?: this
 
-            if (
-                dataSpec.isLocal || (
-                    chunkLength != null && cache.isCached(
-                        /* key = */
-                        mediaId,
-                        /* position = */
-                        dataSpec.position,
-                        /* length = */
-                        chunkLength
-                    )
-                    )
-            ) {
-                dataSpec
-            } else {
-                uriCache[mediaId]?.let { cachedUri ->
+            fun resolveRemoteDataSpec(dataSpec: DataSpec): DataSpec {
+                val mediaId = dataSpec.key?.removePrefix("https://youtube.com/watch?v=")
+                    ?: error("A key must be set")
+
+                return uriCache[mediaId]?.let { cachedUri ->
                     dataSpec
                         .withUri(cachedUri.uri)
                         .ranged(cachedUri.meta)
@@ -2077,6 +2058,40 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         .withUri(uri)
                         .withAdditionalHeaders(playbackData.streamHeaders)
                         .ranged(contentLength)
+                }
+            }
+
+            return ResolvingDataSource.Factory(
+                ConditionalCacheDataSourceFactory(
+                    cacheDataSourceFactory = cache.readOnlyWhen { PlayerPreferences.pauseCache }.asDataSource,
+                    upstreamDataSourceFactory = ResolvingDataSource.Factory(context.defaultDataSource) { upstreamSpec ->
+                        if (!upstreamSpec.isLocal && upstreamSpec.uri.scheme.isNullOrEmpty()) {
+                            resolveRemoteDataSpec(upstreamSpec)
+                        } else {
+                            upstreamSpec
+                        }
+                    },
+                    shouldCache = { !it.isLocal }
+                )
+            ) { dataSpec ->
+                val mediaId = dataSpec.key?.removePrefix("https://youtube.com/watch?v=")
+                    ?: error("A key must be set")
+
+                if (
+                    dataSpec.isLocal || (
+                        chunkLength != null && cache.isCached(
+                            /* key = */
+                            mediaId,
+                            /* position = */
+                            dataSpec.position,
+                            /* length = */
+                            chunkLength
+                        )
+                        )
+                ) {
+                    dataSpec
+                } else {
+                    resolveRemoteDataSpec(dataSpec)
                 }
             }
         }.handleUnknownErrors {
