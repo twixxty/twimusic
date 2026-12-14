@@ -65,6 +65,7 @@ internal class CanvasBleedGlRenderer(
     @Volatile private var blurStartFraction = 0.68f
     @Volatile private var toneStartFraction = 0.90f
     @Volatile private var grainAlpha = 0.0117f
+    @Volatile private var horizontalBleed = false
 
     private var videoTexId = 0
     private var videoSurfaceTexture: SurfaceTexture? = null
@@ -103,9 +104,10 @@ internal class CanvasBleedGlRenderer(
         blurStart: Float,
         toneStart: Float,
         grain: Float = 0.0117f,
+        horizontal: Boolean = false,
     ) {
         val safeAspect = videoAspectRatio.coerceIn(0.2f, 4f)
-        val safeSeam = seam.coerceIn(0.35f, 1f)
+        val safeSeam = seam.coerceIn(0.30f, 1f)
         val safeBlurStart = blurStart.coerceIn(0.40f, 1f)
         val safeToneStart = toneStart.coerceIn(0.60f, 1.5f)
         val changed =
@@ -113,12 +115,14 @@ internal class CanvasBleedGlRenderer(
                 kotlin.math.abs(seamFraction - safeSeam) > 0.002f ||
                 kotlin.math.abs(blurStartFraction - safeBlurStart) > 0.002f ||
                 kotlin.math.abs(toneStartFraction - safeToneStart) > 0.002f ||
-                kotlin.math.abs(grainAlpha - grain) > 0.0005f
+                kotlin.math.abs(grainAlpha - grain) > 0.0005f ||
+                horizontalBleed != horizontal
         videoAspect = safeAspect
         seamFraction = safeSeam
         blurStartFraction = safeBlurStart
         toneStartFraction = safeToneStart
         grainAlpha = grain
+        horizontalBleed = horizontal
         if (changed && hasFrame && !released) {
             glHandler?.post {
                 if (!released && hasFrame) drawCurrentFrame(updateTexImage = false)
@@ -239,13 +243,16 @@ internal class CanvasBleedGlRenderer(
     }
 
     private fun allocatePyramid(vw: Int, vh: Int) {
-        val w0 = (vw / 3).coerceIn(180, 420)
-        val h0 = (vh / 3).coerceIn(320, 900)
+        val isWide = vw > vh
+        val w0 = if (isWide) (vw / 3).coerceIn(320, 900) else (vw / 3).coerceIn(180, 420)
+        val h0 = if (isWide) (vh / 3).coerceIn(180, 420) else (vh / 3).coerceIn(320, 900)
+        val minW = if (isWide) 72 else 36
+        val minH = if (isWide) 36 else 72
         ensureFbo(baseFbo, w0, h0)
         for (level in 0 until 4) {
             val div = 1 shl level
-            val lw = (w0 / div).coerceAtLeast(36)
-            val lh = (h0 / div).coerceAtLeast(72)
+            val lw = (w0 / div).coerceAtLeast(minW)
+            val lh = (h0 / div).coerceAtLeast(minH)
             ensureFbo(blurFbos[level], lw, lh)
             ensureFbo(blurTmpFbos[level], lw, lh)
         }
@@ -307,10 +314,11 @@ internal class CanvasBleedGlRenderer(
         val viewAspect = vw.toFloat() / vh.toFloat()
         val seam = seamFraction
         val bleedActive = seam < 0.995f
+        val horizontal = if (horizontalBleed) 1f else 0f
 
         if (bleedActive) {
             if (baseFbo.fbo == 0) allocatePyramid(vw, vh)
-            // 1. Stitch OES video (0..seam) + reflected bottom-18% strip (seam..1.0) into baseFbo.
+            // 1. Stitch OES video (0..seam) + reflected 18% bleed strip (seam..1.0) into baseFbo.
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, baseFbo.fbo)
             GLES20.glViewport(0, 0, baseFbo.width, baseFbo.height)
             GLES20.glUseProgram(stitchProgram)
@@ -321,6 +329,7 @@ internal class CanvasBleedGlRenderer(
             GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uVideoAspect"), videoAspect)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uViewAspect"), viewAspect)
             GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uSeam"), seam)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uHorizontal"), horizontal)
             drawQuad(stitchProgram)
 
             // 2. Multi-pass separable 9-tap (5-fetch bilinear) Gaussian pyramid (~14px -> 38px -> 115px -> 225px equiv).
@@ -381,6 +390,7 @@ internal class CanvasBleedGlRenderer(
         GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uBlurStart"), blurStartFraction)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uToneStart"), toneStartFraction)
         GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uGrainAlpha"), grainAlpha)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uHorizontal"), horizontal)
         drawQuad(screenProgram)
 
         EGL14.eglSwapBuffers(eglDisplay, eglSurface)
@@ -510,23 +520,42 @@ uniform mat4 uTexMatrix;
 uniform float uVideoAspect;
 uniform float uViewAspect;
 uniform float uSeam;
+uniform float uHorizontal;
 
 void main() {
-    float topY = 1.0 - vUv.y;
-    float localTopY;
-    if (topY <= uSeam) {
-        localTopY = topY / max(uSeam, 0.001);
+    vec2 cropUv;
+    if (uHorizontal > 0.5) {
+        float localX;
+        if (vUv.x <= uSeam) {
+            localX = vUv.x / max(uSeam, 0.001);
+        } else {
+            float rt = (vUv.x - uSeam) / max(1.0 - uSeam, 0.001);
+            localX = 1.0 - 0.18 * clamp(rt, 0.0, 1.0);
+        }
+        float boxAspect = uViewAspect * max(uSeam, 0.001);
+        float sx = min(1.0, boxAspect / max(uVideoAspect, 0.001));
+        float sy = min(1.0, uVideoAspect / max(boxAspect, 0.001));
+        cropUv = vec2(
+            0.5 + (localX - 0.5) * sx,
+            0.5 + (vUv.y - 0.5) * sy
+        );
     } else {
-        float rt = (topY - uSeam) / max(1.0 - uSeam, 0.001);
-        localTopY = 1.0 - 0.18 * clamp(rt, 0.0, 1.0);
+        float topY = 1.0 - vUv.y;
+        float localTopY;
+        if (topY <= uSeam) {
+            localTopY = topY / max(uSeam, 0.001);
+        } else {
+            float rt = (topY - uSeam) / max(1.0 - uSeam, 0.001);
+            localTopY = 1.0 - 0.18 * clamp(rt, 0.0, 1.0);
+        }
+        float boxAspect = uViewAspect / max(uSeam, 0.001);
+        float sx = min(1.0, boxAspect / max(uVideoAspect, 0.001));
+        float sy = min(1.0, uVideoAspect / max(boxAspect, 0.001));
+        cropUv = vec2(
+            0.5 + (vUv.x - 0.5) * sx,
+            0.5 + ((1.0 - localTopY) - 0.5) * sy
+        );
     }
-    float boxAspect = uViewAspect / max(uSeam, 0.001);
-    float sx = min(1.0, boxAspect / max(uVideoAspect, 0.001));
-    float sy = min(1.0, uVideoAspect / max(boxAspect, 0.001));
-    vec2 cropUv = vec2(
-        0.5 + (vUv.x - 0.5) * sx,
-        0.5 + ((1.0 - localTopY) - 0.5) * sy
-    );
     vec2 mapped = (uTexMatrix * vec4(cropUv, 0.0, 1.0)).xy;
     gl_FragColor = vec4(texture2D(uVideoTex, mapped).rgb, 1.0);
 }
@@ -566,6 +595,7 @@ uniform float uSeam;
 uniform float uBlurStart;
 uniform float uToneStart;
 uniform float uGrainAlpha;
+uniform float uHorizontal;
 
 vec3 rgbToHsl(vec3 c) {
     float hi = max(max(c.r, c.g), c.b);
@@ -603,10 +633,14 @@ vec3 hslToRgb(vec3 hsl) {
 }
 
 vec3 extractBleedTone() {
-    vec3 s0 = texture2D(uBlur3, vec2(0.28, 0.72)).rgb;
-    vec3 s1 = texture2D(uBlur3, vec2(0.72, 0.72)).rgb;
-    vec3 s2 = texture2D(uBlur3, vec2(0.32, 0.54)).rgb;
-    vec3 s3 = texture2D(uBlur3, vec2(0.68, 0.54)).rgb;
+    vec2 p0 = uHorizontal > 0.5 ? vec2(0.48 * uSeam, 0.28) : vec2(0.28, 0.72);
+    vec2 p1 = uHorizontal > 0.5 ? vec2(0.48 * uSeam, 0.72) : vec2(0.72, 0.72);
+    vec2 p2 = uHorizontal > 0.5 ? vec2(0.78 * uSeam, 0.32) : vec2(0.32, 0.54);
+    vec2 p3 = uHorizontal > 0.5 ? vec2(0.78 * uSeam, 0.68) : vec2(0.68, 0.54);
+    vec3 s0 = texture2D(uBlur3, p0).rgb;
+    vec3 s1 = texture2D(uBlur3, p1).rgb;
+    vec3 s2 = texture2D(uBlur3, p2).rgb;
+    vec3 s3 = texture2D(uBlur3, p3).rgb;
     vec3 lumW = vec3(0.299, 0.587, 0.114);
     float w0 = 1.0 - abs(dot(s0, lumW) - 0.28);
     float w1 = 1.0 - abs(dot(s1, lumW) - 0.28);
@@ -621,7 +655,6 @@ vec3 extractBleedTone() {
 }
 
 void main() {
-    float topY = 1.0 - vUv.y;
     if (uSeam >= 0.995) {
         float sx = min(1.0, uViewAspect / max(uVideoAspect, 0.001));
         float sy = min(1.0, uVideoAspect / max(uViewAspect, 0.001));
@@ -631,7 +664,8 @@ void main() {
         return;
     }
 
-    float normArt = topY / max(uSeam, 0.001);
+    float axisPos = uHorizontal > 0.5 ? vUv.x : (1.0 - vUv.y);
+    float normArt = axisPos / max(uSeam, 0.001);
     float maxNorm = 1.0 / max(uSeam, 0.001);
     float blurSpan = min(0.85, max(0.32, maxNorm - uBlurStart));
     float u = clamp((normArt - uBlurStart) / blurSpan, 0.0, 1.0);
@@ -639,14 +673,26 @@ void main() {
 
     vec3 rgb;
     if (b < 0.08) {
-        float boxAspect = uViewAspect / max(uSeam, 0.001);
-        float sx = min(1.0, boxAspect / max(uVideoAspect, 0.001));
-        float sy = min(1.0, uVideoAspect / max(boxAspect, 0.001));
-        float localTopY = topY / max(uSeam, 0.001);
-        vec2 cropUv = vec2(
-            0.5 + (vUv.x - 0.5) * sx,
-            0.5 + ((1.0 - localTopY) - 0.5) * sy
-        );
+        vec2 cropUv;
+        if (uHorizontal > 0.5) {
+            float boxAspect = uViewAspect * max(uSeam, 0.001);
+            float sx = min(1.0, boxAspect / max(uVideoAspect, 0.001));
+            float sy = min(1.0, uVideoAspect / max(boxAspect, 0.001));
+            float localX = axisPos / max(uSeam, 0.001);
+            cropUv = vec2(
+                0.5 + (localX - 0.5) * sx,
+                0.5 + (vUv.y - 0.5) * sy
+            );
+        } else {
+            float boxAspect = uViewAspect / max(uSeam, 0.001);
+            float sx = min(1.0, boxAspect / max(uVideoAspect, 0.001));
+            float sy = min(1.0, uVideoAspect / max(boxAspect, 0.001));
+            float localTopY = axisPos / max(uSeam, 0.001);
+            cropUv = vec2(
+                0.5 + (vUv.x - 0.5) * sx,
+                0.5 + ((1.0 - localTopY) - 0.5) * sy
+            );
+        }
         vec2 mapped = (uTexMatrix * vec4(cropUv, 0.0, 1.0)).xy;
         vec3 sharp = texture2D(uVideoTex, mapped).rgb;
         if (b <= 0.0001) {

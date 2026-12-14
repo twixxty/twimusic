@@ -78,6 +78,7 @@ internal data class CanvasBleedSpec(
     val toneStartFraction: Float = 0.90f,
     val grainAlpha: Float = 0.0117f,
     val forcedVideoAspect: Float = 0f,
+    val horizontal: Boolean = false,
 )
 
 internal val LocalCanvasBleedSpec = androidx.compose.runtime.compositionLocalOf<(() -> CanvasBleedSpec)?> { null }
@@ -398,6 +399,7 @@ fun BackgroundVideoView(
                                 blurStart = spec.blurStartFraction,
                                 toneStart = spec.toneStartFraction,
                                 grain = spec.grainAlpha,
+                                horizontal = spec.horizontal,
                             )
                         }
                         drawContent()
