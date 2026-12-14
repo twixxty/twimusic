@@ -313,7 +313,7 @@ inline fun NavigationRail(
                             .combinedClickable(
                                 onClick = { listenTogetherRoute.global() },
                                 onLongClick = {
-                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 7
+                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 8
                                     settingsRoute.global()
                                 }
                             )
@@ -345,7 +345,7 @@ inline fun NavigationRail(
                                         !app.vitune.android.preferences.DataPreferences.incognitoMode
                                 },
                                 onLongClick = {
-                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 4
+                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
                                     settingsRoute.global()
                                 }
                             )
@@ -373,7 +373,7 @@ inline fun NavigationRail(
                                     DiscordPreferences.enabled = !DiscordPreferences.enabled
                                 },
                                 onLongClick = {
-                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 8
+                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 9
                                     settingsRoute.global()
                                 }
                             )

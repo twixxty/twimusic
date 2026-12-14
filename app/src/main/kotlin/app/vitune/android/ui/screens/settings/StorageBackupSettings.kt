@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,12 +17,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,29 +32,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import app.vitune.android.Database
+import androidx.media3.common.util.UnstableApi
+import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.R
 import app.vitune.android.preferences.DataPreferences
-import app.vitune.android.query
+import app.vitune.android.preferences.PlayerPreferences
 import app.vitune.android.service.PlayerService
-import app.vitune.android.transaction
 import app.vitune.android.ui.components.themed.DefaultDialog
 import app.vitune.android.ui.components.themed.DialogTextButton
+import app.vitune.android.ui.components.themed.LinearProgressIndicator
+import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.ui.theme.LocalIsExpressiveCards
-import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.android.utils.toast
+import app.vitune.core.data.enums.ExoPlayerDiskCacheSize
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.utils.roundedShape
+import coil3.imageLoader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -59,17 +65,14 @@ import java.util.Locale
 import kotlin.system.exitProcess
 
 @SuppressLint("RestrictedApi")
+@OptIn(UnstableApi::class)
 @Route
 @Composable
-fun DatabaseSettings() = with(DataPreferences) {
+fun StorageBackupSettings() = with(DataPreferences) {
     val context = LocalContext.current
+    val binder = LocalPlayerServiceBinder.current
     val coroutineScope = rememberCoroutineScope()
-
-    val eventsCount by remember { Database.eventsCount().distinctUntilChanged() }
-        .collectAsState(initial = 0)
-
-    val blacklistLength by remember { Database.blacklistLength().distinctUntilChanged() }
-        .collectAsState(initial = 0)
+    val imageCache = remember(context) { context.imageLoader.diskCache }
 
     var pendingBackupSections by remember { mutableStateOf<Set<BackupSection>?>(null) }
     var showBackupDialog by remember { mutableStateOf(false) }
@@ -170,111 +173,120 @@ fun DatabaseSettings() = with(DataPreferences) {
         )
     }
 
-    SettingsCategoryScreen(title = stringResource(R.string.database)) {
-        SettingsGroup(title = stringResource(R.string.cleanup)) {
-            SwitchSettingsEntry(
-                title = stringResource(R.string.incognito_mode),
-                text = stringResource(R.string.incognito_mode_description),
-                isChecked = incognitoMode,
-                onCheckedChange = {
-                    incognitoAutoActivated = false
-                    incognitoMode = it
-                }
-            )
+    SettingsCategoryScreen(title = stringResource(R.string.storage_and_backup)) {
+        SettingsDescription(text = stringResource(R.string.cache_description))
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.incognito_quick_toggle),
-                text = stringResource(R.string.incognito_quick_toggle_description),
-                isChecked = showIncognitoQuickToggle,
-                onCheckedChange = { showIncognitoQuickToggle = it }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.incognito_disable_rpc),
-                text = stringResource(R.string.incognito_disable_rpc_description),
-                isChecked = incognitoDisableRpc,
-                onCheckedChange = { incognitoDisableRpc = it }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.incognito_monochrome_palette),
-                text = stringResource(R.string.incognito_monochrome_palette_description),
-                isChecked = incognitoMonochromePalette,
-                onCheckedChange = { incognitoMonochromePalette = it }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.pause_playback_history),
-                text = stringResource(R.string.pause_playback_history_description),
-                isChecked = pauseHistory,
-                onCheckedChange = { pauseHistory = !pauseHistory }
-            )
-
-            AnimatedVisibility(visible = pauseHistory) {
-                SettingsDescription(
-                    text = stringResource(R.string.pause_playback_history_warning),
-                    important = true
-                )
+        var imageCacheSize by remember(imageCache) { mutableLongStateOf(imageCache?.size ?: 0L) }
+        imageCache?.let { diskCache ->
+            val formattedSize = remember(imageCacheSize) {
+                Formatter.formatShortFileSize(context, imageCacheSize)
+            }
+            val sizePercentage = remember(imageCacheSize, coilDiskCacheMaxSize) {
+                imageCacheSize.toFloat() / coilDiskCacheMaxSize.bytes.coerceAtLeast(1)
             }
 
-            AnimatedVisibility(visible = !(pauseHistory && eventsCount == 0)) {
-                SettingsEntry(
-                    title = stringResource(R.string.reset_quick_picks),
-                    text = if (eventsCount > 0) pluralStringResource(
-                        R.plurals.format_reset_quick_picks_amount,
-                        eventsCount,
-                        eventsCount
-                    )
-                    else stringResource(R.string.quick_picks_empty),
-                    onClick = { query(Database::clearEvents) },
-                    isEnabled = eventsCount > 0
-                )
-            }
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.pause_playback_time),
-                text = stringResource(
-                    R.string.format_pause_playback_time_description,
-                    topListLength
+            SettingsGroup(
+                title = stringResource(R.string.image_cache),
+                description = stringResource(
+                    R.string.format_cache_space_used_percentage,
+                    formattedSize,
+                    (sizePercentage * 100).toInt()
                 ),
-                isChecked = pausePlaytime,
-                onCheckedChange = { pausePlaytime = !pausePlaytime }
-            )
-
-            SettingsEntry(
-                title = stringResource(R.string.reset_blacklist),
-                text = if (blacklistLength > 0) pluralStringResource(
-                    R.plurals.format_reset_blacklist_description,
-                    blacklistLength,
-                    blacklistLength
-                ) else stringResource(R.string.blacklist_empty),
-                isEnabled = blacklistLength > 0,
-                onClick = {
-                    transaction {
-                        Database.resetBlacklist()
-                    }
+                trailingContent = {
+                    SecondaryTextButton(
+                        text = stringResource(R.string.clear),
+                        onClick = {
+                            diskCache.clear()
+                            imageCacheSize = 0L
+                        },
+                        modifier = Modifier.padding(end = 12.dp)
+                    )
                 }
-            )
+            ) {
+                LinearProgressIndicator(
+                    progress = sizePercentage,
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                        .padding(start = 32.dp, end = 16.dp)
+                )
+                EnumValueSelectorSettingsEntry(
+                    title = stringResource(R.string.max_size),
+                    selectedValue = coilDiskCacheMaxSize,
+                    onValueSelect = { coilDiskCacheMaxSize = it }
+                )
+            }
         }
+
+        binder?.cache?.let { cache ->
+            val diskCacheSize by remember { derivedStateOf { cache.cacheSpace } }
+            val formattedSize = remember(diskCacheSize) {
+                Formatter.formatShortFileSize(context, diskCacheSize)
+            }
+            val sizePercentage = remember(diskCacheSize, exoPlayerDiskCacheMaxSize) {
+                diskCacheSize.toFloat() / exoPlayerDiskCacheMaxSize.bytes.coerceAtLeast(1)
+            }
+
+            SettingsGroup(
+                title = stringResource(R.string.song_cache),
+                description = if (exoPlayerDiskCacheMaxSize == ExoPlayerDiskCacheSize.Unlimited) stringResource(
+                    R.string.format_cache_space_used,
+                    formattedSize
+                )
+                else stringResource(
+                    R.string.format_cache_space_used_percentage,
+                    formattedSize,
+                    (sizePercentage * 100).toInt()
+                )
+            ) {
+                AnimatedVisibility(visible = exoPlayerDiskCacheMaxSize != ExoPlayerDiskCacheSize.Unlimited) {
+                    LinearProgressIndicator(
+                        progress = sizePercentage,
+                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp)
+                            .padding(start = 32.dp, end = 16.dp)
+                    )
+                }
+                EnumValueSelectorSettingsEntry(
+                    title = stringResource(R.string.max_size),
+                    selectedValue = exoPlayerDiskCacheMaxSize,
+                    onValueSelect = { exoPlayerDiskCacheMaxSize = it }
+                )
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.pause_song_cache),
+                    text = stringResource(R.string.pause_song_cache_description),
+                    isChecked = PlayerPreferences.pauseCache,
+                    onCheckedChange = { PlayerPreferences.pauseCache = it }
+                )
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.pre_cache_artwork),
+                    text = stringResource(R.string.pre_cache_artwork_description),
+                    isChecked = preCacheArtwork,
+                    onCheckedChange = { preCacheArtwork = it }
+                )
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.pre_cache_lyrics),
+                    text = stringResource(R.string.pre_cache_lyrics_description),
+                    isChecked = preCacheLyrics,
+                    onCheckedChange = { preCacheLyrics = it }
+                )
+            }
+        }
+
         SettingsGroup(
-            title = stringResource(R.string.backup),
+            title = stringResource(R.string.backup_and_restore),
             description = stringResource(R.string.backup_description)
         ) {
-            val errorMsg = stringResource(R.string.no_file_chooser_installed)
-
             SettingsEntry(
                 title = stringResource(R.string.backup),
                 text = stringResource(R.string.backup_action_description),
                 onClick = { showBackupDialog = true }
             )
-        }
-        SettingsGroup(
-            title = stringResource(R.string.restore),
-            description = stringResource(R.string.restore_warning),
-            important = true
-        ) {
-            val errorMsg = stringResource(R.string.no_file_chooser_installed)
 
+            val errorMsg = stringResource(R.string.no_file_chooser_installed)
             SettingsEntry(
                 title = stringResource(R.string.restore),
                 text = stringResource(R.string.restore_description),
@@ -284,9 +296,10 @@ fun DatabaseSettings() = with(DataPreferences) {
                             arrayOf(
                                 "application/zip",
                                 "application/x-zip-compressed",
+                                "application/octet-stream",
                                 "application/vnd.sqlite3",
                                 "application/x-sqlite3",
-                                "application/octet-stream"
+                                "*/*"
                             )
                         )
                     } catch (_: ActivityNotFoundException) {
@@ -333,7 +346,7 @@ private fun BackupSectionsDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 360.dp)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .verticalScroll(rememberScrollState())
         ) {
             available.forEach { section ->
                 val isChecked = section in selected

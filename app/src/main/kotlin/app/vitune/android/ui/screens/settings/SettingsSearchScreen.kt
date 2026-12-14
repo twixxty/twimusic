@@ -257,24 +257,24 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "Picture-in-Picture (PiP)",
                 description = "Automatically enter Picture-in-Picture when leaving app while playing",
-                categoryName = "Appearance",
-                tabIndex = 0,
+                categoryName = "Player",
+                tabIndex = 1,
                 onInteract = { AppearancePreferences.autoPip = !AppearancePreferences.autoPip },
                 trailingContent = { Switch(isChecked = AppearancePreferences.autoPip) }
             ),
             SearchSettingEntry(
                 title = "Auto Open Player",
                 description = "Expand full player sheet automatically when starting playback",
-                categoryName = "Appearance",
-                tabIndex = 0,
+                categoryName = "Player",
+                tabIndex = 1,
                 onInteract = { AppearancePreferences.openPlayer = !AppearancePreferences.openPlayer },
                 trailingContent = { Switch(isChecked = AppearancePreferences.openPlayer) }
             ),
             SearchSettingEntry(
                 title = "Canvas & Motion Artwork",
                 description = "Show video canvases and Motion Artwork behind player and cover",
-                categoryName = "Appearance",
-                tabIndex = 0,
+                categoryName = "Player",
+                tabIndex = 1,
                 onInteract = { PlayerPreferences.enableCanvas = !PlayerPreferences.enableCanvas },
                 trailingContent = { Switch(isChecked = PlayerPreferences.enableCanvas) }
             ),
@@ -321,8 +321,8 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "Canvas Display Style",
                 description = "Switch between Cover Art, Wide/Fullscreen, and Bleed",
-                categoryName = "Appearance",
-                tabIndex = 0,
+                categoryName = "Player",
+                tabIndex = 1,
                 onInteract = {
                     val entries = PlayerPreferences.CanvasStyle.entries
                     val nextIndex = (entries.indexOf(PlayerPreferences.canvasStyle) + 1) % entries.size
@@ -353,80 +353,80 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "Persistent Queue",
                 description = "Save queue across app restarts",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.persistentQueue = !PlayerPreferences.persistentQueue },
                 trailingContent = { Switch(isChecked = PlayerPreferences.persistentQueue) }
             ),
             SearchSettingEntry(
                 title = "Resume playback when device connected",
                 description = "Resume audio when Bluetooth headphones or speaker connects",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.resumePlaybackWhenDeviceConnected = !PlayerPreferences.resumePlaybackWhenDeviceConnected },
                 trailingContent = { Switch(isChecked = PlayerPreferences.resumePlaybackWhenDeviceConnected) }
             ),
             SearchSettingEntry(
                 title = "Stop when closed",
                 description = "Terminate playback service when task is swiped away from Recents",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.stopWhenClosed = !PlayerPreferences.stopWhenClosed },
                 trailingContent = { Switch(isChecked = PlayerPreferences.stopWhenClosed) }
             ),
             SearchSettingEntry(
                 title = "Stop on minimum volume",
                 description = "Automatically pause playback when volume reaches zero",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.stopOnMinimumVolume = !PlayerPreferences.stopOnMinimumVolume },
                 trailingContent = { Switch(isChecked = PlayerPreferences.stopOnMinimumVolume) }
             ),
             SearchSettingEntry(
                 title = "Skip silence",
                 description = "Skip silent parts of audio tracks automatically",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.skipSilence = !PlayerPreferences.skipSilence },
                 trailingContent = { Switch(isChecked = PlayerPreferences.skipSilence) }
             ),
             SearchSettingEntry(
                 title = "Volume Normalization",
                 description = "Maintain consistent volume levels across different songs",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.volumeNormalization = !PlayerPreferences.volumeNormalization },
                 trailingContent = { Switch(isChecked = PlayerPreferences.volumeNormalization) }
             ),
             SearchSettingEntry(
                 title = "Crossfade",
                 description = "Smoothly fade out the current song while fading in the next song in queue",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.crossfadeEnabled = !PlayerPreferences.crossfadeEnabled },
                 trailingContent = { Switch(isChecked = PlayerPreferences.crossfadeEnabled) }
             ),
             SearchSettingEntry(
                 title = "Gapless same-album playback",
                 description = "Skip crossfade between consecutive tracks from the same album",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.crossfadeGapless = !PlayerPreferences.crossfadeGapless },
                 trailingContent = { Switch(isChecked = PlayerPreferences.crossfadeGapless) }
             ),
             SearchSettingEntry(
                 title = "Bass Boost",
                 description = "Amplify lower audio frequencies for deeper bass",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.bassBoost = !PlayerPreferences.bassBoost },
                 trailingContent = { Switch(isChecked = PlayerPreferences.bassBoost) }
             ),
             SearchSettingEntry(
                 title = "Audio Focus",
                 description = "Manage playback interruptions from notifications and other apps",
-                categoryName = "Player",
-                tabIndex = 1,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.handleAudioFocus = !PlayerPreferences.handleAudioFocus },
                 trailingContent = { Switch(isChecked = PlayerPreferences.handleAudioFocus) }
             ),
@@ -538,7 +538,7 @@ fun SettingsSearchScreen(
                 title = "Synchronized Lyrics",
                 description = "Show time-synced lyrics with line-by-line animations",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.isShowingSynchronizedLyrics = !PlayerPreferences.isShowingSynchronizedLyrics },
                 trailingContent = { Switch(isChecked = PlayerPreferences.isShowingSynchronizedLyrics) }
             ),
@@ -546,7 +546,7 @@ fun SettingsSearchScreen(
                 title = "Preload upcoming lyrics",
                 description = "Number of upcoming songs in the queue to preload lyrics for",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = {
                     LyricsPreferences.lyricsPreloadCount = (LyricsPreferences.lyricsPreloadCount + 1) % 11
                 },
@@ -561,7 +561,7 @@ fun SettingsSearchScreen(
                 title = "Preload lyrics on Wi-Fi only",
                 description = "Only preload upcoming queue lyrics when connected to Wi-Fi",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { LyricsPreferences.lyricsPreloadWifiOnly = !LyricsPreferences.lyricsPreloadWifiOnly },
                 trailingContent = { Switch(isChecked = LyricsPreferences.lyricsPreloadWifiOnly) }
             ),
@@ -569,7 +569,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics Text Alignment",
                 description = "Align lyrics text to Left, Center, or Right (works with Apple Music)",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = {
                     val positions = PlayerPreferences.LyricsTextPosition.entries
                     val next = (PlayerPreferences.lyricsTextPosition.ordinal + 1) % positions.size
@@ -594,7 +594,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics Line Blur Effect",
                 description = "Blur inactive lyrics lines to emphasize current vocal line",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsLineBlur = !PlayerPreferences.lyricsLineBlur },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsLineBlur) }
             ),
@@ -602,7 +602,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics Shine Effect",
                 description = "Sweep shimmering light across active lyrics line",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsShine = !PlayerPreferences.lyricsShine },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsShine) }
             ),
@@ -610,7 +610,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics Fade Animation",
                 description = "Smooth opacity fade on upcoming and passed lines",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsFade = !PlayerPreferences.lyricsFade },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsFade) }
             ),
@@ -618,7 +618,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics Line in Player",
                 description = "Current lyric line, word by word, above the song title",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsPlayerLine = !PlayerPreferences.lyricsPlayerLine },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsPlayerLine) }
             ),
@@ -626,7 +626,7 @@ fun SettingsSearchScreen(
                 title = "Blur Finished Line in Player",
                 description = "Blur and dim the line that just ended; off = plain fade",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsPlayerLineBlur = !PlayerPreferences.lyricsPlayerLineBlur },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsPlayerLineBlur) }
             ),
@@ -634,7 +634,7 @@ fun SettingsSearchScreen(
                 title = "Romanized Synced Lyrics in Player",
                 description = "Use romanized synced lyrics in the active lyric line when available",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsPlayerLineRomanized = !PlayerPreferences.lyricsPlayerLineRomanized },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsPlayerLineRomanized) }
             ),
@@ -642,7 +642,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics in Miniplayer",
                 description = "Show the active lyric line inside the miniplayer",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsMiniPlayer = !PlayerPreferences.lyricsMiniPlayer },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsMiniPlayer) }
             ),
@@ -650,7 +650,7 @@ fun SettingsSearchScreen(
                 title = "Optimised Blur",
                 description = "Blur once on the CPU instead of a live GPU blur: lyrics page, player lyric line and player background (Android 12+)",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsOptimizedAndroid12 = !PlayerPreferences.lyricsOptimizedAndroid12 },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsOptimizedAndroid12) }
             ),
@@ -658,7 +658,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics Glow Animation",
                 description = "Atmospheric glow behind active lyric syllables",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsGlow = !PlayerPreferences.lyricsGlow },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsGlow) }
             ),
@@ -666,7 +666,7 @@ fun SettingsSearchScreen(
                 title = "Long Word Bounce",
                 description = "Swell and bounce long held words in the player lyrics line",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsBounce = !PlayerPreferences.lyricsBounce },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsBounce) }
             ),
@@ -674,7 +674,7 @@ fun SettingsSearchScreen(
                 title = "Lyrics Bouncy Scroll",
                 description = "Fluid spring physics when auto-scrolling lyrics lines",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsBouncyScroll = !PlayerPreferences.lyricsBouncyScroll },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsBouncyScroll) }
             ),
@@ -682,7 +682,7 @@ fun SettingsSearchScreen(
                 title = "Show Lyric Translations",
                 description = "Display translated text beneath original lyric lines",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsShowTranslation = !PlayerPreferences.lyricsShowTranslation },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsShowTranslation) }
             ),
@@ -690,7 +690,7 @@ fun SettingsSearchScreen(
                 title = "Hide Fullscreen Lyrics Button",
                 description = "Remove the fullscreen expand toggle button on lyrics sheet",
                 categoryName = "Lyrics",
-                tabIndex = 2,
+                tabIndex = 3,
                 onInteract = { PlayerPreferences.hideLyricsFullscreenButton = !PlayerPreferences.hideLyricsFullscreenButton },
                 trailingContent = { Switch(isChecked = PlayerPreferences.hideLyricsFullscreenButton) }
             ),
@@ -699,8 +699,8 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "Pause Caching",
                 description = "Prevent caching new songs and media to disk",
-                categoryName = "Cache",
-                tabIndex = 3,
+                categoryName = "Storage & backup",
+                tabIndex = 5,
                 onInteract = { PlayerPreferences.pauseCache = !PlayerPreferences.pauseCache },
                 trailingContent = { Switch(isChecked = PlayerPreferences.pauseCache) }
             ),
@@ -709,9 +709,9 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "Backup & Restore Database",
                 description = "Export or restore playlists, history, and favorites database",
-                categoryName = "Database",
-                tabIndex = 4,
-                onInteract = { onNavigateToCategory(4) },
+                categoryName = "Storage & backup",
+                tabIndex = 5,
+                onInteract = { onNavigateToCategory(5) },
                 trailingContent = {
                     Image(
                         painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
@@ -726,9 +726,9 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "Account & Piped Sync",
                 description = "Synchronize playlists and library with YouTube or Piped instance",
-                categoryName = "Sync",
-                tabIndex = 5,
-                onInteract = { onNavigateToCategory(5) },
+                categoryName = "Accounts & sync",
+                tabIndex = 7,
+                onInteract = { onNavigateToCategory(7) },
                 trailingContent = {
                     Image(
                         painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
@@ -743,16 +743,16 @@ fun SettingsSearchScreen(
             SearchSettingEntry(
                 title = "SponsorBlock",
                 description = "Skip non-music segments, intros, and sponsor messages",
-                categoryName = "Other",
-                tabIndex = 6,
+                categoryName = "Playback",
+                tabIndex = 2,
                 onInteract = { PlayerPreferences.sponsorBlockEnabled = !PlayerPreferences.sponsorBlockEnabled },
                 trailingContent = { Switch(isChecked = PlayerPreferences.sponsorBlockEnabled) }
             ),
             SearchSettingEntry(
                 title = "Invincibility Mode",
                 description = "Prevent playback stopping on unrecoverable stream errors",
-                categoryName = "Other",
-                tabIndex = 6,
+                categoryName = "System",
+                tabIndex = 10,
                 onInteract = { PlayerPreferences.isInvincibilityEnabled = !PlayerPreferences.isInvincibilityEnabled },
                 trailingContent = { Switch(isChecked = PlayerPreferences.isInvincibilityEnabled) }
             ),
@@ -762,8 +762,8 @@ fun SettingsSearchScreen(
                 title = "Listen Together Group Session",
                 description = "Broadcast and sync music playback with friends in real time",
                 categoryName = "Listen Together",
-                tabIndex = 7,
-                onInteract = { onNavigateToCategory(7) },
+                tabIndex = 8,
+                onInteract = { onNavigateToCategory(8) },
                 trailingContent = {
                     Image(
                         painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
@@ -779,8 +779,8 @@ fun SettingsSearchScreen(
                 title = "Discord Rich Presence",
                 description = "Display currently playing song, album art, and progress on Discord",
                 categoryName = "Discord",
-                tabIndex = 8,
-                onInteract = { onNavigateToCategory(8) },
+                tabIndex = 9,
+                onInteract = { onNavigateToCategory(9) },
                 trailingContent = {
                     Image(
                         painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
@@ -796,8 +796,8 @@ fun SettingsSearchScreen(
                 title = "About & Credits",
                 description = "Application version, contributors, licenses, and GitHub",
                 categoryName = "About",
-                tabIndex = 9,
-                onInteract = { onNavigateToCategory(9) },
+                tabIndex = 11,
+                onInteract = { onNavigateToCategory(11) },
                 trailingContent = {
                     Image(
                         painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
@@ -814,8 +814,10 @@ fun SettingsSearchScreen(
     val context = LocalContext.current
     val searchableSettings = remember(allSettings) {
         val tabNames = mapOf(
-            0 to "Appearance", 1 to "Player", 2 to "Lyrics", 3 to "Cache", 4 to "Database",
-            5 to "Sync", 6 to "Other", 8 to "Discord", 9 to "About"
+            0 to "Appearance", 1 to "Player", 2 to "Playback", 3 to "Lyrics",
+            4 to "Library & search", 5 to "Storage & backup", 6 to "Privacy",
+            7 to "Accounts & sync", 8 to "Listen Together", 9 to "Discord",
+            10 to "System", 11 to "About"
         )
         val indexed = SettingsSearchIndex.mapNotNull { item ->
             val title = context.getString(item.title)

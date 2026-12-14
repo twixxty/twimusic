@@ -83,7 +83,7 @@ val LocalSettingsScrollState = compositionLocalOf<ScrollState?> { null }
 @Route
 @Composable
 fun SettingsScreen() {
-    val scrollStates = List(10) { rememberScrollState() }
+    val scrollStates = List(12) { rememberScrollState() }
     val saveableStateHolder = rememberSaveableStateHolder()
     val [tabIndex, onTabChanged] = rememberSaveable { mutableIntStateOf(0) }
     var isSearchPageOpen by rememberSaveable { mutableStateOf(false) }
@@ -91,7 +91,7 @@ fun SettingsScreen() {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         SettingsNavigation.pendingTabIndex?.let { targetTab ->
             SettingsNavigation.pendingTabIndex = null
-            onTabChanged(targetTab)
+            onTabChanged(targetTab.coerceIn(0, 11))
         }
     }
 
@@ -120,34 +120,38 @@ fun SettingsScreen() {
                         tabColumnContent = {
                             tab(0, R.string.appearance, R.drawable.color_palette, canHide = false)
                             tab(1, R.string.player, R.drawable.play, canHide = false)
-                            tab(2, R.string.lyrics, R.drawable.lyrics, canHide = false)
-                            tab(3, R.string.cache, R.drawable.server, canHide = false)
-                            tab(4, R.string.database, R.drawable.server, canHide = false)
-                            tab(5, R.string.sync, R.drawable.sync, canHide = false)
-                            tab(6, R.string.other, R.drawable.shapes, canHide = false)
-                            tab(7, R.string.listen_together, R.drawable.group, canHide = false)
-                            tab(8, R.string.discord_rich_presence, R.drawable.discord, canHide = false)
-                            tab(9, R.string.about, R.drawable.information, canHide = false)
+                            tab(2, R.string.playback, R.drawable.equalizer, canHide = false)
+                            tab(3, R.string.lyrics, R.drawable.lyrics, canHide = false)
+                            tab(4, R.string.library_and_search, R.drawable.library, canHide = false)
+                            tab(5, R.string.storage_and_backup, R.drawable.server, canHide = false)
+                            tab(6, R.string.privacy, R.drawable.ms_incognito, canHide = false)
+                            tab(7, R.string.accounts_and_sync, R.drawable.sync, canHide = false)
+                            tab(8, R.string.listen_together, R.drawable.group, canHide = false)
+                            tab(9, R.string.discord_rich_presence, R.drawable.discord, canHide = false)
+                            tab(10, R.string.system, R.drawable.settings, canHide = false)
+                            tab(11, R.string.about, R.drawable.information, canHide = false)
                         }
                     ) { currentTabIndex ->
                         saveableStateHolder.SaveableStateProvider(currentTabIndex) {
                             CompositionLocalProvider(
-                                LocalSettingsScrollState provides scrollStates[currentTabIndex.coerceIn(0, 9)]
+                                LocalSettingsScrollState provides scrollStates[currentTabIndex.coerceIn(0, 11)]
                             ) {
                             when (currentTabIndex) {
                                 0 -> AppearanceSettings()
                                 1 -> PlayerSettings()
-                                2 -> LyricsSettings()
-                                3 -> CacheSettings()
-                                4 -> DatabaseSettings()
-                                5 -> SyncSettings()
-                                6 -> OtherSettings()
-                                7 -> app.vitune.android.ui.screens.listentogether.ListenTogetherScreen(
+                                2 -> PlaybackSettings()
+                                3 -> LyricsSettings()
+                                4 -> LibrarySearchSettings()
+                                5 -> StorageBackupSettings()
+                                6 -> PrivacySettings()
+                                7 -> SyncSettings()
+                                8 -> app.vitune.android.ui.screens.listentogether.ListenTogetherScreen(
                                     onBack = pop,
                                     showBackButton = false
                                 )
-                                8 -> RichPresenceSettings()
-                                9 -> About()
+                                9 -> RichPresenceSettings()
+                                10 -> SystemSettings()
+                                11 -> About()
                             }
                             }
                         }
@@ -156,7 +160,7 @@ fun SettingsScreen() {
                     // Same floating buttons as the home page: the search button shrinks while scrolling
                     // down and a "back to top" button appears.
                     FloatingActionsContainerWithScrollToTop(
-                        scrollState = scrollStates[tabIndex.coerceIn(0, 9)],
+                        scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
                         icon = R.drawable.search,
                         onClick = { isSearchPageOpen = true }
                     )

@@ -264,8 +264,8 @@ fun SyncSettings(
         }
     )
 
-    SettingsCategoryScreen(title = stringResource(R.string.sync)) {
-        SettingsDescription(text = stringResource(R.string.sync_description))
+    SettingsCategoryScreen(title = stringResource(R.string.accounts_and_sync)) {
+        SettingsDescription(text = stringResource(R.string.accounts_and_sync_description))
 
         AccountSettings(
             onNavigateToLogin = { isSwitching ->

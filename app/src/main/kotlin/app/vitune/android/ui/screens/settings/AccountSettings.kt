@@ -356,13 +356,6 @@ fun AccountSettings(
                     YouTube.useLoginForBrowse = it
                 }
             )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.report_history),
-                text = stringResource(R.string.report_history_description),
-                isChecked = AccountPreferences.reportHistory,
-                onCheckedChange = { AccountPreferences.reportHistory = it }
-            )
         } else {
             val cardShape = RoundedCornerShape(if (isExpressive) 24.dp else 12.dp)
             val cardBackground = if (isExpressive) colorPalette.background1 else colorPalette.surface
