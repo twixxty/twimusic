@@ -78,6 +78,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsPlayerLineAlignment by enum(LyricsLineAlignment.Center)
     var floatingMiniPlayer by boolean(true)
     var miniPlayerCornerRadius by int(18)
+    var miniPlayerCornerRadiusCustomized by boolean(false)
     var playerCornerRadius by float(-1f)
     var miniPlayerBounce by boolean(true)
     var miniPlayerBounceIntensity by float(1f)
