@@ -280,7 +280,7 @@ fun Player(
         val title = LyricsUtils.cleanTitleForSearch(rawTitle).ifBlank { rawTitle }
         val rawArtist = item.mediaMetadata.artist?.toString() ?: ""
         val artist = rawArtist.replace(Regex("(?i)\\s*-\\s*topic$"), "").trim()
-        val album = item.mediaMetadata.albumTitle?.toString() ?: ""
+        val rawAlbum = item.mediaMetadata.albumTitle?.toString()?.trim().orEmpty()
 
         // Sources are tried one after another in the user's priority order; the first that has
         // something wins, the rest are never asked.
@@ -288,6 +288,9 @@ fun Player(
             .filter { PlayerPreferences.isCanvasSourceEnabled(it) }
 
         withContext(Dispatchers.IO) {
+            val album = rawAlbum.ifBlank {
+                runCatching { Database.songAlbumTitle(currentId) }.getOrNull().orEmpty()
+            }
             for (source in sources) {
                 when (source) {
                     CanvasSource.AppleMusic -> {
