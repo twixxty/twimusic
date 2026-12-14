@@ -96,12 +96,16 @@ class CoverHeroState {
         val sizeChanged = root?.size != coordinates.size
         val replaced = root !== coordinates
         root = coordinates
-        if (replaced || sizeChanged) {
-            // A new root (e.g. the player was rebuilt): the slot rects taken against the old one
-            // are stale, which left the cover stuck in the top-left corner until lyrics toggled.
-            lastCoverRect = boundsOf(cover) ?: lastCoverRect
-            lastCanvasRect = boundsOf(canvas) ?: lastCanvasRect
-            lastHeaderRect = boundsOf(header) ?: lastHeaderRect
+        val newCover = boundsOf(cover)
+        val newCanvas = boundsOf(canvas)
+        val newHeader = boundsOf(header)
+        val rectsChanged = (newCover != null && newCover != lastCoverRect) ||
+            (newCanvas != null && newCanvas != lastCanvasRect) ||
+            (newHeader != null && newHeader != lastHeaderRect)
+        if (newCover != null) lastCoverRect = newCover
+        if (newCanvas != null) lastCanvasRect = newCanvas
+        if (newHeader != null) lastHeaderRect = newHeader
+        if (replaced || sizeChanged || rectsChanged) {
             layoutTick++
         }
     }
