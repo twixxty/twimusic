@@ -495,6 +495,10 @@
     <string name="lyrics_line_sync_line">Line synced</string>
     <string name="mini_player_corner_radius">Miniplayer corner radius</string>
     <string name="mini_player_corner_radius_description">The cover rounds along with it</string>
+    <string name="player_corner_radius">Player corner radius</string>
+    <string name="player_corner_radius_calibrated">Calibrated (%1$d dp)</string>
+    <string name="player_corner_radius_calibrated_auto">Calibrated (auto: %1$d dp)</string>
+    <string name="player_corner_radius_requires_calibration">Requires calibration</string>
     <string name="lyrics_player_line_blur">Blur finished line in player</string>
     <string name="lyrics_player_line_blur_description">Blur and dim the line that just ended. Turn off to simply fade it out instead</string>
     <string name="lyrics_player_line_romanized">Romanized synced lyrics in player</string>

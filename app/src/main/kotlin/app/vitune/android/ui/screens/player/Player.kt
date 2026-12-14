@@ -1367,8 +1367,18 @@ fun Player(
         val morphBottomPx = with(morphDensity) {
             (horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin).toPx()
         }
+        val deviceCornerRadiusDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()
+        val resolvedPlayerCornerRadius = when {
+            PlayerPreferences.playerCornerRadius >= 0f -> PlayerPreferences.playerCornerRadius.dp
+            deviceCornerRadiusDp != null -> deviceCornerRadiusDp.dp
+            else -> 12.dp
+        }
+        val effectivePlayerShape = RoundedCornerShape(
+            topStart = resolvedPlayerCornerRadius,
+            topEnd = resolvedPlayerCornerRadius
+        )
         val morphCardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() }
-        val morphTopRadiusPx = shape.topStart.toPx(Size.Zero, morphDensity)
+        val morphTopRadiusPx = effectivePlayerShape.topStart.toPx(Size.Zero, morphDensity)
         val morphFromBottom = !sheetSlides
         val revealBlurWanted = miniTransition == PlayerPreferences.MiniPlayerTransition.Reveal &&
             PlayerPreferences.miniPlayerRevealBlur && !isTelevision
@@ -2356,7 +2366,7 @@ fun Player(
                             0f
                         }
                     },
-                    shape = if (isTelevision) RoundedCornerShape(0.dp) else shape,
+                    shape = if (isTelevision) RoundedCornerShape(0.dp) else effectivePlayerShape,
                     windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
                 )
             }
@@ -2598,7 +2608,7 @@ private data class FloatingMorphShape(
             (sheetHeightPx - bottomInsetPx * inverse).coerceIn(top, size.height)
         }
         val topRadius = cardRadiusPx + (topRadiusPx - cardRadiusPx) * progress
-        val bottomRadius = cardRadiusPx * inverse
+        val bottomRadius = cardRadiusPx + (topRadiusPx - cardRadiusPx) * progress
         val maxRadius = ((bottom - top) / 2f).coerceAtLeast(0f)
         return androidx.compose.ui.graphics.Outline.Rounded(
             androidx.compose.ui.geometry.RoundRect(

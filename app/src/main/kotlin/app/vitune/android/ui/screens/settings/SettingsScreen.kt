@@ -532,6 +532,8 @@ fun SettingsCategoryScreen(
         }
 
         content()
+
+        Spacer(modifier = Modifier.height(104.dp))
     }
 }
 

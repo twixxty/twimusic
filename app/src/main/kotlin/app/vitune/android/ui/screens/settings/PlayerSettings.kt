@@ -31,9 +31,15 @@ import app.vitune.core.ui.LocalAppearance
 @Composable
 fun PlayerSettings() = with(PlayerPreferences) {
     var showBottomBarEditor by rememberSaveable { mutableStateOf(false) }
+    var showCornerCalibration by rememberSaveable { mutableStateOf(false) }
+    val deviceCornerRadiusDp = rememberDeviceCornerRadiusDp()
 
     if (showBottomBarEditor) {
         BottomBarButtonsEditorDialog(onDismiss = { showBottomBarEditor = false })
+    }
+
+    if (showCornerCalibration) {
+        CornerRadiusCalibrationDialog(onDismiss = { showCornerCalibration = false })
     }
 
     SettingsCategoryScreen(title = stringResource(R.string.player)) {
@@ -247,6 +253,22 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     showTicks = false
                 )
             }
+
+            SettingsEntry(
+                title = stringResource(R.string.player_corner_radius),
+                text = when {
+                    playerCornerRadius >= 0f -> stringResource(
+                        R.string.player_corner_radius_calibrated,
+                        kotlin.math.round(playerCornerRadius).toInt()
+                    )
+                    deviceCornerRadiusDp != null -> stringResource(
+                        R.string.player_corner_radius_calibrated_auto,
+                        kotlin.math.round(deviceCornerRadiusDp).toInt()
+                    )
+                    else -> stringResource(R.string.player_corner_radius_requires_calibration)
+                },
+                onClick = { showCornerCalibration = true }
+            )
 
             SwitchSettingsEntry(
                 title = "Miniplayer bounce",
