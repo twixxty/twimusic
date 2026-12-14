@@ -192,8 +192,9 @@ internal fun FullscreenThumbnailBackground(
             colorStops =
                 arrayOf(
                     0.0f to Color.Black,
-                    0.54f to Color.Black,
-                    0.76f to Color.Black.copy(alpha = 0.45f),
+                    0.48f to Color.Black,
+                    0.70f to Color.Black.copy(alpha = 0.58f),
+                    0.88f to Color.Black.copy(alpha = 0.14f),
                     1.0f to Color.Transparent,
                 ),
         )
@@ -346,16 +347,19 @@ internal fun FullscreenThumbnailBackground(
                     fallbackBackground()
                 }
                 val liveFrame = canvasFrame
-                if (firstCanvasFrame == null && liveFrame != null) {
+                // Full-opacity pre-baked live canvas + bleed backdrop so the sharp video above
+                // dissolves straight into rich live bleed without semi-transparent double-layer haze
+                // or extra Offscreen DstIn compositing passes.
+                if (liveFrame != null) {
                     PreblurredCanvasBackdrop(
                         bitmap = liveFrame,
                         scrimAlpha = 0f,
                     )
                 }
-                // Cover-based blur until the first canvas frame arrives, then keep static bleed
-                // from the initial frame so cropFrameForBleed's seam edge never pulses.
+                // Show cover/first-frame bleed only until live pre-baked frames take over so static
+                // frame-0 never ghosts underneath the animated bleed.
                 Crossfade(
-                    targetState = firstCanvasFrame,
+                    targetState = if (liveFrame == null) firstCanvasFrame else null,
                     modifier = Modifier.fillMaxSize(),
                     animationSpec = tween(400, easing = LinearEasing),
                     label = "fullscreenBleedBlurSource",
@@ -371,33 +375,6 @@ internal fun FullscreenThumbnailBackground(
                                 viewport = viewport,
                             )
                         }
-                    }
-                }
-
-                // Opaque, vivid live canvas blur under the bottom edge and controls, matching static
-                // cover-art Bleed instead of fading down into a low-opacity tint.
-                if (liveFrame != null) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.0f to Color.Transparent,
-                                        (seam - 0.24f).coerceAtLeast(0.24f) to Color.Transparent,
-                                        (seam - 0.06f).coerceAtMost(0.76f) to Color.Black,
-                                        1.0f to Color.Black,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            },
-                    ) {
-                        PreblurredCanvasBackdrop(
-                            bitmap = liveFrame,
-                            scrimAlpha = 0f,
-                        )
                     }
                 }
 
@@ -1252,21 +1229,40 @@ private fun android.graphics.Bitmap.toPreblurredBleedData(): PreblurredBleedData
     val toneB = tone and 0xFF
 
     val bleed = bleedCanvas(artPixels, w, artH, h)
-    blurArtworkPixels(bleed, w, h, 3)
+    val deep = bleed.copyOf()
+    blurArtworkPixels(bleed, w, h, 2)
+    blurArtworkPixels(deep, w, h, 4)
 
-    val meltStart = (artH * 0.78f).toInt()
+    val softStart = (artH * 0.56f).toInt()
+    val softSpan = (h - softStart).coerceAtLeast(1).toFloat()
+    val meltStart = (artH * 0.72f).toInt()
     val meltSpan = (h - meltStart).coerceAtLeast(1).toFloat()
-    for (y in meltStart until h) {
-        val u = ((y - meltStart) / meltSpan).coerceIn(0f, 1f)
-        val smooth = u * u * u * (u * (u * 6f - 15f) + 10f)
-        val mix = 0.86f * smooth
+    for (y in softStart until h) {
+        val uSoft = ((y - softStart) / softSpan).coerceIn(0f, 1f)
+        val smoothSoft = uSoft * uSoft * uSoft * (uSoft * (uSoft * 6f - 15f) + 10f)
+        val meltMix = if (y >= meltStart) {
+            val uMelt = ((y - meltStart) / meltSpan).coerceIn(0f, 1f)
+            val smoothMelt = uMelt * uMelt * uMelt * (uMelt * (uMelt * 6f - 15f) + 10f)
+            0.86f * smoothMelt
+        } else {
+            0f
+        }
         val row = y * w
         for (x in 0 until w) {
-            val c = bleed[row + x]
-            val r = (((c shr 16) and 0xFF) + (toneR - ((c shr 16) and 0xFF)) * mix).toInt().coerceIn(0, 255)
-            val g = (((c shr 8) and 0xFF) + (toneG - ((c shr 8) and 0xFF)) * mix).toInt().coerceIn(0, 255)
-            val b = ((c and 0xFF) + (toneB - (c and 0xFF)) * mix).toInt().coerceIn(0, 255)
-            bleed[row + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            val base = bleed[row + x]
+            val deepPixel = deep[row + x]
+            var r = ((base shr 16) and 0xFF) + (((deepPixel shr 16) and 0xFF) - ((base shr 16) and 0xFF)) * smoothSoft
+            var g = ((base shr 8) and 0xFF) + (((deepPixel shr 8) and 0xFF) - ((base shr 8) and 0xFF)) * smoothSoft
+            var b = (base and 0xFF) + ((deepPixel and 0xFF) - (base and 0xFF)) * smoothSoft
+            if (meltMix > 0f) {
+                r += (toneR - r) * meltMix
+                g += (toneG - g) * meltMix
+                b += (toneB - b) * meltMix
+            }
+            bleed[row + x] = (0xFF shl 24) or
+                (r.toInt().coerceIn(0, 255) shl 16) or
+                (g.toInt().coerceIn(0, 255) shl 8) or
+                b.toInt().coerceIn(0, 255)
         }
     }
     return PreblurredBleedData(bleed, w, h)
