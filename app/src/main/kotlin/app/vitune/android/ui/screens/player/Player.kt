@@ -2277,51 +2277,9 @@ fun Player(
                 )
             }
 
-            val isRevealFrostBar = !isLandscapeMode && !isTelevision && revealBlurFrost
-            val revealDensity = LocalDensity.current
-            val revealBarTravelPx = with(revealDensity) {
-                (96.dp.toPx() + windowInsets.getBottom(this).toFloat()).coerceAtLeast(160f)
-            }
-            var revealBarOpened by remember(isRevealFrostBar) { mutableStateOf(false) }
-            LaunchedEffect(
-                isRevealFrostBar,
-                layoutState.collapsed,
-                layoutState.dismissed,
-                layoutState.expanded,
-                layoutState.progress,
-                layoutState.collapsing
-            ) {
-                if (!isRevealFrostBar || layoutState.collapsed || layoutState.dismissed) {
-                    revealBarOpened = false
-                } else if (!layoutState.collapsing && layoutState.progress >= 0.94f) {
-                    revealBarOpened = true
-                }
-            }
-            // Keep the bottom bar visible when closing on optimised reveal blur because PixelCopy
-            // blurs it together with the player; on unoptimised blur never hide it at all.
-            val revealBarShown = !isRevealFrostBar ||
-                revealBarOpened ||
-                revealWasExpanded ||
-                layoutState.collapsing ||
-                !playerBottomSheetState.collapsed
             AnimatedVisibility(
-                visible = ((!isLandscapeMode && !isTelevision) &&
-                    (!isRevealFrostBar || revealBarShown)) ||
-                    !playerBottomSheetState.collapsed,
-                enter = if (isRevealFrostBar) {
-                    slideInVertically(
-                        animationSpec = tween(
-                            durationMillis = 420,
-                            easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-                        ),
-                        initialOffsetY = { kotlin.math.round(revealBarTravelPx).toInt() }
-                    ) + fadeIn(
-                        animationSpec = tween(
-                            durationMillis = 280,
-                            easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-                        )
-                    )
-                } else if (isLandscapeMode) {
+                visible = (!isLandscapeMode && !isTelevision) || !playerBottomSheetState.collapsed,
+                enter = if (isLandscapeMode) {
                     slideInVertically(
                         animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
                         initialOffsetY = { it }
@@ -2330,9 +2288,7 @@ fun Player(
                     expandHorizontally(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)) +
                         fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing))
                 },
-                exit = if (isRevealFrostBar) {
-                    androidx.compose.animation.ExitTransition.None
-                } else if (isLandscapeMode) {
+                exit = if (isLandscapeMode) {
                     slideOutVertically(
                         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                         targetOffsetY = { it }
