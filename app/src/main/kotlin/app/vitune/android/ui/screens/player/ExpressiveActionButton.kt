@@ -61,15 +61,16 @@ fun RowScope.ExpressiveActionButton(
     val pressedInner = 4.dp
     val pressedCorner = 28.dp
     val spec = spring<Dp>(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
-    // Corners: outer ends of the group are round, inner ones small. A pressed segment morphs round.
+    // Corners: outer ends of the group are round, inner ones small (sharpening when pressed).
     val startCorner by animateDpAsState(
         if (index == 0) outer else if (pressed) pressedInner else inner, spec, label = "start"
     )
     val endCorner by animateDpAsState(
         if (index == count - 1) outer else if (pressed) pressedInner else inner, spec, label = "end"
     )
-    // Active segments are a full pill: that is the expressive "selected" shape.
-    val activeExtra by animateDpAsState(if (active) pressedCorner else 0.dp, spec, label = "active")
+    // Active segments rest as a full pill, but drop to the pressed shape while held so releasing to
+    // deactivate does not morph from pill -> sharp after release.
+    val activeExtra by animateDpAsState(if (active && !pressed) pressedCorner else 0.dp, spec, label = "active")
     val topStart = maxOf(startCorner, activeExtra)
     val topEnd = maxOf(endCorner, activeExtra)
 
