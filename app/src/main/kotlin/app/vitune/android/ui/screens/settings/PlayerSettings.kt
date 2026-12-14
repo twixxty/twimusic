@@ -259,20 +259,44 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 var cornerSlider by remember(miniPlayerCornerRadius, isCustomized, effectiveMiniRadius) {
                     mutableFloatStateOf(if (isCustomized) miniPlayerCornerRadius.toFloat() else effectiveMiniRadius)
                 }
-                SliderSettingsEntry(
-                    title = stringResource(R.string.mini_player_corner_radius),
-                    text = stringResource(R.string.mini_player_corner_radius_description),
-                    state = cornerSlider,
-                    onSlide = { cornerSlider = it },
-                    onSlideComplete = {
-                        miniPlayerCornerRadius = cornerSlider.toInt()
-                        miniPlayerCornerRadiusCustomized = true
-                    },
-                    toDisplay = { "${it.toInt()} dp" },
-                    range = 0f..32f,
-                    steps = 31,
-                    showTicks = false
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SliderSettingsEntry(
+                        title = stringResource(R.string.mini_player_corner_radius),
+                        text = stringResource(R.string.mini_player_corner_radius_description),
+                        state = cornerSlider,
+                        onSlide = { cornerSlider = it },
+                        onSlideComplete = {
+                            miniPlayerCornerRadius = cornerSlider.toInt()
+                            miniPlayerCornerRadiusCustomized = true
+                        },
+                        toDisplay = { "${it.toInt()} dp" },
+                        range = 0f..32f,
+                        steps = 31,
+                        showTicks = false,
+                        trailingContent = if (isCustomized) {
+                            {
+                                app.vitune.android.ui.components.themed.SecondaryTextButton(
+                                    text = stringResource(R.string.reset),
+                                    onClick = {
+                                        miniPlayerCornerRadius = 18
+                                        miniPlayerCornerRadiusCustomized = false
+                                    }
+                                )
+                            }
+                        } else null
+                    )
+
+                    AnimatedVisibility(visible = isCustomized) {
+                        SettingsEntry(
+                            title = "Adjust to screen corners",
+                            text = "Sync miniplayer corner radius and padding with the screen corner radius",
+                            onClick = {
+                                miniPlayerCornerRadius = 18
+                                miniPlayerCornerRadiusCustomized = false
+                            }
+                        )
+                    }
+                }
             }
 
             SwitchSettingsEntry(

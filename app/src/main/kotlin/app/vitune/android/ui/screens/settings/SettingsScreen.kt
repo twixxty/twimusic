@@ -285,7 +285,8 @@ fun SliderSettingsEntry(
     steps: Int = 0,
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
-    showTicks: Boolean = steps != 0
+    showTicks: Boolean = steps != 0,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     val isExpressive = LocalIsExpressiveCards.current
     val inSettingsGroup = LocalInSettingsGroup.current
@@ -308,14 +309,22 @@ fun SliderSettingsEntry(
         }
 
         Column(modifier = sliderModifier) {
-            BasicText(
-                text = title,
-                style = typography.xs.semiBold.copy(color = colorPalette.text)
-            )
-            BasicText(
-                text = "$text (${toDisplay(state)})",
-                style = typography.xs.semiBold.secondary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        text = title,
+                        style = typography.xs.semiBold.copy(color = colorPalette.text)
+                    )
+                    BasicText(
+                        text = "$text (${toDisplay(state)})",
+                        style = typography.xs.semiBold.secondary
+                    )
+                }
+                trailingContent?.invoke()
+            }
             Spacer(Modifier.height(8.dp))
             Slider(
                 state = state,
@@ -339,7 +348,8 @@ fun SliderSettingsEntry(
             text = "$text (${toDisplay(state)})",
             onClick = {},
             isEnabled = isEnabled,
-            usePadding = usePadding
+            usePadding = usePadding,
+            trailingContent = trailingContent
         )
 
         Slider(
