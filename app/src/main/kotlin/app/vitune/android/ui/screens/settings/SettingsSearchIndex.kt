@@ -96,6 +96,7 @@ internal val SettingsSearchIndex: List<IndexedSetting> = listOf(
     IndexedSetting(R.string.lyrics_player_line, R.string.lyrics_player_line_description, R.string.lyrics_player_line_group, 2),
     IndexedSetting(R.string.lyrics_mini_player, R.string.lyrics_mini_player_description, R.string.lyrics_player_line_group, 2),
     IndexedSetting(R.string.lyrics_player_line_blur, R.string.lyrics_player_line_blur_description, R.string.lyrics_player_line_group, 2),
+    IndexedSetting(R.string.lyrics_player_line_romanized, R.string.lyrics_player_line_romanized_description, R.string.lyrics_player_line_group, 2),
     IndexedSetting(R.string.lyrics_priority_mode, null, R.string.lyrics_priority_mode, 2),
     IndexedSetting(R.string.max_size, null, R.string.image_cache, 3),
     IndexedSetting(R.string.pause_song_cache, R.string.pause_song_cache_description, R.string.song_cache, 3),
