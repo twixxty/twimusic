@@ -321,6 +321,6 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
             }
         }
 
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(104.dp))
     }
 }

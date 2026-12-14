@@ -48,6 +48,7 @@ internal val SettingsSearchIndex: List<IndexedSetting> = listOf(
     IndexedSetting(R.string.pause_canvas_with_song, R.string.pause_canvas_with_song_description, R.string.animated_artwork, 1),
     IndexedSetting(R.string.status_bar_gradient_contrast, R.string.status_bar_gradient_contrast_description, R.string.animated_artwork, 1),
     IndexedSetting(R.string.mini_player_corner_radius, R.string.mini_player_corner_radius_description, R.string.miniplayer, 1),
+    IndexedSetting(R.string.player_corner_radius, null, R.string.miniplayer, 1),
     IndexedSetting(R.string.previous_button_while_collapsed, R.string.previous_button_while_collapsed_description, R.string.miniplayer, 1),
     IndexedSetting(R.string.swipe_horizontally_to_close, R.string.swipe_horizontally_to_close_description, R.string.miniplayer, 1),
     IndexedSetting(R.string.swipe_to_remove_item, R.string.swipe_to_remove_item_description, R.string.queue, 1),
