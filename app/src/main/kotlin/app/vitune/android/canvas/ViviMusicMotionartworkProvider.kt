@@ -63,6 +63,7 @@ object ViviMusicMotionartworkProvider {
         val expiresAtMs: Long,
     )
 
+    @Volatile
     private var manifestCache: CacheEntry? = null
     // Cache TTL 1 minute (re-fetches json index every minute max for instant updates)
     private val ttlMs = 60_000L
@@ -74,15 +75,18 @@ object ViviMusicMotionartworkProvider {
         }
 
         return try {
-            val manifest: ViviMusicMotionartworkManifest = client.get(BASE_URL).body()
-            
+            val response = client.get(BASE_URL)
+            if (response.status != HttpStatusCode.OK) {
+                return currentCache?.value
+            }
+            val manifest: ViviMusicMotionartworkManifest = response.body()
             manifestCache = CacheEntry(
                 value = manifest,
                 expiresAtMs = System.currentTimeMillis() + ttlMs
             )
             manifest
         } catch (e: Exception) {
-            null
+            currentCache?.value
         }
     }
 
@@ -92,21 +96,52 @@ object ViviMusicMotionartworkProvider {
         album: String,
     ): Motionartwork? {
         if (song.isBlank() || artist.isBlank()) return null
-        
+
         val manifest = fetchManifest() ?: return null
 
-        // Strict 3-way match: song + artist + album — all three must match
-        val target = manifest.items.firstOrNull { item ->
-            val matchSong = song.normalizeForComparison().contains(item.song.normalizeForComparison()) ||
-                    item.song.normalizeForComparison().contains(song.normalizeForComparison())
-            val matchArtist = artist.normalizeForComparison().contains(item.artist.normalizeForComparison()) ||
-                    item.artist.normalizeForComparison().contains(artist.normalizeForComparison())
-            val matchAlbum = album.normalizeForComparison() == item.album.normalizeForComparison()
-            matchSong && matchArtist && matchAlbum
-        }
+        val normSong = song.normalizeForComparison()
+        val normArtist = artist.normalizeForComparison()
+        val normAlbum = album.normalizeForComparison()
+        if (normSong.isBlank() || normArtist.isBlank()) return null
 
-        if (target != null) {
-            return Motionartwork(
+        val requestedArtists = splitAndNormalizeArtists(artist)
+
+        val target = manifest.items.mapNotNull { item ->
+            val itemSong = item.song.normalizeForComparison()
+            val itemArtist = item.artist.normalizeForComparison()
+            val itemAlbum = item.album.normalizeForComparison()
+            if (itemSong.isBlank() || itemArtist.isBlank()) return@mapNotNull null
+
+            val itemArtists = splitAndNormalizeArtists(item.artist)
+            val exactArtist = requestedArtists.isNotEmpty() &&
+                itemArtists.isNotEmpty() &&
+                requestedArtists.any { req -> itemArtists.any { res -> res == req } }
+            val substringArtist = normArtist.contains(itemArtist) || itemArtist.contains(normArtist)
+            if (!exactArtist && !substringArtist) return@mapNotNull null
+
+            val exactAlbum = normAlbum.isNotBlank() && itemAlbum.isNotBlank() && normAlbum == itemAlbum
+            val partialAlbum = !exactAlbum && normAlbum.isNotBlank() && itemAlbum.isNotBlank() &&
+                (normAlbum.contains(itemAlbum) || itemAlbum.contains(normAlbum))
+
+            val songScore = when {
+                normSong == itemSong -> 100
+                containsWholeTitle(normSong, itemSong) || containsWholeTitle(itemSong, normSong) -> 45
+                exactAlbum && (normSong.contains(itemSong) || itemSong.contains(normSong)) -> 35
+                else -> return@mapNotNull null
+            }
+
+            val albumScore = when {
+                exactAlbum -> 50
+                partialAlbum -> 25
+                else -> 0
+            }
+            val artistScore = if (exactArtist) 15 else 0
+
+            (songScore + albumScore + artistScore) to item
+        }.maxByOrNull { it.first }?.second
+
+        return if (target != null) {
+            Motionartwork(
                 name = target.song,
                 artist = target.artist,
                 albumName = target.album.takeIf { it.isNotBlank() },
@@ -114,7 +149,12 @@ object ViviMusicMotionartworkProvider {
                 animated = target.url
             )
         } else {
-            return null
+            null
         }
+    }
+
+    private fun containsWholeTitle(haystack: String, needle: String): Boolean {
+        if (needle.isBlank() || haystack.length <= needle.length) return false
+        return Regex("""(?<!\p{Alnum})${Regex.escape(needle)}(?!\p{Alnum})""").containsMatchIn(haystack)
     }
 }

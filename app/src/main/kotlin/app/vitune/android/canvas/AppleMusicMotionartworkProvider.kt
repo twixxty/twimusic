@@ -379,7 +379,8 @@ object AppleMusicMotionartworkProvider {
                     val tallHlsUrl = extractEditorialVideoUrl(ev, preferTall = true)
                     if (!hlsUrl.isNullOrBlank()) {
                         val name = attributes["name"]?.jsonPrimitive?.contentOrNull
-                        val collName = attributes["collectionName"]?.jsonPrimitive?.contentOrNull
+                        val collName = attributes["albumName"]?.jsonPrimitive?.contentOrNull
+                            ?: attributes["collectionName"]?.jsonPrimitive?.contentOrNull
                         // If this is a song result, use song name as name and collection as albumName
                         // If this is an album result, use album name as both name and albumName
                         val resolvedAlbumName = if (type == "songs") collName else name
