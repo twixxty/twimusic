@@ -80,4 +80,15 @@ fun PlaybackError(
             overflow = TextOverflow.Ellipsis
         )
     }
+
+    if (isDisplayed && !pip) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        app.vitune.android.ui.components.themed.SecondaryTextButton(
+            text = "Share logs",
+            onClick = { app.vitune.android.ui.screens.settings.shareAppLogs(context) },
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .padding(bottom = 16.dp)
+        )
+    }
 }

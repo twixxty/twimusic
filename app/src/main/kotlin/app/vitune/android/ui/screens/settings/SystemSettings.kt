@@ -237,6 +237,18 @@ fun SystemSettings() {
                         .padding(start = 16.dp)
                         .padding(horizontal = 16.dp)
                 )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SecondaryTextButton(
+                    text = "Share logs",
+                    onClick = { shareAppLogs(context) },
+                    enabled = !reloading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp)
+                        .padding(horizontal = 16.dp)
+                )
             } else SecondaryTextButton(
                 text = stringResource(R.string.show_troubleshoot_section),
                 onClick = {

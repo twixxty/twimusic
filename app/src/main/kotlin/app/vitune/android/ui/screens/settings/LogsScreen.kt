@@ -147,26 +147,47 @@ fun LogsList(modifier: Modifier = Modifier) = Box(modifier = modifier.fillMaxSiz
         lazyListState = state,
         scrollIcon = R.drawable.chevron_down,
         icon = R.drawable.share_social,
-        onClick = {
-            val extras = ActivityIntentBundleAccessor.bundle {
-                text = logs.joinToString(separator = "\n") {
-                    when (it) {
-                        is Logcat.FormattedLine ->
-                            "[${it.timestamp}] ${it.level.name} (${it.pid}) ${it.tag} - ${it.message}"
-
-                        is Logcat.RawLine -> it.raw
-                    }
-                }
-            }
-
-            context.startActivity(
-                Intent(Intent.ACTION_SEND).apply {
-                    putExtras(extras)
-                    type = "text/plain"
-                }.let { Intent.createChooser(it, null) }
-            )
-        }
+        onClick = { shareAppLogs(context) }
     )
+}
+
+fun shareAppLogs(context: android.content.Context) {
+    val logText = runCatching {
+        val process = ProcessBuilder("logcat", "-d", "-t", "2500")
+            .redirectErrorStream(true)
+            .start()
+        process.inputStream.bufferedReader().use { it.readText() }
+    }.getOrElse { e ->
+        "Failed to read logcat: ${e.message}"
+    }
+
+    val header = buildString {
+        appendLine("App: TwiMusic ${app.vitune.android.BuildConfig.VERSION_NAME} (${app.vitune.android.BuildConfig.VERSION_CODE})")
+        appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.DEVICE})")
+        appendLine("Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})")
+        appendLine("ABIs: ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
+        appendLine("----------------------------------------")
+    }
+
+    runCatching {
+        val logFile = java.io.File(context.cacheDir, "twimusic-logs.txt")
+        logFile.writeText(header + logText)
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            logFile
+        )
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "TwiMusic Logs")
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(sendIntent, "Share logs").apply {
+            if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    }
 }
 
 @Composable
