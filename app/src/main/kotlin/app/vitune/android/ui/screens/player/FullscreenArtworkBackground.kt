@@ -61,6 +61,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -1009,8 +1011,8 @@ internal fun PreblurredCanvasBackdrop(
         val dstSize = IntSize(crop[2].toInt().coerceAtLeast(1), crop[3].toInt().coerceAtLeast(1))
         if (mirrorSeamFraction > 0f) {
             val seamY = size.height * mirrorSeamFraction
-            androidx.compose.ui.graphics.drawscope.clipRect(top = seamY) {
-                androidx.compose.ui.graphics.drawscope.withTransform({
+            clipRect(top = seamY) {
+                withTransform({
                     scale(1f, -1f, androidx.compose.ui.geometry.Offset(size.width / 2f, seamY))
                 }) {
                     drawImage(
