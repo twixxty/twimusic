@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -113,6 +112,7 @@ internal fun FullscreenThumbnailBackground(
     canvasVideoUrl: String? = null,
     isVideoReady: Boolean = false,
     canvasTall: Boolean = false,
+    isSpotifyCanvas: Boolean = false,
     isBlurredBackgroundStyle: Boolean = true,
     fallbackBackground: @Composable () -> Unit = {},
     // Landscape: lyrics hide the canvas (it fades out, the static cover stays behind it).
@@ -168,7 +168,6 @@ internal fun FullscreenThumbnailBackground(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val viewportHeightDp = maxHeight
         val viewportWidthPx = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
         val viewportHeightPx = with(density) { maxHeight.roundToPx().coerceAtLeast(1) }
         val viewport = IntSize(viewportWidthPx, viewportHeightPx)
@@ -185,46 +184,32 @@ internal fun FullscreenThumbnailBackground(
             if (visibleArtHeight > 0f) onArtworkVisibleHeight(visibleArtHeight)
         }
 
-        val titleEndFraction = transitionBounds?.bottomTransitionEndFraction?.coerceIn(0.54f, 0.66f) ?: 0.62f
-        val bleedCanvasHeightPx = if (visibleArtHeight > 0f) {
-            max(visibleArtHeight, viewportHeightPx * titleEndFraction)
-                .coerceIn(viewportHeightPx * 0.54f, viewportHeightPx * 0.65f)
-        } else {
-            viewportHeightPx * 0.60f
+        val bleedCanvasHeightPx = when {
+            isSpotifyCanvas ->
+                (viewport.width * 16f / 9f).coerceIn(viewportHeightPx * 0.58f, viewportHeightPx * 0.85f)
+            visibleArtHeight > 0f ->
+                visibleArtHeight.coerceIn(viewportHeightPx * 0.50f, viewportHeightPx * 0.62f)
+            else ->
+                viewportHeightPx * 0.60f
         }
-        val seam = (bleedCanvasHeightPx / viewportHeightPx.toFloat()).coerceIn(0.48f, 0.66f)
+        val seam = (bleedCanvasHeightPx / viewportHeightPx.toFloat()).coerceIn(
+            0.48f,
+            if (isSpotifyCanvas) 0.85f else 0.66f,
+        )
         val coverToCanvasScale = if (hasVideo && visibleArtHeight > 0f) {
             (bleedCanvasHeightPx / visibleArtHeight).coerceIn(1f, 1.35f)
         } else {
             1f
         }
+        val forcedAspect = if (isSpotifyCanvas) 9f / 16f else 0f
         val bleedSpecProvider: () -> CanvasBleedSpec = {
-            if (heroMorph) {
-                val p = lyricsProgress()
-                if (p <= 0.001f) {
-                    CanvasBleedSpec(
-                        seamFraction = seam,
-                        blurStartFraction = 0.66f,
-                        toneStartFraction = 0.90f,
-                        grainAlpha = 0.0117f,
-                    )
-                } else {
-                    val t = (p * 3f).coerceIn(0f, 1f)
-                    CanvasBleedSpec(
-                        seamFraction = seam + (1f - seam) * t,
-                        blurStartFraction = 0.66f + 0.34f * t,
-                        toneStartFraction = 0.90f,
-                        grainAlpha = 0.0117f * (1f - t),
-                    )
-                }
-            } else {
-                CanvasBleedSpec(
-                    seamFraction = seam,
-                    blurStartFraction = 0.66f,
-                    toneStartFraction = 0.90f,
-                    grainAlpha = 0.0117f,
-                )
-            }
+            CanvasBleedSpec(
+                seamFraction = seam,
+                blurStartFraction = 0.70f,
+                toneStartFraction = 0.90f,
+                grainAlpha = 0.0117f,
+                forcedVideoAspect = forcedAspect,
+            )
         }
 
         // Everything that is not the cover / canvas itself: fades with `alpha`.
@@ -325,8 +310,9 @@ internal fun FullscreenThumbnailBackground(
             }
         }
 
-        if (hasVideo && !heroMorph) {
-            // Single stitched GPU video (canvas top + progressive bleed below) fills the full viewport.
+        if (hasVideo) {
+            // Single stitched GPU video (canvas top + progressive bleed below) always fills the
+            // full viewport and crossfades cleanly via backdrop alpha when fake cover morph runs.
             Box(
                 modifier =
                     Modifier
@@ -377,29 +363,27 @@ internal fun FullscreenThumbnailBackground(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .let { mod ->
-                                if (hasVideo) {
-                                    mod
-                                } else {
-                                    mod
-                                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                        .drawWithContent {
-                                            drawContent()
-                                            val progress = lyricsProgress()
-                                            if (progress > 0.001f) {
-                                                drawRect(
-                                                    brush = heroLandingMask(progress),
-                                                    blendMode = BlendMode.DstIn,
-                                                )
-                                            }
-                                        }
+                            .graphicsLayer {
+                                compositingStrategy =
+                                    if (lyricsProgress() > 0.001f) CompositingStrategy.Offscreen
+                                    else CompositingStrategy.Auto
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                val progress = lyricsProgress()
+                                if (progress > 0.001f) {
+                                    drawRect(
+                                        brush = heroLandingMask(progress),
+                                        blendMode = BlendMode.DstIn,
+                                    )
                                 }
                             },
                     ) {
-                        // Static Bleed: the cover only joins in once the morph starts (at rest the
-                        // backdrop already draws it with its progressive blur).
+                        // Static cover / fake-cover stand-in for canvas-to-lyrics header flight:
+                        // invisible at rest (alpha 0) while the single stitched GL video plays,
+                        // fading in smoothly as the lyrics open and flying to the header square.
                         val cover = shownBitmap
-                        if (showStaticBleed && cover != null && visibleArtHeight > 0f) {
+                        if ((showStaticBleed || hasVideo) && !isSpotifyCanvas && cover != null && visibleArtHeight > 0f) {
                             val artSideDp = with(density) { max(viewport.width.toFloat(), visibleArtHeight).toDp() }
                             Box(
                                 modifier =
@@ -430,11 +414,8 @@ internal fun FullscreenThumbnailBackground(
                                             scaleX = k
                                             scaleY = k
                                             translationY = ty
-                                            // Opaque from the first moment of the flight when there is no
-                                            // video underneath; with a canvas the art cross-fades in over it for the
-                                            // whole flight, like the Wide layout (no switch at the end).
                                             this.alpha =
-                                                if (hasVideo) progress.coerceIn(0f, 1f)
+                                                if (hasVideo) (progress * 5f).coerceIn(0f, 1f)
                                                 else (progress * 30f).coerceIn(0f, 1f)
                                         },
                             ) {
@@ -447,22 +428,6 @@ internal fun FullscreenThumbnailBackground(
                                     alignment = Alignment.TopCenter,
                                     modifier = Modifier.size(artSideDp),
                                 )
-                            }
-                        }
-                        if (hasVideo) {
-                            Box(
-                                Modifier
-                                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                                    .fillMaxWidth()
-                                    .height(viewportHeightDp)
-                                    .graphicsLayer { this.alpha = videoVisible },
-                            ) {
-                                androidx.compose.runtime.CompositionLocalProvider(
-                                    LocalCanvasBleedSpec provides bleedSpecProvider,
-                                    LocalCanvasLiveSamplingEnabled provides false,
-                                ) {
-                                    canvasContent(Modifier.fillMaxSize(), null)
-                                }
                             }
                         }
                     }

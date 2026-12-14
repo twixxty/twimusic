@@ -74,9 +74,10 @@ private class CanvasFrameSampler(
 
 internal data class CanvasBleedSpec(
     val seamFraction: Float = 1f,
-    val blurStartFraction: Float = 0.68f,
+    val blurStartFraction: Float = 0.70f,
     val toneStartFraction: Float = 0.90f,
     val grainAlpha: Float = 0.0117f,
+    val forcedVideoAspect: Float = 0f,
 )
 
 internal val LocalCanvasBleedSpec = androidx.compose.runtime.compositionLocalOf<(() -> CanvasBleedSpec)?> { null }
@@ -392,7 +393,7 @@ fun BackgroundVideoView(
                         val spec = bleedSpecProvider?.invoke()
                         if (spec != null) {
                             glRenderer.updateParams(
-                                videoAspectRatio = videoAspectRatio,
+                                videoAspectRatio = if (spec.forcedVideoAspect > 0f) spec.forcedVideoAspect else videoAspectRatio,
                                 seam = spec.seamFraction,
                                 blurStart = spec.blurStartFraction,
                                 toneStart = spec.toneStartFraction,

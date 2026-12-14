@@ -1645,7 +1645,7 @@ fun Player(
                     if (isLandscapeMode) {
                         canvasProgress.value
                     } else {
-                        val span = if (isShowingLyrics) 0.6f else 0.03f
+                        val span = if (isShowingLyrics) 0.45f else if (isCanvasActive) 0.35f else 0.03f
                         canvasProgress.value * (1f - (lyricsProgress.value / span).coerceIn(0f, 1f))
                     }
                 } else {
@@ -1738,6 +1738,7 @@ fun Player(
                     canvasVideoUrl = canvasVideoUrl,
                     isVideoReady = isVideoReady,
                     canvasTall = isTallCanvasVideo,
+                    isSpotifyCanvas = spotifyActive,
                     canvasSuppressed = canvasHiddenByLyrics,
                     showStaticBleed = staticUsesCanvasStyle,
                     hero = if (isBleedHero) hero else null,
