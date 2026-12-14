@@ -67,3 +67,86 @@ suspend fun fetchCanvasFirstFrame(url: String, maxSide: Int = 72): Bitmap? {
         }
     }
 }
+
+/**
+ * Captures up to [maxFrames] evenly-spaced frames paired with their exact millisecond timestamp
+ * so MP4 bleed pre-baking works smoothly on devices (e.g. MediaTek/ColorOS) where
+ * TextureView.getBitmap() does not deliver updated video frames after frame 0.
+ */
+suspend fun fetchCanvasTimedSampleFrames(
+    url: String,
+    maxFrames: Int = 12,
+    maxSide: Int = 88
+): Pair<Long, List<Pair<Long, Bitmap>>>? {
+    if (url.isBlank() || url.contains("m3u8", ignoreCase = true) || maxFrames <= 0) return null
+    return withContext(Dispatchers.IO) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            if (url.startsWith("http", ignoreCase = true)) {
+                retriever.setDataSource(
+                    url,
+                    mapOf(
+                        "User-Agent" to
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    )
+                )
+            } else {
+                retriever.setDataSource(url)
+            }
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (w <= 0 || h <= 0 || durationMs <= 400L) return@withContext null
+
+            val longest = maxOf(w, h).toFloat()
+            val factor = minOf(1f, maxSide / longest)
+            val tw = (w * factor).toInt().coerceAtLeast(2)
+            val th = (h * factor).toInt().coerceAtLeast(2)
+            val count = maxFrames.coerceIn(4, 14)
+
+            val out = ArrayList<Pair<Long, Bitmap>>(count)
+            val frameCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toIntOrNull() ?: 0
+            } else {
+                0
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && frameCount >= count) {
+                val stride = (frameCount - 1).toFloat() / (count - 1).coerceAtLeast(1)
+                for (i in 0 until count) {
+                    val idx = (i * stride).toInt().coerceIn(0, frameCount - 1)
+                    val timeMs = (idx.toLong() * durationMs) / frameCount.coerceAtLeast(1)
+                    val raw = runCatching { retriever.getFrameAtIndex(idx) }.getOrNull() ?: continue
+                    val scaled = if (raw.width > tw || raw.height > th) {
+                        Bitmap.createScaledBitmap(raw, tw, th, true).also {
+                            if (it !== raw) raw.recycle()
+                        }
+                    } else raw
+                    out.add(timeMs to scaled)
+                }
+            }
+            if (out.size < 3) {
+                out.clear()
+                val stepMs = (durationMs * 92L / 100L) / (count - 1).coerceAtLeast(1)
+                for (i in 0 until count) {
+                    val tMs = i * stepMs
+                    val tUs = tMs * 1000L
+                    val bmp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        retriever.getScaledFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST, tw, th)
+                            ?: retriever.getScaledFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, tw, th)
+                    } else {
+                        (retriever.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                            ?: retriever.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC))
+                            ?.let { Bitmap.createScaledBitmap(it, tw, th, true) }
+                    }
+                    if (bmp != null) out.add(tMs to bmp)
+                }
+            }
+            if (out.isEmpty()) null else (durationMs to out)
+        } catch (t: Throwable) {
+            Log.w("CanvasFirstFrame", "timed sample frames unavailable", t)
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+}

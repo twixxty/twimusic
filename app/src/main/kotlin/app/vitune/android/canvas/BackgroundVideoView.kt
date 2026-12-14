@@ -26,6 +26,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
@@ -85,6 +88,7 @@ fun BackgroundVideoView(
     onPositionUpdate: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
     frameSampleIntervalMs: Long = 60L,
     enableLiveFrameSampling: Boolean = true,
+    allowPixelCopyFallback: Boolean = true,
     // Longest side the player may decode (caps the variant picked from an adaptive stream).
     maxVideoSide: Int = 1920
 ) {
@@ -105,6 +109,17 @@ fun BackgroundVideoView(
         CanvasFrameSampler(intervalMs = frameSampleIntervalMs)
     }
     var textureRef by remember { mutableStateOf<TextureView?>(null) }
+    var canvasCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val textureFingerprintState = remember(videoUrl) { longArrayOf(0L, 0L) }
+    val pixelCopyThread = remember {
+        android.os.HandlerThread("CanvasBleedCopy").apply { start() }
+    }
+    val pixelCopyHandler = remember(pixelCopyThread) {
+        android.os.Handler(pixelCopyThread.looper)
+    }
+    DisposableEffect(pixelCopyThread) {
+        onDispose { pixelCopyThread.quitSafely() }
+    }
 
     val trackSelector = remember {
         DefaultTrackSelector(context).apply {
@@ -162,6 +177,43 @@ fun BackgroundVideoView(
             delay(40L)
             val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
             latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, liveDur)
+        }
+    }
+
+    // Fallback for devices (e.g. MediaTek/ColorOS) or HLS streams where TextureView.getBitmap()
+    // delivers only frame 0 while SurfaceFlinger renders hardware frames directly to the Window.
+    LaunchedEffect(
+        videoUrl,
+        isVideoReady,
+        isPlaying,
+        enableLiveFrameSampling,
+        allowPixelCopyFallback,
+        useSurfaceView,
+        frameSampleIntervalMs
+    ) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return@LaunchedEffect
+        if (useSurfaceView || !isVideoReady || !isPlaying || !enableLiveFrameSampling || !allowPixelCopyFallback) {
+            return@LaunchedEffect
+        }
+        if (latestOnFrame == null) return@LaunchedEffect
+        delay(350L)
+        val window = context.findHostWindow() ?: return@LaunchedEffect
+        val stepMs = frameSampleIntervalMs.coerceAtLeast(65L)
+        while (isPlaying && isVideoReady && latestSampleEnabled) {
+            val cb = latestOnFrame
+            if (cb != null && SystemClock.uptimeMillis() - textureFingerprintState[1] >= 350L) {
+                val bmp = captureVideoBandPixelCopy(
+                    window = window,
+                    coords = canvasCoords,
+                    handler = pixelCopyHandler
+                )
+                if (bmp != null && bmp.hasVisiblePixels()) {
+                    val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
+                    latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, liveDur)
+                    cb(bmp.asImageBitmap())
+                }
+            }
+            delay(stepMs)
         }
     }
 
@@ -339,6 +391,11 @@ fun BackgroundVideoView(
                                         this@apply.getBitmap(sample.first, sample.second)
                                     }.getOrNull()
                                     if (sampledBitmap != null && sampledBitmap.hasVisiblePixels()) {
+                                        val fp = sampledBitmap.frameFingerprint()
+                                        if (fp != textureFingerprintState[0]) {
+                                            textureFingerprintState[0] = fp
+                                            textureFingerprintState[1] = SystemClock.uptimeMillis()
+                                        }
                                         val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
                                         latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, liveDur)
                                         callback(sampledBitmap.asImageBitmap())
@@ -361,11 +418,86 @@ fun BackgroundVideoView(
                     layout.setAspectRatio(videoAspectRatio)
                 },
                 modifier = modifier
+                    .onGloballyPositioned { canvasCoords = it }
                     .clipToBounds()
                     .graphicsLayer { this.alpha = alpha }
             )
         }
     }
+}
+
+private tailrec fun android.content.Context.findHostWindow(): android.view.Window? = when (this) {
+    is android.app.Activity -> window
+    is android.content.ContextWrapper -> baseContext.findHostWindow()
+    else -> null
+}
+
+private suspend fun captureVideoBandPixelCopy(
+    window: android.view.Window,
+    coords: LayoutCoordinates?,
+    handler: android.os.Handler
+): android.graphics.Bitmap? {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return null
+    val c = coords?.takeIf { it.isAttached } ?: return null
+    val decorW = window.decorView.width
+    val decorH = window.decorView.height
+    if (decorW <= 8 || decorH <= 8) return null
+    val b = c.boundsInWindow()
+    val fullW = (b.right - b.left).toInt()
+    val fullH = (b.bottom - b.top).toInt()
+    if (fullW < 40 || fullH < 40) return null
+
+    val left = b.left.toInt().coerceIn(0, (decorW - 4).coerceAtLeast(0))
+    val right = b.right.toInt().coerceIn(left + 4, decorW)
+    // Sample middle band so top status icons and bottom fade overlays never enter the bleed.
+    val bandTop = (b.top + fullH * 0.14f).toInt().coerceIn(0, (decorH - 4).coerceAtLeast(0))
+    val bandBottom = (b.top + fullH * 0.78f).toInt().coerceIn(bandTop + 4, decorH)
+    val rw = right - left
+    val rh = bandBottom - bandTop
+    if (rw < 8 || rh < 8) return null
+
+    val scale = minOf(1f, 88f / maxOf(rw, rh).toFloat())
+    val tw = (rw * scale).toInt().coerceAtLeast(2)
+    val th = (rh * scale).toInt().coerceAtLeast(2)
+    val dest = android.graphics.Bitmap.createBitmap(tw, th, android.graphics.Bitmap.Config.ARGB_8888)
+    val srcRect = android.graphics.Rect(left, bandTop, right, bandBottom)
+    return kotlinx.coroutines.withTimeoutOrNull(250L) {
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            runCatching {
+                android.view.PixelCopy.request(
+                    window,
+                    srcRect,
+                    dest,
+                    { result ->
+                        if (cont.isActive) {
+                            if (result == android.view.PixelCopy.SUCCESS) {
+                                cont.resumeWith(kotlin.Result.success(dest))
+                            } else {
+                                dest.recycle()
+                                cont.resumeWith(kotlin.Result.success(null))
+                            }
+                        } else {
+                            dest.recycle()
+                        }
+                    },
+                    handler
+                )
+            }.onFailure {
+                dest.recycle()
+                if (cont.isActive) cont.resumeWith(kotlin.Result.success(null))
+            }
+        }
+    }
+}
+
+private fun android.graphics.Bitmap.frameFingerprint(): Long {
+    if (width < 2 || height < 2) return 0L
+    val p1 = getPixel(width / 4, height / 4).toLong()
+    val p2 = getPixel(width * 3 / 4, height / 4).toLong()
+    val p3 = getPixel(width / 2, height / 2).toLong()
+    val p4 = getPixel(width / 4, height * 3 / 4).toLong()
+    val p5 = getPixel(width * 3 / 4, height * 3 / 4).toLong()
+    return p1 xor (p2 shl 7) xor (p3 shl 13) xor (p4 shl 19) xor (p5 shl 23)
 }
 
 /** False for an empty / fully transparent capture (a texture that has not drawn anything yet). */
