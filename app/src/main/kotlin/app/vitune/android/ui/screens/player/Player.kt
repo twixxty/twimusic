@@ -408,7 +408,14 @@ fun Player(
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         .asPaddingValues()
     val isTelevision = LocalIsTelevision.current
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     val isLandscapeMode = isLandscape
+    val alignMiniPlayerRight = isLandscape || screenWidthDp >= 600
+    val miniPlayerMaxWidth = if (alignMiniPlayerRight) {
+        minOf(520.dp, maxOf(360.dp, (screenWidthDp * 0.62f).dp))
+    } else {
+        520.dp
+    }
     val miniTransition = PlayerPreferences.miniPlayerTransition
     // Classic and Morph slide the sheet up from the bar; Reveal grows a window out of the bar.
     // Only Morph flies the cover between the miniplayer and the player.
@@ -471,7 +478,7 @@ fun Player(
             // The bar floats: it keeps a margin from the screen edges (and the system bars) and is
             // rounded all the way round, so it never looks boxy on round-cornered devices.
             Box(
-                contentAlignment = Alignment.BottomCenter,
+                contentAlignment = if (alignMiniPlayerRight) Alignment.BottomEnd else Alignment.BottomCenter,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
@@ -484,7 +491,7 @@ fun Player(
             ) {
             Box(
                 modifier = Modifier
-                    .then(if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier)
+                    .then(if (alignMiniPlayerRight) Modifier.widthIn(max = miniPlayerMaxWidth) else Modifier)
                     .fillMaxSize()
                     .let { modifier ->
                         if (horizontalSwipeToClose) modifier.onSwipe(
@@ -1056,18 +1063,27 @@ fun Player(
                     ).coerceAtLeast(0.dp)
                 with(heroDensity) {
                     val side = MiniCoverSize.toPx()
-                    val left = if (isLandscapeMode) {
-                        // The landscape bar is a centred card of limited width.
+                    val left = if (alignMiniPlayerRight) {
                         val startPad = (heroStart - MiniCoverInset).toPx()
                         val endPad = (
                             horizontalBottomPaddingValues.calculateEndPadding(heroLayoutDirection) +
                                 FloatingPlayerMargin
                             ).toPx()
                         val available = (hero.rootWidthPx() - startPad - endPad).coerceAtLeast(0f)
-                        val cardWidth = minOf(available, 520.dp.toPx())
-                        startPad + (available - cardWidth) / 2f + MiniCoverInset.toPx()
+                        val cardWidth = minOf(available, miniPlayerMaxWidth.toPx())
+                        if (heroLayoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                            val cardRight = endPad + cardWidth
+                            cardRight - MiniCoverInset.toPx() - side
+                        } else {
+                            startPad + (available - cardWidth) + MiniCoverInset.toPx()
+                        }
                     } else {
-                        heroStart.toPx()
+                        if (heroLayoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                            val startPad = (heroStart - MiniCoverInset).toPx()
+                            hero.rootWidthPx() - startPad - MiniCoverInset.toPx() - side
+                        } else {
+                            heroStart.toPx()
+                        }
                     }
                     // Screen coordinates of the miniplayer cover (the bar rests at the bottom).
                     val barTop = (layoutState.expandedBound - layoutState.collapsedBound).toPx()
@@ -1414,7 +1430,7 @@ fun Player(
                     .build()
             }
         )
-        val morphMaxCardWidthPx = if (isLandscape) with(morphDensity) { 520.dp.toPx() } else Float.MAX_VALUE
+        val morphMaxCardWidthPx = if (alignMiniPlayerRight) with(morphDensity) { miniPlayerMaxWidth.toPx() } else Float.MAX_VALUE
 
         Box(
             modifier = Modifier
@@ -1437,9 +1453,10 @@ fun Player(
                                 cardRadiusPx = morphCardRadiusPx,
                                 topRadiusPx = morphTopRadiusPx,
                                 // Landscape: the sheet does not slide, the window grows from the
-                                // bottom, and the bar is a centred card of limited width.
+                                // bottom, and the bar sits on the right on wide/landscape screens.
                                 fromBottom = morphFromBottom,
-                                maxCardWidthPx = morphMaxCardWidthPx
+                                maxCardWidthPx = morphMaxCardWidthPx,
+                                alignToEnd = alignMiniPlayerRight
                             )
                         }
                     }
@@ -2547,7 +2564,8 @@ private data class FloatingMorphShape(
     val cardRadiusPx: Float,
     val topRadiusPx: Float,
     val fromBottom: Boolean = false,
-    val maxCardWidthPx: Float = Float.MAX_VALUE
+    val maxCardWidthPx: Float = Float.MAX_VALUE,
+    val alignToEnd: Boolean = false
 ) : androidx.compose.ui.graphics.Shape {
     override fun createOutline(
         size: Size,
@@ -2555,10 +2573,18 @@ private data class FloatingMorphShape(
         density: androidx.compose.ui.unit.Density
     ): androidx.compose.ui.graphics.Outline {
         val inverse = 1f - progress
-        // The bar: between the insets, no wider than maxCardWidthPx, centred in what is left.
-        val available = (size.width - startInsetPx - endInsetPx).coerceAtLeast(0f)
+        // The bar: between the insets, no wider than maxCardWidthPx, aligned to the end on wide
+        // screens or centred otherwise.
+        val isRtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val leftInset = if (isRtl) endInsetPx else startInsetPx
+        val rightInset = if (isRtl) startInsetPx else endInsetPx
+        val available = (size.width - leftInset - rightInset).coerceAtLeast(0f)
         val cardWidth = minOf(available, maxCardWidthPx)
-        val cardLeft = startInsetPx + (available - cardWidth) / 2f
+        val cardLeft = leftInset + if (alignToEnd) {
+            if (isRtl) 0f else (available - cardWidth)
+        } else {
+            (available - cardWidth) / 2f
+        }
         val cardRight = cardLeft + cardWidth
         val left = cardLeft * inverse
         val right = size.width - (size.width - cardRight) * inverse
