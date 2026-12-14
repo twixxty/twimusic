@@ -227,7 +227,17 @@ class CoverHeroState {
     }
 
     /**
-     * Alpha of a canvas video that lives *inside* the cover (square canvas). It fades to the
+     * `true` when an album cover is visible (either the main square slot or the lyrics-header
+     * cover when a canvas/bleed background is active) so the miniplayer cover morph can run.
+     */
+    private fun hasMiniMorphCover(
+        lyrics: Float,
+        canvasWeight: Float,
+        headerBounds: Rect?
+    ): Boolean =
+        canvasWeight <= 0.0005f || (headerBounds != null && (canvasIsSeparateVideo || lyrics >= 0.5f))
+
+    /** Alpha of a canvas video that lives *inside* the cover (square canvas). It fades to the
      * static art while the cover flies to the header. Without a header the cover itself fades.
      */
     fun squareCanvasAlpha() =
@@ -275,11 +285,11 @@ class CoverHeroState {
             radius = lerp(radius, headerRadius, lyrics)
         }
 
-        // Closing the player: the cover (from the cover slot, the canvas or the lyrics header)
-        // flies on into the miniplayer's cover.
+        // Closing the player: the cover (from the cover slot or the lyrics header) flies on
+        // into the miniplayer's cover.
         val mini = miniProgress()
-        // No cover-to-miniplayer flight while a canvas video is playing.
-        val miniTarget = if (mini > 0f && canvasProgress <= 0.0005f && canvasWeight <= 0.0005f) miniRect() else null
+        val canMiniMorph = hasMiniMorphCover(lyrics, maxOf(canvasProgress, canvasWeight), headerBounds)
+        val miniTarget = if (mini > 0f && canMiniMorph) miniRect() else null
         if (miniTarget != null) {
             // Starts slow and gathers speed: the cover must not race away at the first touch.
             val ease = mini * mini * (1.4f - 0.4f * mini)
@@ -292,18 +302,19 @@ class CoverHeroState {
 
         // How much of the window currently shows the canvas video.
         val canvasVisibility = if (morph) canvasWeight * (1f - lyrics) else canvasWeight
-        val handedOff = morph && lyrics >= HandoffThreshold && headerImageReady() && mini <= 0.001f
+        val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
+        val handedOff = lyricsHandedOff && mini <= 0.001f
 
         return Frame(
             window = window,
             radius = radius,
             coverAlpha = when {
                 handedOff -> 0f
-                morph -> 1f - canvasVisibility
+                morph -> if (miniTarget != null && lyrics >= 0.5f) 1f else 1f - canvasVisibility
                 else -> (1f - canvasWeight) * (1f - lyrics)
             },
             canvasAlpha = when {
-                morph -> if (!handedOff && (canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f))) 1f else 0f
+                morph -> if (!lyricsHandedOff && !(miniTarget != null && lyrics >= 0.5f) && (canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f))) 1f else 0f
                 canvasWeight > 0f -> 1f - lyrics
                 else -> 0f
             },
@@ -315,7 +326,7 @@ class CoverHeroState {
 
     /**
      * Canvas that is a plain video: it stays put and fades with the lyrics, while the still cover
-     * appears at its own slot and flies to the lyrics header.
+     * appears at its own slot and flies to the lyrics header (and into the miniplayer when closing).
      */
     private fun separateVideoFrame(
         lyrics: Float,
@@ -328,9 +339,15 @@ class CoverHeroState {
     ): Frame {
         val t = maxOf(canvasWeight, lyrics).coerceIn(0f, 1f)
         val morph = headerBounds != null
-        val window = if (headerBounds != null) lerp(coverBounds, headerBounds, t) else coverBounds
-        val radius = if (headerBounds != null) lerp(coverRadius, headerRadius, t) else coverRadius
+        var window = if (headerBounds != null) lerp(coverBounds, headerBounds, t) else coverBounds
+        var radius = if (headerBounds != null) lerp(coverRadius, headerRadius, t) else coverRadius
         val mini = miniProgress()
+        val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) miniRect() else null
+        if (miniTarget != null) {
+            val ease = mini * mini * (1.4f - 0.4f * mini)
+            window = lerp(window, miniTarget, ease).translate(0f, -miniShift())
+            radius = lerp(radius, miniRadius(), ease)
+        }
         val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.001f
         val coverAlpha = when {
             handedOff -> 0f
@@ -371,7 +388,7 @@ class CoverHeroState {
             scope.alpha = 1f
             return
         }
-        if (miniProgress() > 0.0005f && overlayActive && canvasProgress <= 0.0005f) {
+        if (miniProgress() > 0.0005f && overlayActive && hasMiniMorphCover(lyricsProgress, canvasProgress, headerRect())) {
             // The overlay (drawn above all controls) takes over while the player closes.
             scope.alpha = 0f
             return
@@ -390,7 +407,7 @@ class CoverHeroState {
     var overlayActive: Boolean = false
 
     /** Un-transformed cover slot in root coordinates (for the overlay's layout). */
-    fun coverBounds(): Rect? = coverRect()
+    fun coverBounds(): Rect? = coverRect() ?: headerRect() ?: canvasRect()
 
     /** Layer block of the overlay cover: only visible while the player is closing. */
     fun applyOverlayLayer(
@@ -400,16 +417,17 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ) {
-        if (!morphEnabled || miniProgress() <= 0.0005f || canvasProgress > 0.0005f) {
+        if (!morphEnabled || miniProgress() <= 0.0005f || !hasMiniMorphCover(lyricsProgress, canvasProgress, headerRect())) {
             scope.alpha = 0f
             return
         }
+        val natural = coverBounds()
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius)
-        if (frame == null) {
+        if (natural == null || frame == null) {
             scope.alpha = 0f
             return
         }
-        scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha)
+        scope.applyWindow(natural = natural, frame = frame, alpha = frame.coverAlpha)
     }
 
     /** Graphics layer block for the wide canvas video. */
