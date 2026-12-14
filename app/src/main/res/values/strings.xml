@@ -497,6 +497,8 @@
     <string name="mini_player_corner_radius_description">The cover rounds along with it</string>
     <string name="lyrics_player_line_blur">Blur finished line in player</string>
     <string name="lyrics_player_line_blur_description">Blur and dim the line that just ended. Turn off to simply fade it out instead</string>
+    <string name="lyrics_player_line_romanized">Romanized synced lyrics in player</string>
+    <string name="lyrics_player_line_romanized_description">Use romanized synced lyrics in the active lyric line when available</string>
     <string name="lyrics_glow">Lyrics text glow</string>
     <string name="lyrics_glow_description">Add bouncing glowing shadows behind syllables during vocal playback</string>
     <string name="lyrics_bouncy_scroll">Bouncy lyrics scroll</string>

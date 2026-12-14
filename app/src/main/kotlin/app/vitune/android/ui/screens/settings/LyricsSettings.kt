@@ -263,6 +263,15 @@ fun LyricsSettings() = with(PlayerPreferences) {
                     onCheckedChange = { lyricsPlayerLineBlur = it }
                 )
             }
+
+            AnimatedVisibility(visible = lyricsPlayerLine || lyricsMiniPlayer) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_player_line_romanized),
+                    text = stringResource(R.string.lyrics_player_line_romanized_description),
+                    isChecked = lyricsPlayerLineRomanized,
+                    onCheckedChange = { lyricsPlayerLineRomanized = it }
+                )
+            }
         }
 
         SettingsGroup(

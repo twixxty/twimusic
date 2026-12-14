@@ -324,28 +324,88 @@ private fun ParsedLines.cursorAt(position: Long): LineCursor? {
     return null
 }
 
-// The chunk text is trimmed at the end but the word offsets were counted before that, so the last
-// word can point past the laid out text (a crash: "offset(5) is out of bounds [0, 5)").
-private fun TextLayoutResult.wordLeft(chunk: LineChunk, word: Int): Float {
+// Compute visual horizontal bounds across every glyph in the word so RTL, Arabic ligatures, and
+// diacritics stay accurate and left <= right always holds.
+private fun TextLayoutResult.wordSpan(chunk: LineChunk, word: Int): Pair<Float, Float> {
     val length = layoutInput.text.length
-    return getHorizontalPosition(chunk.wordStart[word].coerceIn(0, length), usePrimaryDirection = true)
-}
-
-private fun TextLayoutResult.wordRight(chunk: LineChunk, word: Int): Float {
-    val length = layoutInput.text.length
-    if (length == 0) return 0f
-    return getBoundingBox((chunk.wordEnd[word] - 1).coerceIn(0, length - 1)).right
+    if (length == 0) return 0f to 0f
+    val start = chunk.wordStart[word].coerceIn(0, length)
+    val end = chunk.wordEnd[word].coerceIn(start, length)
+    if (start >= end) {
+        val x = getHorizontalPosition(start, usePrimaryDirection = true)
+        return x to x
+    }
+    var minX = Float.POSITIVE_INFINITY
+    var maxX = Float.NEGATIVE_INFINITY
+    for (i in start until end) {
+        val box = getBoundingBox(i)
+        if (box.right > box.left) {
+            if (box.left < minX) minX = box.left
+            if (box.right > maxX) maxX = box.right
+        }
+    }
+    if (!minX.isFinite() || !maxX.isFinite()) {
+        val x = getHorizontalPosition(start, usePrimaryDirection = true)
+        return x to x
+    }
+    return minX to maxX
 }
 
 private fun TextLayoutResult.isRtl() = getParagraphDirection(0) == ResolvedTextDirection.Rtl
 
+private fun LyricsEntry.romanizedOrSelf(): LyricsEntry {
+    val words = this.words
+    val wordRoms = this.wordRomanizationsFlow.value
+    if (!words.isNullOrEmpty() && wordRoms != null && wordRoms.size == words.size) {
+        val newWords = words.mapIndexed { idx, w ->
+            val rom = wordRoms[idx]?.trim()?.takeIf { it.isNotBlank() } ?: w.text
+            w.copy(
+                text = rom,
+                hasTrailingSpace = idx < words.lastIndex && (w.hasTrailingSpace || rom != w.text)
+            )
+        }
+        val rebuilt = buildString {
+            newWords.forEachIndexed { idx, w ->
+                append(w.text)
+                if (w.hasTrailingSpace && idx < newWords.lastIndex) append(' ')
+            }
+        }
+        return copy(text = rebuilt.ifBlank { text }, words = newWords)
+    }
+
+    val romanizedLine = this.romanizedTextFlow.value?.trim()?.takeIf { it.isNotBlank() }
+        ?: return this
+    if (words.isNullOrEmpty()) {
+        return copy(text = romanizedLine, words = null)
+    }
+    val romTokens = romanizedLine.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (romTokens.size == words.size) {
+        val newWords = words.mapIndexed { idx, w ->
+            w.copy(text = romTokens[idx], hasTrailingSpace = idx < words.lastIndex)
+        }
+        return copy(text = romTokens.joinToString(" "), words = newWords)
+    }
+    return copy(
+        time = (words.first().startTime * 1000).toLong(),
+        text = romanizedLine,
+        words = listOf(
+            app.vitune.android.lyrics.WordTimestamp(
+                text = romanizedLine,
+                startTime = words.first().startTime,
+                endTime = words.last().endTime,
+                hasTrailingSpace = false
+            )
+        )
+    )
+}
+
 /**
  * The active lyric line shown above the song title while the full lyrics page is closed.
  *
- * Each word is wiped in from left to right over the time it is sung, around the centre of the
- * screen. Once the line reaches the edges it keeps scrolling so the newest word stays in view.
- * A finished line is blurred and dimmed straight away and tucked behind the next one. Background
- * vocals get their own smaller line above the main one.
+ * Each word is wiped in smoothly in reading order (left-to-right or right-to-left for RTL scripts)
+ * around the centre of the screen. Once the line reaches the edges it keeps scrolling so the newest
+ * word stays in view. A finished line is blurred and dimmed straight away and tucked behind the
+ * next one. Background vocals get their own smaller line above the main one.
  *
  * The blur is the same cached, off-thread blur as the lyrics view (no live GPU blur), and nothing
  * redraws between words except the short animations.
@@ -380,19 +440,27 @@ fun PlayerLyricsLine(
 
     val synced = lyrics?.synced
     val syncMode = PlayerPreferences.lyricsPlayerLineSync
+    val useRomanized = PlayerPreferences.lyricsPlayerLineRomanized
     val staticMode = false
     val startTime = lyrics?.startTime ?: 0L
-    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode) {
+    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized) {
         value = withContext(Dispatchers.Default) {
-            val entries = synced
+            val rawEntries = synced
                 ?.takeIf { it.isNotBlank() }
                 ?.let { runCatching { LyricsUtils.parseLyrics(it) }.getOrNull() }
-                ?.let { parsedEntries ->
-                    // Line / not synced: drop the word timings so every line is shown whole.
-                    if (syncMode == PlayerPreferences.LyricsLineSync.Word) parsedEntries
-                    else parsedEntries.map { it.copy(words = null) }
-                }
                 ?: return@withContext null
+            val romanizedEntries = if (useRomanized) {
+                runCatching { LyricsUtils.applyRomanization(rawEntries) }
+                rawEntries.map { it.romanizedOrSelf() }
+            } else {
+                rawEntries
+            }
+            val entries = if (syncMode == PlayerPreferences.LyricsLineSync.Word) {
+                romanizedEntries
+            } else {
+                // Line / not synced: drop the word timings so every line is shown whole.
+                romanizedEntries.map { it.copy(words = null) }
+            }
             val allMain = entries.filter { !it.isBackground }.sortedBy { it.time }
             val (primaryEntries, secondaryEntries) = splitOverlappingMainLines(entries)
             val allMainGaps = if (secondaryEntries.isNotEmpty()) {
@@ -702,9 +770,27 @@ private fun LyricsLane(
 
     val measureChunk = remember(style, measurer) {
         { chunk: LineChunk ->
+            val resolvedStyle = if (with(chunk.text) {
+                    var foundRtl = false
+                    var i = 0
+                    while (i < length) {
+                        val dir = Character.getDirectionality(this[i])
+                        if (dir == Character.DIRECTIONALITY_LEFT_TO_RIGHT) break
+                        if (dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT || dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) {
+                            foundRtl = true
+                            break
+                        }
+                        i++
+                    }
+                    foundRtl
+                }) {
+                style.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Rtl)
+            } else {
+                style
+            }
             measurer.measure(
                 text = chunk.text,
-                style = style,
+                style = resolvedStyle,
                 overflow = TextOverflow.Visible,
                 softWrap = false,
                 maxLines = 1
@@ -740,25 +826,36 @@ private fun LyricsLane(
     val lastKey = remember { intArrayOf(-1) }
 
     // Where the line sits: by the chosen alignment while it fits, and with its newest word kept
-    // in view once it is wider than the lane. `shownRight` is the right edge of what is lit so
-    // far, `fullRight` the right edge of the whole line.
+    // in view once it is wider than the lane. `shownEdge` is the active frontier inside `layout`
+    // (the right edge of the newest word in LTR, or its left edge in RTL).
     val alignment = PlayerPreferences.lyricsPlayerLineAlignment
-    fun alignedOffset(shownRight: Float, fullRight: Float): Float {
+    fun alignedOffset(shownEdge: Float, fullWidth: Float, rtl: Boolean): Float {
         val usable = widthPx - 2 * edgePad
+        if (rtl) {
+            val litSpan = (fullWidth - shownEdge).coerceAtLeast(0f)
+            return when {
+                litSpan > usable -> edgePad - shownEdge
+                fullWidth > usable -> widthPx - edgePad - fullWidth
+                alignment == PlayerPreferences.LyricsLineAlignment.Left -> edgePad
+                alignment == PlayerPreferences.LyricsLineAlignment.Right -> widthPx - edgePad - fullWidth
+                else -> widthPx / 2f - (shownEdge + fullWidth) / 2f
+            }
+        }
         return when {
-            shownRight > usable -> widthPx - edgePad - shownRight
+            shownEdge > usable -> widthPx - edgePad - shownEdge
             alignment == PlayerPreferences.LyricsLineAlignment.Left -> edgePad
             alignment == PlayerPreferences.LyricsLineAlignment.Right ->
-                if (fullRight <= usable) edgePad + usable - fullRight else edgePad
-            else -> edgePad + (usable - shownRight) / 2f // grows from the centre
+                if (fullWidth <= usable) widthPx - edgePad - fullWidth else edgePad
+            else -> edgePad + (usable - shownEdge) / 2f // grows from the centre
         }
     }
 
     // Where a finished line comes to rest: by the alignment if it fits, otherwise showing its end.
     fun restingOffset(chunk: LineChunk, layout: TextLayoutResult): Float {
         if (widthPx <= 0) return offsetX.value
-        val right = layout.wordRight(chunk, chunk.wordCount - 1)
-        return alignedOffset(right, right)
+        val fullWidth = layout.size.width.toFloat()
+        val rtl = layout.isRtl()
+        return alignedOffset(if (rtl) 0f else fullWidth, fullWidth, rtl)
     }
 
     fun retireCurrentGhost() {
@@ -848,11 +945,13 @@ private fun LyricsLane(
         val layout = currentLayout ?: return@LaunchedEffect
         if (widthPx <= 0) return@LaunchedEffect
 
-        val count = if (layout.isRtl()) chunk.wordCount else revealed.coerceIn(1, chunk.wordCount)
-        val right = layout.wordRight(chunk, count - 1)
+        val rtl = layout.isRtl()
+        val count = revealed.coerceIn(1, chunk.wordCount)
+        val (wordL, wordR) = layout.wordSpan(chunk, count - 1)
+        val fullWidth = layout.size.width.toFloat()
         val usable = widthPx - 2 * edgePad
-        val fullRight = layout.wordRight(chunk, chunk.wordCount - 1)
-        val target = alignedOffset(right, fullRight)
+        val shownEdge = if (rtl) wordL else wordR
+        val target = alignedOffset(shownEdge, fullWidth, rtl)
         val isNewLine = lastKey[0] != chunk.key
         lastKey[0] = chunk.key
 
@@ -861,7 +960,7 @@ private fun LyricsLane(
 
         if (chunk.lineSynced) {
             // Line-synced lyrics: the whole line is shown at once; long lines are scrolled
-            // across over the length of the line instead.
+            // across over the length of the line in reading order instead.
             val lineMs = chunk.wordDurMs[0].coerceAtLeast(600L)
             val elapsed = (now - chunk.wordTimeMs[0]).coerceAtLeast(0L)
             coroutineScope {
@@ -872,12 +971,12 @@ private fun LyricsLane(
                     if (isPlaying && !instantLines) reveal.animateTo(1f, tween(250, easing = LinearEasing))
                 }
                 launch {
-                    if (right <= usable) {
+                    if (fullWidth <= usable) {
                         offsetX.snapTo(target)
                         positionedKey = chunk.key
                     } else {
-                        val startX = edgePad
-                        val endX = widthPx - edgePad - right
+                        val startX = if (rtl) widthPx - edgePad - fullWidth else edgePad
+                        val endX = if (rtl) edgePad else widthPx - edgePad - fullWidth
                         val scrollStart = (lineMs * 0.12f).toLong()
                         val scrollMs = (lineMs * 0.76f).toLong().coerceAtLeast(300L)
                         val done = ((elapsed - scrollStart).toFloat() / scrollMs).coerceIn(0f, 1f)
@@ -1015,8 +1114,8 @@ private fun LyricsLane(
         }
     }
 
-    // Long pause: show the three-dot loader that fills up until the next line starts.
-    LaunchedEffect(gap) {
+    // Long pause: show the three-dot loader that fills up until the next line starts (paused with playback).
+    LaunchedEffect(gap, isPlaying) {
         val g = gap
         if (g == null) {
             dots.snapTo(0f)
@@ -1029,14 +1128,16 @@ private fun LyricsLane(
         }
         val player = binder?.player
         val total = (g[1] - g[0]).coerceAtLeast(1L)
-        val elapsed = if (player != null) player.currentPosition - startTime - g[0] else 0L
+        val elapsed = (if (player != null) player.currentPosition - startTime - g[0] else 0L).coerceIn(0L, total)
         val start = (elapsed.toFloat() / total).coerceIn(0f, 1f)
         coroutineScope {
             // The previous line's blurred ghost makes way for the dots.
             launch { ghostFade.animateTo(0f, tween(350, easing = LinearEasing)) }
             launch {
                 dots.snapTo(start)
-                dots.animateTo(1f, tween(((1f - start) * total).toInt().coerceAtLeast(1), easing = LinearEasing))
+                if (isPlaying) {
+                    dots.animateTo(1f, tween(((1f - start) * total).toInt().coerceAtLeast(1), easing = LinearEasing))
+                }
             }
         }
     }
@@ -1120,8 +1221,8 @@ private fun LyricsLane(
             )
         }
 
-        // Current line: finished words are lit; the newest one is wiped in left to right with a
-        // soft edge and nothing of the following word is ever drawn.
+        // Current line: finished words are lit; the newest one is wiped in along the line's
+        // reading direction with a soft edge and nothing of the following word is ever drawn.
         Canvas(
             modifier = Modifier
                 .matchParentSize()
@@ -1143,27 +1244,36 @@ private fun LyricsLane(
                 return@Canvas
             }
 
-            val count =
-                if (layout.isRtl()) chunk.wordCount else revealed.coerceIn(1, chunk.wordCount)
+            val rtl = layout.isRtl()
+            val count = revealed.coerceIn(1, chunk.wordCount)
             val newest = count - 1
-            val newLeft = x + layout.wordLeft(chunk, newest)
-            val newRight = x + layout.wordRight(chunk, newest)
+            val (wordL, wordR) = layout.wordSpan(chunk, newest)
+            val newLeft = x + wordL
+            val newRight = x + wordR
             // Only animate the word the running animation belongs to; until it starts the
             // newest word stays hidden, which avoids a one-frame flash of the finished state.
             val p = if (animId == chunk.key * 4096 + newest) reveal.value else 0f
 
-            // Words that are already lit.
+            // Words that are already lit (to the left in LTR, to the right in RTL).
             if (count > 1) {
-                clipRect(left = -size.width, top = 0f, right = newLeft, bottom = size.height) {
-                    drawText(layout, color = textColor, topLeft = Offset(x, top))
+                if (rtl) {
+                    val clipRight = maxOf(size.width, x + layout.size.width) + size.width
+                    clipRect(left = newRight, top = 0f, right = clipRight, bottom = size.height) {
+                        drawText(layout, color = textColor, topLeft = Offset(x, top))
+                    }
+                } else {
+                    clipRect(left = -size.width, top = 0f, right = newLeft, bottom = size.height) {
+                        drawText(layout, color = textColor, topLeft = Offset(x, top))
+                    }
                 }
             }
 
             // A long word that was just left behind keeps its glow while it fades out slowly.
             val gw = glowOldWord
             if (glowEnabled && gw in 0 until newest && glowOld.value > 0.01f) {
-                val gl = x + layout.wordLeft(chunk, gw)
-                val gr = x + layout.wordRight(chunk, gw)
+                val (gwL, gwR) = layout.wordSpan(chunk, gw)
+                val gl = x + gwL
+                val gr = x + gwR
                 val k = glowOld.value
                 clipRect(left = gl - 4f, top = 0f, right = gr + 4f, bottom = size.height) {
                     drawText(
@@ -1179,14 +1289,38 @@ private fun LyricsLane(
                 val isGlowing = glowEnabled && chunk.wordLong[newest]
                 val edge = if (isGlowing) 4f else 0f
                 val soft = min(14.dp.toPx(), (newRight - newLeft) * 0.6f).coerceAtLeast(4f)
-                val span = newRight + soft - newLeft
-                val wipe = newLeft + span * p
-                val stopA = ((wipe - soft - newLeft) / span).coerceIn(0f, 1f)
-                val stopB = ((wipe - newLeft) / span).coerceIn(0f, 1f)
                 val bounds = Rect(newLeft - edge, 0f, newRight + edge, size.height)
                 val wordBounce = if (bounceEnabled && chunk.wordLong[newest]) {
                     1f + 0.12f * (4f * p * (1f - p))
                 } else 1f
+                val wipeBrush = if (rtl) {
+                    val startEdge = newLeft - soft
+                    val span = (newRight - startEdge).coerceAtLeast(1f)
+                    val wipe = newRight - span * p
+                    val stopTransparentEnd = ((wipe - startEdge) / span).coerceIn(0f, 1f)
+                    val stopOpaqueStart = ((wipe + soft - startEdge) / span).coerceIn(0f, 1f)
+                    Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        stopTransparentEnd to Color.Transparent,
+                        stopOpaqueStart to Color.Black,
+                        1f to Color.Black,
+                        startX = startEdge,
+                        endX = newRight
+                    )
+                } else {
+                    val span = newRight + soft - newLeft
+                    val wipe = newLeft + span * p
+                    val stopA = ((wipe - soft - newLeft) / span).coerceIn(0f, 1f)
+                    val stopB = ((wipe - newLeft) / span).coerceIn(0f, 1f)
+                    Brush.horizontalGradient(
+                        0f to Color.Black,
+                        stopA to Color.Black,
+                        stopB to Color.Transparent,
+                        1f to Color.Transparent,
+                        startX = newLeft,
+                        endX = newRight + soft
+                    )
+                }
 
                 scale(
                     scaleX = wordBounce,
@@ -1205,14 +1339,7 @@ private fun LyricsLane(
                         )
                     }
                     drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Black,
-                            stopA to Color.Black,
-                            stopB to Color.Transparent,
-                            1f to Color.Transparent,
-                            startX = newLeft,
-                            endX = newRight + soft
-                        ),
+                        brush = wipeBrush,
                         topLeft = Offset(bounds.left, 0f),
                         size = androidx.compose.ui.geometry.Size(bounds.width, size.height),
                         blendMode = BlendMode.DstIn

@@ -170,6 +170,7 @@ fun SettingsSearchScreen(
         PlayerPreferences.lyricsGlow,
         PlayerPreferences.lyricsPlayerLine,
         PlayerPreferences.lyricsPlayerLineBlur,
+        PlayerPreferences.lyricsPlayerLineRomanized,
         PlayerPreferences.lyricsMiniPlayer,
         PlayerPreferences.lyricsOptimizedAndroid12,
         PlayerPreferences.lyricsBouncyScroll,
@@ -628,6 +629,14 @@ fun SettingsSearchScreen(
                 tabIndex = 2,
                 onInteract = { PlayerPreferences.lyricsPlayerLineBlur = !PlayerPreferences.lyricsPlayerLineBlur },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsPlayerLineBlur) }
+            ),
+            SearchSettingEntry(
+                title = "Romanized Synced Lyrics in Player",
+                description = "Use romanized synced lyrics in the active lyric line when available",
+                categoryName = "Lyrics",
+                tabIndex = 2,
+                onInteract = { PlayerPreferences.lyricsPlayerLineRomanized = !PlayerPreferences.lyricsPlayerLineRomanized },
+                trailingContent = { Switch(isChecked = PlayerPreferences.lyricsPlayerLineRomanized) }
             ),
             SearchSettingEntry(
                 title = "Lyrics in Miniplayer",
