@@ -2,6 +2,9 @@ package app.vitune.android.ui.screens.settings
 
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -9,11 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.R
 import app.vitune.android.preferences.PlayerPreferences
+import app.vitune.android.service.PlayerService
+import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.utils.rememberEqualizerLauncher
 import app.vitune.core.data.enums.AudioQuality
@@ -41,10 +48,7 @@ fun PlaybackSettings() = with(PlayerPreferences) {
                 title = stringResource(R.string.resume_playback),
                 text = stringResource(R.string.resume_playback_description),
                 isChecked = resumePlaybackWhenDeviceConnected,
-                onCheckedChange = {
-                    resumePlaybackWhenDeviceConnected = it
-                    binder?.checkAudioDevices()
-                }
+                onCheckedChange = { resumePlaybackWhenDeviceConnected = it }
             )
 
             SwitchSettingsEntry(
@@ -137,10 +141,11 @@ fun PlaybackSettings() = with(PlayerPreferences) {
         }
 
         SettingsGroup(title = stringResource(R.string.audio_and_effects)) {
-            RestartPlayerSettingsEntry(
-                restartRequested = changed,
-                onRestart = { changed = false }
-            )
+            AnimatedVisibility(visible = changed) {
+                RestartPlayerSettingsEntry(
+                    onRestart = { changed = false }
+                )
+            }
 
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.audio_quality),
@@ -227,4 +232,29 @@ fun PlaybackSettings() = with(PlayerPreferences) {
             )
         }
     }
+}
+
+@Composable
+fun RestartPlayerSettingsEntry(
+    onRestart: () -> Unit,
+    modifier: Modifier = Modifier,
+    binder: PlayerService.Binder? = LocalPlayerServiceBinder.current
+) = Row(
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+    modifier = modifier
+) {
+    SettingsDescription(
+        text = stringResource(R.string.minimum_silence_length_warning),
+        important = true,
+        modifier = Modifier.weight(2f)
+    )
+    SecondaryTextButton(
+        text = stringResource(R.string.restart_service),
+        onClick = {
+            binder?.restartForegroundOrStop()?.let { onRestart() }
+        },
+        modifier = Modifier
+            .weight(1f)
+            .padding(end = 24.dp)
+    )
 }
