@@ -3,6 +3,7 @@ package app.vitune.android.ui.screens.settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -10,7 +11,10 @@ import androidx.compose.ui.res.stringResource
 import app.vitune.android.R
 import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.preferences.DataPreferences
+import app.vitune.android.ui.components.themed.SliderDialog
+import app.vitune.android.ui.components.themed.SliderDialogBody
 import app.vitune.android.ui.screens.Route
+import kotlin.math.roundToInt
 
 @Route
 @Composable
@@ -90,13 +94,23 @@ fun LibrarySearchSettings() {
                 onClick = { selectingThumbnailSize = true }
             )
 
-            if (selectingThumbnailSize) IntSettingsDialog(
-                selectionTitle = stringResource(R.string.max_dynamic_thumbnail_size),
-                currentValue = AppearancePreferences.maxThumbnailSize,
-                setValue = { AppearancePreferences.maxThumbnailSize = it },
-                range = 128..1920,
-                onDismiss = { selectingThumbnailSize = false }
-            )
+            if (selectingThumbnailSize) SliderDialog(
+                onDismiss = { selectingThumbnailSize = false },
+                title = stringResource(R.string.max_dynamic_thumbnail_size)
+            ) {
+                SliderDialogBody(
+                    provideState = {
+                        remember(AppearancePreferences.maxThumbnailSize) {
+                            mutableFloatStateOf(AppearancePreferences.maxThumbnailSize.toFloat())
+                        }
+                    },
+                    onSlideComplete = { AppearancePreferences.maxThumbnailSize = it.roundToInt() },
+                    min = 32f,
+                    max = 1920f,
+                    toDisplay = { stringResource(R.string.format_px, it.roundToInt()) },
+                    steps = 58
+                )
+            }
         }
     }
 }
