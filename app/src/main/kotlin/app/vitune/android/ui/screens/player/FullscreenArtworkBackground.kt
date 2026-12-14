@@ -1092,6 +1092,37 @@ internal fun rememberCachedCanvasBleedFrame(
         }
     }
 
+    LaunchedEffect(cacheKey, isVideoReady, liveEnabled) {
+        val url = canvasVideoUrl
+        val key = cacheKey
+        if (!liveEnabled || !isVideoReady || url.isNullOrBlank() || isHls || key == null || cachedFrames != null) {
+            return@LaunchedEffect
+        }
+        val timed = app.vitune.android.canvas.fetchCanvasTimedSampleFrames(
+            url = url,
+            maxFrames = if (highDetail) 12 else 8,
+            maxSide = 88
+        ) ?: return@LaunchedEffect
+        val (durationMs, rawKeyframes) = timed
+        if (cachedFrames != null || rawKeyframes.isEmpty()) return@LaunchedEffect
+        val baked = withContext(Dispatchers.Default) {
+            val recorded = rawKeyframes.map { (posMs, bmp) ->
+                val data = bmp.toPreblurredBleedData(blurSigma = 3)
+                RecordedBleedSample(posMs, data.pixels, data.width, data.height)
+            }
+            prebakeCrossfadeFrames(
+                samples = recorded,
+                loopDurationMs = durationMs,
+                stepsPerGap = if (highDetail) 4 else 2
+            )
+        }
+        if (baked.isNotEmpty() && cachedFrames == null) {
+            CanvasBleedFrameCache.put(key, baked)
+            cachedFrames = baked
+            currentFrame = lookupNearestPrebakedFrame(baked, latestPos[0])
+        }
+    }
+
     LaunchedEffect(cacheKey, liveEnabled) {
         val recorded = mutableListOf<RecordedBleedSample>()
         var maxRecordedPos = -1L
