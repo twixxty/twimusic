@@ -2,6 +2,7 @@ package app.vitune.android.ui.screens.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -22,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -118,7 +121,16 @@ private class GhostLine(
     val fromX: Float,
     val toX: Float,
     val durMs: Int,
-    val fromScale: Float = 0.98f
+    val fromScale: Float = 0.98f,
+    val blurCache: CaptionBlurCache = CaptionBlurCache()
+)
+
+private class RetiringGhost(
+    val ghost: GhostLine,
+    val layout: TextLayoutResult,
+    val progressAnim: Animatable<Float, AnimationVector1D>,
+    val fadeAnim: Animatable<Float, AnimationVector1D>,
+    val blurReady: BooleanArray = BooleanArray(1)
 )
 
 private class RawWord(val text: String, val startMs: Long, val endMs: Long, val trailingSpace: Boolean)
@@ -702,6 +714,7 @@ private fun LyricsLane(
 
     var shown by remember(mediaId, lines) { mutableStateOf<LineChunk?>(null) }
     var ghost by remember(mediaId, lines) { mutableStateOf<GhostLine?>(null) }
+    val fadingGhosts = remember(mediaId, lines) { mutableStateListOf<RetiringGhost>() }
     var revealed by remember(mediaId, lines) { mutableIntStateOf(0) }
     var widthPx by remember { mutableIntStateOf(0) }
 
@@ -749,6 +762,24 @@ private fun LyricsLane(
         return alignedOffset(right, right)
     }
 
+    fun retireCurrentGhost() {
+        val old = ghost ?: return
+        val own = ghostAnimFor === old
+        val oldP = if (own) ghostProgress.value else 0f
+        val oldFade = if (own) ghostFade.value else 1f
+        if (oldFade > 0.01f) {
+            fadingGhosts.add(
+                RetiringGhost(
+                    ghost = old,
+                    layout = measureChunk(old.chunk),
+                    progressAnim = Animatable(oldP),
+                    fadeAnim = Animatable(oldFade),
+                    blurReady = booleanArrayOf(blurReady[0]),
+                )
+            )
+        }
+    }
+
     LaunchedEffect(cursor) {
         val c = cursor
         val chunk = c?.let { lines.chunks.getOrNull(it.line)?.getOrNull(it.chunk) }
@@ -761,7 +792,10 @@ private fun LyricsLane(
 
         if (chunk?.key != shown?.key) {
             // Pushed out by the next line (or by a gap): fade the old one out quickly.
-            shown?.let { ghost = GhostLine(it, offsetX.value, restingOffset(it), 320, activeScale.value) }
+            shown?.let {
+                retireCurrentGhost()
+                ghost = GhostLine(it, offsetX.value, restingOffset(it), 320, activeScale.value)
+            }
             shown = chunk
         }
         revealed = c?.revealed ?: 0
@@ -782,6 +816,7 @@ private fun LyricsLane(
                 chunk.nextStartMs == Long.MAX_VALUE -> 850
                 else -> room.coerceIn(240L, 850L).toInt()
             }
+            retireCurrentGhost()
             ghost = GhostLine(chunk, offsetX.value, restingOffset(chunk), duration, activeScale.value)
             retired = chunk.key
             shown = null
@@ -919,10 +954,29 @@ private fun LyricsLane(
 
     var ghostVisible by remember(mediaId, lines) { mutableStateOf(false) }
 
-    LaunchedEffect(shown, ghostVisible) {
-        onActiveChanged?.invoke(shown != null || ghostVisible)
+    LaunchedEffect(shown, ghostVisible, fadingGhosts.size) {
+        onActiveChanged?.invoke(shown != null || ghostVisible || fadingGhosts.isNotEmpty())
     }
     LaunchedEffect(shown?.key) { onShownChanged?.invoke(shown != null) }
+
+    fadingGhosts.forEach { entry ->
+        key(entry) {
+            LaunchedEffect(entry) {
+                coroutineScope {
+                    launch {
+                        if (entry.progressAnim.value < 1f) {
+                            val remMs = ((1f - entry.progressAnim.value) * entry.ghost.durMs).toInt().coerceAtLeast(1)
+                            entry.progressAnim.animateTo(1f, tween(remMs, easing = LinearEasing))
+                        }
+                    }
+                    launch {
+                        entry.fadeAnim.animateTo(0f, tween(320, easing = LinearEasing))
+                    }
+                }
+                fadingGhosts.remove(entry)
+            }
+        }
+    }
 
     LaunchedEffect(ghost) {
         val g = ghost
@@ -991,9 +1045,9 @@ private fun LyricsLane(
     // widths, not from transient offsets, so the layer and the mask always agree).
     val overflowing = widthPx > 0 &&
         ((currentLayout?.size?.width ?: 0) > widthPx - 2 * edgePad ||
-            (ghostLayout?.size?.width ?: 0) > widthPx - 2 * edgePad)
+            (ghostLayout?.size?.width ?: 0) > widthPx - 2 * edgePad ||
+            fadingGhosts.any { it.layout.size.width > widthPx - 2 * edgePad })
 
-    val blurCache = remember { CaptionBlurCache() }
     val blurPx = with(density) { 5.dp.toPx() }
     val edgeFade = remember {
         Brush.horizontalGradient(
@@ -1022,65 +1076,48 @@ private fun LyricsLane(
                 }
             }
     ) {
+        fadingGhosts.forEach { entry ->
+            key(entry) {
+                GhostLineCanvas(
+                    ghost = entry.ghost,
+                    layout = entry.layout,
+                    progressProvider = { entry.progressAnim.value },
+                    fadeProvider = { entry.fadeAnim.value },
+                    blurReady = entry.blurReady,
+                    blurEnabled = blurEnabled,
+                    optimisedBlur = optimisedBlur,
+                    ghostEndAlpha = ghostEndAlpha,
+                    blurPx = blurPx,
+                    textColor = textColor,
+                    overflowing = overflowing,
+                    edgeFade = edgeFade,
+                    layerPaint = layerPaint,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+        }
+
         // Finished line: scales down a little and dims; halfway through, the sharp text is
         // swapped for the cached CPU blur (computed off-thread from the start, so it is ready).
-        Canvas(
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    val own = ghostAnimFor === ghost
-                    val p = if (own) ghostProgress.value else 0f
-                    val startScale = ghost?.fromScale ?: 0.98f
-                    val s = startScale + (0.94f - startScale) * FastOutSlowInEasing.transform(p)
-                    scaleX = s
-                    scaleY = s
-                    // Dims quickly (done by 40%) when blur is on; when blur is off, fade smoothly to 0.
-                    val dimCurve = if (blurEnabled) {
-                        FastOutSlowInEasing.transform((p / 0.4f).coerceIn(0f, 1f))
-                    } else {
-                        FastOutSlowInEasing.transform(p)
-                    }
-                    alpha = (1f - (1f - ghostEndAlpha) * dimCurve) *
-                        (if (own) ghostFade.value else 1f)
-                }
-                .let { mod ->
-                    if (blurEnabled && !optimisedBlur) {
-                        val own = ghostAnimFor === ghost
-                        val p = if (own) ghostProgress.value else 0f
-                        val radius = (3.5f * FastOutSlowInEasing.transform(p)).dp
-                        if (radius > 0.dp) mod.blur(radius, BlurredEdgeTreatment.Unbounded) else mod
-                    } else mod
-                }
-        ) {
-            val g = ghost ?: return@Canvas
-            val layout = ghostLayout ?: return@Canvas
-            val p = if (ghostAnimFor === g) ghostProgress.value else 0f
-            val top = (size.height - layout.size.height) / 2f
-            // It glides from where it was to its resting place during the first part.
-            val shift = FastOutSlowInEasing.transform((p / 0.6f).coerceIn(0f, 1f))
-            val left = g.fromX + (g.toX - g.fromX) * shift
-            val bounds = Rect(0f, 0f, size.width, size.height)
-
-            // Long lines fade out at the lane edges here too (own layer + mask), so the blurred
-            // copy never ends in a hard cut.
-            if (overflowing) drawIntoCanvas { it.saveLayer(bounds, layerPaint) }
-            translate(left = left, top = top) {
-                if (blurEnabled && optimisedBlur) {
-                    // Sharp text cross-fades into the cached blurred copy (no hard swap).
-                    val mix = FastOutSlowInEasing.transform(((p - 0.4f) / 0.25f).coerceIn(0f, 1f))
-                    val ready = with(blurCache) { drawBlurred(layout, textColor, blurPx, mix) }
-                    if (ready) blurReady[0] = true
-                    if (!ready || mix < 1f) {
-                        drawText(layout, color = textColor, alpha = if (ready) 1f - mix else 1f)
-                    }
-                } else {
-                    drawText(layout, color = textColor)
-                }
-            }
-            if (overflowing) {
-                drawRect(brush = edgeFade, blendMode = BlendMode.DstIn)
-                drawIntoCanvas { it.restore() }
-            }
+        val activeGhost = ghost
+        val activeGhostLayout = ghostLayout
+        if (activeGhost != null && activeGhostLayout != null) {
+            GhostLineCanvas(
+                ghost = activeGhost,
+                layout = activeGhostLayout,
+                progressProvider = { if (ghostAnimFor === activeGhost) ghostProgress.value else 0f },
+                fadeProvider = { if (ghostAnimFor === activeGhost) ghostFade.value else 1f },
+                blurReady = blurReady,
+                blurEnabled = blurEnabled,
+                optimisedBlur = optimisedBlur,
+                ghostEndAlpha = ghostEndAlpha,
+                blurPx = blurPx,
+                textColor = textColor,
+                overflowing = overflowing,
+                edgeFade = edgeFade,
+                layerPaint = layerPaint,
+                modifier = Modifier.matchParentSize(),
+            )
         }
 
         // Current line: finished words are lit; the newest one is wiped in left to right with a
@@ -1206,6 +1243,71 @@ private fun LyricsLane(
                     center = Offset(cx + (i - 1) * spacing, cy)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun GhostLineCanvas(
+    ghost: GhostLine,
+    layout: TextLayoutResult,
+    progressProvider: () -> Float,
+    fadeProvider: () -> Float,
+    blurReady: BooleanArray,
+    blurEnabled: Boolean,
+    optimisedBlur: Boolean,
+    ghostEndAlpha: Float,
+    blurPx: Float,
+    textColor: Color,
+    overflowing: Boolean,
+    edgeFade: Brush,
+    layerPaint: Paint,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier = modifier
+            .graphicsLayer {
+                val p = progressProvider()
+                val s = ghost.fromScale + (0.94f - ghost.fromScale) * FastOutSlowInEasing.transform(p)
+                scaleX = s
+                scaleY = s
+                val dimCurve = if (blurEnabled) {
+                    FastOutSlowInEasing.transform((p / 0.4f).coerceIn(0f, 1f))
+                } else {
+                    FastOutSlowInEasing.transform(p)
+                }
+                alpha = (1f - (1f - ghostEndAlpha) * dimCurve) * fadeProvider()
+            }
+            .let { mod ->
+                if (blurEnabled && !optimisedBlur) {
+                    val p = progressProvider()
+                    val radius = (3.5f * FastOutSlowInEasing.transform(p)).dp
+                    if (radius > 0.dp) mod.blur(radius, BlurredEdgeTreatment.Unbounded) else mod
+                } else mod
+            }
+    ) {
+        val p = progressProvider()
+        val top = (size.height - layout.size.height) / 2f
+        val shift = FastOutSlowInEasing.transform((p / 0.6f).coerceIn(0f, 1f))
+        val left = ghost.fromX + (ghost.toX - ghost.fromX) * shift
+        val bounds = Rect(0f, 0f, size.width, size.height)
+
+        if (overflowing) drawIntoCanvas { it.saveLayer(bounds, layerPaint) }
+        translate(left = left, top = top) {
+            if (blurEnabled && optimisedBlur) {
+                val mix = FastOutSlowInEasing.transform(((p - 0.4f) / 0.25f).coerceIn(0f, 1f))
+                val ready = with(ghost.blurCache) { drawBlurred(layout, textColor, blurPx, mix) }
+                if (ready) blurReady[0] = true
+                if (!ready || mix < 1f) {
+                    drawText(layout, color = textColor, alpha = if (ready) 1f - mix else 1f)
+                }
+            } else {
+                drawText(layout, color = textColor)
+            }
+        }
+        if (overflowing) {
+            drawRect(brush = edgeFade, blendMode = BlendMode.DstIn)
+            drawIntoCanvas { it.restore() }
         }
     }
 }
