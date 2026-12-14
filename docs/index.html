@@ -117,7 +117,7 @@ body::before {
   height: calc(var(--w) * (2 + var(--p, 0) * 0.2222));
   object-fit: cover;
   object-position: 50% 38%;
-  border-radius: 28px;
+  border-radius: 20px;
   border: 1px solid var(--outline);
   background: var(--surface);
   align-self: center;
@@ -179,7 +179,7 @@ h1 {
   -webkit-tap-highlight-color: transparent;
   transition: transform .35s var(--spring), background-color .2s, border-color .2s;
 }
-.btn:active { transform: scale(.96); }
+.btn:active { transform: scale(.98); transition: transform 0s; }
 .btn:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
 .primary {
   grid-column: 1 / -1;
