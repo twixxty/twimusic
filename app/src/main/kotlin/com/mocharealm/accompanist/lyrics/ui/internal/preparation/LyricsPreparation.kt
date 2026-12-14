@@ -180,10 +180,16 @@ private fun prepareLine(
     }
     require(width.isFinite() && width > 0f) { "Prepared lyrics require a finite, positive width" }
     val accompaniment = line is KaraokeLine.AccompanimentKaraokeLine
+    val rtl = line.syllables.joinToString("") { it.content }.isRtl()
+    val centered = line.alignment == KaraokeAlignment.Center
+    val rightAligned = !centered && (if (line.alignment == KaraokeAlignment.End) !rtl else rtl)
     val style =
         (if (accompaniment) accompanimentStyle else normalStyle).copy(
             textMotion = TextMotion.Animated,
             lineBreak = LineBreak.Paragraph,
+            textDirection =
+                if (rtl) androidx.compose.ui.text.style.TextDirection.Rtl
+                else androidx.compose.ui.text.style.TextDirection.ContentOrLtr,
         )
     val animatedPhoneticStyle = phoneticStyle.copy(textMotion = TextMotion.Animated)
     val animatedTranslationStyle =
@@ -201,9 +207,6 @@ private fun prepareLine(
                 .takeIf { it.isFinite() && it > 0f }
                 ?: 0.001f
         }
-    val rtl = line.syllables.joinToString("") { it.content }.isRtl()
-    val centered = line.alignment == KaraokeAlignment.Center
-    val rightAligned = !centered && (if (line.alignment == KaraokeAlignment.End) !rtl else rtl)
     val measuredLine =
         MeasuredLyricsLine(
             measurer.measure(
@@ -558,8 +561,78 @@ private fun layoutRows(
                 )
             x += if (rtl) -group.width else group.width
         }
-        // Timing arrays are an index into physical geometry; hierarchy remains intact for drawing.
-        val order = starts.indices.sortedBy { starts[it] }
+        // Timing arrays are an index into physical geometry; keep the row-wide sweep frontier
+        // monotonic along the reading direction so ligatures, diacritics, or mixed Bidi runs never
+        // bounce the highlight backwards and forwards.
+        val order = starts.indices.sortedWith(
+            compareBy<Int> { starts[it] }.thenBy { ends[it] }.thenBy {
+                if (rtl) -rights[it] else lefts[it]
+            }
+        )
+        val count = order.size
+        val orderedStarts = IntArray(count) { starts[order[it]] }
+        val orderedEnds = IntArray(count) { maxOf(starts[order[it]], ends[order[it]]) }
+        val orderedLefts = FloatArray(count) { lefts[order[it]] }
+        val orderedRights = FloatArray(count) { rights[order[it]] }
+
+        var spanIdx = 0
+        while (spanIdx < count) {
+            val l = orderedLefts[spanIdx]
+            val r = orderedRights[spanIdx]
+            var spanEnd = spanIdx + 1
+            while (
+                spanEnd < count &&
+                    kotlin.math.abs(orderedLefts[spanEnd] - l) < 0.5f &&
+                    kotlin.math.abs(orderedRights[spanEnd] - r) < 0.5f
+            ) {
+                spanEnd++
+            }
+            if (spanEnd - spanIdx > 1 && r > l) {
+                val totalDur = (spanIdx until spanEnd)
+                    .sumOf { k -> (orderedEnds[k] - orderedStarts[k]).coerceAtLeast(1) }
+                    .toFloat()
+                var pos = if (rtl) r else l
+                val totalSpan = r - l
+                for (k in spanIdx until spanEnd) {
+                    val share = ((orderedEnds[k] - orderedStarts[k]).coerceAtLeast(1) / totalDur) * totalSpan
+                    if (rtl) {
+                        val nextPos = if (k == spanEnd - 1) l else (pos - share).coerceAtLeast(l)
+                        orderedRights[k] = pos
+                        orderedLefts[k] = nextPos
+                        pos = nextPos
+                    } else {
+                        val nextPos = if (k == spanEnd - 1) r else (pos + share).coerceAtMost(r)
+                        orderedLefts[k] = pos
+                        orderedRights[k] = nextPos
+                        pos = nextPos
+                    }
+                }
+            }
+            spanIdx = spanEnd
+        }
+
+        if (count > 0) {
+            if (rtl) {
+                var frontier = orderedRights[0]
+                for (i in 0 until count) {
+                    val r = minOf(orderedRights[i], frontier)
+                    val l = minOf(orderedLefts[i], r)
+                    orderedRights[i] = r
+                    orderedLefts[i] = l
+                    frontier = l
+                }
+            } else {
+                var frontier = orderedLefts[0]
+                for (i in 0 until count) {
+                    val l = maxOf(orderedLefts[i], frontier)
+                    val r = maxOf(orderedRights[i], l)
+                    orderedLefts[i] = l
+                    orderedRights[i] = r
+                    frontier = r
+                }
+            }
+        }
+
         val mergedWindows = mutableListOf<RenderWindow>()
         for (window in windows.sortedBy { it.start }) {
             val previous = mergedWindows.lastOrNull()
@@ -584,10 +657,10 @@ private fun layoutRows(
                 sweepEnd,
                 animate,
                 mergedWindows,
-                IntArray(order.size) { starts[order[it]] },
-                IntArray(order.size) { ends[order[it]] },
-                FloatArray(order.size) { lefts[order[it]] },
-                FloatArray(order.size) { rights[order[it]] },
+                orderedStarts,
+                orderedEnds,
+                orderedLefts,
+                orderedRights,
                 top,
                 phoneticHeight + baseline + descent,
                 phoneticHeight,
