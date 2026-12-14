@@ -2,6 +2,21 @@
 
 All notable releases of **TwiMusic** are documented in this file.
 
+## [1.3.7.1] - 2026-12-14
+
+### Added
+- **Device & Calibrated Corner Radius**: Automatically reads the device's physical screen corner radius on Android 12+ (`WindowInsets.getRoundedCorner`) for the player sheet and dynamically scales the floating miniplayer's margin and concentric corner radius when not manually customized. Added a Material 3 **Player corner radius** calibration flow under **Settings → Player → Layout & controls** with guided binary search, guide illustrations, undo, a manual slider, a **Reset** button on the miniplayer radius slider, and an **Adjust to screen corners** sync option when unsynced.
+- **1-Tap Log Sharing**: Added **Share logs** to the playback error overlay, **Settings → System → Troubleshoot**, and the **Logs** screen, exporting `twimusic-logs.txt` (with device/app info + recent `logcat` lines) via `FileProvider` to avoid `TransactionTooLargeException`.
+- **12-Tab Settings Reorganization**: Reorganized Settings into 12 dedicated tabs (moving **Listen Together** and **Discord Rich Presence** into their own tabs), exposed **Audio quality** under **Playback**, moved **Optimised blur** to **Appearance**, and moved **Discord Account** above RPC options (shown when logged in and greyed out when RPC is disabled).
+- **Romanized Active Lyric Line**: Added a toggle to use romanized synced lyrics in the player's active lyric line when available.
+
+### Fixed
+- **Playback**: Fixed `FileNotFoundException: <videoId>: ENOENT` playback errors by resolving bare YouTube video IDs on demand in `CacheDataSource`'s upstream fallback.
+- **Cover Morph**: Fixed the miniplayer-to-player cover morph flying to the top-left corner after corner radius calibration by refreshing hero slot rects in `CoverHeroState.onRoot` even when `LayoutCoordinates` are reused.
+- **Settings UI**: Fixed nested `AnimatedVisibility` card spacing, non-card warnings/progress bars breaking card corner rounding, disappearing card backgrounds in Listen Together when toggling ON, and slid the Settings Search FAB down at the bottom of scrollable pages.
+- **Listen Together**: Auto-enables Listen Together when tapping **Create room** or **Join room** while disabled.
+- **Animated Artwork & Lyrics**: Fixed Spotify Canvas metadata lookup and Apple Music canvas fallback matching (e.g. *her* by JVKE), fixed RTL active lyric sweep/direction and pausing of loader gap dots, and removed unused Metrolist/Accord dead lyrics code and credits.
+
 ## [1.3.7] - 2026-12-13
 
 ### Added

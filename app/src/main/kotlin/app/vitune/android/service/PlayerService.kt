@@ -2093,16 +2093,16 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 } else {
                     resolveRemoteDataSpec(dataSpec)
                 }
-            }
-        }.handleUnknownErrors {
-            uriCache.clear()
-            runBlocking(Dispatchers.IO) {
-                try {
-                    InnerTubeXPlayer.refreshAfterStreamRejection()
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to refresh cipher after unknown error")
+            }.handleUnknownErrors {
+                uriCache.clear()
+                runBlocking(Dispatchers.IO) {
+                    try {
+                        InnerTubeXPlayer.refreshAfterStreamRejection()
+                    } catch (e: Exception) {
+                        Timber.w(e, "Failed to refresh cipher after unknown error")
+                    }
                 }
-            }
-        }.retryIf<Throwable>(maxRetries = 2)
+            }.retryIf<Throwable>(maxRetries = 2)
+        }
     }
 }
