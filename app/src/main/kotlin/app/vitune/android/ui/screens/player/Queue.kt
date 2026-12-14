@@ -54,8 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -145,6 +148,7 @@ fun Queue(
     scrollConnection: NestedScrollConnection = remember(layoutState::preUpPostDownNestedScrollConnection),
     windowInsets: WindowInsets = WindowInsets.systemBars,
     isTranslucentBar: Boolean = false,
+    collapsedBlurRadius: () -> Float = { 0f },
     customActionsContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
@@ -268,6 +272,18 @@ fun Queue(
             Box(
                 modifier = Modifier
                     .clip(effectiveShape)
+                    .let { barMod ->
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            barMod.graphicsLayer {
+                                val r = collapsedBlurRadius()
+                                if (r >= 0.4f) {
+                                    renderEffect = BlurEffect(r, r, TileMode.Clamp)
+                                }
+                            }
+                        } else {
+                            barMod
+                        }
+                    }
                     .then(
                         if (customActionsContent == null || !(isExpressive && PlayerPreferences.expressiveBottomBar)) {
                             collapsedBarBackground
