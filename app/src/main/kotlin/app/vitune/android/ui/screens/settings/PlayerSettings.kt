@@ -107,6 +107,22 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 text = stringResource(R.string.player_bottom_bar_buttons_description),
                 onClick = { showBottomBarEditor = true }
             )
+
+            SettingsEntry(
+                title = stringResource(R.string.player_corner_radius),
+                text = when {
+                    playerCornerRadius >= 0f -> stringResource(
+                        R.string.player_corner_radius_calibrated,
+                        kotlin.math.round(playerCornerRadius).toInt()
+                    )
+                    deviceCornerRadiusDp != null -> stringResource(
+                        R.string.player_corner_radius_calibrated_auto,
+                        kotlin.math.round(deviceCornerRadiusDp).toInt()
+                    )
+                    else -> stringResource(R.string.player_corner_radius_requires_calibration)
+                },
+                onClick = { showCornerCalibration = true }
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.background)) {
@@ -238,37 +254,26 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = floatingMiniPlayer) {
-                var cornerSlider by remember(miniPlayerCornerRadius) {
-                    mutableFloatStateOf(miniPlayerCornerRadius.toFloat())
+                val isCustomized = miniPlayerCornerRadiusCustomized || miniPlayerCornerRadius != 18
+                val effectiveMiniRadius = app.vitune.android.ui.screens.player.rememberFloatingPlayerCornerRadius().value
+                var cornerSlider by remember(miniPlayerCornerRadius, isCustomized, effectiveMiniRadius) {
+                    mutableFloatStateOf(if (isCustomized) miniPlayerCornerRadius.toFloat() else effectiveMiniRadius)
                 }
                 SliderSettingsEntry(
                     title = stringResource(R.string.mini_player_corner_radius),
                     text = stringResource(R.string.mini_player_corner_radius_description),
                     state = cornerSlider,
                     onSlide = { cornerSlider = it },
-                    onSlideComplete = { miniPlayerCornerRadius = cornerSlider.toInt() },
+                    onSlideComplete = {
+                        miniPlayerCornerRadius = cornerSlider.toInt()
+                        miniPlayerCornerRadiusCustomized = true
+                    },
                     toDisplay = { "${it.toInt()} dp" },
                     range = 0f..32f,
                     steps = 31,
                     showTicks = false
                 )
             }
-
-            SettingsEntry(
-                title = stringResource(R.string.player_corner_radius),
-                text = when {
-                    playerCornerRadius >= 0f -> stringResource(
-                        R.string.player_corner_radius_calibrated,
-                        kotlin.math.round(playerCornerRadius).toInt()
-                    )
-                    deviceCornerRadiusDp != null -> stringResource(
-                        R.string.player_corner_radius_calibrated_auto,
-                        kotlin.math.round(deviceCornerRadiusDp).toInt()
-                    )
-                    else -> stringResource(R.string.player_corner_radius_requires_calibration)
-                },
-                onClick = { showCornerCalibration = true }
-            )
 
             SwitchSettingsEntry(
                 title = "Miniplayer bounce",

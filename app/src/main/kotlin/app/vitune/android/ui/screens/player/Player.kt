@@ -420,6 +420,8 @@ fun Player(
         520.dp
     }
     val miniTransition = PlayerPreferences.miniPlayerTransition
+    val floatingPlayerMargin = rememberFloatingPlayerMargin()
+    val floatingPlayerCornerRadius = rememberFloatingPlayerCornerRadius()
     // Classic and Morph slide the sheet up from the bar; Reveal grows a window out of the bar.
     // Only Morph flies the cover between the miniplayer and the player.
     val sheetSlides = !isTelevision && miniTransition != PlayerPreferences.MiniPlayerTransition.Reveal
@@ -443,7 +445,7 @@ fun Player(
             val morphCorner = if (isTelevision) {
                 androidx.compose.ui.unit.lerp(16.dp, 0.dp, p)
             } else {
-                androidx.compose.ui.unit.lerp(FloatingPlayerCornerRadius, 0.dp, p)
+                androidx.compose.ui.unit.lerp(floatingPlayerCornerRadius, 0.dp, p)
             }
             Modifier
                 .fillMaxSize()
@@ -470,7 +472,7 @@ fun Player(
         collapsedContent = { innerModifier ->
             if (!isTelevision) {
             val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-            val cardRadius = FloatingPlayerCornerRadius
+            val cardRadius = floatingPlayerCornerRadius
             val cardShape = RoundedCornerShape(cardRadius)
             // Concentric with the card: the cover sits 8dp inside it.
             val miniCoverRadius = if (PlayerPreferences.floatingMiniPlayer) {
@@ -486,10 +488,10 @@ fun Player(
                     .fillMaxSize()
                     .padding(
                         start = horizontalBottomPaddingValues.calculateStartPadding(layoutDirection) +
-                            FloatingPlayerMargin,
+                            floatingPlayerMargin,
                         end = horizontalBottomPaddingValues.calculateEndPadding(layoutDirection) +
-                            FloatingPlayerMargin,
-                        bottom = horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin
+                            floatingPlayerMargin,
+                        bottom = horizontalBottomPaddingValues.calculateBottomPadding() + floatingPlayerMargin
                     )
             ) {
             Box(
@@ -701,7 +703,7 @@ fun Player(
             val lyricsRoom = (
                 layoutState.collapsedBound -
                     horizontalBottomPaddingValues.calculateBottomPadding() -
-                    FloatingPlayerMargin -
+                    floatingPlayerMargin -
                     Dimensions.items.collapsedPlayerHeight
                 ).coerceAtLeast(0.dp)
             mediaItem?.mediaId?.let { id ->
@@ -1056,12 +1058,12 @@ fun Player(
             hero.canvasIsSeparateVideo = spotifyActive
             // Disable miniplayer-to-player cover morph completely in landscape.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
-                FloatingPlayerMargin + MiniCoverInset
+                floatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
             hero.miniProgress = if (!coverFlies) ({ 0f }) else ({ (1f - layoutState.progress).coerceIn(0f, 1f) })
             hero.miniRect = if (!coverFlies) ({ null }) else ({
                 val room = (
-                    layoutState.collapsedBound - heroBottomInset - FloatingPlayerMargin -
+                    layoutState.collapsedBound - heroBottomInset - floatingPlayerMargin -
                         Dimensions.items.collapsedPlayerHeight
                     ).coerceAtLeast(0.dp)
                 with(heroDensity) {
@@ -1070,7 +1072,7 @@ fun Player(
                         val startPad = (heroStart - MiniCoverInset).toPx()
                         val endPad = (
                             horizontalBottomPaddingValues.calculateEndPadding(heroLayoutDirection) +
-                                FloatingPlayerMargin
+                                floatingPlayerMargin
                             ).toPx()
                         val available = (hero.rootWidthPx() - startPad - endPad).coerceAtLeast(0f)
                         val cardWidth = minOf(available, miniPlayerMaxWidth.toPx())
@@ -1098,7 +1100,7 @@ fun Player(
             hero.miniRadius = {
                 with(heroDensity) {
                     if (PlayerPreferences.floatingMiniPlayer) {
-                        (FloatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx()
+                        (floatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx()
                     } else {
                         thumbnailCornerSize.toPx()
                     }
@@ -1359,13 +1361,13 @@ fun Player(
         val morphProgress = layoutState.progress.coerceIn(0f, 1f)
         val morphSheetHeightPx = with(morphDensity) { layoutState.value.toPx() }
         val morphStartPx = with(morphDensity) {
-            (horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) + FloatingPlayerMargin).toPx()
+            (horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) + floatingPlayerMargin).toPx()
         }
         val morphEndPx = with(morphDensity) {
-            (horizontalBottomPaddingValues.calculateEndPadding(morphLayoutDirection) + FloatingPlayerMargin).toPx()
+            (horizontalBottomPaddingValues.calculateEndPadding(morphLayoutDirection) + floatingPlayerMargin).toPx()
         }
         val morphBottomPx = with(morphDensity) {
-            (horizontalBottomPaddingValues.calculateBottomPadding() + FloatingPlayerMargin).toPx()
+            (horizontalBottomPaddingValues.calculateBottomPadding() + floatingPlayerMargin).toPx()
         }
         val deviceCornerRadiusDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()
         val resolvedPlayerCornerRadius = when {
@@ -1377,7 +1379,7 @@ fun Player(
             topStart = resolvedPlayerCornerRadius,
             topEnd = resolvedPlayerCornerRadius
         )
-        val morphCardRadiusPx = with(morphDensity) { FloatingPlayerCornerRadius.toPx() }
+        val morphCardRadiusPx = with(morphDensity) { floatingPlayerCornerRadius.toPx() }
         val morphTopRadiusPx = effectivePlayerShape.topStart.toPx(Size.Zero, morphDensity)
         val morphFromBottom = !sheetSlides
         val revealBlurWanted = miniTransition == PlayerPreferences.MiniPlayerTransition.Reveal &&
@@ -2557,9 +2559,35 @@ internal fun FullscreenArtworkOverlay(
     }
 }
 
-/** Gap between the floating mini player and the screen edges / system bars. */
-internal val FloatingPlayerMargin: Dp get() = if (PlayerPreferences.floatingMiniPlayer) 10.dp else 0.dp
-internal val FloatingPlayerCornerRadius: Dp get() = if (PlayerPreferences.floatingMiniPlayer) PlayerPreferences.miniPlayerCornerRadius.dp else 0.dp
+/** Gap between the floating mini player and the screen edges / system bars, scaled to the screen corner radius. */
+@Composable
+internal fun rememberFloatingPlayerMargin(): Dp {
+    if (!PlayerPreferences.floatingMiniPlayer) return 0.dp
+    val deviceCornerDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()
+    val screenRadius = when {
+        PlayerPreferences.playerCornerRadius >= 0f -> PlayerPreferences.playerCornerRadius
+        deviceCornerDp != null -> deviceCornerDp
+        else -> return 10.dp
+    }
+    return (screenRadius * 0.32f).coerceIn(8f, 14f).dp
+}
+
+/** Concentric floating miniplayer corner radius (outer screen radius minus margin) unless manually customized. */
+@Composable
+internal fun rememberFloatingPlayerCornerRadius(): Dp {
+    if (!PlayerPreferences.floatingMiniPlayer) return 0.dp
+    val isCustomized = PlayerPreferences.miniPlayerCornerRadiusCustomized || PlayerPreferences.miniPlayerCornerRadius != 18
+    if (isCustomized) return PlayerPreferences.miniPlayerCornerRadius.dp
+    val deviceCornerDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()
+    val screenRadius = when {
+        PlayerPreferences.playerCornerRadius >= 0f -> PlayerPreferences.playerCornerRadius
+        deviceCornerDp != null -> deviceCornerDp
+        else -> return PlayerPreferences.miniPlayerCornerRadius.dp
+    }
+    val marginDp = (screenRadius * 0.32f).coerceIn(8f, 14f)
+    return (screenRadius - marginDp).coerceIn(12f, 32f).dp
+}
+
 internal val MiniCoverSize = 48.dp
 internal val MiniCoverInset = 8.dp
 

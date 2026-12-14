@@ -158,12 +158,30 @@ fun SettingsScreen() {
                     }
 
                     // Same floating buttons as the home page: the search button shrinks while scrolling
-                    // down and a "back to top" button appears.
-                    FloatingActionsContainerWithScrollToTop(
-                        scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
-                        icon = R.drawable.search,
-                        onClick = { isSearchPageOpen = true }
-                    )
+                    // down and a "back to top" button appears, and slides down at the very bottom.
+                    val activeScrollState = scrollStates[tabIndex.coerceIn(0, 11)]
+                    val isAtBottom = activeScrollState.maxValue > 0 &&
+                        (activeScrollState.maxValue - activeScrollState.value) < 80
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !isAtBottom,
+                        enter = androidx.compose.animation.slideInVertically(
+                            androidx.compose.animation.core.tween(240)
+                        ) { it * 2 } + androidx.compose.animation.fadeIn(
+                            androidx.compose.animation.core.tween(150)
+                        ),
+                        exit = androidx.compose.animation.slideOutVertically(
+                            androidx.compose.animation.core.tween(240)
+                        ) { it * 2 } + androidx.compose.animation.fadeOut(
+                            androidx.compose.animation.core.tween(150)
+                        ),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    ) {
+                        FloatingActionsContainerWithScrollToTop(
+                            scrollState = activeScrollState,
+                            icon = R.drawable.search,
+                            onClick = { isSearchPageOpen = true }
+                        )
+                    }
                 }
             }
         }
@@ -533,7 +551,7 @@ fun SettingsCategoryScreen(
 
         content()
 
-        Spacer(modifier = Modifier.height(104.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

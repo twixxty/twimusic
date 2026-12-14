@@ -101,7 +101,7 @@ import app.vitune.android.ui.screens.albumRoute
 import app.vitune.android.ui.screens.artistRoute
 import app.vitune.android.ui.screens.home.HomeScreen
 import app.vitune.android.ui.screens.player.Player
-import app.vitune.android.ui.screens.player.FloatingPlayerMargin
+import app.vitune.android.ui.screens.player.rememberFloatingPlayerMargin
 import app.vitune.android.ui.screens.player.MiniPlayerLyricsState
 import app.vitune.android.ui.screens.player.PlayerLyricsLine
 import app.vitune.android.ui.screens.player.Thumbnail
@@ -376,7 +376,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     2.dp
                 } else {
                     Dimensions.items.collapsedPlayerHeight + bottomDp +
-                        FloatingPlayerMargin + miniLyricsExtra
+                        rememberFloatingPlayerMargin() + miniLyricsExtra
                 },
                 expandedBound = maxHeight
             )
