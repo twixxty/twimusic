@@ -72,14 +72,24 @@ i mostly glued other people's work together, so:
 - [**ViTune**](https://github.com/25huizengek1/ViTune): the codebase i forked
 - [**Metrolist**](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0): Listen Together protocol & UI, Discord RPC preview & integration, lyrics animation styles (Apple Music, Metrolist, Braccato, Expressive, Simple), and Color Spec 2025
 - [**ViMusic**](https://github.com/vfsfitvnm/ViMusic): where all of this started (and headphones icon)
+- [**BetterLyrics**](https://github.com/better-lyrics/better-lyrics) by [Boidushya](https://github.com/boidushya) (`boidu.dev`, GPL-3.0): **Spotify Canvas** (`artwork.boidu.dev`) looping video endpoint and word-synced TTML lyrics (`lyrics-api.boidu.dev`)
+- [**Unison**](https://unison.boidu.dev) ([better-lyrics/unison](https://github.com/better-lyrics/unison), ODbL-1.0): lyrics from Unison (`https://unison.boidu.dev`)
+- [**Vivi-Music**](https://github.com/vivizzz007/vivi-music) (GPL-3.0) & [**vivimusicanvas**](https://github.com/ViviMusicGroup/vivimusicanvas): Apple Music, Tidal & ViviMusic motion artwork canvas providers
+- [**Accord**](https://github.com/FoedusProgramme/AccordLegacy) (GPL-3.0): Accord lyrics renderer/timing model and `BlendView` lava lamp background
 - [**accompanist-lyrics**](https://github.com/6xingyv/accompanist-lyrics-ui) by [6xingyv](https://github.com/6xingyv) (Apache-2.0): fluid karaoke lyrics UI and syllable timing models
 - [**lrc.red**](https://lrc.red): community-driven synchronized lyrics and translation provider
+- [**YouLyPlus**](https://github.com/ibratabian17/YouLyPlus) by [ibratabian17](https://github.com/ibratabian17) (Apache-2.0): multi-server KPoe / LyricsPlus word-synced lyrics
+- [**BiniLyrics**](https://github.com/binimum/am-lyrics) by [binimum](https://github.com/binimum): TTML & LyricsPlus API (`lyrics-api.binimum.org`)
+- [**Paxsenix**](https://github.com/Paxsenix0): synced & Apple Music lyrics API (`lyrics.paxsenix.org`)
+- [**Zemer**](https://search.zemer.io): verified Jewish music lyrics provider
 - [**InnerTune**](https://github.com/z-huang/InnerTune): dynamic colors, equalizer, replaygain
 - [**Metrolist InnerTube**](https://github.com/metrolistgroup/innertube): the innertube client
-- [**LRCLIB**](https://lrclib.net): synced lyrics
+- [**LRCLIB**](https://lrclib.net), [**KuGou**](https://www.kugou.com) & [**Musixmatch**](https://www.musixmatch.com): synced lyrics providers
+- [**SponsorBlock**](https://sponsor.ajay.app) by [Ajay Ramachandran](https://github.com/ajayyy): skipping non-music segments
 - thx broaz for that edit
-- **Spotify Canvas**: reverse-engineered endpoints for the canvas loops
 - [**YouTube-Internal-Clients**](https://github.com/zerodytrash/YouTube-Internal-Clients): hidden youtube api client research
+- [**Kuromoji**](https://github.com/atilika/kuromoji) & [**TinyPinyin**](https://github.com/promeG/TinyPinyin) (Apache-2.0): Japanese and Chinese lyrics romanization
+- [**MonetCompat**](https://github.com/KieronQuinn/MonetCompat) (MIT), [**Lottie**](https://github.com/airbnb/lottie-android), [**AndroidX Media3**](https://github.com/androidx/media), [**Ktor**](https://github.com/ktorio/ktor), [**Coil**](https://github.com/coil-kt/coil) & [**Compose Shimmer**](https://github.com/valentinilk/compose-shimmer)
 - [**ionicons**](https://github.com/ionic-team/ionicons): icons
 - [**Flaticon: Ilham Fitrotul Hayat**](https://www.flaticon.com/authors/ilham-fitrotul-hayat): the music note in the logo
 

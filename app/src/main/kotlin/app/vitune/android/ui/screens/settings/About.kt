@@ -141,6 +141,46 @@ fun About() = SettingsCategoryScreen(
                     uriHandler = uriHandler
                 )
                 LicenseItem(
+                    name = "Spotify Canvas (artwork.boidu.dev)",
+                    author = "Boidushya (boidu.dev)",
+                    license = "Service / GPL-3.0",
+                    url = "https://github.com/better-lyrics/better-lyrics",
+                    description = "Looping Spotify Canvas video lookup without login",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "BetterLyrics",
+                    author = "Boidushya (boidu.dev)",
+                    license = "GPL-3.0",
+                    url = "https://github.com/better-lyrics/better-lyrics",
+                    description = "Word-synced TTML lyrics API (lyrics-api.boidu.dev)",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Unison",
+                    author = "Boidushya (boidu.dev)",
+                    license = "ODbL-1.0",
+                    url = "https://unison.boidu.dev",
+                    description = "Lyrics from Unison (https://unison.boidu.dev)",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Vivi-Music",
+                    author = "vivizzz007",
+                    license = "GPL-3.0",
+                    url = "https://github.com/vivizzz007/vivi-music",
+                    description = "Apple Music, Tidal & ViviMusic motion artwork canvas providers",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Accord",
+                    author = "FoedusProgramme",
+                    license = "GPL-3.0",
+                    url = "https://github.com/FoedusProgramme/AccordLegacy",
+                    description = "Accord lyrics renderer, timing model & BlendView lava lamp background",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
                     name = "accompanist-lyrics",
                     author = "6xingyv",
                     license = "Apache-2.0",
@@ -154,6 +194,38 @@ fun About() = SettingsCategoryScreen(
                     license = "Community API",
                     url = "https://lrc.red",
                     description = "Synced lyrics & translation provider",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "YouLyPlus / LyricsPlus",
+                    author = "ibratabian17",
+                    license = "Apache-2.0",
+                    url = "https://github.com/ibratabian17/YouLyPlus",
+                    description = "Multi-server KPoe word-synced lyrics",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "BiniLyrics",
+                    author = "binimum",
+                    license = "Apache-2.0 / API",
+                    url = "https://github.com/binimum/am-lyrics",
+                    description = "TTML & LyricsPlus API (lyrics-api.binimum.org)",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Paxsenix Lyrics",
+                    author = "Paxsenix0",
+                    license = "Service",
+                    url = "https://github.com/Paxsenix0",
+                    description = "Synced & Apple Music lyrics API (lyrics.paxsenix.org)",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Zemer",
+                    author = "Zemer",
+                    license = "Service",
+                    url = "https://search.zemer.io",
+                    description = "Verified Jewish music lyrics provider",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -185,7 +257,7 @@ fun About() = SettingsCategoryScreen(
                     author = "MetrolistGroup",
                     license = "GPL-3.0",
                     url = "https://github.com/MetrolistGroup/Metrolist",
-                    description = "Listen Together, Discord Rich Presence, Apple Music Canvas, Lyrics Animation Styles & Color Spec 2025",
+                    description = "Listen Together, Discord Rich Presence, Canvas & Lyrics Styles, Color Spec 2025",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -205,11 +277,99 @@ fun About() = SettingsCategoryScreen(
                     uriHandler = uriHandler
                 )
                 LicenseItem(
+                    name = "KuGou & Musixmatch",
+                    author = "KuGou / Musixmatch",
+                    license = "Service",
+                    url = "https://www.kugou.com",
+                    description = "Fallback synchronized & rich-synced lyrics",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "SponsorBlock",
+                    author = "Ajay Ramachandran",
+                    license = "LGPL-3.0 / API",
+                    url = "https://sponsor.ajay.app",
+                    description = "Crowdsourced non-music segment skipping",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "YouTube-Internal-Clients",
+                    author = "zerodytrash",
+                    license = "MIT",
+                    url = "https://github.com/zerodytrash/YouTube-Internal-Clients",
+                    description = "YouTube internal API client research",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Kuromoji",
+                    author = "Atilika",
+                    license = "Apache-2.0",
+                    url = "https://github.com/atilika/kuromoji",
+                    description = "Japanese morphological analyzer for lyrics romanization",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "TinyPinyin",
+                    author = "promeG",
+                    license = "Apache-2.0",
+                    url = "https://github.com/promeG/TinyPinyin",
+                    description = "Chinese Pinyin conversion for lyrics romanization",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "MonetCompat",
+                    author = "KieronQuinn",
+                    license = "MIT",
+                    url = "https://github.com/KieronQuinn/MonetCompat",
+                    description = "Material You Monet color extraction",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "AndroidX Media3 (ExoPlayer)",
+                    author = "AndroidX",
+                    license = "Apache-2.0",
+                    url = "https://github.com/androidx/media",
+                    description = "Audio & canvas video playback engine",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Ktor & OkHttp",
+                    author = "JetBrains / Square",
+                    license = "Apache-2.0",
+                    url = "https://github.com/ktorio/ktor",
+                    description = "Asynchronous HTTP networking",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Coil & Lottie",
+                    author = "Coil / Airbnb",
+                    license = "Apache-2.0",
+                    url = "https://github.com/coil-kt/coil",
+                    description = "Image loading & animated play/pause icon",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Compose Shimmer & Timber",
+                    author = "valentinilk / Jake Wharton",
+                    license = "Apache-2.0",
+                    url = "https://github.com/valentinilk/compose-shimmer",
+                    description = "Loading shimmer effects & logging",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
                     name = "ionicons",
                     author = "ionic-team",
                     license = "MIT",
                     url = "https://github.com/ionic-team/ionicons",
                     description = "Icons",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Logo Music Note",
+                    author = "Ilham Fitrotul Hayat",
+                    license = "Flaticon",
+                    url = "https://www.flaticon.com/authors/ilham-fitrotul-hayat",
+                    description = "Music note glyph in the app icon",
                     uriHandler = uriHandler
                 )
             }
