@@ -21,16 +21,71 @@ object SpotifyCanvasProvider {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    private data class CachedCanvasUrl(val url: String?)
+    private val apiCache = android.util.LruCache<String, CachedCanvasUrl>(64)
+
     /**
      * Spotify canvas through artwork.boidu.dev: no Spotify login needed. [durationSeconds] helps
-     * the server pick the right version of the track.
+     * the server pick the right version of the track. When album metadata is missing (or multi-artist
+     * credits prevent an exact match), falls back to resolving canonical album/artist metadata via iTunes.
      */
     suspend fun getCanvasUrlFromApi(
         title: String,
         artist: String,
         album: String?,
         durationSeconds: Int?
+    ): String? {
+        val cleanTitle = title.trim()
+        val cleanArtist = artist.trim()
+        val cleanAlbum = album?.trim()?.takeIf { it.isNotEmpty() }
+        val cacheKey = "${cleanTitle.lowercase()}|${cleanArtist.lowercase()}|${cleanAlbum.orEmpty().lowercase()}|${durationSeconds ?: -1}"
+        apiCache.get(cacheKey)?.let { return it.url }
+
+        val direct = fetchFromBoidu(cleanTitle, cleanArtist, cleanAlbum, durationSeconds)
+        if (direct != null) {
+            apiCache.put(cacheKey, CachedCanvasUrl(direct))
+            return direct
+        }
+
+        // Tracks on soundtracks / multi-artist compilations often require the album parameter on boidu.dev.
+        val itunesMatch = lookupItunesTrack(cleanTitle, cleanArtist)
+        val resolvedTitle = itunesMatch?.first ?: cleanTitle
+        val resolvedArtist = itunesMatch?.second ?: cleanArtist
+        val resolvedAlbum = itunesMatch?.third ?: cleanAlbum
+
+        var found: String? = null
+        if (!resolvedAlbum.isNullOrBlank() && !resolvedAlbum.equals(cleanAlbum, ignoreCase = true)) {
+            found = fetchFromBoidu(cleanTitle, cleanArtist, resolvedAlbum, durationSeconds)
+                ?: fetchFromBoidu(resolvedTitle, resolvedArtist, resolvedAlbum, durationSeconds)
+        } else if (itunesMatch != null && !resolvedArtist.equals(cleanArtist, ignoreCase = true)) {
+            found = fetchFromBoidu(resolvedTitle, resolvedArtist, resolvedAlbum, durationSeconds)
+        }
+
+        if (found == null && durationSeconds != null && durationSeconds > 0) {
+            found = fetchFromBoidu(resolvedTitle, resolvedArtist, resolvedAlbum, null)
+        }
+
+        if (found == null) {
+            val primaryArtist = extractPrimaryArtist(cleanArtist)
+            if (primaryArtist.isNotEmpty() && !primaryArtist.equals(cleanArtist, ignoreCase = true)) {
+                found = fetchFromBoidu(cleanTitle, primaryArtist, resolvedAlbum, durationSeconds)
+                    ?: if (durationSeconds != null && durationSeconds > 0) {
+                        fetchFromBoidu(cleanTitle, primaryArtist, resolvedAlbum, null)
+                    } else null
+            }
+        }
+
+        apiCache.put(cacheKey, CachedCanvasUrl(found))
+        return found
+    }
+
+    private suspend fun fetchFromBoidu(
+        title: String,
+        artist: String,
+        album: String?,
+        durationSeconds: Int?
     ): String? = runCatching {
+        if (title.isBlank() || artist.isBlank()) return@runCatching null
         val response = client.get("https://artwork.boidu.dev/canvas") {
             parameter("s", title)
             parameter("a", artist)
@@ -42,6 +97,71 @@ object SpotifyCanvasProvider {
         if (root["error"]?.jsonPrimitive?.contentOrNull != null) return@runCatching null
         root["videoUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
     }.getOrNull()
+
+    private suspend fun lookupItunesTrack(
+        title: String,
+        artist: String
+    ): Triple<String, String, String>? = runCatching {
+        val primary = extractPrimaryArtist(artist)
+        val term = "$title $primary".trim()
+        val response = client.get("https://itunes.apple.com/search") {
+            parameter("term", term)
+            parameter("entity", "song")
+            parameter("limit", 8)
+        }
+        if (response.status != HttpStatusCode.OK) return@runCatching null
+        val root = json.parseToJsonElement(String(response.readBytes(), Charsets.UTF_8)).jsonObject
+        val results = root["results"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching null
+        val wantTitle = normalizeForMatch(title)
+        val artistTokens = artist.split(',', '&', '•', '/')
+            .flatMap { it.split(Regex("(?i)\\b(?:feat\\.?|ft\\.?|with|and|x)\\b")) }
+            .map { normalizeForMatch(it) }
+            .filter { it.length >= 2 }
+        val allowCoverOrKaraoke = title.contains("karaoke", ignoreCase = true) ||
+            title.contains("instrumental", ignoreCase = true)
+
+        for (element in results) {
+            val obj = element as? kotlinx.serialization.json.JsonObject ?: continue
+            val trackName = obj["trackName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val artistName = obj["artistName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val collectionName = obj["collectionName"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (trackName.isEmpty() || artistName.isEmpty() || collectionName.isEmpty()) continue
+            if (!allowCoverOrKaraoke && (
+                    trackName.contains("karaoke", ignoreCase = true) ||
+                        trackName.contains("instrumental", ignoreCase = true) ||
+                        collectionName.contains("karaoke", ignoreCase = true)
+                    )
+            ) continue
+            val normTrack = normalizeForMatch(trackName)
+            val titleMatches = normTrack == wantTitle ||
+                normTrack.startsWith(wantTitle) ||
+                wantTitle.startsWith(normTrack)
+            if (!titleMatches) continue
+            val normArtist = normalizeForMatch(artistName)
+            val artistMatches = artistTokens.isEmpty() || artistTokens.any { token ->
+                normArtist.contains(token) || token.contains(normArtist)
+            }
+            if (artistMatches) {
+                return@runCatching Triple(trackName, artistName, collectionName)
+            }
+        }
+        null
+    }.getOrNull()
+
+    private fun extractPrimaryArtist(artist: String): String =
+        artist.split(',', '&', '•', '/')
+            .firstOrNull()
+            ?.replace(Regex("(?i)\\s+(?:feat\\.?|ft\\.?|with)\\b.*"), "")
+            ?.trim()
+            .orEmpty()
+
+    private fun normalizeForMatch(value: String): String =
+        value.lowercase()
+            .replace(Regex("[’‘'`]"), "'")
+            .replace(Regex("\\s*[(\\[].*?[)\\]]"), "")
+            .replace(Regex("[^\\p{L}\\p{N}\\s']"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
 
     suspend fun getCanvasUrl(trackId: String, accessToken: String): Result<String> = runCatching {
         val trackUri = "spotify:track:$trackId"
