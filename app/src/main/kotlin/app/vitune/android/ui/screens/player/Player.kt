@@ -1175,7 +1175,8 @@ fun Player(
                         },
                         onFrame = onFrame,
                         onPositionUpdate = LocalCanvasPositionCallback.current,
-                        frameSampleIntervalMs = if (PlayerPreferences.lyricsOptimizedAndroid12) 850L else 135L,
+                        frameSampleIntervalMs = if (PlayerPreferences.lyricsOptimizedAndroid12) 110L else 50L,
+                        enableLiveFrameSampling = LocalCanvasLiveSamplingEnabled.current,
                         maxVideoSide = PlayerPreferences.canvasQuality.resolve(isMobileNow).videoSide,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1359,42 +1360,94 @@ fun Player(
         var cachedRevealBlur by remember(revealBlurCacheKey) {
             mutableStateOf(RevealBlurSnapshotCache.get(revealBlurCacheKey))
         }
-        var revealBlurCaptured by remember(revealBlurCacheKey) { mutableStateOf(false) }
+        var revealBlurCloseImage by remember { mutableStateOf<ImageBitmap?>(null) }
+        var revealBlurCloseCaptured by remember { mutableStateOf(false) }
+        var revealBlurOpenLevels by remember { mutableStateOf<List<ImageBitmap>?>(null) }
+        var revealBlurOpenCaptured by remember { mutableStateOf(false) }
+        var revealBlurManualDrag by remember { mutableStateOf(false) }
         var revealBlurPrebakeCapture by remember(revealBlurCacheKey) { mutableStateOf(false) }
         var revealBlurNeedsPrebake by remember(revealBlurCacheKey) { mutableStateOf(false) }
         var revealWasExpanded by remember(isLandscape) { mutableStateOf(layoutState.expanded) }
         LaunchedEffect(layoutState.collapsed, layoutState.dismissed, layoutState.expanded, layoutState.progress) {
             if (layoutState.collapsed || layoutState.dismissed) {
-                revealBlurCaptured = false
+                revealBlurCloseImage = null
+                revealBlurCloseCaptured = false
+                revealBlurOpenLevels = null
+                revealBlurOpenCaptured = false
+                revealBlurManualDrag = false
                 revealBlurPrebakeCapture = false
                 revealBlurNeedsPrebake = false
                 revealWasExpanded = false
-            } else if (layoutState.expanded || layoutState.progress >= 0.98f) {
+            } else if (layoutState.expanded || layoutState.progress >= 0.985f) {
                 revealWasExpanded = true
+                revealBlurCloseImage = null
+                revealBlurCloseCaptured = false
+                revealBlurOpenLevels = null
+                revealBlurOpenCaptured = false
+                revealBlurManualDrag = false
             }
         }
-        // Pre-bake a single downscaled static blur snapshot once settled while expanded so tap opens,
-        // fast flings, and back-button closes draw 1 cached bitmap with 0 baking or RenderEffect lag.
-        LaunchedEffect(revealBlurFrost, layoutState.expanded, revealBlurCacheKey) {
-            if (!revealBlurFrost || !layoutState.expanded || cachedRevealBlur != null) return@LaunchedEffect
+        // Keep the 1-image tap/fling cache fresh once settled while expanded so state, artwork,
+        // lyrics, and playback progress stay up to date instead of reusing an old frozen snapshot.
+        LaunchedEffect(revealBlurFrost, layoutState.expanded, revealBlurCacheKey, revealWasExpanded) {
+            if (!revealBlurFrost || !layoutState.expanded) return@LaunchedEffect
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return@LaunchedEffect
-            kotlinx.coroutines.delay(220L)
-            if (cachedRevealBlur == null) {
+            kotlinx.coroutines.delay(350L)
+            if (layoutState.expanded) {
                 revealBlurNeedsPrebake = true
             }
         }
-        LaunchedEffect(revealBlurPrebakeCapture, revealBlurCaptured, revealBlurCacheKey) {
-            if ((!revealBlurPrebakeCapture && !revealBlurCaptured) || cachedRevealBlur != null) return@LaunchedEffect
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+        LaunchedEffect(
+            revealBlurPrebakeCapture,
+            revealBlurCloseCaptured,
+            revealBlurOpenCaptured,
+            revealBlurManualDrag,
+            revealBlurCacheKey
+        ) {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return@LaunchedEffect
+            val maxR = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+            suspend fun bakeSingleSnapshot(): ImageBitmap? {
                 revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                    r,
-                    r,
+                    maxR,
+                    maxR,
                     androidx.compose.ui.graphics.TileMode.Clamp
                 )
-                val full = runCatching { revealBlurLayer.toImageBitmap() }.getOrNull()
-                revealBlurPrebakeCapture = false
-                if (full != null) {
+                val full = runCatching { revealBlurLayer.toImageBitmap() }.getOrNull() ?: return null
+                return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val raw = full.asAndroidBitmap()
+                    val maxSide = maxOf(raw.width, raw.height)
+                    if (maxSide > 360) {
+                        val s = 360f / maxSide
+                        android.graphics.Bitmap.createScaledBitmap(
+                            raw,
+                            (raw.width * s).toInt().coerceAtLeast(1),
+                            (raw.height * s).toInt().coerceAtLeast(1),
+                            true
+                        ).asImageBitmap()
+                    } else full
+                }
+            }
+
+            if (revealBlurCloseCaptured && revealBlurCloseImage == null) {
+                val fresh = bakeSingleSnapshot()
+                if (fresh != null) {
+                    revealBlurCloseImage = fresh
+                    RevealBlurSnapshotCache.put(revealBlurCacheKey, fresh)
+                    cachedRevealBlur = fresh
+                }
+                return@LaunchedEffect
+            }
+            if (revealBlurOpenCaptured && revealBlurManualDrag && revealBlurOpenLevels == null) {
+                val scales = listOf(1f, 0.60f, 0.25f)
+                val baked = mutableListOf<ImageBitmap>()
+                for (scale in scales) {
+                    val r = (maxR * scale).coerceAtLeast(1f)
+                    revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                        r,
+                        r,
+                        androidx.compose.ui.graphics.TileMode.Clamp
+                    )
+                    val full = runCatching { revealBlurLayer.toImageBitmap() }.getOrNull() ?: break
                     val downscaled = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         val raw = full.asAndroidBitmap()
                         val maxSide = maxOf(raw.width, raw.height)
@@ -1408,8 +1461,23 @@ fun Player(
                             ).asImageBitmap()
                         } else full
                     }
-                    RevealBlurSnapshotCache.put(revealBlurCacheKey, downscaled)
-                    cachedRevealBlur = downscaled
+                    baked.add(downscaled)
+                }
+                if (baked.size == scales.size) {
+                    revealBlurOpenLevels = baked
+                    RevealBlurSnapshotCache.put(revealBlurCacheKey, baked.first())
+                    cachedRevealBlur = baked.first()
+                }
+                return@LaunchedEffect
+            }
+            if ((revealBlurPrebakeCapture && layoutState.expanded) ||
+                (revealBlurOpenCaptured && !revealBlurManualDrag && cachedRevealBlur == null)
+            ) {
+                revealBlurPrebakeCapture = false
+                val fresh = bakeSingleSnapshot()
+                if (fresh != null) {
+                    RevealBlurSnapshotCache.put(revealBlurCacheKey, fresh)
+                    cachedRevealBlur = fresh
                 }
             }
         }
@@ -1469,14 +1537,15 @@ fun Player(
                     } else if (revealBlurFrost) {
                         val revealBackdropColor = colorPalette.background0
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                            // Optimised blur on Android 12+: draw 1 cached static blurred bitmap on
-                            // both open (tap / fast fling) and close (back button / swipe).
+                            // Optimised blur on Android 12+:
+                            // - Closing captures 1 fresh snapshot (and updates cache) for 0 lag on back button.
+                            // - Tap / fast-fling open draws the cached snapshot immediately (0 baking lag).
+                            // - Slow manual drag triggers 3 progressive blur intensity levels.
                             base.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
-                                val cached = cachedRevealBlur
                                 if (p >= 0.999f) {
                                     drawContent()
-                                    if (revealBlurNeedsPrebake && cached == null) {
+                                    if (revealBlurNeedsPrebake) {
                                         revealBlurNeedsPrebake = false
                                         revealBlurLayer.renderEffect = null
                                         revealBlurLayer.record {
@@ -1487,18 +1556,75 @@ fun Player(
                                     }
                                 } else {
                                     val closing = layoutState.collapsing || revealWasExpanded
-                                    if (cached != null) {
-                                        val dst = IntSize(
-                                            size.width.toInt().coerceAtLeast(1),
-                                            size.height.toInt().coerceAtLeast(1)
-                                        )
-                                        if (closing) {
-                                            drawContent()
-                                            val amount = ((0.92f - p) / 0.65f).coerceIn(0f, 1f)
-                                            if (amount > 0.01f) {
-                                                drawImage(image = cached, dstSize = dst, alpha = amount)
+                                    val dst = IntSize(
+                                        size.width.toInt().coerceAtLeast(1),
+                                        size.height.toInt().coerceAtLeast(1)
+                                    )
+                                    if (closing) {
+                                        if (!revealBlurCloseCaptured && p in 0.12f..0.96f) {
+                                            revealBlurLayer.renderEffect = null
+                                            revealBlurLayer.record {
+                                                drawRect(revealBackdropColor)
+                                                this@drawWithContent.drawContent()
                                             }
-                                        } else {
+                                            revealBlurCloseCaptured = true
+                                        }
+                                        drawContent()
+                                        val amount = ((0.92f - p) / 0.65f).coerceIn(0f, 1f)
+                                        val img = revealBlurCloseImage ?: cachedRevealBlur
+                                        if (amount > 0.01f) {
+                                            if (img != null) {
+                                                drawImage(image = img, dstSize = dst, alpha = amount)
+                                            } else if (revealBlurCloseCaptured) {
+                                                val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+                                                revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                                    r,
+                                                    r,
+                                                    androidx.compose.ui.graphics.TileMode.Clamp
+                                                )
+                                                revealBlurLayer.alpha = amount
+                                                drawLayer(revealBlurLayer)
+                                            }
+                                        }
+                                    } else {
+                                        if (!revealBlurManualDrag && !layoutState.isExpanding && p in 0.02f..0.85f) {
+                                            revealBlurManualDrag = true
+                                        }
+                                        if (!revealBlurOpenCaptured && p in 0.06f..0.85f &&
+                                            (revealBlurManualDrag || cachedRevealBlur == null)
+                                        ) {
+                                            revealBlurLayer.renderEffect = null
+                                            revealBlurLayer.record {
+                                                drawRect(revealBackdropColor)
+                                                this@drawWithContent.drawContent()
+                                            }
+                                            revealBlurOpenCaptured = true
+                                        }
+                                        val levels = revealBlurOpenLevels
+                                        val cached = cachedRevealBlur
+                                        if (levels != null && levels.size == 3) {
+                                            drawRect(revealBackdropColor)
+                                            when {
+                                                p < 0.25f -> {
+                                                    drawImage(image = levels[0], dstSize = dst, alpha = 1f)
+                                                }
+                                                p < 0.50f -> {
+                                                    val t = ((p - 0.25f) / 0.25f).coerceIn(0f, 1f)
+                                                    drawImage(image = levels[0], dstSize = dst, alpha = 1f)
+                                                    drawImage(image = levels[1], dstSize = dst, alpha = t)
+                                                }
+                                                p < 0.75f -> {
+                                                    val t = ((p - 0.50f) / 0.25f).coerceIn(0f, 1f)
+                                                    drawImage(image = levels[1], dstSize = dst, alpha = 1f)
+                                                    drawImage(image = levels[2], dstSize = dst, alpha = t)
+                                                }
+                                                else -> {
+                                                    val t = ((p - 0.75f) / 0.25f).coerceIn(0f, 1f)
+                                                    drawContent()
+                                                    drawImage(image = levels[2], dstSize = dst, alpha = 1f - t)
+                                                }
+                                            }
+                                        } else if (cached != null) {
                                             val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                             drawRect(revealBackdropColor)
                                             if (amount < 0.999f) {
@@ -1507,38 +1633,22 @@ fun Player(
                                             if (amount > 0.01f) {
                                                 drawImage(image = cached, dstSize = dst, alpha = amount)
                                             }
-                                        }
-                                    } else {
-                                        if (!revealBlurCaptured && p in 0.08f..0.92f) {
-                                            revealBlurLayer.renderEffect = null
-                                            revealBlurLayer.record {
-                                                drawRect(revealBackdropColor)
-                                                this@drawWithContent.drawContent()
-                                            }
-                                            revealBlurCaptured = true
-                                        }
-                                        val amount = if (closing) {
-                                            ((0.92f - p) / 0.65f).coerceIn(0f, 1f)
                                         } else {
-                                            (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
-                                        }
-                                        if (closing) {
-                                            drawContent()
-                                        } else {
+                                            val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                             drawRect(revealBackdropColor)
-                                            if (amount < 0.999f || !revealBlurCaptured) {
+                                            if (amount < 0.999f || !revealBlurOpenCaptured) {
                                                 drawContent()
                                             }
-                                        }
-                                        if (revealBlurCaptured && amount > 0.01f) {
-                                            val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
-                                            revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                                r,
-                                                r,
-                                                androidx.compose.ui.graphics.TileMode.Clamp
-                                            )
-                                            revealBlurLayer.alpha = amount
-                                            drawLayer(revealBlurLayer)
+                                            if (revealBlurOpenCaptured && amount > 0.01f) {
+                                                val r = PlayerPreferences.miniPlayerRevealBlurRadius.coerceAtLeast(1f)
+                                                revealBlurLayer.renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                                    r,
+                                                    r,
+                                                    androidx.compose.ui.graphics.TileMode.Clamp
+                                                )
+                                                revealBlurLayer.alpha = amount
+                                                drawLayer(revealBlurLayer)
+                                            }
                                         }
                                     }
                                 }
@@ -1742,7 +1852,10 @@ fun Player(
                                     )
                                 }
                             }
-                            if (isCanvasActive) CompositionLocalProvider(LocalCanvasPositionCallback provides onWidePositionUpdate) {
+                            if (isCanvasActive) CompositionLocalProvider(
+                                LocalCanvasPositionCallback provides onWidePositionUpdate,
+                                LocalCanvasLiveSamplingEnabled provides !wideBleedSync.isCachedLoopReady
+                            ) {
                                 canvasContent(
                                     Modifier.fillMaxSize(),
                                     onWideCanvasFrame
@@ -2252,7 +2365,6 @@ fun Player(
             val revealCloseFrac = if (
                 isRevealPortrait &&
                 playerBottomSheetState.collapsed &&
-                revealBarOpened &&
                 (revealBarSettled || layoutState.collapsing)
             ) {
                 ((0.985f - layoutState.progress) / 0.19f).coerceIn(0f, 1f)
@@ -2290,18 +2402,7 @@ fun Player(
                         fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing))
                 },
                 exit = if (isRevealPortrait) {
-                    slideOutVertically(
-                        animationSpec = tween(
-                            durationMillis = 180,
-                            easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
-                        ),
-                        targetOffsetY = { kotlin.math.round(revealBarTravelPx).toInt() }
-                    ) + fadeOut(
-                        animationSpec = tween(
-                            durationMillis = 140,
-                            easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
-                        )
-                    )
+                    androidx.compose.animation.ExitTransition.None
                 } else if (isLandscapeMode) {
                     slideOutVertically(
                         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),

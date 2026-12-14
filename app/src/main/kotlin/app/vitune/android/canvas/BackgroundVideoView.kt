@@ -48,8 +48,8 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 
 private class CanvasFrameSampler(
-    private val intervalMs: Long = 135L,
-    private val maxSide: Int = 56
+    private val intervalMs: Long = 60L,
+    private val maxSide: Int = 52
 ) {
     private var lastSampleMs: Long? = null
 
@@ -83,7 +83,8 @@ fun BackgroundVideoView(
     onError: () -> Unit = {},
     onFrame: ((ImageBitmap?) -> Unit)? = null,
     onPositionUpdate: ((positionMs: Long, durationMs: Long) -> Unit)? = null,
-    frameSampleIntervalMs: Long = 135L,
+    frameSampleIntervalMs: Long = 60L,
+    enableLiveFrameSampling: Boolean = true,
     // Longest side the player may decode (caps the variant picked from an adaptive stream).
     maxVideoSide: Int = 1920
 ) {
@@ -99,6 +100,7 @@ fun BackgroundVideoView(
     val latestOnFrame by rememberUpdatedState(onFrame)
     val latestOnPositionUpdate by rememberUpdatedState(onPositionUpdate)
     val latestIsVideoReady by rememberUpdatedState(isVideoReady)
+    val latestSampleEnabled by rememberUpdatedState(enableLiveFrameSampling)
     val frameSampler = remember(frameSampleIntervalMs) {
         CanvasFrameSampler(intervalMs = frameSampleIntervalMs)
     }
@@ -158,7 +160,7 @@ fun BackgroundVideoView(
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
         cb(exoPlayer.currentPosition, dur)
         while (isPlaying) {
-            delay(120L)
+            delay(40L)
             val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
             cb(exoPlayer.currentPosition, liveDur)
         }
@@ -326,6 +328,7 @@ fun BackgroundVideoView(
                                     return true
                                 }
                                 override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                                    if (!latestSampleEnabled) return
                                     val callback = latestOnFrame ?: return
                                     if (!latestIsVideoReady) return
                                     val sample = frameSampler.sampleSize(
@@ -337,6 +340,8 @@ fun BackgroundVideoView(
                                         this@apply.getBitmap(sample.first, sample.second)
                                     }.getOrNull()
                                     if (sampledBitmap != null && sampledBitmap.hasVisiblePixels()) {
+                                        val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
+                                        latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, liveDur)
                                         callback(sampledBitmap.asImageBitmap())
                                     }
                                 }
