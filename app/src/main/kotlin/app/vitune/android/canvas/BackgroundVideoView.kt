@@ -174,7 +174,7 @@ fun BackgroundVideoView(
         val dur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
         latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, dur)
         while (isPlaying) {
-            delay(40L)
+            delay(16L)
             val liveDur = exoPlayer.duration.takeIf { it > 0L } ?: 5000L
             latestOnPositionUpdate?.invoke(exoPlayer.currentPosition, liveDur)
         }

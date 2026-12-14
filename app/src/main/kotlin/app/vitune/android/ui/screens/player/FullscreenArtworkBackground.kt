@@ -1085,7 +1085,7 @@ internal fun rememberCachedCanvasBleedFrame(
                 if (rawFirstFrame == null) rawFirstFrame = rawLifted
                 if (currentFrame == null) {
                     currentFrame = withContext(Dispatchers.Default) {
-                        bitmap.toPreblurredBleedData(blurSigma = 3).toImageBitmap()
+                        bitmap.toPreblurredBleedData().toImageBitmap()
                     }
                 }
             }
@@ -1100,20 +1100,20 @@ internal fun rememberCachedCanvasBleedFrame(
         }
         val timed = app.vitune.android.canvas.fetchCanvasTimedSampleFrames(
             url = url,
-            maxFrames = if (highDetail) 12 else 8,
+            maxFrames = if (highDetail) 16 else 14,
             maxSide = 88
         ) ?: return@LaunchedEffect
         val (durationMs, rawKeyframes) = timed
         if (cachedFrames != null || rawKeyframes.isEmpty()) return@LaunchedEffect
         val baked = withContext(Dispatchers.Default) {
             val recorded = rawKeyframes.map { (posMs, bmp) ->
-                val data = bmp.toPreblurredBleedData(blurSigma = 3)
+                val data = bmp.toPreblurredBleedData()
                 RecordedBleedSample(posMs, data.pixels, data.width, data.height)
             }
             prebakeCrossfadeFrames(
                 samples = recorded,
                 loopDurationMs = durationMs,
-                stepsPerGap = if (highDetail) 4 else 2
+                stepsPerGap = if (highDetail) 5 else 4
             )
         }
         if (baked.isNotEmpty() && cachedFrames == null) {
@@ -1130,30 +1130,30 @@ internal fun rememberCachedCanvasBleedFrame(
         var prevPixels: IntArray? = null
         var prevW = 0
         var prevH = 0
-        val stepsPerLiveGap = if (highDetail) 2 else 1
+        val stepsPerLiveGap = if (highDetail) 3 else 2
 
         for ((samplePosMs, rawFrame) in liveFrameChannel) {
             if (!liveEnabled && currentFrame != null) continue
             val blurred = withContext(Dispatchers.Default) {
-                rawFrame.asAndroidBitmap().toPreblurredBleedData(blurSigma = 3)
+                rawFrame.asAndroidBitmap().toPreblurredBleedData()
             }
             if (!isHls && cachedFrames == null && liveEnabled) {
                 if (maxRecordedPos > 600L && samplePosMs + 350L < maxRecordedPos) {
                     wrapObserved = true
                 }
                 if (samplePosMs > maxRecordedPos) maxRecordedPos = samplePosMs
-                if (recorded.isEmpty() || kotlin.math.abs(samplePosMs - recorded.last().posMs) >= 30L) {
+                if (recorded.isEmpty() || kotlin.math.abs(samplePosMs - recorded.last().posMs) >= 24L) {
                     recorded.add(RecordedBleedSample(samplePosMs, blurred.pixels, blurred.width, blurred.height))
                 }
                 val dur = latestPos[1]
-                val readyByWrap = wrapObserved && recorded.size >= 8
+                val readyByWrap = wrapObserved && recorded.size >= 10
                 val readyBySpan = dur > 0L && recorded.size >= 24 && maxRecordedPos >= (dur * 0.85f).toLong()
-                if (readyByWrap || readyBySpan || recorded.size >= 48) {
+                if (readyByWrap || readyBySpan || recorded.size >= 56) {
                     val baked = withContext(Dispatchers.Default) {
                         prebakeCrossfadeFrames(
                             samples = recorded,
                             loopDurationMs = dur,
-                            stepsPerGap = if (highDetail) 3 else 2
+                            stepsPerGap = if (highDetail) 4 else 3
                         )
                     }
                     if (baked.isNotEmpty()) {
@@ -1167,14 +1167,13 @@ internal fun rememberCachedCanvasBleedFrame(
 
             val pPixels = prevPixels
             if (liveEnabled && pPixels != null && prevW == blurred.width && prevH == blurred.height) {
-                val blendStepDelay = if (highDetail) 18L else 32L
                 for (step in 1..stepsPerLiveGap) {
                     if (!liveFrameChannel.isEmpty) break
                     val t = step.toFloat() / (stepsPerLiveGap + 1).toFloat()
                     currentFrame = withContext(Dispatchers.Default) {
                         blendBleedPixels(pPixels, blurred.pixels, blurred.width, blurred.height, t)
                     }
-                    delay(blendStepDelay)
+                    delay(16L)
                 }
             }
             currentFrame = withContext(Dispatchers.Default) { blurred.toImageBitmap() }
@@ -1226,52 +1225,51 @@ private class PreblurredBleedData(
         android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
-private fun android.graphics.Bitmap.toPreblurredBleedData(blurSigma: Int = 3): PreblurredBleedData {
-    val maxSide = maxOf(width, height).coerceAtLeast(1)
-    val src = if (maxSide > 88) {
-        val scale = 88f / maxSide
-        android.graphics.Bitmap.createScaledBitmap(
-            this,
-            (width * scale).toInt().coerceAtLeast(2),
-            (height * scale).toInt().coerceAtLeast(2),
-            true
-        )
+private fun android.graphics.Bitmap.toPreblurredBleedData(): PreblurredBleedData {
+    // Replicate FullscreenArtworkBleed proportions (64x128: top 60% = canvas, bottom 40% = mirrored
+    // bottom-18% strip melted into saturated bleedTone) with zero washed-out brightness lifting.
+    val w = 64
+    val h = 128
+    val artH = 76
+    val scaled = android.graphics.Bitmap.createScaledBitmap(this, w, artH, true)
+    val safe = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && scaled.config == android.graphics.Bitmap.Config.HARDWARE) {
+        scaled.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: scaled
     } else {
-        this
+        scaled
     }
-    val w = src.width.coerceAtLeast(2)
-    val h = src.height.coerceAtLeast(2)
-    val safe = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && src.config == android.graphics.Bitmap.Config.HARDWARE) {
-        src.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: src
-    } else {
-        src
-    }
-    val pixels = IntArray(w * h)
-    safe.getPixels(pixels, 0, w, 0, 0, w, h)
+    val artPixels = IntArray(w * artH)
+    safe.getPixels(artPixels, 0, w, 0, 0, w, artH)
+    if (safe !== this && safe !== scaled) safe.recycle()
+    if (scaled !== this) scaled.recycle()
 
-    var sum = 0f
-    var count = 0
-    val step = ((w * h) / 48).coerceAtLeast(1)
-    var i = 0
-    while (i < pixels.size) {
-        val c = pixels[i]
-        sum += (0.299f * android.graphics.Color.red(c) +
-            0.587f * android.graphics.Color.green(c) +
-            0.114f * android.graphics.Color.blue(c)) / 255f
-        count++
-        i += step
+    for (idx in artPixels.indices) {
+        artPixels[idx] = (0xFF shl 24) or (artPixels[idx] and 0xFFFFFF)
     }
-    val luma = if (count > 0) sum / count else 1f
-    val gain = (0.58f / luma.coerceAtLeast(0.1f)).coerceIn(1f, 2.4f)
-    for (idx in pixels.indices) {
-        val c = pixels[idx]
-        val r = (((c ushr 16) and 0xFF) * gain).toInt().coerceIn(0, 255)
-        val g = (((c ushr 8) and 0xFF) * gain).toInt().coerceIn(0, 255)
-        val b = ((c and 0xFF) * gain).toInt().coerceIn(0, 255)
-        pixels[idx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+
+    val tone = bleedTone(artPixels)
+    val toneR = (tone shr 16) and 0xFF
+    val toneG = (tone shr 8) and 0xFF
+    val toneB = tone and 0xFF
+
+    val bleed = bleedCanvas(artPixels, w, artH, h)
+    blurArtworkPixels(bleed, w, h, 3)
+
+    val meltStart = (artH * 0.78f).toInt()
+    val meltSpan = (h - meltStart).coerceAtLeast(1).toFloat()
+    for (y in meltStart until h) {
+        val u = ((y - meltStart) / meltSpan).coerceIn(0f, 1f)
+        val smooth = u * u * u * (u * (u * 6f - 15f) + 10f)
+        val mix = 0.86f * smooth
+        val row = y * w
+        for (x in 0 until w) {
+            val c = bleed[row + x]
+            val r = (((c shr 16) and 0xFF) + (toneR - ((c shr 16) and 0xFF)) * mix).toInt().coerceIn(0, 255)
+            val g = (((c shr 8) and 0xFF) + (toneG - ((c shr 8) and 0xFF)) * mix).toInt().coerceIn(0, 255)
+            val b = ((c and 0xFF) + (toneB - (c and 0xFF)) * mix).toInt().coerceIn(0, 255)
+            bleed[row + x] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
     }
-    blurArtworkPixels(pixels, w, h, blurSigma)
-    return PreblurredBleedData(pixels, w, h)
+    return PreblurredBleedData(bleed, w, h)
 }
 
 private fun blendBleedPixels(

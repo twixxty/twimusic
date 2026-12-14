@@ -1175,7 +1175,7 @@ fun Player(
                         },
                         onFrame = onFrame,
                         onPositionUpdate = LocalCanvasPositionCallback.current,
-                        frameSampleIntervalMs = if (PlayerPreferences.lyricsOptimizedAndroid12) 110L else 50L,
+                        frameSampleIntervalMs = if (PlayerPreferences.lyricsOptimizedAndroid12) 65L else 38L,
                         enableLiveFrameSampling = LocalCanvasLiveSamplingEnabled.current,
                         allowPixelCopyFallback = !isShowingLyrics && playerBottomSheetState.collapsed && layoutState.expanded,
                         maxVideoSide = PlayerPreferences.canvasQuality.resolve(isMobileNow).videoSide,
