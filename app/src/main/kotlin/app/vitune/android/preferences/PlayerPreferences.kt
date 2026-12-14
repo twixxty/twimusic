@@ -60,7 +60,6 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var showLike by boolean(false)
     var showRemaining by boolean(false)
     var lyricsKeepScreenAwake by boolean(false)
-    var lyricsShowSystemBars by boolean(true)
     var lyricsTextPosition by enum(LyricsTextPosition.Left)
     var playerBackgroundStyle by enum(PlayerBackgroundStyle.LavaLamp)
     var lyricsAnimationStyle by enum(LyricsAnimationStyle.Accompanist)
@@ -150,7 +149,6 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     // Wide / Bleed only: also show covers that have no canvas in the canvas style
     var canvasStyleForStaticCovers by boolean(false)
     var pauseCanvasWithSong by boolean(true)
-    var hideStatusBarOnCanvas by boolean(false)
 
     /** Where the system bar / keep-awake options below apply. */
     enum class SystemBarsScope(val displayName: String) {

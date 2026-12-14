@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SnapshotMutationPolicy
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,20 +31,13 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import app.vitune.android.Database
 import app.vitune.android.DatabaseDependency
-import app.vitune.android.Dependencies
 import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.R
-import app.vitune.android.preferences.AppearancePreferences
-import app.vitune.android.preferences.DataPreferences
 import app.vitune.android.preferences.PlayerPreferences
-import app.vitune.android.query
 import app.vitune.android.service.PlayerMediaBrowserService
 import app.vitune.android.service.PrecacheService
 import app.vitune.android.ui.components.themed.SecondaryTextButton
-import app.vitune.android.ui.components.themed.SliderDialog
-import app.vitune.android.ui.components.themed.SliderDialogBody
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.ui.screens.logsRoute
 import app.vitune.android.utils.findActivity
@@ -56,19 +47,15 @@ import app.vitune.android.utils.smoothScrollToBottom
 import app.vitune.android.utils.toast
 import app.vitune.core.ui.utils.isAtLeastAndroid12
 import app.vitune.core.ui.utils.isAtLeastAndroid6
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import kotlin.time.Duration.Companion.milliseconds
 
 @SuppressLint("BatteryLife")
 @Route
 @Composable
-fun OtherSettings() {
+fun SystemSettings() {
     val context = LocalContext.current
     val binder = LocalPlayerServiceBinder.current
     val uriHandler = LocalUriHandler.current
@@ -105,12 +92,8 @@ fun OtherSettings() {
         onResult = { isIgnoringBatteryOptimizations = context.isIgnoringBatteryOptimizations }
     )
 
-    val queriesCount by remember {
-        Database.queriesCount().distinctUntilChanged()
-    }.collectAsState(initial = 0)
-
     SettingsCategoryScreen(
-        title = stringResource(R.string.other),
+        title = stringResource(R.string.system),
         scrollState = scrollState
     ) {
         SettingsGroup(title = stringResource(R.string.android_auto)) {
@@ -124,92 +107,7 @@ fun OtherSettings() {
         AnimatedVisibility(visible = isAndroidAutoEnabled) {
             SettingsDescription(text = stringResource(R.string.android_auto_warning))
         }
-        SettingsGroup(title = stringResource(R.string.search_history)) {
-            SwitchSettingsEntry(
-                title = stringResource(R.string.pause_search_history),
-                text = stringResource(R.string.pause_search_history_description),
-                isChecked = DataPreferences.pauseSearchHistory,
-                onCheckedChange = { DataPreferences.pauseSearchHistory = it }
-            )
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.search_back_to_home),
-                text = stringResource(R.string.search_back_to_home_description),
-                isChecked = DataPreferences.searchBackToHome,
-                onCheckedChange = { DataPreferences.searchBackToHome = it }
-            )
-
-            AnimatedVisibility(visible = !(DataPreferences.pauseSearchHistory && queriesCount == 0)) {
-                SettingsEntry(
-                    title = stringResource(R.string.clear_search_history),
-                    text = if (queriesCount > 0) stringResource(
-                        R.string.format_clear_search_history_amount,
-                        queriesCount
-                    )
-                    else stringResource(R.string.empty_history),
-                    onClick = { query(Database::clearQueries) },
-                    isEnabled = queriesCount > 0
-                )
-            }
-        }
-        SettingsGroup(title = stringResource(R.string.playlists)) {
-            SwitchSettingsEntry(
-                title = stringResource(R.string.auto_sync_playlists),
-                text = stringResource(R.string.auto_sync_playlists_description),
-                isChecked = DataPreferences.autoSyncPlaylists,
-                onCheckedChange = { DataPreferences.autoSyncPlaylists = it }
-            )
-        }
-        SettingsGroup(title = stringResource(R.string.built_in_playlists)) {
-            IntSettingsEntry(
-                title = stringResource(R.string.top_list_length),
-                text = stringResource(R.string.top_list_length_description),
-                currentValue = DataPreferences.topListLength,
-                setValue = { DataPreferences.topListLength = it },
-                defaultValue = 10,
-                range = 1..500
-            )
-        }
-        SettingsGroup(title = stringResource(R.string.quick_picks)) {
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.quick_picks_source),
-                selectedValue = DataPreferences.quickPicksSource,
-                onValueSelect = { DataPreferences.quickPicksSource = it },
-                valueText = { it.displayName() }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.quick_picks_cache),
-                text = stringResource(R.string.quick_picks_cache_description),
-                isChecked = DataPreferences.shouldCacheQuickPicks,
-                onCheckedChange = { DataPreferences.shouldCacheQuickPicks = it }
-            )
-        }
-        SettingsGroup(title = stringResource(R.string.dynamic_thumbnails)) {
-            var selectingThumbnailSize by remember { mutableStateOf(false) }
-            SettingsEntry(
-                title = stringResource(R.string.max_dynamic_thumbnail_size),
-                text = stringResource(R.string.max_dynamic_thumbnail_size_description),
-                onClick = { selectingThumbnailSize = true }
-            )
-            if (selectingThumbnailSize) SliderDialog(
-                onDismiss = { selectingThumbnailSize = false },
-                title = stringResource(R.string.max_dynamic_thumbnail_size)
-            ) {
-                SliderDialogBody(
-                    provideState = {
-                        remember(AppearancePreferences.maxThumbnailSize) {
-                            mutableFloatStateOf(AppearancePreferences.maxThumbnailSize.toFloat())
-                        }
-                    },
-                    onSlideComplete = { AppearancePreferences.maxThumbnailSize = it.roundToInt() },
-                    min = 32f,
-                    max = 1920f,
-                    toDisplay = { stringResource(R.string.format_px, it.roundToInt()) },
-                    steps = 58
-                )
-            }
-        }
         SettingsGroup(title = stringResource(R.string.service_lifetime)) {
             AnimatedVisibility(visible = !isIgnoringBatteryOptimizations) {
                 SettingsDescription(

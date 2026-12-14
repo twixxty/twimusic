@@ -57,18 +57,12 @@ fun AppearanceSettings() = with(AppearancePreferences) {
     var showExpressiveElementsDialog by rememberSaveable { mutableStateOf(false) }
 
     SettingsCategoryScreen(title = stringResource(R.string.appearance)) {
-        SettingsGroup(title = stringResource(R.string.theme_style)) {
+        SettingsGroup(title = stringResource(R.string.theme)) {
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.theme_style),
                 selectedValue = themeMode,
                 onValueSelect = { themeMode = it },
                 valueText = { stringResource(it.displayNameRes) }
-            )
-            SwitchSettingsEntry(
-                title = stringResource(R.string.nav_rail_on_right),
-                text = stringResource(R.string.nav_rail_on_right_desc),
-                isChecked = AppearancePreferences.navRailOnRight,
-                onCheckedChange = { AppearancePreferences.navRailOnRight = it }
             )
             AnimatedVisibility(visible = themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
                 SettingsEntry(
@@ -77,20 +71,15 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                     onClick = { showExpressiveElementsDialog = true }
                 )
             }
+            SwitchSettingsEntry(
+                title = stringResource(R.string.nav_rail_on_right),
+                text = stringResource(R.string.nav_rail_on_right_desc),
+                isChecked = AppearancePreferences.navRailOnRight,
+                onCheckedChange = { AppearancePreferences.navRailOnRight = it }
+            )
         }
         if (showExpressiveElementsDialog && themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
             ExpressiveElementsDialog(onDismiss = { showExpressiveElementsDialog = false })
-        }
-        SettingsGroup(title = stringResource(R.string.app_icon)) {
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.app_icon),
-                selectedValue = appLogo,
-                onValueSelect = { newLogo ->
-                    appLogo = newLogo
-                    updateAppIcon(context, newLogo)
-                },
-                valueText = { stringResource(it.displayNameRes) }
-            )
         }
         SettingsGroup(title = stringResource(R.string.colors)) {
             EnumValueSelectorSettingsEntry(
@@ -174,191 +163,23 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 onCheckedChange = { applyFontPadding = it }
             )
         }
+        SettingsGroup(title = stringResource(R.string.app_icon)) {
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(R.string.app_icon),
+                selectedValue = appLogo,
+                onValueSelect = { newLogo ->
+                    appLogo = newLogo
+                    updateAppIcon(context, newLogo)
+                },
+                valueText = { stringResource(it.displayNameRes) }
+            )
+        }
         if (!isAtLeastAndroid13) SettingsGroup(title = stringResource(R.string.lockscreen)) {
             SwitchSettingsEntry(
                 title = stringResource(R.string.show_song_cover),
                 text = stringResource(R.string.show_song_cover_description),
                 isChecked = isShowingThumbnailInLockscreen,
                 onCheckedChange = { isShowingThumbnailInLockscreen = it }
-            )
-        }
-        SettingsGroup(title = stringResource(R.string.player)) {
-            SwitchSettingsEntry(
-                title = stringResource(R.string.previous_button_while_collapsed),
-                text = stringResource(R.string.previous_button_while_collapsed_description),
-                isChecked = PlayerPreferences.isShowingPrevButtonCollapsed,
-                onCheckedChange = { PlayerPreferences.isShowingPrevButtonCollapsed = it }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.swipe_horizontally_to_close),
-                text = stringResource(R.string.swipe_horizontally_to_close_description),
-                isChecked = PlayerPreferences.horizontalSwipeToClose,
-                onCheckedChange = { PlayerPreferences.horizontalSwipeToClose = it }
-            )
-
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.player_layout),
-                selectedValue = PlayerPreferences.playerLayout,
-                onValueSelect = { PlayerPreferences.playerLayout = it },
-                valueText = { it.displayName() }
-            )
-
-            AnimatedVisibility(
-                visible = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Modern,
-                label = ""
-            ) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.show_like_button),
-                    text = stringResource(R.string.show_like_button_description),
-                    isChecked = PlayerPreferences.showLike,
-                    onCheckedChange = { PlayerPreferences.showLike = it }
-                )
-            }
-
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.seek_bar_style),
-                selectedValue = PlayerPreferences.seekBarStyle,
-                onValueSelect = { PlayerPreferences.seekBarStyle = it },
-                valueText = { it.displayName() }
-            )
-
-            AnimatedVisibility(
-                visible = PlayerPreferences.seekBarStyle == PlayerPreferences.SeekBarStyle.Wavy,
-                label = ""
-            ) {
-                EnumValueSelectorSettingsEntry(
-                    title = stringResource(R.string.seek_bar_quality),
-                    selectedValue = PlayerPreferences.wavySeekBarQuality,
-                    onValueSelect = { PlayerPreferences.wavySeekBarQuality = it },
-                    valueText = { it.displayName() }
-                )
-            }
-
-            AnimatedVisibility(
-                visible = PlayerPreferences.seekBarStyle == PlayerPreferences.SeekBarStyle.TaperedWave,
-                label = ""
-            ) {
-                Column {
-                    EnumValueSelectorSettingsEntry(
-                        title = stringResource(R.string.tapered_wave_frequency),
-                        selectedValue = PlayerPreferences.taperedWaveFrequency,
-                        onValueSelect = { PlayerPreferences.taperedWaveFrequency = it },
-                        valueText = { it.displayName() }
-                    )
-                    EnumValueSelectorSettingsEntry(
-                        title = stringResource(R.string.tapered_wave_length),
-                        selectedValue = PlayerPreferences.taperedWaveLength,
-                        onValueSelect = { PlayerPreferences.taperedWaveLength = it },
-                        valueText = { it.displayName() }
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Expressive,
-                label = ""
-            ) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.show_seekbar_on_top),
-                    text = stringResource(R.string.show_seekbar_on_top_description),
-                    isChecked = PlayerPreferences.showSeekBarOnTop,
-                    onCheckedChange = { PlayerPreferences.showSeekBarOnTop = it }
-                )
-            }
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.swipe_to_remove_item),
-                text = stringResource(R.string.swipe_to_remove_item_description),
-                isChecked = PlayerPreferences.horizontalSwipeToRemoveItem,
-                onCheckedChange = { PlayerPreferences.horizontalSwipeToRemoveItem = it }
-            )
-
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.lyrics_text_position),
-                selectedValue = PlayerPreferences.lyricsTextPosition,
-                onValueSelect = { PlayerPreferences.lyricsTextPosition = it },
-                valueText = { it.name }
-            )
-
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.player_background_style),
-                selectedValue = PlayerPreferences.playerBackgroundStyle,
-                onValueSelect = { PlayerPreferences.playerBackgroundStyle = it },
-                valueText = { it.displayName() }
-            )
-
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.canvas_style),
-                selectedValue = PlayerPreferences.canvasStyle,
-                onValueSelect = { PlayerPreferences.canvasStyle = it },
-                valueText = { it.displayName() }
-            )
-
-            AnimatedVisibility(visible = PlayerPreferences.canvasStyle != PlayerPreferences.CanvasStyle.Cover) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.canvas_style_for_static_covers),
-                    text = stringResource(R.string.canvas_style_for_static_covers_description),
-                    isChecked = PlayerPreferences.canvasStyleForStaticCovers,
-                    onCheckedChange = { PlayerPreferences.canvasStyleForStaticCovers = it }
-                )
-            }
-
-            SwitchSettingsEntry(
-                title = "Canvas & Motion Artwork",
-                text = "Show animated video canvases and Motion Artwork in player",
-                isChecked = PlayerPreferences.enableCanvas,
-                onCheckedChange = { PlayerPreferences.enableCanvas = it }
-            )
-
-            AnimatedVisibility(visible = PlayerPreferences.enableCanvas) {
-                Column {
-                    SwitchSettingsEntry(
-                        title = stringResource(R.string.pause_canvas_with_song),
-                        text = stringResource(R.string.pause_canvas_with_song_description),
-                        isChecked = PlayerPreferences.pauseCanvasWithSong,
-                        onCheckedChange = { PlayerPreferences.pauseCanvasWithSong = it }
-                    )
-                }
-            }
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.pip),
-                text = stringResource(R.string.pip_description),
-                isChecked = autoPip,
-                onCheckedChange = { autoPip = it }
-            )
-
-            SwitchSettingsEntry(
-                title = stringResource(R.string.auto_open_player),
-                text = stringResource(R.string.auto_open_player_description),
-                isChecked = openPlayer,
-                onCheckedChange = { openPlayer = it }
-            )
-        }
-        SettingsGroup(title = stringResource(R.string.songs)) {
-            SwitchSettingsEntry(
-                title = stringResource(R.string.swipe_to_hide_song),
-                text = stringResource(R.string.swipe_to_hide_song_description),
-                isChecked = swipeToHideSong,
-                onCheckedChange = { swipeToHideSong = it }
-            )
-            AnimatedVisibility(
-                visible = swipeToHideSong,
-                label = ""
-            ) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.swipe_to_hide_song_confirm),
-                    text = stringResource(R.string.swipe_to_hide_song_confirm_description),
-                    isChecked = swipeToHideSongConfirm,
-                    onCheckedChange = { swipeToHideSongConfirm = it }
-                )
-            }
-            SwitchSettingsEntry(
-                title = stringResource(R.string.hide_explicit),
-                text = stringResource(R.string.hide_explicit_description),
-                isChecked = hideExplicit,
-                onCheckedChange = { hideExplicit = it }
             )
         }
     }
