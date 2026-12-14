@@ -77,6 +77,7 @@ i mostly glued other people's work together, so:
 - [**InnerTune**](https://github.com/z-huang/InnerTune): dynamic colors, equalizer, replaygain
 - [**Metrolist InnerTube**](https://github.com/metrolistgroup/innertube): the innertube client
 - [**LRCLIB**](https://lrclib.net): synced lyrics
+- thx broaz for that edit
 - **Spotify Canvas**: reverse-engineered endpoints for the canvas loops
 - [**YouTube-Internal-Clients**](https://github.com/zerodytrash/YouTube-Internal-Clients): hidden youtube api client research
 - [**ionicons**](https://github.com/ionic-team/ionicons): icons
