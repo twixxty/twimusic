@@ -749,7 +749,6 @@
     <string name="backup_and_restore">Backup &amp; restore</string>
     <string name="incognito">Incognito</string>
     <string name="playback_and_stats">Playback &amp; stats</string>
-    <string name="piped_sessions">Piped sessions</string>
     <string name="cover_animations">Cover animations</string>
     <string name="cover_animations_description">Cover art glides between the player, canvas, lyrics and miniplayer. Off gives simple fades</string>
     <string name="audio_quality">Audio quality</string>
