@@ -77,6 +77,14 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 isChecked = AppearancePreferences.navRailOnRight,
                 onCheckedChange = { AppearancePreferences.navRailOnRight = it }
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_optimized_android_12),
+                    text = stringResource(R.string.lyrics_optimized_android_12_description),
+                    isChecked = PlayerPreferences.lyricsOptimizedAndroid12,
+                    onCheckedChange = { PlayerPreferences.lyricsOptimizedAndroid12 = it }
+                )
+            }
         }
         if (showExpressiveElementsDialog && themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
             ExpressiveElementsDialog(onDismiss = { showExpressiveElementsDialog = false })

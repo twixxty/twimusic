@@ -344,6 +344,10 @@ fun ListenTogetherScreen(
                             ).show()
                             editingUsername = true
                         } else {
+                            if (!ListenTogetherPreferences.enabled) {
+                                ListenTogetherPreferences.enabled = true
+                                manager.setEnabled(true)
+                            }
                             manager.createRoom()
                         }
                     },
@@ -371,6 +375,10 @@ fun ListenTogetherScreen(
                             ).show()
                             editingUsername = true
                         } else if (roomCodeInput.length == ROOM_CODE_LENGTH) {
+                            if (!ListenTogetherPreferences.enabled) {
+                                ListenTogetherPreferences.enabled = true
+                                manager.setEnabled(true)
+                            }
                             manager.joinRoom(roomCodeInput)
                         }
                     },

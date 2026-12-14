@@ -17,7 +17,6 @@
 
 package app.vitune.android.ui.screens.settings
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,15 +143,6 @@ fun LyricsSettings() = with(PlayerPreferences) {
         }
 
         SettingsGroup(title = stringResource(R.string.lyrics_performance_and_fullscreen)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.lyrics_optimized_android_12),
-                    text = stringResource(R.string.lyrics_optimized_android_12_description),
-                    isChecked = lyricsOptimizedAndroid12,
-                    onCheckedChange = { lyricsOptimizedAndroid12 = it }
-                )
-            }
-
             SwitchSettingsEntry(
                 title = stringResource(R.string.hide_lyrics_fullscreen_button),
                 text = stringResource(R.string.hide_lyrics_fullscreen_button_description),
@@ -370,7 +360,7 @@ fun LyricsSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = LyricsPreferences.lyricsPreloadCount > 0) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SwitchSettingsEntry(
                         title = stringResource(R.string.lyrics_preload_at_75),
                         text = stringResource(R.string.lyrics_preload_at_75_description),

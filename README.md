@@ -70,12 +70,12 @@ align="center">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/ht
 i mostly glued other people's work together, so:
 
 - [**ViTune**](https://github.com/25huizengek1/ViTune): the codebase i forked
-- [**Metrolist**](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0): Listen Together protocol & UI, Discord RPC preview & integration, lyrics animation styles (Apple Music, Metrolist, Braccato, Expressive, Simple), and Color Spec 2025
+- [**Metrolist**](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0): Listen Together protocol & UI, Discord RPC preview & integration, lyrics animation styles (Apple Music, Braccato, Expressive, Simple), and Color Spec 2025
 - [**ViMusic**](https://github.com/vfsfitvnm/ViMusic): where all of this started (and headphones icon)
 - [**BetterLyrics**](https://github.com/better-lyrics/better-lyrics) by [Boidushya](https://github.com/boidushya) (`boidu.dev`, GPL-3.0): **Spotify Canvas** (`artwork.boidu.dev`) looping video endpoint and word-synced TTML lyrics (`lyrics-api.boidu.dev`)
 - [**Unison**](https://unison.boidu.dev) ([better-lyrics/unison](https://github.com/better-lyrics/unison), ODbL-1.0): lyrics from Unison (`https://unison.boidu.dev`)
 - [**Vivi-Music**](https://github.com/vivizzz007/vivi-music) (GPL-3.0) & [**vivimusicanvas**](https://github.com/ViviMusicGroup/vivimusicanvas): Apple Music, Tidal & ViviMusic motion artwork canvas providers
-- [**Accord**](https://github.com/FoedusProgramme/AccordLegacy) (GPL-3.0): Accord lyrics renderer/timing model and `BlendView` lava lamp background
+- [**Accord**](https://github.com/FoedusProgramme/AccordLegacy) (GPL-3.0): `BlendView` lava lamp background
 - [**accompanist-lyrics**](https://github.com/6xingyv/accompanist-lyrics-ui) by [6xingyv](https://github.com/6xingyv) (Apache-2.0): fluid karaoke lyrics UI and syllable timing models
 - [**lrc.red**](https://lrc.red): community-driven synchronized lyrics and translation provider
 - [**YouLyPlus**](https://github.com/ibratabian17/YouLyPlus) by [ibratabian17](https://github.com/ibratabian17) (Apache-2.0): multi-server KPoe / LyricsPlus word-synced lyrics

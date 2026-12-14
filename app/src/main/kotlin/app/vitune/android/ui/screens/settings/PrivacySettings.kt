@@ -60,20 +60,23 @@ fun PrivacySettings() = with(DataPreferences) {
             )
         }
 
-        SettingsGroup(title = stringResource(R.string.playback_and_stats)) {
+        SettingsGroup(
+            title = stringResource(R.string.playback_and_stats),
+            footerContent = {
+                AnimatedVisibility(visible = pauseHistory) {
+                    SettingsDescription(
+                        text = stringResource(R.string.pause_playback_history_warning),
+                        important = true
+                    )
+                }
+            }
+        ) {
             SwitchSettingsEntry(
                 title = stringResource(R.string.pause_playback_history),
                 text = stringResource(R.string.pause_playback_history_description),
                 isChecked = pauseHistory,
                 onCheckedChange = { pauseHistory = !pauseHistory }
             )
-
-            AnimatedVisibility(visible = pauseHistory) {
-                SettingsDescription(
-                    text = stringResource(R.string.pause_playback_history_warning),
-                    important = true
-                )
-            }
 
             AnimatedVisibility(visible = !(pauseHistory && eventsCount == 0)) {
                 SettingsEntry(

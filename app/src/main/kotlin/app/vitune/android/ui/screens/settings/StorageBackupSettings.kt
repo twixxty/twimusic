@@ -201,16 +201,18 @@ fun StorageBackupSettings() = with(DataPreferences) {
                         },
                         modifier = Modifier.padding(end = 12.dp)
                     )
+                },
+                headerContent = {
+                    LinearProgressIndicator(
+                        progress = sizePercentage,
+                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .padding(start = 16.dp, end = 16.dp)
+                    )
                 }
             ) {
-                LinearProgressIndicator(
-                    progress = sizePercentage,
-                    strokeCap = StrokeCap.Round,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                        .padding(start = 32.dp, end = 16.dp)
-                )
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.max_size),
                     selectedValue = coilDiskCacheMaxSize,
@@ -238,18 +240,20 @@ fun StorageBackupSettings() = with(DataPreferences) {
                     R.string.format_cache_space_used_percentage,
                     formattedSize,
                     (sizePercentage * 100).toInt()
-                )
-            ) {
-                AnimatedVisibility(visible = exoPlayerDiskCacheMaxSize != ExoPlayerDiskCacheSize.Unlimited) {
-                    LinearProgressIndicator(
-                        progress = sizePercentage,
-                        strokeCap = StrokeCap.Round,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp)
-                            .padding(start = 32.dp, end = 16.dp)
-                    )
+                ),
+                headerContent = {
+                    AnimatedVisibility(visible = exoPlayerDiskCacheMaxSize != ExoPlayerDiskCacheSize.Unlimited) {
+                        LinearProgressIndicator(
+                            progress = sizePercentage,
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                                .padding(start = 16.dp, end = 16.dp)
+                        )
+                    }
                 }
+            ) {
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.max_size),
                     selectedValue = exoPlayerDiskCacheMaxSize,

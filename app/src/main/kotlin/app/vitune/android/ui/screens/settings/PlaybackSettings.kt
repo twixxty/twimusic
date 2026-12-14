@@ -117,7 +117,7 @@ fun PlaybackSettings() = with(PlayerPreferences) {
 
             AnimatedVisibility(visible = crossfadeEnabled) {
                 var durationSlider by remember(crossfadeDuration) { mutableFloatStateOf(crossfadeDuration) }
-                androidx.compose.foundation.layout.Column {
+                androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SliderSettingsEntry(
                         title = stringResource(R.string.crossfade_duration),
                         text = stringResource(R.string.crossfade_duration_description),
@@ -140,12 +140,16 @@ fun PlaybackSettings() = with(PlayerPreferences) {
             }
         }
 
-        SettingsGroup(title = stringResource(R.string.audio_and_effects)) {
-            AnimatedVisibility(visible = changed) {
-                RestartPlayerSettingsEntry(
-                    onRestart = { changed = false }
-                )
+        SettingsGroup(
+            title = stringResource(R.string.audio_and_effects),
+            headerContent = {
+                AnimatedVisibility(visible = changed) {
+                    RestartPlayerSettingsEntry(
+                        onRestart = { changed = false }
+                    )
+                }
             }
+        ) {
 
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.audio_quality),

@@ -96,7 +96,14 @@ fun SystemSettings() {
         title = stringResource(R.string.system),
         scrollState = scrollState
     ) {
-        SettingsGroup(title = stringResource(R.string.android_auto)) {
+        SettingsGroup(
+            title = stringResource(R.string.android_auto),
+            footerContent = {
+                AnimatedVisibility(visible = isAndroidAutoEnabled) {
+                    SettingsDescription(text = stringResource(R.string.android_auto_warning))
+                }
+            }
+        ) {
             SwitchSettingsEntry(
                 title = stringResource(R.string.android_auto),
                 text = stringResource(R.string.android_auto_description),
@@ -104,21 +111,22 @@ fun SystemSettings() {
                 onCheckedChange = { isAndroidAutoEnabled = it }
             )
         }
-        AnimatedVisibility(visible = isAndroidAutoEnabled) {
-            SettingsDescription(text = stringResource(R.string.android_auto_warning))
-        }
 
-        SettingsGroup(title = stringResource(R.string.service_lifetime)) {
-            AnimatedVisibility(visible = !isIgnoringBatteryOptimizations) {
-                SettingsDescription(
-                    text = stringResource(R.string.service_lifetime_warning),
-                    important = true
+        SettingsGroup(
+            title = stringResource(R.string.service_lifetime),
+            headerContent = {
+                AnimatedVisibility(visible = !isIgnoringBatteryOptimizations) {
+                    SettingsDescription(
+                        text = stringResource(R.string.service_lifetime_warning),
+                        important = true
+                    )
+                }
+
+                if (isAtLeastAndroid12) SettingsDescription(
+                    text = stringResource(R.string.service_lifetime_warning_android_12)
                 )
             }
-
-            if (isAtLeastAndroid12) SettingsDescription(
-                text = stringResource(R.string.service_lifetime_warning_android_12)
-            )
+        ) {
 
             val errorMsg = stringResource(R.string.no_battery_optimization_settings_found)
             SettingsEntry(
