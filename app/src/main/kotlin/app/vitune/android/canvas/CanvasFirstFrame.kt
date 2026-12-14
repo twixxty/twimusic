@@ -102,7 +102,7 @@ suspend fun fetchCanvasTimedSampleFrames(
             val factor = minOf(1f, maxSide / longest)
             val tw = (w * factor).toInt().coerceAtLeast(2)
             val th = (h * factor).toInt().coerceAtLeast(2)
-            val count = maxFrames.coerceIn(4, 18)
+            val count = maxFrames.coerceIn(4, 32)
 
             val out = ArrayList<Pair<Long, Bitmap>>(count)
             val frameCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -126,7 +126,7 @@ suspend fun fetchCanvasTimedSampleFrames(
             }
             if (out.size < 3) {
                 out.clear()
-                val stepMs = (durationMs * 92L / 100L) / (count - 1).coerceAtLeast(1)
+                val stepMs = (durationMs * 96L / 100L) / (count - 1).coerceAtLeast(1)
                 for (i in 0 until count) {
                     val tMs = i * stepMs
                     val tUs = tMs * 1000L

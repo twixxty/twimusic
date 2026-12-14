@@ -157,7 +157,7 @@ private fun pixelsToImageBitmap(
     height: Int,
 ): ImageBitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 
-private val grainBrush: ShaderBrush by lazy {
+internal val bleedGrainBrush: ShaderBrush by lazy {
     val random = Random(0)
     val pixels = IntArray(GRAIN_TILE * GRAIN_TILE) { (GRAIN_ALPHA shl 24) or if (random.nextBoolean()) 0xFFFFFF else 0 }
     ShaderBrush(ImageShader(pixelsToImageBitmap(pixels, GRAIN_TILE, GRAIN_TILE), TileMode.Repeated, TileMode.Repeated))
@@ -278,7 +278,7 @@ private fun DrawScope.drawBleed(
         }
         if (size.height > detailTop) {
             drawRect(
-                grainBrush,
+                bleedGrainBrush,
                 topLeft = Offset(0f, detailTop.toFloat()),
                 size = Size(width.toFloat(), size.height - detailTop),
                 alpha = bleedAlpha,

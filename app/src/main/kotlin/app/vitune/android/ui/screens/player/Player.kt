@@ -985,7 +985,9 @@ fun Player(
         val hero = remember { CoverHeroState() }
         val wideBleedSync = rememberCachedCanvasBleedFrame(
             canvasVideoUrl = canvasVideoUrl,
-            isVideoReady = isVideoReady
+            isVideoReady = isVideoReady,
+            targetArtAspect = 1f,
+            seamFraction = 0.48f
         )
         val wideCanvasFrame = wideBleedSync.currentFrame
         val onWideCanvasFrame = wideBleedSync.onFrame
@@ -2274,54 +2276,38 @@ fun Player(
                 )
             }
 
-            val isRevealPortrait = !isLandscapeMode && !isTelevision &&
-                miniTransition == PlayerPreferences.MiniPlayerTransition.Reveal
+            val isRevealFrostBar = !isLandscapeMode && !isTelevision && revealBlurFrost
             val revealDensity = LocalDensity.current
             val revealBarTravelPx = with(revealDensity) {
                 (96.dp.toPx() + windowInsets.getBottom(this).toFloat()).coerceAtLeast(160f)
             }
-            var revealBarOpened by remember { mutableStateOf(false) }
-            var revealBarSettled by remember { mutableStateOf(false) }
+            var revealBarOpened by remember(isRevealFrostBar) { mutableStateOf(false) }
             LaunchedEffect(
+                isRevealFrostBar,
                 layoutState.collapsed,
                 layoutState.dismissed,
                 layoutState.expanded,
                 layoutState.progress,
                 layoutState.collapsing
             ) {
-                if (layoutState.collapsed || layoutState.dismissed) {
+                if (!isRevealFrostBar || layoutState.collapsed || layoutState.dismissed) {
                     revealBarOpened = false
-                    revealBarSettled = false
-                } else {
-                    if (!layoutState.collapsing && layoutState.progress >= 0.94f) {
-                        revealBarOpened = true
-                    }
-                    if (layoutState.expanded || (!layoutState.collapsing && layoutState.progress >= 0.995f)) {
-                        revealBarSettled = true
-                    }
-                    if (revealBarOpened && layoutState.progress < 0.76f) {
-                        revealBarOpened = false
-                    }
+                } else if (!layoutState.collapsing && layoutState.progress >= 0.94f) {
+                    revealBarOpened = true
                 }
             }
-            val revealCloseFrac = if (
-                isRevealPortrait &&
-                playerBottomSheetState.collapsed &&
-                (revealBarSettled || layoutState.collapsing)
-            ) {
-                ((0.985f - layoutState.progress) / 0.19f).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            val revealBarShown = !isRevealPortrait || (
-                revealBarOpened &&
-                    (layoutState.progress >= 0.78f || !playerBottomSheetState.collapsed)
-                )
+            // Keep the bottom bar visible when closing on optimised reveal blur because PixelCopy
+            // blurs it together with the player; on unoptimised blur never hide it at all.
+            val revealBarShown = !isRevealFrostBar ||
+                revealBarOpened ||
+                revealWasExpanded ||
+                layoutState.collapsing ||
+                !playerBottomSheetState.collapsed
             AnimatedVisibility(
                 visible = ((!isLandscapeMode && !isTelevision) &&
-                    (!isRevealPortrait || revealBarShown)) ||
+                    (!isRevealFrostBar || revealBarShown)) ||
                     !playerBottomSheetState.collapsed,
-                enter = if (isRevealPortrait) {
+                enter = if (isRevealFrostBar) {
                     slideInVertically(
                         animationSpec = tween(
                             durationMillis = 420,
@@ -2343,7 +2329,7 @@ fun Player(
                     expandHorizontally(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)) +
                         fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing))
                 },
-                exit = if (isRevealPortrait) {
+                exit = if (isRevealFrostBar) {
                     androidx.compose.animation.ExitTransition.None
                 } else if (isLandscapeMode) {
                     slideOutVertically(
@@ -2368,10 +2354,24 @@ fun Player(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            if (revealCloseFrac > 0f) {
-                                translationY = revealCloseFrac * revealBarTravelPx
-                                alpha = 1f - revealCloseFrac
+                        .let { barBase ->
+                            if (revealBlurLive &&
+                                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                                playerBottomSheetState.collapsed
+                            ) {
+                                barBase.graphicsLayer {
+                                    val amount = (1f - layoutState.progress).coerceIn(0f, 1f)
+                                    if (amount > 0.02f) {
+                                        val r = (PlayerPreferences.miniPlayerRevealBlurRadius * 0.85f * amount).coerceAtLeast(0.5f)
+                                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                                            r,
+                                            r,
+                                            androidx.compose.ui.graphics.TileMode.Clamp
+                                        )
+                                    }
+                                }
+                            } else {
+                                barBase
                             }
                         }
                 ) {
