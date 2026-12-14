@@ -118,6 +118,7 @@ private data class LineCursor(val line: Int, val chunk: Int, val revealed: Int, 
 
 private class GhostLine(
     val chunk: LineChunk,
+    val layout: TextLayoutResult,
     val fromX: Float,
     val toX: Float,
     val durMs: Int,
@@ -127,7 +128,6 @@ private class GhostLine(
 
 private class RetiringGhost(
     val ghost: GhostLine,
-    val layout: TextLayoutResult,
     val progressAnim: Animatable<Float, AnimationVector1D>,
     val fadeAnim: Animatable<Float, AnimationVector1D>,
     val blurReady: BooleanArray = BooleanArray(1)
@@ -755,9 +755,8 @@ private fun LyricsLane(
     }
 
     // Where a finished line comes to rest: by the alignment if it fits, otherwise showing its end.
-    fun restingOffset(chunk: LineChunk): Float {
+    fun restingOffset(chunk: LineChunk, layout: TextLayoutResult): Float {
         if (widthPx <= 0) return offsetX.value
-        val layout = measureChunk(chunk)
         val right = layout.wordRight(chunk, chunk.wordCount - 1)
         return alignedOffset(right, right)
     }
@@ -771,7 +770,6 @@ private fun LyricsLane(
             fadingGhosts.add(
                 RetiringGhost(
                     ghost = old,
-                    layout = measureChunk(old.chunk),
                     progressAnim = Animatable(oldP),
                     fadeAnim = Animatable(oldFade),
                     blurReady = booleanArrayOf(blurReady[0]),
@@ -794,7 +792,8 @@ private fun LyricsLane(
             // Pushed out by the next line (or by a gap): fade the old one out quickly.
             shown?.let {
                 retireCurrentGhost()
-                ghost = GhostLine(it, offsetX.value, restingOffset(it), 320, activeScale.value)
+                val layout = measureChunk(it)
+                ghost = GhostLine(it, layout, offsetX.value, restingOffset(it, layout), 320, activeScale.value)
             }
             shown = chunk
         }
@@ -817,14 +816,15 @@ private fun LyricsLane(
                 else -> room.coerceIn(240L, 850L).toInt()
             }
             retireCurrentGhost()
-            ghost = GhostLine(chunk, offsetX.value, restingOffset(chunk), duration, activeScale.value)
+            val layout = measureChunk(chunk)
+            ghost = GhostLine(chunk, layout, offsetX.value, restingOffset(chunk, layout), duration, activeScale.value)
             retired = chunk.key
             shown = null
         }
     }
 
     val currentLayout = remember(shown?.key, style) { shown?.let(measureChunk) }
-    val ghostLayout = remember(ghost?.chunk?.key, style) { ghost?.let { measureChunk(it.chunk) } }
+    val ghostLayout = ghost?.layout
 
     LaunchedEffect(shown?.key, isPlaying) {
         val chunk = shown ?: return@LaunchedEffect
@@ -963,15 +963,15 @@ private fun LyricsLane(
         key(entry) {
             LaunchedEffect(entry) {
                 coroutineScope {
-                    launch {
+                    val progressJob = launch {
                         if (entry.progressAnim.value < 1f) {
                             val remMs = ((1f - entry.progressAnim.value) * entry.ghost.durMs).toInt().coerceAtLeast(1)
                             entry.progressAnim.animateTo(1f, tween(remMs, easing = LinearEasing))
                         }
                     }
-                    launch {
-                        entry.fadeAnim.animateTo(0f, tween(320, easing = LinearEasing))
-                    }
+                    val fadeMs = (320 * entry.fadeAnim.value).toInt().coerceAtLeast(16)
+                    entry.fadeAnim.animateTo(0f, tween(fadeMs, easing = LinearEasing))
+                    progressJob.cancel()
                 }
                 fadingGhosts.remove(entry)
             }
@@ -1046,7 +1046,7 @@ private fun LyricsLane(
     val overflowing = widthPx > 0 &&
         ((currentLayout?.size?.width ?: 0) > widthPx - 2 * edgePad ||
             (ghostLayout?.size?.width ?: 0) > widthPx - 2 * edgePad ||
-            fadingGhosts.any { it.layout.size.width > widthPx - 2 * edgePad })
+            fadingGhosts.any { it.ghost.layout.size.width > widthPx - 2 * edgePad })
 
     val blurPx = with(density) { 5.dp.toPx() }
     val edgeFade = remember {
@@ -1080,7 +1080,7 @@ private fun LyricsLane(
             key(entry) {
                 GhostLineCanvas(
                     ghost = entry.ghost,
-                    layout = entry.layout,
+                    layout = entry.ghost.layout,
                     progressProvider = { entry.progressAnim.value },
                     fadeProvider = { entry.fadeAnim.value },
                     blurReady = entry.blurReady,
