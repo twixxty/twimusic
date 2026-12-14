@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
  * playing. Returns null for HLS or when the frame can't be decoded; callers then fall back to the
  * live player sample.
  */
-suspend fun fetchCanvasFirstFrame(url: String, maxSide: Int = 256): Bitmap? {
+suspend fun fetchCanvasFirstFrame(url: String, maxSide: Int = 72): Bitmap? {
     if (url.isBlank() || url.contains("m3u8", ignoreCase = true)) return null
     return withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
@@ -62,66 +62,6 @@ suspend fun fetchCanvasFirstFrame(url: String, maxSide: Int = 256): Bitmap? {
         } catch (t: Throwable) {
             Log.w("CanvasFirstFrame", "first frame unavailable", t)
             null
-        } finally {
-            runCatching { retriever.release() }
-        }
-    }
-}
-
-/**
- * Samples up to [maxFrames] small frames evenly across the canvas video loop on [Dispatchers.IO]
- * so the live bleed blur works even on devices where TextureView.getBitmap() does not deliver
- * live frames.
- */
-suspend fun fetchCanvasSampleFrames(
-    url: String,
-    maxFrames: Int = 12,
-    maxSide: Int = 56,
-    exactFrames: Boolean = false
-): List<Bitmap> {
-    if (url.isBlank() || url.contains("m3u8", ignoreCase = true) || maxFrames <= 0) return emptyList()
-    return withContext(Dispatchers.IO) {
-        val retriever = MediaMetadataRetriever()
-        try {
-            if (url.startsWith("http", ignoreCase = true)) {
-                retriever.setDataSource(
-                    url,
-                    mapOf(
-                        "User-Agent" to
-                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                    )
-                )
-            } else {
-                retriever.setDataSource(url)
-            }
-            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-            if (w <= 0 || h <= 0) return@withContext emptyList()
-            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            val longest = maxOf(w, h).toFloat()
-            val factor = minOf(1f, maxSide / longest)
-            val tw = (w * factor).toInt().coerceAtLeast(2)
-            val th = (h * factor).toInt().coerceAtLeast(2)
-            val count = if (durationMs <= 1200L) 1 else maxFrames.coerceIn(1, 12)
-            val stepUs = if (count > 1) (durationMs * 920L) / (count - 1).coerceAtLeast(1) else 0L
-            // Always use OPTION_CLOSEST_SYNC to avoid slow B/P-frame decode stalls and
-            // MediaMetadataRetrieverJNI NULL frame errors on streamed MP4 files.
-            val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-            buildList {
-                for (i in 0 until count) {
-                    val timeUs = i * stepUs
-                    val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                        retriever.getScaledFrameAtTime(timeUs, option, tw, th)
-                    } else {
-                        retriever.getFrameAtTime(timeUs, option)
-                            ?.let { Bitmap.createScaledBitmap(it, tw, th, true) }
-                    }
-                    if (frame != null) add(frame)
-                }
-            }
-        } catch (t: Throwable) {
-            Log.w("CanvasFirstFrame", "sample frames unavailable", t)
-            emptyList()
         } finally {
             runCatching { retriever.release() }
         }
