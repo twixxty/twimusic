@@ -734,6 +734,7 @@ fun Player(
         var openLyricsMenu by remember { mutableStateOf<(() -> Unit)?>(null) }
         var audioDialogOpen by rememberSaveable { mutableStateOf(false) }
         var boostDialogOpen by rememberSaveable { mutableStateOf(false) }
+        var loopDialogOpen by rememberSaveable { mutableStateOf(false) }
 
         val activeLyricsShowing = if (isLandscape) isShowingLyricsInLandscape else isShowingLyrics
         val toggleActiveLyrics: () -> Unit = {
@@ -895,7 +896,8 @@ fun Player(
                                             onShowSpeedDialog = { audioDialogOpen = true },
                                             onShowNormalizationDialog = {
                                                 boostDialogOpen = true
-                                            }.takeIf { volumeNormalization }
+                                            }.takeIf { volumeNormalization },
+                                            onShowLoopDialog = { loopDialogOpen = true }
                                         )
                                     }
                                 }
@@ -1949,7 +1951,8 @@ fun Player(
                                 onShowSpeedDialog = { audioDialogOpen = true },
                                 onShowNormalizationDialog = {
                                     boostDialogOpen = true
-                                }.takeIf { volumeNormalization }
+                                }.takeIf { volumeNormalization },
+                                onShowLoopDialog = { loopDialogOpen = true }
                             )
                         }
                     },
@@ -2234,6 +2237,150 @@ fun Player(
             }
         }
 
+        if (loopDialogOpen) {
+            val activeBinder = binder
+            val activeItem = mediaItem
+            val songDurationMs = duration.takeIf { it > 1_000L } ?: 180_000L
+            val existing = activeBinder?.favouritePartLoop?.takeIf {
+                it.enabled && it.mediaId == activeItem?.mediaId
+            }
+            var startMs by remember(activeItem?.mediaId, existing) {
+                mutableStateOf(existing?.startMs?.coerceIn(0L, songDurationMs - 1_000L) ?: 0L)
+            }
+            var endMs by remember(activeItem?.mediaId, existing) {
+                mutableStateOf(existing?.endMs?.coerceIn(startMs + 1_000L, songDurationMs) ?: songDurationMs)
+            }
+            var loopCrossfade by remember(activeItem?.mediaId, existing) {
+                mutableStateOf(existing?.crossfadeEnabled ?: true)
+            }
+            var loopCrossfadeSec by remember(activeItem?.mediaId, existing) {
+                mutableFloatStateOf(existing?.crossfadeDurationSec ?: 2f)
+            }
+
+            fun formatMs(ms: Long): String {
+                val totalSec = (ms / 1_000L).coerceAtLeast(0L)
+                return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
+            }
+
+            DefaultDialog(onDismiss = { loopDialogOpen = false }) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    BasicText(
+                        text = "Loop favourite part",
+                        style = typography.m.semiBold
+                    )
+
+                    BasicText(
+                        text = "${formatMs(startMs)}  –  ${formatMs(endMs)}",
+                        style = typography.s.secondary
+                    )
+
+                    androidx.compose.material3.RangeSlider(
+                        value = startMs.toFloat()..endMs.toFloat(),
+                        onValueChange = { range ->
+                            val newStart = range.start.toLong().coerceIn(0L, songDurationMs - 1_000L)
+                            val newEnd = range.endInclusive.toLong().coerceIn(newStart + 1_000L, songDurationMs)
+                            startMs = newStart
+                            endMs = newEnd
+                        },
+                        valueRange = 0f..songDurationMs.toFloat()
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        SecondaryTextButton(
+                            text = "Set Start (Now)",
+                            onClick = {
+                                val now = (activeBinder?.player?.currentPosition ?: 0L)
+                                    .coerceIn(0L, endMs - 1_000L)
+                                startMs = now
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SecondaryTextButton(
+                            text = "Set End (Now)",
+                            onClick = {
+                                val now = (activeBinder?.player?.currentPosition ?: songDurationMs)
+                                    .coerceIn(startMs + 1_000L, songDurationMs)
+                                endMs = now
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        BasicText(
+                            text = "Crossfade end to start",
+                            style = typography.s
+                        )
+                        app.vitune.android.ui.components.themed.Switch(
+                            isChecked = loopCrossfade,
+                            onCheckedChange = { loopCrossfade = it }
+                        )
+                    }
+
+                    if (loopCrossfade) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BasicText(
+                                text = "Crossfade duration: ${"%.1f".format(loopCrossfadeSec)}s",
+                                style = typography.xs.secondary
+                            )
+                            app.vitune.android.ui.components.themed.Slider(
+                                state = loopCrossfadeSec,
+                                setState = { loopCrossfadeSec = it },
+                                onSlideComplete = {},
+                                range = 0.5f..10f,
+                                steps = 18,
+                                showTicks = false
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (existing != null) {
+                            SecondaryTextButton(
+                                text = "Clear",
+                                onClick = {
+                                    activeBinder?.clearFavouritePartLoop()
+                                    loopDialogOpen = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        SecondaryTextButton(
+                            text = "Apply",
+                            onClick = {
+                                activeBinder?.setFavouritePartLoop(
+                                    startMs = startMs,
+                                    endMs = endMs,
+                                    crossfadeEnabled = loopCrossfade,
+                                    crossfadeDurationSec = loopCrossfadeSec,
+                                    enabled = true
+                                )
+                                val cur = activeBinder?.player?.currentPosition ?: 0L
+                                if (cur !in startMs..endMs) {
+                                    activeBinder?.player?.seekTo(startMs)
+                                }
+                                loopDialogOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         if (boostDialogOpen) {
             fun submit(state: Float) = transaction {
                 mediaItem?.mediaId?.let { mediaId ->
@@ -2407,7 +2554,8 @@ private fun PlayerMenu(
     mediaItem: MediaItem,
     onDismiss: () -> Unit,
     onShowSpeedDialog: (() -> Unit)? = null,
-    onShowNormalizationDialog: (() -> Unit)? = null
+    onShowNormalizationDialog: (() -> Unit)? = null,
+    onShowLoopDialog: (() -> Unit)? = null
 ) {
     val launchEqualizer by rememberEqualizerLauncher(audioSessionId = { binder.player.audioSessionId })
 
@@ -2422,7 +2570,8 @@ private fun PlayerMenu(
         onShowSleepTimer = {},
         onDismiss = onDismiss,
         onShowSpeedDialog = onShowSpeedDialog,
-        onShowNormalizationDialog = onShowNormalizationDialog
+        onShowNormalizationDialog = onShowNormalizationDialog,
+        onShowLoopDialog = onShowLoopDialog
     )
 }
 
