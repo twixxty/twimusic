@@ -40,6 +40,8 @@ import app.vitune.android.DatabaseInitializer.From10To11Migration
 import app.vitune.android.DatabaseInitializer.From14To15Migration
 import app.vitune.android.DatabaseInitializer.From22To23Migration
 import app.vitune.android.DatabaseInitializer.From23To24Migration
+import app.vitune.android.DatabaseInitializer.From30To32Migration
+import app.vitune.android.DatabaseInitializer.From31To32Migration
 import app.vitune.android.DatabaseInitializer.From8To9Migration
 import app.vitune.android.models.Album
 import app.vitune.android.models.Artist
@@ -89,7 +91,9 @@ object DatabaseDependency {
             From10To11Migration(),
             From14To15Migration(),
             From22To23Migration(),
-            From23To24Migration()
+            From23To24Migration(),
+            From30To32Migration(),
+            From31To32Migration()
         )
         .addCallback(object : RoomDatabase.Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
@@ -841,7 +845,7 @@ interface DatabaseAccessor {
         PipedSession::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 30,
+    version = 32,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -1107,6 +1111,16 @@ abstract class DatabaseInitializer protected constructor() : RoomDatabase() {
     class From23To24Migration : Migration(23, 24) {
         override fun migrate(db: SupportSQLiteDatabase) =
             db.execSQL("ALTER TABLE Song ADD COLUMN loudnessBoost REAL")
+    }
+
+    class From30To32Migration : Migration(30, 32) {
+        override fun migrate(db: SupportSQLiteDatabase) =
+            db.execSQL("DROP TABLE IF EXISTS FavouritePartLoop")
+    }
+
+    class From31To32Migration : Migration(31, 32) {
+        override fun migrate(db: SupportSQLiteDatabase) =
+            db.execSQL("DROP TABLE IF EXISTS FavouritePartLoop")
     }
 }
 
