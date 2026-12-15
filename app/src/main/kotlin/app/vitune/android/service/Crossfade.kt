@@ -41,6 +41,34 @@ internal fun playbackCrossfadeGains(progress: Float): Pair<Float, Float> {
     return (1f - shaped).coerceAtLeast(0f) to shaped.coerceAtMost(1f.nextDown())
 }
 
+/**
+ * Equal-power (constant-power) sin/cos crossfade curve so `outgoing^2 + incoming^2 == 1`
+ * without a -3 dB volume dip in the middle of the loop seam.
+ */
+internal fun equalPowerCrossfadeGains(progress: Float): Pair<Float, Float> {
+    if (!progress.isFinite() || progress <= 0f) return 1f to 0f
+    if (progress >= 1f) return 0f to 1f
+    val t = progress.coerceIn(0f, 1f)
+    val angle = t * (kotlin.math.PI / 2.0)
+    val outgoing = kotlin.math.cos(angle).toFloat().coerceIn(0f, 1f)
+    val incoming = kotlin.math.sin(angle).toFloat().coerceIn(0f, 1f.nextDown())
+    return outgoing to incoming
+}
+
+/**
+ * Maximum allowed loop crossfade duration in ms: strictly less than half the loop length.
+ */
+internal fun maxLoopCrossfadeMs(loopLengthMs: Long): Long {
+    if (loopLengthMs <= 200L) return 0L
+    return (loopLengthMs / 2L - 1L).coerceAtLeast(0L)
+}
+
+internal fun clampLoopCrossfadeMs(requestedMs: Long, loopLengthMs: Long): Long {
+    val maxAllowed = maxLoopCrossfadeMs(loopLengthMs)
+    if (maxAllowed <= 0L) return 0L
+    return requestedMs.coerceIn(0L, maxAllowed)
+}
+
 internal fun mediaItemsShareAlbum(
     first: MediaItem?,
     second: MediaItem?,

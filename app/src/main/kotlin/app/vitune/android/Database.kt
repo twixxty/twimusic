@@ -45,6 +45,7 @@ import app.vitune.android.models.Album
 import app.vitune.android.models.Artist
 import app.vitune.android.models.Event
 import app.vitune.android.models.EventWithSong
+import app.vitune.android.models.FavouritePartLoop
 import app.vitune.android.models.Format
 import app.vitune.android.models.Info
 import app.vitune.android.models.Lyrics
@@ -819,6 +820,18 @@ interface DatabaseAccessor {
     @RawQuery
     fun raw(supportSQLiteQuery: SupportSQLiteQuery): Int
 
+    @Query("SELECT * FROM FavouritePartLoop WHERE mediaId = :mediaId LIMIT 1")
+    fun favouritePartLoop(mediaId: String): Flow<FavouritePartLoop?>
+
+    @Query("SELECT * FROM FavouritePartLoop ORDER BY updatedAt DESC")
+    fun favouritePartLoops(): Flow<List<FavouritePartLoop>>
+
+    @Upsert
+    fun upsert(loop: FavouritePartLoop)
+
+    @Query("DELETE FROM FavouritePartLoop WHERE mediaId = :mediaId")
+    fun deleteFavouritePartLoop(mediaId: String)
+
     fun checkpoint() {
         raw(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)"))
     }
@@ -838,10 +851,11 @@ interface DatabaseAccessor {
         Format::class,
         Event::class,
         Lyrics::class,
-        PipedSession::class
+        PipedSession::class,
+        FavouritePartLoop::class
     ],
     views = [SortedSongPlaylistMap::class],
-    version = 30,
+    version = 31,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -868,7 +882,8 @@ interface DatabaseAccessor {
         AutoMigration(from = 26, to = 27),
         AutoMigration(from = 27, to = 28),
         AutoMigration(from = 28, to = 29),
-        AutoMigration(from = 29, to = 30)
+        AutoMigration(from = 29, to = 30),
+        AutoMigration(from = 30, to = 31)
     ]
 )
 @TypeConverters(Converters::class)

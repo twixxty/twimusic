@@ -667,6 +667,19 @@ fun MediaItemMenu(
             }
 
             MenuSection {
+                onShowLoopDialog?.let {
+                    val isLoopingThis = binder?.favouritePartLoop?.enabled == true &&
+                        binder.favouritePartLoop.mediaId == mediaItem.mediaId
+                    entry(
+                        icon = R.drawable.infinite,
+                        text = if (isLoopingThis) "Loop favourite part (On)" else "Loop favourite part",
+                        onClick = {
+                            onDismiss()
+                            onShowLoopDialog()
+                        }
+                    )
+                }
+
                 onGoToEqualizer?.let {
                     entry(
                         icon = R.drawable.equalizer,
@@ -696,19 +709,6 @@ fun MediaItemMenu(
                         onClick = {
                             onDismiss()
                             onShowNormalizationDialog()
-                        }
-                    )
-                }
-
-                onShowLoopDialog?.let {
-                    val isLoopingThis = binder?.favouritePartLoop?.enabled == true &&
-                        binder.favouritePartLoop.mediaId == mediaItem.mediaId
-                    entry(
-                        icon = R.drawable.repeat,
-                        text = if (isLoopingThis) "Loop favourite part (On)" else "Loop favourite part",
-                        onClick = {
-                            onDismiss()
-                            onShowLoopDialog()
                         }
                     )
                 }
