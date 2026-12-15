@@ -2,7 +2,7 @@
 
 All notable releases of **TwiMusic** are documented in this file.
 
-## [1.3.7.1] - 2026-12-14
+## Unreleased
 
 ### Added
 - **Device & Calibrated Corner Radius**: Automatically reads the device's physical screen corner radius on Android 12+ (`WindowInsets.getRoundedCorner`) for the player sheet and dynamically scales the floating miniplayer's margin and concentric corner radius when not manually customized. Added a Material 3 **Player corner radius** calibration flow under **Settings → Player → Layout & controls** with guided binary search, guide illustrations, undo, a manual slider, a **Reset** button on the miniplayer radius slider, and an **Adjust to screen corners** sync option when unsynced.
