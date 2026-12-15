@@ -737,7 +737,6 @@ fun Player(
         var openLyricsMenu by remember { mutableStateOf<(() -> Unit)?>(null) }
         var audioDialogOpen by rememberSaveable { mutableStateOf(false) }
         var boostDialogOpen by rememberSaveable { mutableStateOf(false) }
-        var loopDialogOpen by rememberSaveable { mutableStateOf(false) }
 
         val activeLyricsShowing = if (isLandscape) isShowingLyricsInLandscape else isShowingLyrics
         val toggleActiveLyrics: () -> Unit = {
@@ -812,11 +811,7 @@ fun Player(
                 actionsToRender.forEachIndexed { actionIndex, bottomAction ->
                     val isActive = when (bottomAction) {
                         PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
-                        PlayerPreferences.PlayerBottomAction.Repeat ->
-                            trackLoopEnabled || (
-                                activeBinder.favouritePartLoop.enabled &&
-                                    activeBinder.favouritePartLoop.mediaId == mediaItem?.mediaId
-                                )
+                        PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
                         PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
                         PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
                         PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
@@ -830,12 +825,6 @@ fun Player(
                             if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
                         else -> bottomAction.icon
                     }
-                    val onActionLongClick: (() -> Unit)? = if (bottomAction == PlayerPreferences.PlayerBottomAction.Repeat) {
-                        {
-                            onAfterAction()
-                            loopDialogOpen = true
-                        }
-                    } else null
                     val onActionClick: () -> Unit = {
                         onAfterAction()
                         when (bottomAction) {
@@ -909,8 +898,7 @@ fun Player(
                                             onShowSpeedDialog = { audioDialogOpen = true },
                                             onShowNormalizationDialog = {
                                                 boostDialogOpen = true
-                                            }.takeIf { volumeNormalization },
-                                            onShowLoopDialog = { loopDialogOpen = true }
+                                            }.takeIf { volumeNormalization }
                                         )
                                     }
                                 }
@@ -927,15 +915,13 @@ fun Player(
                             onActiveColor = colorPalette.onAccent,
                             idleContainer = idleContainerColor,
                             idleContent = baseTint,
-                            onClick = onActionClick,
-                            onLongClick = onActionLongClick
+                            onClick = onActionClick
                         )
                     } else {
                         IconButton(
                             icon = iconRes,
                             color = if (isActive) activeColor else baseTint,
                             onClick = onActionClick,
-                            onLongClick = onActionLongClick,
                             modifier = app.vitune.core.ui.applyTvFocusHighlight(
                                 modifier = Modifier
                                     .padding(vertical = 8.dp)
@@ -1331,7 +1317,6 @@ fun Player(
                     mediaInfoModifier = mediaInfoBoundsModifier,
                     isBleedMode = usesTranslucentUi,
                     isSpotifyCanvas = spotifyActive && isVideoReady,
-                    onShowLoopDialog = { loopDialogOpen = true },
                     // Draw above the cover so the lyric line, which sits just above the title and
                     // can overlap the cover area, is never hidden behind it.
                     modifier = innerModifier.zIndex(1f)
@@ -1967,8 +1952,7 @@ fun Player(
                                 onShowSpeedDialog = { audioDialogOpen = true },
                                 onShowNormalizationDialog = {
                                     boostDialogOpen = true
-                                }.takeIf { volumeNormalization },
-                                onShowLoopDialog = { loopDialogOpen = true }
+                                }.takeIf { volumeNormalization }
                             )
                         }
                     },
@@ -2253,29 +2237,6 @@ fun Player(
             }
         }
 
-        AnimatedVisibility(
-            visible = loopDialogOpen,
-            enter = fadeIn(tween(180)) + slideInVertically(
-                animationSpec = tween(240, easing = FastOutSlowInEasing),
-                initialOffsetY = { it / 2 }
-            ),
-            exit = fadeOut(tween(150)) + slideOutVertically(
-                animationSpec = tween(200, easing = FastOutSlowInEasing),
-                targetOffsetY = { it / 2 }
-            ),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .zIndex(10f)
-        ) {
-            LoopFavouritePartSheet(
-                binder = binder,
-                mediaItem = mediaItem,
-                position = position,
-                duration = duration,
-                onDismiss = { loopDialogOpen = false }
-            )
-        }
-
         if (boostDialogOpen) {
             fun submit(state: Float) = transaction {
                 mediaItem?.mediaId?.let { mediaId ->
@@ -2449,8 +2410,7 @@ private fun PlayerMenu(
     mediaItem: MediaItem,
     onDismiss: () -> Unit,
     onShowSpeedDialog: (() -> Unit)? = null,
-    onShowNormalizationDialog: (() -> Unit)? = null,
-    onShowLoopDialog: (() -> Unit)? = null
+    onShowNormalizationDialog: (() -> Unit)? = null
 ) {
     val launchEqualizer by rememberEqualizerLauncher(audioSessionId = { binder.player.audioSessionId })
 
@@ -2465,8 +2425,7 @@ private fun PlayerMenu(
         onShowSleepTimer = {},
         onDismiss = onDismiss,
         onShowSpeedDialog = onShowSpeedDialog,
-        onShowNormalizationDialog = onShowNormalizationDialog,
-        onShowLoopDialog = onShowLoopDialog
+        onShowNormalizationDialog = onShowNormalizationDialog
     )
 }
 
