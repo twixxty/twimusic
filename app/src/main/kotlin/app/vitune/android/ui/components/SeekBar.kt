@@ -3,6 +3,7 @@ package app.vitune.android.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -31,11 +32,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -165,6 +169,28 @@ fun SeekBar(
                 onSeekEnd = onSeekEnd
             )
         }).then(tvSeekModifier)
+
+    val activeLoop = binder.favouritePartLoop.takeIf {
+        it.enabled &&
+            it.mediaId == media.mediaId &&
+            media.duration > 0L &&
+            media.duration != C.TIME_UNSET
+    }
+
+    if (activeLoop != null) {
+        LoopFavouritePartSeekBarBody(
+            position = scrubbingPosition ?: position,
+            duration = media.duration,
+            loop = activeLoop,
+            isDragging = isDragging,
+            isActive = isActive,
+            color = color,
+            backgroundColor = backgroundColor,
+            showDuration = alwaysShowDuration || scrubbingPosition != null,
+            modifier = innerModifier
+        )
+        return
+    }
 
     when (style) {
         PlayerPreferences.SeekBarStyle.Static -> {
@@ -668,4 +694,156 @@ private fun Density.wavePath(
         x += quality
     }
     lineTo(width, f(width))
+}
+
+@Composable
+private fun LoopFavouritePartSeekBarBody(
+    position: Long,
+    duration: Long,
+    loop: PlayerService.FavouritePartLoopState,
+    isDragging: Boolean,
+    isActive: Boolean,
+    color: Color,
+    backgroundColor: Color,
+    showDuration: Boolean,
+    modifier: Modifier = Modifier
+) = Column {
+    // Continuous monotonic phase so the wave never resets or jumps when the thumb loops back to startMs.
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isActive) {
+        if (!isActive) return@LaunchedEffect
+        var lastNanos = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dtSec = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            lastNanos = now
+            phase = (phase + dtSec * 1.15f) % 1000f
+        }
+    }
+
+    val waveAmplitude by animateDpAsState(
+        targetValue = if (isDragging || !isActive) 0.dp else 3.dp,
+        label = "loopWaveAmplitude"
+    )
+    val thumbHeight by animateDpAsState(
+        targetValue = if (isDragging) 22.dp else 16.dp,
+        label = "loopThumbHeight"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(24.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            if (w <= 0f || h <= 0f) return@Canvas
+
+            val midY = h / 2f
+            val durationF = duration.toFloat().coerceAtLeast(1f)
+            val startFrac = (loop.startMs / durationF).coerceIn(0f, 1f)
+            val endFrac = (loop.endMs / durationF).coerceIn(startFrac, 1f)
+            val posFrac = (position / durationF).coerceIn(0f, 1f)
+
+            val gapPx = 6.dp.toPx()
+            val strokePx = PlayerPreferences.seekBarThickness.dp.toPx()
+            val mutedColor = backgroundColor.copy(alpha = 0.50f)
+
+            val startX = startFrac * w
+            val endX = endFrac * w
+            val thumbX = posFrac * w
+
+            val beforeEnd = (startX - gapPx).coerceAtLeast(0f)
+            val loopLeft = if (startX > gapPx) (startX + gapPx).coerceAtMost(w) else 0f
+            val loopRight = if (w - endX > gapPx) (endX - gapPx).coerceAtLeast(loopLeft) else w
+            val afterStart = (endX + gapPx).coerceAtMost(w)
+
+            // 1. Part before the loop (completely static and greyed out)
+            if (beforeEnd > 2f) {
+                drawLine(
+                    color = mutedColor,
+                    start = Offset(0f, midY),
+                    end = Offset(beforeEnd, midY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // 2. Part inside the loop (continuous non-resetting wave)
+            if (loopRight - loopLeft > 2f) {
+                val ampPx = waveAmplitude.toPx()
+                val wavelengthPx = 22.dp.toPx()
+                val phaseTau = phase * 2f * PI.toFloat()
+                val taperPx = 12.dp.toPx().coerceAtMost((loopRight - loopLeft) * 0.25f)
+
+                val wavePath = Path().apply {
+                    var x = loopLeft
+                    moveTo(x, midY)
+                    while (x <= loopRight) {
+                        val edgeIn = ((x - loopLeft) / taperPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val edgeOut = ((loopRight - x) / taperPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val env = minOf(edgeIn, edgeOut)
+                        val smoothEnv = env * env * (3f - 2f * env)
+                        val y = midY + sin(((x - loopLeft) / wavelengthPx) * 2f * PI.toFloat() - phaseTau) * ampPx * smoothEnv
+                        lineTo(x, y)
+                        x += 3f
+                    }
+                    lineTo(loopRight, midY)
+                }
+
+                val splitX = thumbX.coerceIn(loopLeft, loopRight)
+                if (splitX > loopLeft) {
+                    clipRect(left = loopLeft - strokePx, top = 0f, right = splitX, bottom = h) {
+                        drawPath(
+                            path = wavePath,
+                            color = color,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+                if (loopRight > splitX) {
+                    clipRect(left = splitX, top = 0f, right = loopRight + strokePx, bottom = h) {
+                        drawPath(
+                            path = wavePath,
+                            color = backgroundColor,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+            }
+
+            // 3. Part after the loop (completely static and greyed out)
+            if (w - afterStart > 2f) {
+                drawLine(
+                    color = mutedColor,
+                    start = Offset(afterStart, midY),
+                    end = Offset(w, midY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Expressive vertical pill thumb
+            val thumbW = 5.dp.toPx()
+            val thumbH = thumbHeight.toPx()
+            drawRoundRect(
+                color = color,
+                topLeft = Offset((thumbX - thumbW / 2f).coerceIn(0f, (w - thumbW).coerceAtLeast(0f)), midY - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f)
+            )
+        }
+    }
+
+    Duration(
+        position = position,
+        duration = duration,
+        show = showDuration
+    )
 }
