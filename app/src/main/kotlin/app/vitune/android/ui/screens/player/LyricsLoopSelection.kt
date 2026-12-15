@@ -1,0 +1,135 @@
+package app.vitune.android.ui.screens.player
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.vitune.android.service.PlayerService
+import app.vitune.android.utils.formatAsDuration
+import app.vitune.core.ui.LocalAppearance
+
+/** Lead-in so the loop doesn't clip the first syllable (lyric timestamps tend to be a bit late). */
+private const val LoopLeadInMs = 150L
+
+/**
+ * Lines picked with a long-press on the lyrics. Always one contiguous block of lines, stored as
+ * player-time milliseconds of the first line's start and the last line's end.
+ */
+@Stable
+class LyricLoopSelection {
+    var startMs by mutableLongStateOf(-1L)
+        private set
+    var endMs by mutableLongStateOf(-1L)
+        private set
+
+    val isActive get() = startMs >= 0L
+
+    fun contains(lineStartMs: Long) = isActive && lineStartMs >= startMs && lineStartMs < endMs
+
+    /** Long-press on a line: start selecting with just that line. */
+    fun begin(lineStartMs: Long, lineEndMs: Long) {
+        startMs = lineStartMs
+        endMs = lineEndMs
+    }
+
+    /** Tap while selecting: grow to include the line, or trim the nearer side when it's inside. */
+    fun tap(lineStartMs: Long, lineEndMs: Long) {
+        if (!isActive) return
+        val inside = lineStartMs >= startMs && lineEndMs <= endMs
+        when {
+            !inside -> {
+                startMs = minOf(startMs, lineStartMs)
+                endMs = maxOf(endMs, lineEndMs)
+            }
+            lineStartMs <= startMs && lineEndMs >= endMs -> clear() // the only selected line
+            lineStartMs - startMs <= endMs - lineEndMs -> startMs = lineStartMs
+            else -> endMs = lineEndMs
+        }
+    }
+
+    fun clear() {
+        startMs = -1L
+        endMs = -1L
+    }
+
+    fun startLoop(binder: PlayerService.Binder?) {
+        if (!isActive) return
+        binder?.startFavouriteLoop((startMs - LoopLeadInMs).coerceAtLeast(0L), endMs)
+        clear()
+    }
+}
+
+/** The pill at the bottom of the lyrics: "∞ Loop 1:32 – 1:51" while selecting, "Looping" after. */
+@Composable
+fun BoxScope.LyricLoopBar(
+    selection: LyricLoopSelection,
+    binder: PlayerService.Binder?,
+    modifier: Modifier = Modifier
+) {
+    val colorPalette = LocalAppearance.current.colorPalette
+    val loop = binder?.favouriteLoop
+    val selecting = selection.isActive
+
+    AnimatedVisibility(
+        visible = selecting || loop != null,
+        enter = fadeIn() + slideInVertically { it },
+        exit = fadeOut() + slideOutVertically { it },
+        modifier = modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 56.dp)
+    ) {
+        val textStyle = TextStyle(
+            color = colorPalette.onAccent,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(colorPalette.accent)
+        ) {
+            val from = if (selecting) selection.startMs else loop?.startMs ?: 0L
+            val to = if (selecting) selection.endMs else loop?.endMs ?: 0L
+            BasicText(
+                text = (if (selecting) "∞  Loop" else "∞  Looping") +
+                    "  ${formatAsDuration(from)} – ${formatAsDuration(to)}",
+                style = textStyle,
+                modifier = Modifier
+                    .clickable(enabled = selecting) { selection.startLoop(binder) }
+                    .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
+            )
+            BasicText(
+                text = "✕",
+                style = textStyle,
+                modifier = Modifier
+                    .clickable {
+                        if (selecting) selection.clear() else binder?.stopFavouriteLoop()
+                    }
+                    .padding(start = 8.dp, end = 18.dp, top = 12.dp, bottom = 12.dp)
+            )
+        }
+    }
+}

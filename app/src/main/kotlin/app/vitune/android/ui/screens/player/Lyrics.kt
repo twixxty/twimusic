@@ -37,6 +37,7 @@ import kotlin.math.abs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -532,6 +533,28 @@ fun Lyrics(
             }
         }
 
+        val loopSelection = remember(lyrics?.synced) { LyricLoopSelection() }
+        val loopHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        // Tap: while selecting it edits the selection; otherwise it seeks, and seeking outside an
+        // active loop ends that loop (inside it, the loop keeps going).
+        val onLyricLineTap: (Long, Long, () -> Unit) -> Unit = { startMs, endMs, seek ->
+            if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
+                if (loopSelection.isActive) loopSelection.tap(startMs, endMs)
+                else {
+                    binder?.favouriteLoop?.let { loop ->
+                        if (startMs !in loop.startMs..loop.endMs) binder?.stopFavouriteLoop()
+                    }
+                    seek()
+                }
+            }
+        }
+        val onLyricLineLongPress: (Long, Long) -> Unit = { startMs, endMs ->
+            if (binder?.listenTogether?.isGuestPlaybackLocked != true && !loopSelection.isActive) {
+                loopHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                loopSelection.begin(startMs, endMs)
+            }
+        }
+
         val lyricsCredits = remember(lyrics?.synced, lyrics?.fixed, showSynchronizedLyrics) {
             val source = if (showSynchronizedLyrics) lyrics?.synced ?: lyrics?.fixed else lyrics?.fixed ?: lyrics?.synced
             source?.let(LyricsUtils::extractMetadata) ?: app.vitune.android.lyrics.LyricsCredits()
@@ -834,16 +857,30 @@ fun Lyrics(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(
+                                        .background(
+                                            if (loopSelection.contains(entry.time)) colorPalette.accent.copy(alpha = 0.22f)
+                                            else Color.Transparent,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .combinedClickable(
                                             indication = ripple(bounded = false),
                                             interactionSource = remember { MutableInteractionSource() },
                                             onClick = {
-                                                if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
+                                                val lineEnd = parsedEntries.getOrNull(index + 1)?.time
+                                                    ?: binder?.player?.duration?.takeIf { it > 0L }
+                                                    ?: (entry.time + 5_000L)
+                                                onLyricLineTap(entry.time, lineEnd) {
                                                     binder?.player?.seekTo(entry.time)
                                                     coroutineScope.launch {
                                                         performSmoothPageScroll(index, duration = 800)
                                                     }
                                                 }
+                                            },
+                                            onLongClick = {
+                                                val lineEnd = parsedEntries.getOrNull(index + 1)?.time
+                                                    ?: binder?.player?.duration?.takeIf { it > 0L }
+                                                    ?: (entry.time + 5_000L)
+                                                onLyricLineLongPress(entry.time, lineEnd)
                                             }
                                         )
                                         .padding(vertical = 10.dp, horizontal = 24.dp)
@@ -927,14 +964,17 @@ fun Lyrics(
                                     currentPositionMs.toInt().coerceAtLeast(0)
                                 },
                                 onLineClicked = { line ->
-                                    if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
-                                        binder?.player?.seekTo(line.start.toLong() + (lyrics?.startTime ?: 0L))
+                                    val offset = lyrics?.startTime ?: 0L
+                                    onLyricLineTap(line.start.toLong() + offset, line.end.toLong() + offset) {
+                                        binder?.player?.seekTo(line.start.toLong() + offset)
                                     }
                                 },
                                 onLinePressed = { line ->
-                                    if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
-                                        binder?.player?.seekTo(line.start.toLong() + (lyrics?.startTime ?: 0L))
-                                    }
+                                    val offset = lyrics?.startTime ?: 0L
+                                    onLyricLineLongPress(line.start.toLong() + offset, line.end.toLong() + offset)
+                                },
+                                isLineHighlighted = { line ->
+                                    loopSelection.contains(line.start.toLong() + (lyrics?.startTime ?: 0L))
                                 },
                                 modifier = Modifier.fillMaxSize(),
                                 normalLineTextStyle = lyricsTextStyle.copy(
@@ -1010,6 +1050,8 @@ fun Lyrics(
                             )
                         }
                     }
+
+                    LyricLoopBar(selection = loopSelection, binder = binder)
 
                     androidx.compose.animation.AnimatedVisibility(
                         visible = if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) accompanistListState.isManualScrolling else !isAutoScrollEnabled,

@@ -52,6 +52,7 @@ import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.analytics.PlaybackStats
 import androidx.media3.exoplayer.analytics.PlaybackStatsListener
@@ -310,6 +311,42 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private val glyphInterface by lazy { GlyphInterface(applicationContext) }
 
     private var poiTimestamp: Long? by mutableStateOf(null)
+
+    /** A section of the current song that repeats until cleared (lyric long-press "Loop"). */
+    @Stable
+    data class FavouriteLoop(val mediaId: String, val startMs: Long, val endMs: Long)
+
+    private var favouriteLoop: FavouriteLoop? by mutableStateOf(null)
+    private var favouriteLoopMessage: PlayerMessage? = null
+
+    private fun clearFavouriteLoop() {
+        favouriteLoopMessage?.cancel()
+        favouriteLoopMessage = null
+        favouriteLoop = null
+    }
+
+    private fun setFavouriteLoop(startMs: Long, endMs: Long) {
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+        // Stay clear of the very end: a message at exactly `duration` may never be delivered.
+        val end = if (duration != null) endMs.coerceAtMost(duration - 250L) else endMs
+        val start = startMs.coerceAtLeast(0L)
+        if (end - start < 500L) return
+
+        favouriteLoopMessage?.cancel()
+        val loop = FavouriteLoop(mediaId, start, end)
+        favouriteLoop = loop
+        // Delivered by the player itself at `end` (sample-accurate, no polling), every time the
+        // position passes it, so the section keeps repeating without any timer of our own.
+        favouriteLoopMessage = player
+            .createMessage { _, _ -> player.seekTo(loop.startMs) }
+            .setLooper(player.applicationLooper)
+            .setPosition(player.currentMediaItemIndex, loop.endMs)
+            .setDeleteAfterDelivery(false)
+            .send()
+
+        if (player.currentPosition !in start until end) player.seekTo(start)
+    }
 
     override fun onBind(intent: Intent?): AndroidBinder {
         super.onBind(intent)
@@ -621,6 +658,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        // A loop belongs to one song: leaving it (skip, queue change, track end) ends the loop.
+        if (favouriteLoop?.mediaId != mediaItem?.mediaId) clearFavouriteLoop()
         if (
             AppearancePreferences.hideExplicit &&
             mediaItem?.mediaMetadata?.extras?.songBundle?.explicit == true
@@ -1800,6 +1839,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             }
 
         val poiTimestamp get() = this@PlayerService.poiTimestamp
+
+        /** Active loop of the current song, or `null`. Observable (Compose state). */
+        val favouriteLoop get() = this@PlayerService.favouriteLoop
+
+        fun startFavouriteLoop(startMs: Long, endMs: Long) = setFavouriteLoop(startMs, endMs)
+
+        fun stopFavouriteLoop() = clearFavouriteLoop()
 
         val bitmapState get() = bitmapProvider.bitmapState
         fun setBitmapListener(listener: ((Bitmap?) -> Unit)?) = bitmapProvider.setListener(listener)

@@ -1097,6 +1097,7 @@ fun Player(
                     val barTop = (layoutState.expandedBound - layoutState.collapsedBound).toPx()
                     val top = barTop + room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
                     androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
+                        .takeIf { hero.isPlausibleMiniRect(it) }
                 }
             })
             hero.miniShift = if (!sheetSlides) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
