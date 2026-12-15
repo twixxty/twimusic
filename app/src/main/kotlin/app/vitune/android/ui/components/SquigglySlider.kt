@@ -144,7 +144,7 @@ fun SquigglySlider(
                 .fillMaxWidth()
                 .height(36.dp)
         ) {
-            val strokeWidth = 3.5.dp.toPx()
+            val strokeWidth = app.vitune.android.preferences.PlayerPreferences.seekBarThickness.dp.toPx()
             val progress = (position / duration).coerceIn(0f, 1f)
             val totalWidth = size.width
             val totalProgressPx = totalWidth * progress
@@ -326,7 +326,7 @@ fun TaperedWaveSlider(
                 .fillMaxWidth()
                 .height(36.dp)
         ) {
-            val strokeWidth = 3.2.dp.toPx()
+            val strokeWidth = app.vitune.android.preferences.PlayerPreferences.seekBarThickness.dp.toPx()
             val progress = (position / duration).coerceIn(0f, 1f)
             val totalWidth = size.width
             val totalProgressPx = totalWidth * progress

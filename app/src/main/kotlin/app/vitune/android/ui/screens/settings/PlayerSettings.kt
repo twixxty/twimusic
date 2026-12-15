@@ -93,6 +93,34 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 }
             }
 
+            run {
+                var thicknessSlider by remember(seekBarThickness) {
+                    mutableFloatStateOf(seekBarThickness)
+                }
+                val colorPalette = LocalAppearance.current.colorPalette
+                SliderSettingsEntry(
+                    title = "Seekbar thickness",
+                    text = "Adjust the thickness of the playback progress bar",
+                    state = thicknessSlider,
+                    onSlide = { thicknessSlider = it },
+                    onSlideComplete = { seekBarThickness = thicknessSlider },
+                    toDisplay = { "${"%.1f".format(it)} dp" },
+                    range = 1f..8f,
+                    steps = 13,
+                    showTicks = false,
+                    trailingContent = if (seekBarThickness != 3f) {
+                        {
+                            IconButton(
+                                icon = R.drawable.restart_alt,
+                                color = colorPalette.text,
+                                onClick = { seekBarThickness = 3f },
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    } else null
+                )
+            }
+
             AnimatedVisibility(visible = playerLayout == PlayerPreferences.PlayerLayout.Expressive) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.show_seekbar_on_top),
@@ -275,12 +303,15 @@ fun PlayerSettings() = with(PlayerPreferences) {
                         showTicks = false,
                         trailingContent = if (isCustomized) {
                             {
-                                app.vitune.android.ui.components.themed.SecondaryTextButton(
-                                    text = stringResource(R.string.reset),
+                                val colorPalette = LocalAppearance.current.colorPalette
+                                IconButton(
+                                    icon = R.drawable.restart_alt,
+                                    color = colorPalette.text,
                                     onClick = {
                                         miniPlayerCornerRadius = 18
                                         miniPlayerCornerRadiusCustomized = false
-                                    }
+                                    },
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         } else null
