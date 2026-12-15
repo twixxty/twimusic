@@ -181,9 +181,11 @@ fun shareAppLogs(context: android.content.Context) {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "TwiMusic Logs")
             putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("TwiMusic Logs", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(sendIntent, "Share logs").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
