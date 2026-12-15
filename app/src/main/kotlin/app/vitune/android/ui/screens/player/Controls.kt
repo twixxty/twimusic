@@ -122,8 +122,7 @@ fun Controls(
     onOpenLyricsMenu: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
     isBleedMode: Boolean = false,
-    isSpotifyCanvas: Boolean = false,
-    onShowLoopDialog: (() -> Unit)? = null
+    isSpotifyCanvas: Boolean = false
 ) {
     if (BuildConfig.DEBUG) {
         TrackRecomposition("Controls")
@@ -153,7 +152,6 @@ fun Controls(
             onToggleLyrics = onToggleLyrics,
             mediaInfoModifier = mediaInfoModifier,
             isBleedMode = isBleedMode,
-            onShowLoopDialog = onShowLoopDialog,
             modifier = modifier
         )
 
@@ -204,8 +202,7 @@ private fun ClassicControls(
     isShowingLyrics: Boolean = false,
     onToggleLyrics: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
-    isBleedMode: Boolean = false,
-    onShowLoopDialog: (() -> Unit)? = null
+    isBleedMode: Boolean = false
 ) = with(PlayerPreferences) {
     val (colorPalette) = LocalAppearance.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -352,19 +349,11 @@ private fun ClassicControls(
                     .size(24.dp)
             )
 
-            val isFavLoopActive = binder.favouritePartLoop.enabled &&
-                binder.favouritePartLoop.mediaId == media.id
-            val isLoopActive = trackLoopEnabled || isFavLoopActive
             IconButton(
                 icon = R.drawable.infinite,
-                enabled = !isGuest,
-                color = when {
-                    isGuest -> colorPalette.textDisabled.copy(alpha = 0.38f)
-                    isLoopActive -> colorPalette.accent
-                    else -> colorPalette.textDisabled
-                },
+                enabled = !isGuest && trackLoopEnabled,
+                color = if (isGuest) colorPalette.textDisabled.copy(alpha = 0.38f) else colorPalette.text,
                 onClick = { if (!isGuest) trackLoopEnabled = !trackLoopEnabled },
-                onLongClick = { if (!isGuest) onShowLoopDialog?.invoke() },
                 modifier = Modifier
                     .weight(1f)
                     .size(24.dp)

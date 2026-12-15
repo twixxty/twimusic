@@ -229,8 +229,7 @@ fun BaseMediaItemMenu(
     onHideFromDatabase: (() -> Unit)? = null,
     onRemoveFromQuickPicks: (() -> Unit)? = null,
     onShowSpeedDialog: (() -> Unit)? = null,
-    onShowNormalizationDialog: (() -> Unit)? = null,
-    onShowLoopDialog: (() -> Unit)? = null
+    onShowNormalizationDialog: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
 
@@ -274,7 +273,6 @@ fun BaseMediaItemMenu(
         onRemoveFromQuickPicks = onRemoveFromQuickPicks,
         onShowSpeedDialog = onShowSpeedDialog,
         onShowNormalizationDialog = onShowNormalizationDialog,
-        onShowLoopDialog = onShowLoopDialog,
         modifier = modifier
     )
 }
@@ -298,8 +296,7 @@ fun MediaItemMenu(
     onGoToArtist: ((String) -> Unit)? = null,
     onRemoveFromQuickPicks: (() -> Unit)? = null,
     onShowSpeedDialog: (() -> Unit)? = null,
-    onShowNormalizationDialog: (() -> Unit)? = null,
-    onShowLoopDialog: (() -> Unit)? = null
+    onShowNormalizationDialog: (() -> Unit)? = null
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     val density = LocalDensity.current
@@ -667,19 +664,6 @@ fun MediaItemMenu(
             }
 
             MenuSection {
-                onShowLoopDialog?.let {
-                    val isLoopingThis = binder?.favouritePartLoop?.enabled == true &&
-                        binder.favouritePartLoop.mediaId == mediaItem.mediaId
-                    entry(
-                        icon = R.drawable.infinite,
-                        text = if (isLoopingThis) "Loop favourite part (On)" else "Loop favourite part",
-                        onClick = {
-                            onDismiss()
-                            onShowLoopDialog()
-                        }
-                    )
-                }
-
                 onGoToEqualizer?.let {
                     entry(
                         icon = R.drawable.equalizer,
