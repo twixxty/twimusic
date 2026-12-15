@@ -36,6 +36,7 @@ import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.SonicAudioProcessor
@@ -583,6 +584,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         super.onConfigurationChanged(newConfig)
     }
 
+    override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+        crossfadePlayer?.playbackParameters = playbackParameters
+    }
+
     override fun onPlaybackStatsReady(
         eventTime: AnalyticsListener.EventTime,
         playbackStats: PlaybackStats
@@ -625,7 +630,16 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
 
         if (!isApplyingCrossfadeHandoff && isCrossfading) {
-            cancelCrossfade()
+            if (
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                mediaItem?.mediaId == preloadedCrossfadeMediaId
+            ) {
+                // Outgoing track reached its end slightly before the crossfade loop finished:
+                // keep main player muted while cfPlayer finishes the crossfade and hands off.
+                player.volume = 0f
+            } else {
+                cancelCrossfade()
+            }
         }
 
         mediaItemState.update { mediaItem }
@@ -886,6 +900,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             .build()
             .apply {
                 skipSilenceEnabled = PlayerPreferences.skipSilence
+                playbackParameters = player.playbackParameters
                 volume = 0f
             }
             .also { crossfadePlayer = it }
@@ -894,16 +909,24 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private fun startCrossfadeMonitor() {
         if (crossfadeMonitorJob?.isActive == true) return
         crossfadeMonitorJob = mainScope.launch {
+            var pollDelayMs = 200L
             while (isActive && PlayerPreferences.crossfadeEnabled) {
-                delay(200L)
-                if (isCrossfading || isApplyingCrossfadeHandoff) continue
-                if (!player.isPlaying) continue
+                delay(pollDelayMs)
+                if (isCrossfading || isApplyingCrossfadeHandoff) {
+                    pollDelayMs = 200L
+                    continue
+                }
+                if (!player.isPlaying) {
+                    pollDelayMs = 200L
+                    continue
+                }
                 if (player.repeatMode == Player.REPEAT_MODE_ONE) continue
                 if (listenTogetherManager.isGuestPlaybackLocked) continue
 
                 val nextIndex = player.nextMediaItemIndex
                 if (nextIndex == C.INDEX_UNSET) {
                     if (preloadedCrossfadeIndex != C.INDEX_UNSET) cancelCrossfade()
+                    pollDelayMs = 200L
                     continue
                 }
                 val currentItem = player.currentMediaItem ?: continue
@@ -927,28 +950,34 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 )
                 if (fadeDurationMs <= 0L) {
                     if (preloadedCrossfadeIndex != C.INDEX_UNSET) cancelCrossfade()
+                    pollDelayMs = 200L
                     continue
                 }
 
-                val remainingMs = durationMs - positionMs
-                if (remainingMs in 1L..(fadeDurationMs + 5_000L)) {
+                val speed = player.playbackParameters.speed.coerceAtLeast(0.25f)
+                val remainingContentMs = durationMs - positionMs
+                val remainingRealMs = (remainingContentMs / speed).toLong()
+                pollDelayMs = if (remainingRealMs in 1L..(fadeDurationMs + 2_500L)) 50L else 200L
+
+                if (remainingRealMs in 1L..(fadeDurationMs + 5_000L)) {
                     if (preloadedCrossfadeIndex != nextIndex || preloadedCrossfadeMediaId != nextItem.mediaId) {
                         val cfPlayer = ensureCrossfadePlayer()
                         cfPlayer.stop()
                         cfPlayer.clearMediaItems()
                         cfPlayer.volume = 0f
+                        cfPlayer.playbackParameters = player.playbackParameters
                         cfPlayer.playWhenReady = false
                         cfPlayer.setMediaItem(nextItem)
                         cfPlayer.prepare()
                         preloadedCrossfadeIndex = nextIndex
                         preloadedCrossfadeMediaId = nextItem.mediaId
                     }
-                } else if (preloadedCrossfadeIndex != C.INDEX_UNSET && remainingMs > fadeDurationMs + 8_000L) {
+                } else if (preloadedCrossfadeIndex != C.INDEX_UNSET && remainingRealMs > fadeDurationMs + 8_000L) {
                     cancelCrossfade()
                 }
 
                 if (
-                    remainingMs in 1L..fadeDurationMs &&
+                    remainingRealMs in 1L..fadeDurationMs &&
                     preloadedCrossfadeIndex == nextIndex &&
                     preloadedCrossfadeMediaId == nextItem.mediaId
                 ) {
@@ -966,6 +995,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         crossfadeJob?.cancel()
         crossfadeJob = mainScope.launch {
             try {
+                cfPlayer.playbackParameters = player.playbackParameters
                 cfPlayer.volume = 0f
                 cfPlayer.playWhenReady = true
                 var waitElapsed = 0L
@@ -989,30 +1019,42 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
 
                 val startPositionMs = player.currentPosition.coerceAtLeast(0L)
+                val speed = player.playbackParameters.speed.coerceAtLeast(0.25f)
+                val expectedFadeRealMs = ((endPositionMs - startPositionMs).coerceAtLeast(500L) / speed).toLong()
+                val fadeStartRealMs = android.os.SystemClock.elapsedRealtime()
                 var progress = 0f
                 while (isActive && isCrossfading && PlayerPreferences.crossfadeEnabled) {
-                    if (!player.playWhenReady) {
+                    if (!player.playWhenReady || player.playbackState == Player.STATE_IDLE) {
                         if (cfPlayer.isPlaying) cfPlayer.pause()
                         while (isActive && isCrossfading && !player.playWhenReady) {
                             delay(50L)
                         }
-                        if (!isActive || !isCrossfading) return@launch
+                        if (!isActive || !isCrossfading || player.playbackState == Player.STATE_IDLE) return@launch
+                        cfPlayer.playbackParameters = player.playbackParameters
                         cfPlayer.play()
                     }
-                    val outgoingEnded =
-                        player.currentMediaItemIndex != outgoingIndex ||
-                            player.playbackState == Player.STATE_ENDED
-                    progress = maxOf(
-                        progress,
+                    val autoAdvancedToIncoming =
+                        player.currentMediaItemIndex == nextIndex &&
+                            player.currentMediaItem?.mediaId == nextMediaId
+                    val outgoingProgress = if (autoAdvancedToIncoming) {
+                        // Outgoing track ended and player auto-advanced to incoming:
+                        // continue smoothly by wall-clock elapsed time and keep main player muted.
+                        val elapsedReal = (android.os.SystemClock.elapsedRealtime() - fadeStartRealMs).coerceAtLeast(0L)
+                        (elapsedReal.toFloat() / expectedFadeRealMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        val outgoingEnded =
+                            player.currentMediaItemIndex != outgoingIndex ||
+                                player.playbackState == Player.STATE_ENDED
                         playbackCrossfadeProgress(
                             startPositionMs = startPositionMs,
                             endPositionMs = endPositionMs,
                             currentPositionMs = player.currentPosition.coerceAtLeast(0L),
                             outgoingHasEnded = outgoingEnded
                         )
-                    )
+                    }
+                    progress = maxOf(progress, outgoingProgress)
                     val (outgoingGain, incomingGain) = playbackCrossfadeGains(progress)
-                    player.volume = outgoingGain
+                    player.volume = if (autoAdvancedToIncoming) 0f else outgoingGain
                     cfPlayer.volume = incomingGain
                     if (progress >= 1f) break
                     delay(16L)
@@ -1027,13 +1069,18 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 } else {
                     player.seekTo(handoffPos)
                 }
-                // Keep cfPlayer playing at full volume until the main player finishes seeking/buffering
-                // so the listener never hears a silent pause during handoff.
-                var settleElapsed = 0L
+                // Give ExoPlayer's internal thread a frame to start processing the async seekTo
+                // before checking playbackState/currentPosition.
+                delay(16L)
+                var settleElapsed = 16L
                 while (
                     isActive &&
                     player.playWhenReady &&
-                    player.playbackState != Player.STATE_READY &&
+                    (
+                        player.currentMediaItemIndex != nextIndex ||
+                            player.playbackState != Player.STATE_READY ||
+                            kotlin.math.abs(player.currentPosition - handoffPos) > 1_200L
+                        ) &&
                     settleElapsed < 2_500L
                 ) {
                     delay(8L)
@@ -1041,25 +1088,27 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
                 if (isActive && player.playWhenReady && player.playbackState == Player.STATE_READY) {
                     val drift = cfPlayer.currentPosition - player.currentPosition
-                    if (drift in 45L..1_500L) {
-                        player.seekTo((cfPlayer.currentPosition + 24L).coerceAtLeast(0L))
-                        var catchUpElapsed = 0L
+                    if (drift in 35L..1_500L) {
+                        val targetCatchUp = (cfPlayer.currentPosition + 24L).coerceAtLeast(0L)
+                        player.seekTo(targetCatchUp)
+                        delay(16L)
+                        var catchUpElapsed = 16L
                         while (
                             isActive &&
                             player.playWhenReady &&
                             player.playbackState != Player.STATE_READY &&
-                            catchUpElapsed < 120L
+                            catchUpElapsed < 140L
                         ) {
                             delay(8L)
                             catchUpElapsed += 8L
                         }
                     }
-                    // Smooth 48ms micro-crossfade instead of a hard cut
+                    // Smooth 48ms equal-power micro-crossfade instead of a hard cut
                     for (step in 1..3) {
                         if (!isActive || !player.playWhenReady) break
-                        val t = step / 3f
-                        player.volume = t
-                        cfPlayer.volume = 1f - t
+                        val (cfOut, mainIn) = playbackCrossfadeGains(step / 3f)
+                        player.volume = mainIn
+                        cfPlayer.volume = cfOut
                         delay(16L)
                     }
                 }

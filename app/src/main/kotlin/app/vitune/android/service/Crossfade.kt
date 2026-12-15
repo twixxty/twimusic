@@ -31,14 +31,17 @@ internal fun playbackCrossfadeDurationMs(
 }
 
 /**
- * Quintic smootherstep curve ported from Metrolist's `playbackCrossfadeGains`.
+ * Equal-power (constant-power) sin/cos crossfade curve so `outgoing^2 + incoming^2 == 1`
+ * without a -3 dB volume dip in the middle of the transition.
  */
 internal fun playbackCrossfadeGains(progress: Float): Pair<Float, Float> {
     if (!progress.isFinite() || progress <= 0f) return 1f to 0f
     if (progress >= 1f) return 0f to 1f
     val t = progress.coerceIn(0f, 1f)
-    val shaped = t * t * t * (t * (t * 6f - 15f) + 10f)
-    return (1f - shaped).coerceAtLeast(0f) to shaped.coerceAtMost(1f.nextDown())
+    val angle = t * (kotlin.math.PI / 2.0)
+    val outgoing = kotlin.math.cos(angle).toFloat().coerceIn(0f, 1f)
+    val incoming = kotlin.math.sin(angle).toFloat().coerceIn(0f, 1f.nextDown())
+    return outgoing to incoming
 }
 
 internal fun mediaItemsShareAlbum(
