@@ -812,7 +812,11 @@ fun Player(
                 actionsToRender.forEachIndexed { actionIndex, bottomAction ->
                     val isActive = when (bottomAction) {
                         PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
-                        PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
+                        PlayerPreferences.PlayerBottomAction.Repeat ->
+                            trackLoopEnabled || (
+                                activeBinder.favouritePartLoop.enabled &&
+                                    activeBinder.favouritePartLoop.mediaId == mediaItem?.mediaId
+                                )
                         PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
                         PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
                         PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
@@ -826,6 +830,12 @@ fun Player(
                             if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
                         else -> bottomAction.icon
                     }
+                    val onActionLongClick: (() -> Unit)? = if (bottomAction == PlayerPreferences.PlayerBottomAction.Repeat) {
+                        {
+                            onAfterAction()
+                            loopDialogOpen = true
+                        }
+                    } else null
                     val onActionClick: () -> Unit = {
                         onAfterAction()
                         when (bottomAction) {
@@ -917,13 +927,15 @@ fun Player(
                             onActiveColor = colorPalette.onAccent,
                             idleContainer = idleContainerColor,
                             idleContent = baseTint,
-                            onClick = onActionClick
+                            onClick = onActionClick,
+                            onLongClick = onActionLongClick
                         )
                     } else {
                         IconButton(
                             icon = iconRes,
                             color = if (isActive) activeColor else baseTint,
                             onClick = onActionClick,
+                            onLongClick = onActionLongClick,
                             modifier = app.vitune.core.ui.applyTvFocusHighlight(
                                 modifier = Modifier
                                     .padding(vertical = 8.dp)
@@ -1319,6 +1331,7 @@ fun Player(
                     mediaInfoModifier = mediaInfoBoundsModifier,
                     isBleedMode = usesTranslucentUi,
                     isSpotifyCanvas = spotifyActive && isVideoReady,
+                    onShowLoopDialog = { loopDialogOpen = true },
                     // Draw above the cover so the lyric line, which sits just above the title and
                     // can overlap the cover area, is never hidden behind it.
                     modifier = innerModifier.zIndex(1f)
@@ -2240,391 +2253,27 @@ fun Player(
             }
         }
 
-        if (loopDialogOpen) {
-            val activeBinder = binder
-            val activeItem = mediaItem
-            val songDurationMs = duration.takeIf { it > 1_000L } ?: 180_000L
-            val existing = activeBinder?.favouritePartLoop?.takeIf {
-                it.enabled && it.mediaId == activeItem?.mediaId
-            }
-            var startMs by remember(activeItem?.mediaId, existing) {
-                mutableStateOf(existing?.startMs?.coerceIn(0L, songDurationMs - 1_000L) ?: 0L)
-            }
-            var endMs by remember(activeItem?.mediaId, existing) {
-                mutableStateOf(existing?.endMs?.coerceIn(startMs + 1_000L, songDurationMs) ?: songDurationMs)
-            }
-            var loopCrossfade by remember(activeItem?.mediaId, existing) {
-                mutableStateOf(existing?.crossfadeEnabled ?: true)
-            }
-            var loopCrossfadeSec by remember(activeItem?.mediaId, existing) {
-                mutableFloatStateOf(existing?.crossfadeDurationSec ?: 2f)
-            }
-            var previewTimeMs by remember(activeItem?.mediaId) {
-                mutableStateOf(existing?.startMs ?: position.coerceIn(0L, songDurationMs))
-            }
-            var previewLabel by remember(activeItem?.mediaId) {
-                mutableStateOf(if (existing != null) "Start" else "Current")
-            }
-            var isPreviewPlaying by remember { mutableStateOf(false) }
-
-            val lyricsEntity by produceState<app.vitune.android.models.Lyrics?>(
-                initialValue = null,
-                activeItem?.mediaId
-            ) {
-                val id = activeItem?.mediaId ?: return@produceState
-                withContext(Dispatchers.IO) {
-                    Database.lyrics(id).distinctUntilChanged().collect { value = it }
-                }
-            }
-
-            val parsedLyrics by produceState<List<app.vitune.android.lyrics.LyricsEntry>>(
-                initialValue = emptyList(),
-                lyricsEntity?.synced,
-                PlayerPreferences.lyricsPlayerLineRomanized
-            ) {
-                val synced = lyricsEntity?.synced?.takeIf { it.isNotBlank() } ?: run {
-                    value = emptyList()
-                    return@produceState
-                }
-                value = withContext(Dispatchers.Default) {
-                    val raw = runCatching {
-                        app.vitune.android.lyrics.LyricsUtils.parseLyrics(synced)
-                    }.getOrDefault(emptyList())
-                    raw.filter { !it.isBackground }.sortedBy { it.time }
-                }
-            }
-
-            LaunchedEffect(isPreviewPlaying, position) {
-                if (isPreviewPlaying) {
-                    previewTimeMs = position.coerceIn(0L, songDurationMs)
-                    previewLabel = "Previewing"
-                }
-            }
-
-            fun formatMs(ms: Long): String {
-                val totalSec = (ms / 1_000L).coerceAtLeast(0L)
-                return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
-            }
-
-            val accentContrast = if (colorPalette.accent.luminance() > 0.45f) Color(0xFF111116) else Color.White
-
-            app.vitune.android.ui.components.themed.DefaultDialog(onDismiss = { loopDialogOpen = false }) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Header + selected range pill
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        androidx.compose.material3.Text(
-                            text = "Loop favourite part",
-                            style = typography.m,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colorPalette.text
-                        )
-                        androidx.compose.material3.Surface(
-                            shape = CircleShape,
-                            color = colorPalette.background2
-                        ) {
-                            androidx.compose.material3.Text(
-                                text = "${formatMs(startMs)} – ${formatMs(endMs)}",
-                                style = typography.xs,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorPalette.text,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-
-                    // Active-line lyrics preview card (no blur)
-                    androidx.compose.material3.Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = colorPalette.background2.copy(alpha = 0.72f),
-                        tonalElevation = 2.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                        ) {
-                            androidx.compose.material3.Text(
-                                text = "$previewLabel · ${formatMs(previewTimeMs)}",
-                                style = typography.xxs,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorPalette.accent
-                            )
-
-                            val adjustedTimeMs = (previewTimeMs - (lyricsEntity?.startTime ?: 0L)).coerceAtLeast(0L)
-                            val activeIdx = parsedLyrics.indexOfLast { it.time <= adjustedTimeMs }
-                            val activeEntry = parsedLyrics.getOrNull(activeIdx)
-                            val nextEntry = parsedLyrics.getOrNull(activeIdx + 1)
-
-                            if (activeEntry == null) {
-                                androidx.compose.material3.Text(
-                                    text = if (parsedLyrics.isEmpty()) "No synced lyrics available" else "♪",
-                                    style = typography.s,
-                                    color = colorPalette.textSecondary
-                                )
-                            } else {
-                                val words = activeEntry.words
-                                if (!words.isNullOrEmpty()) {
-                                    val annotated = androidx.compose.ui.text.buildAnnotatedString {
-                                        words.forEach { w ->
-                                            val wStartMs = (w.startTime * 1000.0).toLong()
-                                            val sung = adjustedTimeMs >= wStartMs
-                                            pushStyle(
-                                                androidx.compose.ui.text.SpanStyle(
-                                                    color = if (sung) colorPalette.text else colorPalette.textSecondary.copy(alpha = 0.45f),
-                                                    fontWeight = if (sung) FontWeight.Bold else FontWeight.Medium
-                                                )
-                                            )
-                                            append(w.text)
-                                            if (w.hasTrailingSpace) append(" ")
-                                            pop()
-                                        }
-                                    }
-                                    androidx.compose.material3.Text(
-                                        text = annotated,
-                                        style = typography.s
-                                    )
-                                } else {
-                                    androidx.compose.material3.Text(
-                                        text = activeEntry.text,
-                                        style = typography.s,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colorPalette.text
-                                    )
-                                }
-                                if (nextEntry != null && nextEntry.text.isNotBlank()) {
-                                    androidx.compose.material3.Text(
-                                        text = nextEntry.text,
-                                        style = typography.xs,
-                                        color = colorPalette.textSecondary.copy(alpha = 0.45f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // RangeSlider + Set Start / End pills
-                    androidx.compose.material3.RangeSlider(
-                        value = startMs.toFloat()..endMs.toFloat(),
-                        onValueChange = { range ->
-                            val newStart = range.start.toLong().coerceIn(0L, songDurationMs - 1_000L)
-                            val newEnd = range.endInclusive.toLong().coerceIn(newStart + 1_000L, songDurationMs)
-                            isPreviewPlaying = false
-                            if (kotlin.math.abs(newStart - startMs) >= kotlin.math.abs(newEnd - endMs)) {
-                                previewTimeMs = newStart
-                                previewLabel = "Start"
-                            } else {
-                                previewTimeMs = newEnd
-                                previewLabel = "End"
-                            }
-                            startMs = newStart
-                            endMs = newEnd
-                        },
-                        valueRange = 0f..songDurationMs.toFloat(),
-                        colors = androidx.compose.material3.SliderDefaults.colors(
-                            thumbColor = colorPalette.accent,
-                            activeTrackColor = colorPalette.accent,
-                            inactiveTrackColor = colorPalette.background2
-                        )
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = {
-                                val now = (activeBinder?.player?.currentPosition ?: 0L)
-                                    .coerceIn(0L, endMs - 1_000L)
-                                startMs = now
-                                previewTimeMs = now
-                                previewLabel = "Start"
-                                isPreviewPlaying = false
-                            },
-                            shape = CircleShape,
-                            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colorPalette.background2,
-                                contentColor = colorPalette.text
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            androidx.compose.material3.Text(
-                                text = "Set Start",
-                                style = typography.xs,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = {
-                                val now = (activeBinder?.player?.currentPosition ?: songDurationMs)
-                                    .coerceIn(startMs + 1_000L, songDurationMs)
-                                endMs = now
-                                previewTimeMs = now
-                                previewLabel = "End"
-                                isPreviewPlaying = false
-                            },
-                            shape = CircleShape,
-                            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colorPalette.background2,
-                                contentColor = colorPalette.text
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            androidx.compose.material3.Text(
-                                text = "Set End",
-                                style = typography.xs,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    // Crossfade card
-                    androidx.compose.material3.Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = colorPalette.background2.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { loopCrossfade = !loopCrossfade }
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = "Crossfade end to start",
-                                    style = typography.s,
-                                    fontWeight = FontWeight.Medium,
-                                    color = colorPalette.text
-                                )
-                                app.vitune.android.ui.components.themed.Switch(isChecked = loopCrossfade)
-                            }
-
-                            if (loopCrossfade) {
-                                androidx.compose.material3.Text(
-                                    text = "Crossfade duration: ${"%.1f".format(loopCrossfadeSec)}s",
-                                    style = typography.xs,
-                                    color = colorPalette.textSecondary
-                                )
-                                app.vitune.android.ui.components.themed.Slider(
-                                    state = loopCrossfadeSec,
-                                    setState = { loopCrossfadeSec = it },
-                                    onSlideComplete = {},
-                                    range = 0.5f..10f,
-                                    steps = 18,
-                                    showTicks = false
-                                )
-                            }
-                        }
-                    }
-
-                    // Preview Play + Clear + Done
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = {
-                                activeBinder?.setFavouritePartLoop(
-                                    startMs = startMs,
-                                    endMs = endMs,
-                                    crossfadeEnabled = loopCrossfade,
-                                    crossfadeDurationSec = loopCrossfadeSec,
-                                    enabled = true
-                                )
-                                val leadMs = (if (loopCrossfade) (loopCrossfadeSec * 1_000f).toLong() else 0L) + 1_500L
-                                val seekTarget = (endMs - leadMs).coerceAtLeast(startMs)
-                                activeBinder?.player?.seekTo(seekTarget)
-                                activeBinder?.player?.play()
-                                isPreviewPlaying = true
-                            },
-                            shape = CircleShape,
-                            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colorPalette.background2,
-                                contentColor = colorPalette.text
-                            )
-                        ) {
-                            Image(
-                                painter = painterResource(getAppIcon(R.drawable.play)),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(colorPalette.text),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            androidx.compose.material3.Text(
-                                text = "Preview",
-                                style = typography.xs,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (existing != null || isPreviewPlaying) {
-                                androidx.compose.material3.OutlinedButton(
-                                    onClick = {
-                                        activeBinder?.clearFavouritePartLoop()
-                                        loopDialogOpen = false
-                                    },
-                                    shape = CircleShape,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, colorPalette.textDisabled),
-                                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                                        contentColor = colorPalette.text
-                                    )
-                                ) {
-                                    androidx.compose.material3.Text(
-                                        text = "Clear",
-                                        style = typography.xs,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                            androidx.compose.material3.Button(
-                                onClick = {
-                                    activeBinder?.setFavouritePartLoop(
-                                        startMs = startMs,
-                                        endMs = endMs,
-                                        crossfadeEnabled = loopCrossfade,
-                                        crossfadeDurationSec = loopCrossfadeSec,
-                                        enabled = true
-                                    )
-                                    val cur = activeBinder?.player?.currentPosition ?: 0L
-                                    if (cur !in startMs..endMs) {
-                                        activeBinder?.player?.seekTo(startMs)
-                                    }
-                                    loopDialogOpen = false
-                                },
-                                shape = CircleShape,
-                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                    containerColor = colorPalette.accent,
-                                    contentColor = accentContrast
-                                )
-                            ) {
-                                androidx.compose.material3.Text(
-                                    text = "Done",
-                                    style = typography.xs,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        AnimatedVisibility(
+            visible = loopDialogOpen,
+            enter = fadeIn(tween(180)) + slideInVertically(
+                animationSpec = tween(240, easing = FastOutSlowInEasing),
+                initialOffsetY = { it / 2 }
+            ),
+            exit = fadeOut(tween(150)) + slideOutVertically(
+                animationSpec = tween(200, easing = FastOutSlowInEasing),
+                targetOffsetY = { it / 2 }
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(10f)
+        ) {
+            LoopFavouritePartSheet(
+                binder = binder,
+                mediaItem = mediaItem,
+                position = position,
+                duration = duration,
+                onDismiss = { loopDialogOpen = false }
+            )
         }
 
         if (boostDialogOpen) {

@@ -6,9 +6,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
  * colour, a pressed action grows (and its siblings give way) and morphs towards a full pill. The
  * leftmost and rightmost containers are fully rounded on their outer side.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RowScope.ExpressiveActionButton(
     @DrawableRes icon: Int,
@@ -45,7 +47,8 @@ fun RowScope.ExpressiveActionButton(
     idleContainer: Color,
     idleContent: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -101,7 +104,12 @@ fun RowScope.ExpressiveActionButton(
             }
             .clip(shape)
             .background(container)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
     ) {
         Image(
             painter = painterResource(app.vitune.android.utils.getAppIcon(icon)),

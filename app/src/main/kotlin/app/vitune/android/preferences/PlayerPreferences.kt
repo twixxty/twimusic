@@ -96,6 +96,15 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var enableCanvas by boolean(true)
     var canvasLoadOnlyWifi by boolean(false)
 
+    // Loop favourite part UX hint & local telemetry
+    var hasSeenLoopLyricsHint by boolean(false)
+    var loopSheetOpenedCount by int(0)
+    var loopSheetAbandonedCount by int(0)
+    var loopDoneCount by int(0)
+    var loopHandleAdjustmentsCount by int(0)
+    var loopTotalTimeToFirstMs by long(0L)
+    var loopFirstCreatedCount by int(0)
+
     // Where the player's animated background comes from. Tried in the saved order, first hit wins.
     var canvasSourceAppleMusic by boolean(true)
     var canvasSourceSpotify by boolean(true)

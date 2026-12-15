@@ -708,10 +708,21 @@ private fun LoopFavouritePartSeekBarBody(
     showDuration: Boolean,
     modifier: Modifier = Modifier
 ) = Column {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reducedMotion = remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+
     // Continuous monotonic phase so the wave never resets or jumps when the thumb loops back to startMs.
     var phase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isActive) {
-        if (!isActive) return@LaunchedEffect
+    LaunchedEffect(isActive, reducedMotion) {
+        if (!isActive || reducedMotion) return@LaunchedEffect
         var lastNanos = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
@@ -722,7 +733,7 @@ private fun LoopFavouritePartSeekBarBody(
     }
 
     val waveAmplitude by animateDpAsState(
-        targetValue = if (isDragging || !isActive) 0.dp else 3.dp,
+        targetValue = if (isDragging || !isActive || reducedMotion) 0.dp else 3.dp,
         label = "loopWaveAmplitude"
     )
     val thumbHeight by animateDpAsState(
@@ -730,114 +741,138 @@ private fun LoopFavouritePartSeekBarBody(
         label = "loopThumbHeight"
     )
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(28.dp)
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
     ) {
-        Canvas(
-            modifier = Modifier
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(28.dp)
         ) {
-            val w = size.width
-            val h = size.height
-            if (w <= 0f || h <= 0f) return@Canvas
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) return@Canvas
 
-            val midY = h / 2f
-            val durationF = duration.toFloat().coerceAtLeast(1f)
-            val startFrac = (loop.startMs / durationF).coerceIn(0f, 1f)
-            val endFrac = (loop.endMs / durationF).coerceIn(startFrac, 1f)
-            val posFrac = (position / durationF).coerceIn(0f, 1f)
+                val midY = h / 2f
+                val durationF = duration.toFloat().coerceAtLeast(1f)
+                val startFrac = (loop.startMs / durationF).coerceIn(0f, 1f)
+                val endFrac = (loop.endMs / durationF).coerceIn(startFrac, 1f)
+                val posFrac = (position / durationF).coerceIn(0f, 1f)
 
-            val gapPx = 6.dp.toPx()
-            val strokePx = PlayerPreferences.seekBarThickness.dp.toPx()
-            val mutedColor = backgroundColor.copy(alpha = 0.50f)
+                val gapPx = 6.dp.toPx()
+                val strokePx = PlayerPreferences.seekBarThickness.dp.toPx()
+                val mutedColor = backgroundColor.copy(alpha = 0.50f)
 
-            val startX = startFrac * w
-            val endX = endFrac * w
-            val thumbX = posFrac * w
+                val startX = startFrac * w
+                val endX = endFrac * w
+                val thumbX = posFrac * w
 
-            val beforeEnd = (startX - gapPx).coerceAtLeast(0f)
-            val loopLeft = if (startX > gapPx) (startX + gapPx).coerceAtMost(w) else 0f
-            val loopRight = if (w - endX > gapPx) (endX - gapPx).coerceAtLeast(loopLeft) else w
-            val afterStart = (endX + gapPx).coerceAtMost(w)
+                val beforeEnd = (startX - gapPx).coerceAtLeast(0f)
+                val loopLeft = if (startX > gapPx) (startX + gapPx).coerceAtMost(w) else 0f
+                val loopRight = if (w - endX > gapPx) (endX - gapPx).coerceAtLeast(loopLeft) else w
+                val afterStart = (endX + gapPx).coerceAtMost(w)
 
-            // 1. Part before the loop (completely static and greyed out)
-            if (beforeEnd > 2f) {
-                drawLine(
-                    color = mutedColor,
-                    start = Offset(0f, midY),
-                    end = Offset(beforeEnd, midY),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
+                // 1. Part before the loop (completely static and greyed out)
+                if (beforeEnd > 2f) {
+                    drawLine(
+                        color = mutedColor,
+                        start = Offset(0f, midY),
+                        end = Offset(beforeEnd, midY),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // 2. Part inside the loop (continuous non-resetting wave)
+                if (loopRight - loopLeft > 2f) {
+                    val ampPx = waveAmplitude.toPx()
+                    val wavelengthPx = 22.dp.toPx()
+                    val phaseTau = phase * 2f * PI.toFloat()
+                    val taperPx = 12.dp.toPx().coerceAtMost((loopRight - loopLeft) * 0.25f)
+
+                    val wavePath = Path().apply {
+                        var x = loopLeft
+                        moveTo(x, midY)
+                        while (x <= loopRight) {
+                            val edgeIn = ((x - loopLeft) / taperPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            val edgeOut = ((loopRight - x) / taperPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            val env = minOf(edgeIn, edgeOut)
+                            val smoothEnv = env * env * (3f - 2f * env)
+                            val y = midY + sin(((x - loopLeft) / wavelengthPx) * 2f * PI.toFloat() - phaseTau) * ampPx * smoothEnv
+                            lineTo(x, y)
+                            x += 3f
+                        }
+                        lineTo(loopRight, midY)
+                    }
+
+                    val splitX = thumbX.coerceIn(loopLeft, loopRight)
+                    if (splitX > loopLeft) {
+                        clipRect(left = loopLeft - strokePx, top = 0f, right = splitX, bottom = h) {
+                            drawPath(
+                                path = wavePath,
+                                color = color,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                    if (loopRight > splitX) {
+                        clipRect(left = splitX, top = 0f, right = loopRight + strokePx, bottom = h) {
+                            drawPath(
+                                path = wavePath,
+                                color = backgroundColor,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                }
+
+                // 3. Part after the loop (completely static and greyed out)
+                if (w - afterStart > 2f) {
+                    drawLine(
+                        color = mutedColor,
+                        start = Offset(afterStart, midY),
+                        end = Offset(w, midY),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Loop boundary tick markers on the progress bar
+                val markerW = 2.5.dp.toPx()
+                val markerH = 11.dp.toPx()
+                if (startX > 1f) {
+                    drawRoundRect(
+                        color = color.copy(alpha = 0.9f),
+                        topLeft = Offset((startX - markerW / 2f).coerceIn(0f, w - markerW), midY - markerH / 2f),
+                        size = Size(markerW, markerH),
+                        cornerRadius = CornerRadius(markerW / 2f)
+                    )
+                }
+                if (endX < w - 1f) {
+                    drawRoundRect(
+                        color = color.copy(alpha = 0.9f),
+                        topLeft = Offset((endX - markerW / 2f).coerceIn(0f, w - markerW), midY - markerH / 2f),
+                        size = Size(markerW, markerH),
+                        cornerRadius = CornerRadius(markerW / 2f)
+                    )
+                }
+
+                // Expressive vertical pill thumb
+                val thumbW = 5.dp.toPx()
+                val thumbH = thumbHeight.toPx()
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset((thumbX - thumbW / 2f).coerceIn(0f, (w - thumbW).coerceAtLeast(0f)), midY - thumbH / 2f),
+                    size = Size(thumbW, thumbH),
+                    cornerRadius = CornerRadius(thumbW / 2f)
                 )
             }
-
-            // 2. Part inside the loop (continuous non-resetting wave)
-            if (loopRight - loopLeft > 2f) {
-                val ampPx = waveAmplitude.toPx()
-                val wavelengthPx = 22.dp.toPx()
-                val phaseTau = phase * 2f * PI.toFloat()
-                val taperPx = 12.dp.toPx().coerceAtMost((loopRight - loopLeft) * 0.25f)
-
-                val wavePath = Path().apply {
-                    var x = loopLeft
-                    moveTo(x, midY)
-                    while (x <= loopRight) {
-                        val edgeIn = ((x - loopLeft) / taperPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        val edgeOut = ((loopRight - x) / taperPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        val env = minOf(edgeIn, edgeOut)
-                        val smoothEnv = env * env * (3f - 2f * env)
-                        val y = midY + sin(((x - loopLeft) / wavelengthPx) * 2f * PI.toFloat() - phaseTau) * ampPx * smoothEnv
-                        lineTo(x, y)
-                        x += 3f
-                    }
-                    lineTo(loopRight, midY)
-                }
-
-                val splitX = thumbX.coerceIn(loopLeft, loopRight)
-                if (splitX > loopLeft) {
-                    clipRect(left = loopLeft - strokePx, top = 0f, right = splitX, bottom = h) {
-                        drawPath(
-                            path = wavePath,
-                            color = color,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                        )
-                    }
-                }
-                if (loopRight > splitX) {
-                    clipRect(left = splitX, top = 0f, right = loopRight + strokePx, bottom = h) {
-                        drawPath(
-                            path = wavePath,
-                            color = backgroundColor,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                        )
-                    }
-                }
-            }
-
-            // 3. Part after the loop (completely static and greyed out)
-            if (w - afterStart > 2f) {
-                drawLine(
-                    color = mutedColor,
-                    start = Offset(afterStart, midY),
-                    end = Offset(w, midY),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Expressive vertical pill thumb
-            val thumbW = 5.dp.toPx()
-            val thumbH = thumbHeight.toPx()
-            drawRoundRect(
-                color = color,
-                topLeft = Offset((thumbX - thumbW / 2f).coerceIn(0f, (w - thumbW).coerceAtLeast(0f)), midY - thumbH / 2f),
-                size = Size(thumbW, thumbH),
-                cornerRadius = CornerRadius(thumbW / 2f)
-            )
         }
     }
 
