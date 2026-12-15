@@ -172,7 +172,7 @@ fun SeekBar(
 
     val activeLoop = binder.favouritePartLoop.takeIf {
         it.enabled &&
-            it.mediaId == media.mediaId &&
+            it.mediaId == media.id &&
             media.duration > 0L &&
             media.duration != C.TIME_UNSET
     }
