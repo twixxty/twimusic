@@ -9,6 +9,7 @@ import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +55,7 @@ fun LyricsLineItem(
     onLineClicked: () -> Unit,
     onLinePressed: () -> Unit,
     blurRadius: () -> Float,
+    highlighted: Boolean = false,
     modifier: Modifier = Modifier,
     activeAlpha: Float = 1f,
     inactiveAlpha: Float = 0.4f,
@@ -115,6 +117,12 @@ fun LyricsLineItem(
             }
     ) {
         // Clip the ripple, never the lyrics that can draw beyond their animated layout height.
+        if (highlighted)
+            Box(
+                Modifier.matchParentSize()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f))
+            )
         if (isInteractive)
             Box(
                 Modifier.matchParentSize()

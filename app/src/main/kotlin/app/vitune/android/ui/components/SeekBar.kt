@@ -62,6 +62,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.graphics.drawscope.clipRect
 import app.vitune.android.models.ui.UiMedia
 import app.vitune.android.preferences.PlayerPreferences
 import app.vitune.android.service.PlayerService
@@ -166,7 +170,24 @@ fun SeekBar(
             )
         }).then(tvSeekModifier)
 
-    when (style) {
+    val loop = binder.favouriteLoop?.takeIf {
+        it.mediaId == media.id && media.duration != C.TIME_UNSET && media.duration > 0L
+    }
+
+    if (loop != null) {
+        LoopSeekBarBody(
+            position = scrubbingPosition ?: position,
+            duration = media.duration,
+            loopStart = loop.startMs,
+            loopEnd = loop.endMs,
+            isPlaying = isActive,
+            enabled = !isGuestLocked,
+            color = color,
+            showDuration = alwaysShowDuration || scrubbingPosition != null,
+            onSeek = { targetMs -> binder.player.seekTo(targetMs) },
+            modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
+        )
+    } else when (style) {
         PlayerPreferences.SeekBarStyle.Static -> {
             ClassicSeekBarBody(
                 position = scrubbingPosition ?: position,
@@ -669,3 +690,211 @@ private fun Density.wavePath(
     }
     lineTo(width, f(width))
 }
+
+
+// region Loop seek bar
+
+private const val LoopWaveSpeed = 5.2f // rad / s, how fast the wave flows
+private const val LoopTau = (2.0 * PI).toFloat()
+
+/** Pixel spans of the three segments (`null` when that part of the song is not there). */
+private class LoopSegments(
+    val before: ClosedFloatingPointRange<Float>?,
+    val loop: ClosedFloatingPointRange<Float>,
+    val after: ClosedFloatingPointRange<Float>?
+)
+
+private fun loopSegments(
+    width: Float,
+    gap: Float,
+    duration: Long,
+    start: Long,
+    end: Long
+): LoopSegments {
+    val hasBefore = start > 0L
+    val hasAfter = end < duration
+    val gaps = (if (hasBefore) 1 else 0) + (if (hasAfter) 1 else 0)
+    val available = (width - gaps * gap).coerceAtLeast(1f)
+
+    // Proportional, but never thinner than a third of the bar so a short loop stays easy to scrub.
+    val proportional = available * (end - start).toFloat() / duration.toFloat()
+    val loopWidth = if (gaps == 0) available else proportional.coerceIn(available * 0.34f, available)
+    val rest = available - loopWidth
+
+    val beforeSpan = if (hasBefore) start.toFloat() else 0f
+    val afterSpan = if (hasAfter) (duration - end).toFloat() else 0f
+    val spans = beforeSpan + afterSpan
+    val beforeWidth = if (spans > 0f) rest * beforeSpan / spans else 0f
+    val afterWidth = if (spans > 0f) rest - beforeWidth else 0f
+
+    val loopStartX = beforeWidth + if (hasBefore) gap else 0f
+    val loopEndX = loopStartX + loopWidth
+    val afterStartX = loopEndX + if (hasAfter) gap else 0f
+    return LoopSegments(
+        before = if (hasBefore) 0f..beforeWidth else null,
+        loop = loopStartX..loopEndX,
+        after = if (hasAfter) afterStartX..(afterStartX + afterWidth) else null
+    )
+}
+
+/**
+ * Seek bar shown while a favourite-part loop is active: three spaced segments. Before and after
+ * the loop are static and greyed out, the loop itself is a wave that flows without ever resetting
+ * (even when playback jumps from the loop end back to its start) with a vertical pill thumb.
+ */
+@Composable
+private fun LoopSeekBarBody(
+    position: Long,
+    duration: Long,
+    loopStart: Long,
+    loopEnd: Long,
+    isPlaying: Boolean,
+    enabled: Boolean,
+    color: Color,
+    showDuration: Boolean,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) = Column {
+    var dragMs by remember { mutableStateOf<Long?>(null) }
+    val isDragging = dragMs != null
+
+    DisposableEffect(isDragging) {
+        if (isDragging) PlayerScrubState.isScrubbing = true
+        onDispose { if (isDragging) PlayerScrubState.isScrubbing = false }
+    }
+
+    // One monotonic phase, advanced by real frame time. It is independent of the playback position,
+    // so the loop jump (endMs -> startMs) can't make the wave snap or restart.
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (last != 0L) phase = (phase + LoopWaveSpeed * (now - last) / 1_000_000_000f) % LoopTau
+                last = now
+            }
+        }
+    }
+
+    val amplitudeFraction by animateFloatAsState(
+        targetValue = if (isPlaying && !isDragging) 1f else 0f,
+        label = "loopAmplitude"
+    )
+    val thumbHeight by animateDpAsState(if (isDragging) 34.dp else 26.dp, label = "loopThumbHeight")
+    val thumbWidth by animateDpAsState(if (isDragging) 4.dp else 6.dp, label = "loopThumbWidth")
+
+    val shownMs = (dragMs ?: position).coerceIn(loopStart, loopEnd)
+    val path = remember { Path() }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .then(
+                if (!enabled) Modifier else Modifier
+                    .pointerInput(duration, loopStart, loopEnd) {
+                        val slop = 12.dp.toPx()
+                        fun segments() = loopSegments(size.width.toFloat(), 8.dp.toPx(), duration, loopStart, loopEnd).loop
+                        fun toMs(x: Float): Long {
+                            val seg = segments()
+                            val f = ((x - seg.start) / (seg.endInclusive - seg.start)).coerceIn(0f, 1f)
+                            return loopStart + ((loopEnd - loopStart) * f).toLong()
+                        }
+                        detectTapGestures { offset ->
+                            val seg = segments()
+                            if (offset.x in (seg.start - slop)..(seg.endInclusive + slop)) onSeek(toMs(offset.x))
+                        }
+                    }
+                    .pointerInput(duration, loopStart, loopEnd) {
+                        val slop = 12.dp.toPx()
+                        fun segments() = loopSegments(size.width.toFloat(), 8.dp.toPx(), duration, loopStart, loopEnd).loop
+                        fun toMs(x: Float): Long {
+                            val seg = segments()
+                            val f = ((x - seg.start) / (seg.endInclusive - seg.start)).coerceIn(0f, 1f)
+                            return loopStart + ((loopEnd - loopStart) * f).toLong()
+                        }
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                val seg = segments()
+                                // Dragging only starts on the loop; the greyed parts stay inert.
+                                if (offset.x in (seg.start - slop)..(seg.endInclusive + slop)) dragMs = toMs(offset.x)
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                if (dragMs != null) {
+                                    change.consume()
+                                    dragMs = toMs(change.position.x)
+                                }
+                            },
+                            onDragEnd = {
+                                dragMs?.let(onSeek)
+                                dragMs = null
+                            },
+                            onDragCancel = { dragMs = null }
+                        )
+                    }
+            )
+    ) {
+        val strokeWidth = PlayerPreferences.seekBarThickness.dp.toPx()
+        val cap = strokeWidth / 2f
+        val centerY = size.height / 2f
+        val segments = loopSegments(size.width, 8.dp.toPx(), duration, loopStart, loopEnd)
+        val greyed = color.copy(alpha = 0.16f)
+
+        // Before / after: completely static and greyed out.
+        listOfNotNull(segments.before, segments.after).forEach { span ->
+            val from = span.start + cap
+            val to = (span.endInclusive - cap).coerceAtLeast(from)
+            drawLine(greyed, Offset(from, centerY), Offset(to, centerY), strokeWidth, StrokeCap.Round)
+        }
+
+        // Inside the loop: flowing wave, bright up to the thumb and dimmer after it.
+        val loopFrom = segments.loop.start + cap
+        val loopTo = (segments.loop.endInclusive - cap).coerceAtLeast(loopFrom)
+        val fraction = (shownMs - loopStart).toFloat() / (loopEnd - loopStart).toFloat()
+        val thumbX = segments.loop.start + (segments.loop.endInclusive - segments.loop.start) * fraction
+
+        val amplitude = 4.dp.toPx() * amplitudeFraction
+        val taper = 12.dp.toPx()
+        val k = 2f * PI.toFloat() / 28.dp.toPx()
+        path.reset()
+        var x = loopFrom
+        val step = 3.dp.toPx()
+        while (true) {
+            val edge = minOf(x - loopFrom, loopTo - x)
+            val t = (edge / taper).coerceIn(0f, 1f)
+            val envelope = t * t * (3f - 2f * t)
+            val y = centerY + sin(x * k - phase) * amplitude * envelope
+            if (x == loopFrom) path.moveTo(x, y) else path.lineTo(x, y)
+            if (x >= loopTo) break
+            x = minOf(x + step, loopTo)
+        }
+
+        val thumbGap = thumbWidth.toPx() / 2f + 5.dp.toPx() // breathing room around the pill
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        clipRect(left = 0f, right = (thumbX - thumbGap).coerceAtLeast(0f)) {
+            drawPath(path, color, style = stroke)
+        }
+        clipRect(left = (thumbX + thumbGap).coerceAtMost(size.width), right = size.width) {
+            drawPath(path, color.copy(alpha = 0.38f), style = stroke)
+        }
+
+        // Expressive vertical pill thumb.
+        val pillW = thumbWidth.toPx()
+        val pillH = thumbHeight.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(thumbX - pillW / 2f, centerY - pillH / 2f),
+            size = Size(pillW, pillH),
+            cornerRadius = CornerRadius(pillW / 2f)
+        )
+    }
+
+    Duration(
+        position = shownMs,
+        duration = duration,
+        show = showDuration
+    )
+}
+
+// endregion

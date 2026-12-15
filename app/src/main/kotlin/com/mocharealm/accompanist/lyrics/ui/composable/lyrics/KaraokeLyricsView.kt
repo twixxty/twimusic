@@ -58,6 +58,7 @@ fun KaraokeLyricsView(
     onLineClicked: (ISyncedLine) -> Unit,
     onLinePressed: (ISyncedLine) -> Unit,
     modifier: Modifier = Modifier,
+    isLineHighlighted: (ISyncedLine) -> Boolean = { false },
     normalLineTextStyle: TextStyle =
         LocalTextStyle.current.copy(
             fontSize = 34.sp,
@@ -329,6 +330,7 @@ fun KaraokeLyricsView(
                                 onLineClicked(line)
                             },
                             onLinePressed = { onLinePressed(line) },
+                            highlighted = isLineHighlighted(line),
                             blurRadius = { blurState.value * focusBlurFactor.value },
                         ) {
                             if (prepared != null)

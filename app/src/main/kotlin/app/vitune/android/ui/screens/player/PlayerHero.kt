@@ -203,6 +203,23 @@ class CoverHeroState {
     /** Width of the node every tracked position is measured against (px), 0 when unknown. */
     fun rootWidthPx(): Float = root?.size?.width?.toFloat() ?: 0f
 
+    fun rootHeightPx(): Float = root?.size?.height?.toFloat() ?: 0f
+
+    /**
+     * `true` when [rect] can really be the miniplayer cover. After a long time in the background the
+     * sheet bounds / root size can still be 0 (not re-measured yet), which used to put the target in
+     * the top-left corner and made the cover fly there. The miniplayer always rests in the lower
+     * part of the screen, fully inside the root, so anything else is treated as "unknown".
+     */
+    fun isPlausibleMiniRect(rect: Rect): Boolean {
+        val w = rootWidthPx()
+        val h = rootHeightPx()
+        if (w <= 1f || h <= 1f) return false
+        if (rect.width <= 1f || rect.height <= 1f) return false
+        return rect.left >= -1f && rect.right <= w + 1f &&
+            rect.top >= h * 0.4f && rect.bottom <= h + 1f
+    }
+
     /** Side of the (square) lyrics header cover in px, or null when there is none. */
     fun headerSidePx(): Float? = headerRect()?.let { min(it.width, it.height) }
 
