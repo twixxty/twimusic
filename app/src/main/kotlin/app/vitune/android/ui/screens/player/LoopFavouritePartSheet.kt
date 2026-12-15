@@ -99,6 +99,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -1574,7 +1575,8 @@ private fun HandleChip(
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .semantics {
-                role = Role.Slider
+                role = Role.Button
+                stateDescription = if (selected) "Selected" else "Not selected"
                 contentDescription = roleDescription
                 customActions = listOf(
                     CustomAccessibilityAction("+0.1 s") { onAdjust(100L); true },
