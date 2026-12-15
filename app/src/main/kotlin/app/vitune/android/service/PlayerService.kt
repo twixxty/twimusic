@@ -789,6 +789,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
 
+        if (isApplyingCrossfadeHandoff || isCrossfading) {
+            player.prepare()
+            player.play()
+            return
+        }
+
         val responseCode = error.findCause<InvalidResponseCodeException>()?.responseCode
         if (responseCode == 416) {
             player.pause()
@@ -926,7 +932,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private fun ensureCrossfadePlayer(): ExoPlayer {
         crossfadePlayer?.let { return it }
-        return ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory())
+        return ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory(readOnlyCache = true))
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -1112,6 +1118,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 // before checking playbackState/currentPosition.
                 delay(16L)
                 var settleElapsed = 16L
+                var recoveredHandoffError = false
                 while (
                     isActive &&
                     player.playWhenReady &&
@@ -1122,6 +1129,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         ) &&
                     settleElapsed < 2_500L
                 ) {
+                    if ((player.playerError != null || player.playbackState == Player.STATE_IDLE) && !recoveredHandoffError) {
+                        recoveredHandoffError = true
+                        player.prepare()
+                        player.play()
+                    }
                     delay(8L)
                     settleElapsed += 8L
                 }
@@ -1748,7 +1760,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             ?.let { ServiceNotifications.default.startForeground(this, it) }
     }
 
-    private fun createMediaSourceFactory() = DefaultMediaSourceFactory(
+    private fun createMediaSourceFactory(readOnlyCache: Boolean = false) = DefaultMediaSourceFactory(
         /* dataSourceFactory = */
         createYouTubeDataSourceResolverFactory(
             findMediaItem = { videoId ->
@@ -1757,7 +1769,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
             },
             context = applicationContext,
-            cache = cache
+            cache = cache,
+            readOnlyCache = readOnlyCache
         ),
         /* extractorsFactory = */
         DefaultExtractorsFactory()
@@ -2074,7 +2087,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             cache: Cache,
             chunkLength: Long? = DEFAULT_CHUNK_LENGTH,
             findMediaItem: suspend (videoId: String) -> MediaItem? = { null },
-            uriCache: UriCache<String, Long?> = UriCache()
+            uriCache: UriCache<String, Long?> = UriCache(),
+            readOnlyCache: Boolean = false
         ): DataSource.Factory {
             fun DataSpec.ranged(contentLength: Long?) = contentLength?.let {
                 if (chunkLength == null) return@let null
@@ -2190,7 +2204,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             return ResolvingDataSource.Factory(
                 ConditionalCacheDataSourceFactory(
-                    cacheDataSourceFactory = cache.readOnlyWhen { PlayerPreferences.pauseCache }.asDataSource,
+                    cacheDataSourceFactory = cache.readOnlyWhen { readOnlyCache || PlayerPreferences.pauseCache }.asDataSource,
                     upstreamDataSourceFactory = ResolvingDataSource.Factory(context.defaultDataSource) { upstreamSpec ->
                         if (!upstreamSpec.isLocal && upstreamSpec.uri.scheme.isNullOrEmpty()) {
                             resolveRemoteDataSpec(upstreamSpec)
@@ -2198,7 +2212,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             upstreamSpec
                         }
                     },
-                    shouldCache = { !it.isLocal }
+                    shouldCache = { !readOnlyCache && !it.isLocal }
                 )
             ) { dataSpec ->
                 val mediaId = dataSpec.key?.removePrefix("https://youtube.com/watch?v=")
