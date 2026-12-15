@@ -1027,10 +1027,41 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 } else {
                     player.seekTo(handoffPos)
                 }
+                // Keep cfPlayer playing at full volume until the main player finishes seeking/buffering
+                // so the listener never hears a silent pause during handoff.
                 var settleElapsed = 0L
-                while (isActive && player.playbackState != Player.STATE_READY && settleElapsed < 200L) {
-                    delay(16L)
-                    settleElapsed += 16L
+                while (
+                    isActive &&
+                    player.playWhenReady &&
+                    player.playbackState != Player.STATE_READY &&
+                    settleElapsed < 2_500L
+                ) {
+                    delay(8L)
+                    settleElapsed += 8L
+                }
+                if (isActive && player.playWhenReady && player.playbackState == Player.STATE_READY) {
+                    val drift = cfPlayer.currentPosition - player.currentPosition
+                    if (drift in 45L..1_500L) {
+                        player.seekTo((cfPlayer.currentPosition + 24L).coerceAtLeast(0L))
+                        var catchUpElapsed = 0L
+                        while (
+                            isActive &&
+                            player.playWhenReady &&
+                            player.playbackState != Player.STATE_READY &&
+                            catchUpElapsed < 120L
+                        ) {
+                            delay(8L)
+                            catchUpElapsed += 8L
+                        }
+                    }
+                    // Smooth 48ms micro-crossfade instead of a hard cut
+                    for (step in 1..3) {
+                        if (!isActive || !player.playWhenReady) break
+                        val t = step / 3f
+                        player.volume = t
+                        cfPlayer.volume = 1f - t
+                        delay(16L)
+                    }
                 }
                 player.volume = 1f
                 cfPlayer.volume = 0f
