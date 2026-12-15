@@ -282,11 +282,12 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = floatingMiniPlayer) {
-                val isCustomized = miniPlayerCornerRadiusCustomized || miniPlayerCornerRadius != 18
+                val isCustomized = miniPlayerCornerRadiusCustomized
                 val effectiveMiniRadius = app.vitune.android.ui.screens.player.rememberFloatingPlayerCornerRadius().value
                 var cornerSlider by remember(miniPlayerCornerRadius, isCustomized, effectiveMiniRadius) {
                     mutableFloatStateOf(if (isCustomized) miniPlayerCornerRadius.toFloat() else effectiveMiniRadius)
                 }
+                val showReset = if (isCustomized) miniPlayerCornerRadius != 32 else kotlin.math.round(effectiveMiniRadius).toInt() != 32
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SliderSettingsEntry(
                         title = stringResource(R.string.mini_player_corner_radius),
@@ -301,15 +302,15 @@ fun PlayerSettings() = with(PlayerPreferences) {
                         range = 0f..32f,
                         steps = 31,
                         showTicks = false,
-                        trailingContent = if (isCustomized) {
+                        trailingContent = if (showReset) {
                             {
                                 val colorPalette = LocalAppearance.current.colorPalette
                                 IconButton(
                                     icon = R.drawable.restart_alt,
                                     color = colorPalette.text,
                                     onClick = {
-                                        miniPlayerCornerRadius = 18
-                                        miniPlayerCornerRadiusCustomized = false
+                                        miniPlayerCornerRadius = 32
+                                        miniPlayerCornerRadiusCustomized = true
                                     },
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -322,7 +323,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
                             title = "Adjust to screen corners",
                             text = "Sync miniplayer corner radius and padding with the screen corner radius",
                             onClick = {
-                                miniPlayerCornerRadius = 18
+                                miniPlayerCornerRadius = 32
                                 miniPlayerCornerRadiusCustomized = false
                             }
                         )

@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -274,7 +275,9 @@ fun CornerRadiusCalibrationDialog(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = if (manualMode) colorPalette.accent else colorPalette.background2,
-                                    contentColor = if (manualMode) colorPalette.onAccent else colorPalette.text
+                                    contentColor = if (manualMode) {
+                                        if (colorPalette.accent.luminance() > 0.45f) Color(0xFF111116) else Color.White
+                                    } else colorPalette.text
                                 )
                             ) {
                                 Text(
@@ -476,7 +479,7 @@ fun CornerRadiusCalibrationDialog(
                                     contentPadding = PaddingValues(horizontal = 36.dp, vertical = 12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = colorPalette.accent,
-                                        contentColor = colorPalette.onAccent
+                                        contentColor = if (colorPalette.accent.luminance() > 0.45f) Color(0xFF111116) else Color.White
                                     )
                                 ) {
                                     Text(

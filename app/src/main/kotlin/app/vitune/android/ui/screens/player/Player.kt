@@ -2262,7 +2262,7 @@ fun Player(
                 return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
             }
 
-            DefaultDialog(onDismiss = { loopDialogOpen = false }) {
+            app.vitune.android.ui.components.themed.DefaultDialog(onDismiss = { loopDialogOpen = false }) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -2315,15 +2315,16 @@ fun Player(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { loopCrossfade = !loopCrossfade }
                     ) {
                         BasicText(
                             text = "Crossfade end to start",
                             style = typography.s
                         )
                         app.vitune.android.ui.components.themed.Switch(
-                            isChecked = loopCrossfade,
-                            onCheckedChange = { loopCrossfade = it }
+                            isChecked = loopCrossfade
                         )
                     }
 
@@ -2725,8 +2726,9 @@ internal fun rememberFloatingPlayerMargin(): Dp {
 @Composable
 internal fun rememberFloatingPlayerCornerRadius(): Dp {
     if (!PlayerPreferences.floatingMiniPlayer) return 0.dp
-    val isCustomized = PlayerPreferences.miniPlayerCornerRadiusCustomized || PlayerPreferences.miniPlayerCornerRadius != 18
-    if (isCustomized) return PlayerPreferences.miniPlayerCornerRadius.dp
+    if (PlayerPreferences.miniPlayerCornerRadiusCustomized) {
+        return PlayerPreferences.miniPlayerCornerRadius.dp
+    }
     val deviceCornerDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()
     val screenRadius = when {
         PlayerPreferences.playerCornerRadius >= 0f -> PlayerPreferences.playerCornerRadius
