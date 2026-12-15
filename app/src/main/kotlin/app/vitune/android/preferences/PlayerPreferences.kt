@@ -53,6 +53,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
 
     var playerLayout by enum(PlayerLayout.Expressive)
     var seekBarStyle by enum(SeekBarStyle.TaperedWave)
+    var seekBarThickness by float(3f)
     var wavySeekBarQuality by enum(WavySeekBarQuality.Great)
     var taperedWaveFrequency by enum(TaperedWaveFrequency.Normal)
     var taperedWaveLength by enum(TaperedWaveLength.Normal)

@@ -333,7 +333,7 @@ private fun ClassicSeekBarBody(
     showDuration: Boolean,
     modifier: Modifier = Modifier,
     range: ClosedRange<Long> = 0L..duration,
-    barHeight: Dp = 3.dp,
+    barHeight: Dp = PlayerPreferences.seekBarThickness.dp,
     scrubberColor: Color = color,
     drawSteps: Boolean = false
 ) = Column {
@@ -458,11 +458,11 @@ private fun WavySeekBarBody(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height((PlayerPreferences.seekBarThickness * 2f).coerceAtLeast(6f).dp)
         ) {
             Spacer(
                 modifier = Modifier
-                    .fillMaxHeight()
+                    .height(PlayerPreferences.seekBarThickness.dp)
                     .fillMaxWidth(1f - fraction)
                     .background(
                         color = backgroundColor,
@@ -484,7 +484,7 @@ private fun WavySeekBarBody(
                     ),
                     color = color,
                     style = Stroke(
-                        width = 3.dp.toPx(),
+                        width = PlayerPreferences.seekBarThickness.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                 )
