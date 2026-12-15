@@ -110,6 +110,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.text.font.FontWeight
 import app.vitune.android.preferences.AppearancePreferences
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
