@@ -90,7 +90,9 @@ android {
             applicationIdSuffix = ".nightly"
             versionNameSuffix = "-NIGHTLY"
             manifestPlaceholders["appName"] = "TwiMusic Nightly"
-            signingConfig = signingConfigs.findByName("ci")
+            signingConfigs.findByName("ci")?.takeIf { it.storeFile?.exists() == true }?.let {
+                signingConfig = it
+            }
         }
     }
 
