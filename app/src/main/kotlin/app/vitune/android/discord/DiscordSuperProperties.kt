@@ -12,7 +12,7 @@ fun getSystemLocale(): String = java.util.Locale.getDefault().toString()
 
 val platformOs: String = "Android"
 val platformBrowser: String = "Discord Android"
-val platformDevice: String = "KMP-Device"
+val platformDevice: String = "Android"
 val platformOsVersion: String = android.os.Build.VERSION.RELEASE
 val platformOsSdkVersion: String = android.os.Build.VERSION.SDK_INT.toString()
 val platformUserAgent: String = "Discord-Android/314013;RNA"
