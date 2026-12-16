@@ -61,15 +61,18 @@ private fun sheetDragModifier(state: BottomSheetState, onDismiss: (() -> Unit)?)
         val velocityTracker = VelocityTracker()
 
         detectVerticalDragGestures(
+            onDragStart = { state.isUserDragging = true },
             onVerticalDrag = { change, dragAmount ->
                 velocityTracker.addPointerInputChange(change)
                 state.dispatchRawDelta(dragAmount)
             },
             onDragCancel = {
+                state.isUserDragging = false
                 velocityTracker.resetTracking()
                 state.snapTo(state.collapsedBound)
             },
             onDragEnd = {
+                state.isUserDragging = false
                 val velocity = -velocityTracker.calculateVelocity().y
                 velocityTracker.resetTracking()
                 state.fling(velocity, onDismiss)
@@ -96,6 +99,12 @@ fun BottomSheet(
         }
         .then(if (verticalSlide) sheetDragModifier(state, onDismiss) else Modifier)
 ) {
+    androidx.compose.runtime.LaunchedEffect(state) {
+        while (true) {
+            kotlinx.coroutines.delay(700L)
+            state.watchdogTick()
+        }
+    }
     if (state.value > state.collapsedBound) {
         CallbackPredictiveBackHandler(
             enabled = !state.collapsing && backHandlerEnabled,
@@ -210,7 +219,9 @@ internal constructor(
         animatable.targetValue == collapsedBound || animatable.targetValue == dismissedBound
     }
     val progress by derivedStateOf {
-        (1f - (expandedBound - value) / (expandedBound - collapsedBound)).coerceAtLeast(0f)
+        val range = (expandedBound - collapsedBound).value
+        // collapsed == expanded used to divide by zero, which made the sheet alpha NaN (invisible).
+        if (range <= 0f) 0f else (1f - (expandedBound - value).value / range).coerceAtLeast(0f)
     }
 
     /** Moves the collapsed bound; a collapsed sheet follows it so the mini player can resize. */
@@ -253,8 +264,7 @@ internal constructor(
         // scroll fling, or the back handler and the route listener). The second call used to
         // restart the spring from the current spot with no velocity, which wiped out the bounce
         // some of the time. The first call, which has the real velocity, now wins.
-        if (settlingTo == newValue) return null
-        settlingTo = newValue
+        if (!claimSettle(newValue)) return null
         return coroutineScope.launch {
             try {
                 if (bounce.value != 0.dp) {
@@ -285,6 +295,59 @@ internal constructor(
     }
 
     private var settlingTo: Dp? = null
+    private var settlingSince = 0L
+
+    /** `true` while a finger is on the sheet (set by [sheetDragModifier]). */
+    @Volatile
+    internal var isUserDragging = false
+    private var lastIdleValue: Dp? = null
+
+    private fun isSettleStale() = settlingTo != null &&
+        !animatable.isRunning && !bounce.isRunning &&
+        android.os.SystemClock.uptimeMillis() - settlingSince > 2_500L
+
+    /**
+     * Marks [target] as being settled to. Returns `false` when that is already underway. A claim
+     * whose animation is long gone (the coroutine was cancelled before it could clear it) is
+     * stale and is taken over: otherwise every later move to [target] was ignored for good and
+     * the sheet stayed stuck wherever it was, invisible but still catching touches.
+     */
+    private fun claimSettle(target: Dp): Boolean {
+        if (settlingTo == target && !isSettleStale()) return false
+        settlingTo = target
+        settlingSince = android.os.SystemClock.uptimeMillis()
+        return true
+    }
+
+    /**
+     * Safety net, called every so often. A sheet that rests between its anchors with nothing
+     * moving it (interrupted spring, gesture cancelled mid-way, app resumed after a long pause)
+     * is stuck: it is half transparent and eats touches meant for the screen behind it. When it
+     * has stayed on the same spot for two checks it is sent to the nearest sensible anchor.
+     */
+    internal fun watchdogTick() {
+        val v = animatable.value
+        val busy = isUserDragging || animatable.isRunning || bounce.isRunning ||
+            (settlingTo != null && !isSettleStale())
+        val atAnchor = v == dismissedBound || v == expandedBound ||
+            (v - collapsedBound).value.let { it > -0.5f && it < 0.5f }
+        if (busy || atAnchor) {
+            lastIdleValue = null
+            return
+        }
+        if (lastIdleValue != v) {
+            lastIdleValue = v
+            return
+        }
+        lastIdleValue = null
+        val target = when {
+            v < collapsedBound -> collapsedBound
+            v > expandedBound -> expandedBound
+            v > collapsedBound + (expandedBound - collapsedBound) / 2 -> expandedBound
+            else -> collapsedBound
+        }
+        deferAnimateTo(target)
+    }
 
     /**
      * Collapse that never eases out into the bar: the first spring aims below the bar so the sheet
@@ -303,8 +366,7 @@ internal constructor(
                 velocity
             )
         }
-        if (settlingTo == target) return null
-        settlingTo = target
+        if (!claimSettle(target)) return null
         return coroutineScope.launch {
             try {
                 if (bounce.value != 0.dp) {
@@ -422,7 +484,9 @@ internal constructor(
 
                 in l2..expandedBound -> expand(velocity = velocity)
 
-                else -> Unit
+                // Outside every range (e.g. just above the top or below the bottom after an
+                // overshoot) this used to do nothing and leave the sheet stuck mid-way.
+                else -> if (value > expandedBound) expand(velocity = velocity) else collapse(velocity = velocity)
             }
         }
     }
