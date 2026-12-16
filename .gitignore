@@ -2,6 +2,7 @@
 *.iml
 .gradle
 /local.properties
+/signing/release.keystore
 .idea
 .DS_Store
 build
