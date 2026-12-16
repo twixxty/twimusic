@@ -50,6 +50,7 @@ import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.PlayerMessage
@@ -192,6 +193,10 @@ private const val LOOP_ACTION = "app.vitune.android.LOOP"
 
 @kotlin.OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("LargeClass", "TooManyFunctions") // intended in this class: it is a service
+/** How much already-played audio stays buffered so a loop can jump back without reloading. */
+private const val LOOP_BACK_BUFFER_MS = 180_000
+private const val LOOP_TARGET_BUFFER_BYTES = 24 * 1024 * 1024
+
 @OptIn(UnstableApi::class)
 class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListener.Callback {
     private lateinit var mediaSession: MediaSession
@@ -379,6 +384,16 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         cache = createCache(this)
         player = ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory())
+            // The default keeps no back buffer: when a favourite-part loop jumps back to its start,
+            // that audio is already gone, so the player had to reload and re-parse it (the stutter
+            // between loops). Keeping the already-played audio makes the jump a seek inside memory.
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBackBuffer(LOOP_BACK_BUFFER_MS, true)
+                    .setTargetBufferBytes(LOOP_TARGET_BUFFER_BYTES)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+            )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setAudioAttributes(

@@ -301,6 +301,9 @@ private fun BoxScope.ExpressiveFloatingActions(
 }
 
 private val SMALL_FAB = 62.dp
+
+/** Bottom space a page needs to clear the *shrunk* floating button: its size plus the 16.dp margin. */
+val FabBottomClearance = SMALL_FAB + 16.dp
 private val BIG_FAB = 74.dp
 
 @Composable

@@ -56,6 +56,7 @@ import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.NumberFieldDialog
+import app.vitune.android.ui.components.themed.FabBottomClearance
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.vitune.android.ui.components.themed.Scaffold
 import app.vitune.android.ui.components.themed.Slider
@@ -158,30 +159,13 @@ fun SettingsScreen() {
                     }
 
                     // Same floating buttons as the home page: the search button shrinks while scrolling
-                    // down and a "back to top" button appears, and slides down at the very bottom.
-                    val activeScrollState = scrollStates[tabIndex.coerceIn(0, 11)]
-                    val isAtBottom = activeScrollState.maxValue > 0 &&
-                        (activeScrollState.maxValue - activeScrollState.value) < 80
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = !isAtBottom,
-                        enter = androidx.compose.animation.slideInVertically(
-                            androidx.compose.animation.core.tween(240)
-                        ) { it * 2 } + androidx.compose.animation.fadeIn(
-                            androidx.compose.animation.core.tween(150)
-                        ),
-                        exit = androidx.compose.animation.slideOutVertically(
-                            androidx.compose.animation.core.tween(240)
-                        ) { it * 2 } + androidx.compose.animation.fadeOut(
-                            androidx.compose.animation.core.tween(150)
-                        ),
-                        modifier = Modifier.align(Alignment.BottomEnd)
-                    ) {
-                        FloatingActionsContainerWithScrollToTop(
-                            scrollState = activeScrollState,
-                            icon = R.drawable.search,
-                            onClick = { isSearchPageOpen = true }
-                        )
-                    }
+                    // down and a "back to top" button appears. They stay put at the very bottom; the
+                    // page has bottom padding (FabBottomClearance) so the last item stays reachable.
+                    FloatingActionsContainerWithScrollToTop(
+                        scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
+                        icon = R.drawable.search,
+                        onClick = { isSearchPageOpen = true }
+                    )
                 }
             }
         }
@@ -547,6 +531,9 @@ fun SettingsCategoryScreen(
                     .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                     .asPaddingValues()
             )
+            // Room for the shrunk floating button (not the full-size one), so the last setting is
+            // never covered once the page is scrolled to the bottom.
+            .padding(bottom = FabBottomClearance)
     ) {
         Header(title = title)
 

@@ -84,6 +84,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var miniPlayerBounce by boolean(true)
     var miniPlayerBounceIntensity by float(1f)
     var lyricsUseAppFont by boolean(true)
+    var lyricsShareImageStyle by string("")
     var lyricsBouncyScroll by boolean(true)
     var lyricsScrollBounceIntensity by float(1f)
     var lyricsShowTranslation by boolean(true)
