@@ -85,7 +85,8 @@ class LyricLoopSelection {
 fun BoxScope.LyricLoopBar(
     selection: LyricLoopSelection,
     binder: PlayerService.Binder?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onShare: (() -> Unit)? = null
 ) {
     val colorPalette = LocalAppearance.current.colorPalette
     val loop = binder?.favouriteLoop
@@ -121,6 +122,15 @@ fun BoxScope.LyricLoopBar(
                     .clickable(enabled = selecting) { selection.startLoop(binder) }
                     .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
             )
+            if (selecting && onShare != null) {
+                BasicText(
+                    text = "Share",
+                    style = textStyle,
+                    modifier = Modifier
+                        .clickable { onShare() }
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                )
+            }
             BasicText(
                 text = "✕",
                 style = textStyle,

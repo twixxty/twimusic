@@ -534,6 +534,7 @@ fun Lyrics(
         }
 
         val loopSelection = remember(lyrics?.synced) { LyricLoopSelection() }
+        var pendingShareText by remember(lyrics?.synced) { mutableStateOf<String?>(null) }
         val loopHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         // Tap: while selecting it edits the selection; otherwise it seeks, and seeking outside an
         // active loop ends that loop (inside it, the loop keeps going).
@@ -1051,7 +1052,39 @@ fun Lyrics(
                         }
                     }
 
-                    LyricLoopBar(selection = loopSelection, binder = binder)
+                    LyricLoopBar(
+                        selection = loopSelection,
+                        binder = binder,
+                        onShare = {
+                            // Accompanist selections are stored with the lyrics start offset, Classic ones are not.
+                            val shareOffset =
+                                if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
+                                    lyrics?.startTime ?: 0L
+                                } else 0L
+                            val picked = parsedEntries
+                                .filter { it.time + shareOffset >= loopSelection.startMs && it.time + shareOffset < loopSelection.endMs }
+                                .map { it.text.trim() }
+                                .filter { it.isNotEmpty() }
+                                .take(LyricsShareLineLimit)
+                                .joinToString("\n")
+                            if (picked.isNotEmpty()) pendingShareText = picked
+                        }
+                    )
+
+                    pendingShareText?.let { sharedText ->
+                        val shareItem = binder?.player?.currentMediaItem
+                        LyricsShareDialog(
+                            text = sharedText,
+                            mediaId = shareItem?.mediaId.orEmpty(),
+                            title = shareItem?.mediaMetadata?.title?.toString().orEmpty(),
+                            artist = shareItem?.mediaMetadata?.artist?.toString().orEmpty(),
+                            artworkUrl = shareItem?.mediaMetadata?.artworkUri?.toString(),
+                            onDismiss = {
+                                pendingShareText = null
+                                loopSelection.clear()
+                            }
+                        )
+                    }
 
                     androidx.compose.animation.AnimatedVisibility(
                         visible = if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) accompanistListState.isManualScrolling else !isAutoScrollEnabled,
