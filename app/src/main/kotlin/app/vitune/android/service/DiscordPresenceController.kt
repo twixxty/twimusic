@@ -124,6 +124,21 @@ internal class DiscordPresenceController(
         } else {
             null
         }
+        // Songs played from the library often carry no album in their media metadata (only the
+        // database knows it), which left the album out of the presence. Fall back to the database.
+        val metadataAlbum = metadata.albumTitle?.toString()?.trim().orEmpty()
+        val metadataAlbumId = extras?.albumId.orEmpty()
+        val (albumTitle, albumId) = if (metadataAlbum.isNotEmpty() && metadataAlbumId.isNotEmpty()) {
+            metadataAlbum to metadataAlbumId
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val title = metadataAlbum.ifEmpty { Database.songAlbumTitle(item.mediaId).orEmpty() }
+                    val id = metadataAlbumId.ifEmpty { Database.songAlbumInfo(item.mediaId)?.id.orEmpty() }
+                    title to id
+                }.getOrDefault(metadataAlbum to metadataAlbumId)
+            }
+        }
         // The player may have moved on while the database was queried.
         if (player.currentMediaItem?.mediaId != item.mediaId || !player.shouldBePlaying) return
 
@@ -140,9 +155,9 @@ internal class DiscordPresenceController(
             songId = item.mediaId,
             thumbnail = metadata.artworkUri?.toString(),
             artistId = artistId,
-            albumId = extras?.albumId.orEmpty(),
+            albumId = albumId,
             artistName = artistName,
-            albumName = metadata.albumTitle?.toString(),
+            albumName = albumTitle.ifEmpty { null },
             artistThumbnail = artistIcon,
             songTitle = title,
             startTimestamp = timestamps.start,
