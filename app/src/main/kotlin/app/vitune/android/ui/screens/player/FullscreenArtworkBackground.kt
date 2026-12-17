@@ -367,12 +367,22 @@ internal fun FullscreenThumbnailBackground(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer {
+                                val cp = heroProgress()
                                 compositingStrategy =
-                                    if (lyricsProgress() > 0.001f) CompositingStrategy.Offscreen
+                                    if (lyricsProgress() > 0.001f || (cp > 0.002f && cp < 0.998f)) CompositingStrategy.Offscreen
                                     else CompositingStrategy.Auto
                             }
                             .drawWithContent {
                                 drawContent()
+                                val zoomMask = hero.zoomFadeBrush(
+                                    size = size,
+                                    lyricsProgress = lyricsProgress(),
+                                    canvasProgress = heroProgress(),
+                                    forCover = false,
+                                )
+                                if (zoomMask != null) {
+                                    drawRect(brush = zoomMask, blendMode = BlendMode.DstIn)
+                                }
                                 val progress = lyricsProgress()
                                 if (progress > 0.001f) {
                                     drawRect(

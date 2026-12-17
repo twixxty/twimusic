@@ -56,6 +56,7 @@ fun LyricsLineItem(
     onLinePressed: () -> Unit,
     blurRadius: () -> Float,
     highlighted: Boolean = false,
+    highlightColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
     modifier: Modifier = Modifier,
     activeAlpha: Float = 1f,
     inactiveAlpha: Float = 0.4f,
@@ -77,7 +78,7 @@ fun LyricsLineItem(
 
     val alphaState =
         animateFloatAsState(
-            targetValue = if (isFocused) activeAlpha else inactiveAlpha,
+            targetValue = if (isFocused || highlighted) activeAlpha else inactiveAlpha,
             label = "alpha",
         )
 
@@ -85,10 +86,11 @@ fun LyricsLineItem(
     // a third of the intended strength - the blur was technically on but practically invisible.
     val density = LocalDensity.current.density
     val currentBlurRadius by rememberUpdatedState(blurRadius)
+    val currentHighlighted by rememberUpdatedState(highlighted)
     val blurPx: () -> Float =
         remember(density) {
             {
-                if (!PlayerPreferences.lyricsLineBlur) 0f
+                if (!PlayerPreferences.lyricsLineBlur || currentHighlighted) 0f
                 else (currentBlurRadius().takeIf { it.isFinite() } ?: 0f)
                     .coerceIn(0f, MAX_BLUR_DP) * density
             }
@@ -121,7 +123,7 @@ fun LyricsLineItem(
             Box(
                 Modifier.matchParentSize()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f))
+                    .background(highlightColor)
             )
         if (isInteractive)
             Box(

@@ -1044,7 +1044,7 @@ fun Player(
         val canvasProgress = animateFloatAsState(
             targetValue = if (isWideReady || (isBleedHero && isBleedVisible)) 1f else 0f,
             animationSpec = if (isWideLayerPresent || (isBleedHero && isBleedActive)) {
-                tween(HeroCanvasDurationMillis, easing = HeroEasing)
+                tween(HeroCanvasDurationMillis, easing = FastOutSlowInEasing)
             } else {
                 snap()
             },
@@ -2057,15 +2057,36 @@ fun Player(
                                     .heroCoverSlot(hero)
                             ) {
                                 Box(
-                                    modifier = Modifier.graphicsLayer {
-                                        hero.applyCoverLayer(
-                                            scope = this,
-                                            lyricsProgress = lyricsProgress.value,
-                                            canvasProgress = canvasProgress.value,
-                                            coverRadius = heroCoverRadius,
-                                            headerRadius = heroHeaderRadius
-                                        )
-                                    }
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            hero.applyCoverLayer(
+                                                scope = this,
+                                                lyricsProgress = lyricsProgress.value,
+                                                canvasProgress = canvasProgress.value,
+                                                coverRadius = heroCoverRadius,
+                                                headerRadius = heroHeaderRadius
+                                            )
+                                            compositingStrategy =
+                                                if (isBleedHero && canvasProgress.value in 0.002f..0.998f) {
+                                                    androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                                } else {
+                                                    androidx.compose.ui.graphics.CompositingStrategy.Auto
+                                                }
+                                        }
+                                        .drawWithContent {
+                                            drawContent()
+                                            if (isBleedHero) {
+                                                val mask = hero.zoomFadeBrush(
+                                                    size = size,
+                                                    lyricsProgress = lyricsProgress.value,
+                                                    canvasProgress = canvasProgress.value,
+                                                    forCover = true
+                                                )
+                                                if (mask != null) {
+                                                    drawRect(brush = mask, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                                                }
+                                            }
+                                        }
                                 ) {
                                     thumbnailContent(Modifier)
                                 }

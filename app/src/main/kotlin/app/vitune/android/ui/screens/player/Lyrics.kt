@@ -102,6 +102,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import android.content.res.Configuration
@@ -211,6 +212,11 @@ fun Lyrics(
     val currentDurationProvider by rememberUpdatedState(durationProvider)
 
     val (colorPalette, typography) = LocalAppearance.current
+    // The blurred artwork backdrop follows the theme lightness, so on a light theme the usual white
+    // lyric text has no contrast: switch to dark ink there. Dark themes keep their original colours.
+    val lightBackdrop = colorPalette.background0.luminance() > 0.5f
+    val lyricsInk = if (lightBackdrop) Color(0xFF1A1A1E) else colorPalette.text
+    val lyricsInkOverlay = if (lightBackdrop) Color(0xFF1A1A1E) else colorPalette.onOverlay
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val binder = LocalPlayerServiceBinder.current
@@ -850,8 +856,8 @@ fun Lyrics(
                                 key = { index, entry -> "${entry.time}_$index" }
                             ) { index, entry ->
                                 val isActive = index == activeIndex
-                                val textColor = if (isActive) colorPalette.onOverlay else colorPalette.onOverlay.copy(alpha = 0.5f)
-                                val subColor = if (isActive) colorPalette.onOverlay.copy(alpha = 0.8f) else colorPalette.onOverlay.copy(alpha = 0.42f)
+                                val textColor = if (isActive) lyricsInkOverlay else lyricsInkOverlay.copy(alpha = 0.5f)
+                                val subColor = if (isActive) lyricsInkOverlay.copy(alpha = 0.8f) else lyricsInkOverlay.copy(alpha = 0.42f)
                                 val romanText by entry.romanizedTextFlow.collectAsState()
                                 val translatedText by entry.translatedTextFlow.collectAsState()
                                 Column(
@@ -929,7 +935,7 @@ fun Lyrics(
                                     LyricsCreditsFooter(
                                         credits = lyricsCredits,
                                         textAlign = TextAlign.Center,
-                                        color = colorPalette.onOverlay.copy(alpha = 0.6f),
+                                        color = lyricsInkOverlay.copy(alpha = 0.6f),
                                         fontFamily = if (PlayerPreferences.lyricsUseAppFont) typography.m.fontFamily else null,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1002,7 +1008,10 @@ fun Lyrics(
                                     fontWeight = FontWeight.SemiBold,
                                     textMotion = androidx.compose.ui.text.style.TextMotion.Static
                                 ),
-                                textColor = colorPalette.text,
+                                textColor = lyricsInk,
+                                suppressBlur = loopSelection.isActive,
+                                blendMode = if (lightBackdrop || !PlayerPreferences.lyricsShine) androidx.compose.ui.graphics.BlendMode.SrcOver else androidx.compose.ui.graphics.BlendMode.Plus,
+                                highlightColor = if (lightBackdrop) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f),
                                 useBlurEffect = PlayerPreferences.lyricsLineBlur,
                                 showTranslation = PlayerPreferences.lyricsShowTranslation,
                                 showPhonetic = PlayerPreferences.lyricsShowRomanization,
@@ -1040,7 +1049,7 @@ fun Lyrics(
                                         LyricsCreditsFooter(
                                             credits = lyricsCredits,
                                             textAlign = TextAlign.Start,
-                                            color = colorPalette.text.copy(alpha = 0.55f),
+                                            color = lyricsInk.copy(alpha = 0.6f),
                                             fontFamily = if (lyricsAppFont) lyricsFontFamily else null,
                                             modifier = Modifier
                                                 .fillMaxWidth()
