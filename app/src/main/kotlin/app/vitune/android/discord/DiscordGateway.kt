@@ -108,7 +108,6 @@ class DiscordGateway(
             externalScope.launch {
                 try {
                     httpClient.webSocket(url, request = {
-                        header("User-Agent", DiscordSuperProperties.USER_AGENT)
                     }) {
                         if (!connectionGeneration.isCurrent(generation) || !connectionAllowed()) {
                             connectedDeferred.completeExceptionally(CancellationException("Superseded Discord connection"))

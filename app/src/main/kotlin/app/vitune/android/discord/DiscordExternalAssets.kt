@@ -110,8 +110,6 @@ internal class DiscordExternalAssetResolver(
             val response =
                 httpClient.post(url) {
                     header("Authorization", token)
-                    header("User-Agent", DiscordSuperProperties.USER_AGENT)
-                    header("X-Super-Properties", DiscordSuperProperties.base64)
                     header("Content-Type", "application/json")
                     setBody(json.encodeToString(ExternalAssetRequest.serializer(), ExternalAssetRequest(missing)))
                 }
