@@ -291,9 +291,9 @@ class DiscordGateway(
                 put(
                     "properties",
                     buildJsonObject {
-                        put("os", platformOs)
-                        put("browser", platformBrowser)
-                        put("device", if (platformOs == "Android") appId else platformDevice)
+                        put("os", "Android")
+                        put("browser", "Discord Android")
+                        put("device", appId)
                     },
                 )
                 put("compress", false)
