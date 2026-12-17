@@ -820,6 +820,14 @@ fun Player(
                     }
                     val activeColor = if (bottomAction == PlayerPreferences.PlayerBottomAction.Like)
                         colorPalette.favoritesIcon else colorPalette.accent
+                    // Icon on the filled active pill needs >= 3:1 against the fill (matters on light themes).
+                    val activeFillLum = activeColor.luminance()
+                    val onActivePill = colorPalette.onAccent.let { c ->
+                        val l = c.luminance()
+                        val r = (maxOf(activeFillLum, l) + 0.05f) / (minOf(activeFillLum, l) + 0.05f)
+                        if (r >= 3f) c
+                        else if (activeFillLum > 0.18f) Color(0xFF16171D) else Color.White
+                    }
                     val iconRes = when (bottomAction) {
                         PlayerPreferences.PlayerBottomAction.Like ->
                             if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
@@ -912,7 +920,7 @@ fun Player(
                             count = actionsToRender.size,
                             active = isActive,
                             activeColor = activeColor,
-                            onActiveColor = colorPalette.onAccent,
+                            onActiveColor = onActivePill,
                             idleContainer = idleContainerColor,
                             idleContent = baseTint,
                             onClick = onActionClick
@@ -1266,23 +1274,38 @@ fun Player(
             animationSpec = tween(350, easing = FastOutSlowInEasing),
             label = "whiteControlsProgress"
         )
-        val effectiveControlsAppearance = remember(appearance, whiteControlsProgress) {
+        // On a light theme the translucent "white" controls would be white-on-pale: use dark ink with
+        // a dark translucent tint instead (same idea as the lyrics). Dark themes are unchanged.
+        val lightControlsBackdrop = appearance.colorPalette.background0.luminance() > 0.5f
+        val controlsInk = if (lightControlsBackdrop) Color(0xFF1A1A1E) else Color.White
+        val controlsInkSecondary = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.84f)
+        val controlsInkDisabled = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.40f) else Color.White.copy(alpha = 0.50f)
+        val controlsContainer1 = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f)
+        val controlsContainer2 = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.18f) else Color.White.copy(alpha = 0.20f)
+        val effectiveControlsAppearance = remember(appearance, whiteControlsProgress, lightControlsBackdrop) {
             val t = whiteControlsProgress
             if (t <= 0.001f) {
                 appearance
             } else {
                 val palette = appearance.colorPalette
+                // Keep the accent-coloured buttons readable: pick the ink with >= 3:1 against the accent.
+                val accentLum = palette.accent.luminance()
+                fun ratio(l: Float) = (maxOf(accentLum, l) + 0.05f) / (minOf(accentLum, l) + 0.05f)
+                val onAccentFixed = if (lightControlsBackdrop && ratio(palette.onAccent.luminance()) < 3f) {
+                    if (ratio(0f) >= ratio(1f)) Color(0xFF16171D) else Color.White
+                } else palette.onAccent
                 appearance.copy(
                     colorPalette = palette.copy(
-                        background1 = lerpColor(palette.background1, Color.White.copy(alpha = 0.16f), t),
-                        background2 = lerpColor(palette.background2, Color.White.copy(alpha = 0.20f), t),
-                        text = lerpColor(palette.text, Color.White, t),
-                        textSecondary = lerpColor(palette.textSecondary, Color.White.copy(alpha = 0.84f), t),
-                        textDisabled = lerpColor(palette.textDisabled, Color.White.copy(alpha = 0.50f), t),
-                        isDark = if (t > 0.5f) true else palette.isDark
+                        background1 = lerpColor(palette.background1, controlsContainer1, t),
+                        background2 = lerpColor(palette.background2, controlsContainer2, t),
+                        text = lerpColor(palette.text, controlsInk, t),
+                        textSecondary = lerpColor(palette.textSecondary, controlsInkSecondary, t),
+                        textDisabled = lerpColor(palette.textDisabled, controlsInkDisabled, t),
+                        onAccent = lerpColor(palette.onAccent, onAccentFixed, t),
+                        isDark = if (t > 0.5f) !lightControlsBackdrop else palette.isDark
                     ),
                     typography = appearance.typography.copy(
-                        color = lerpColor(appearance.typography.s.color, Color.White, t)
+                        color = lerpColor(appearance.typography.s.color, controlsInk, t)
                     )
                 )
             }
@@ -1983,8 +2006,8 @@ fun Player(
                     lyricsContent = lyricsContent,
                     bottomActionsContent = { onAfter ->
                         renderBottomActions(
-                            lerpColor(colorPalette.text, Color.White, whiteControlsProgress),
-                            lerpColor(colorPalette.background2, Color.White.copy(alpha = 0.20f), whiteControlsProgress),
+                            lerpColor(colorPalette.text, controlsInk, whiteControlsProgress),
+                            lerpColor(colorPalette.background2, controlsContainer2, whiteControlsProgress),
                             true,
                             onAfter
                         )
@@ -2066,26 +2089,6 @@ fun Player(
                                                 coverRadius = heroCoverRadius,
                                                 headerRadius = heroHeaderRadius
                                             )
-                                            compositingStrategy =
-                                                if (isBleedHero && canvasProgress.value in 0.002f..0.998f) {
-                                                    androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                                                } else {
-                                                    androidx.compose.ui.graphics.CompositingStrategy.Auto
-                                                }
-                                        }
-                                        .drawWithContent {
-                                            drawContent()
-                                            if (isBleedHero) {
-                                                val mask = hero.zoomFadeBrush(
-                                                    size = size,
-                                                    lyricsProgress = lyricsProgress.value,
-                                                    canvasProgress = canvasProgress.value,
-                                                    forCover = true
-                                                )
-                                                if (mask != null) {
-                                                    drawRect(brush = mask, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                                                }
-                                            }
                                         }
                                 ) {
                                     thumbnailContent(Modifier)
@@ -2369,8 +2372,8 @@ fun Player(
                 modifier = queueModifier.zIndex(10f)
             ) {
                 val isBleedBarTranslucent = usesTranslucentUi || activeLyricsShowing
-                val barBaseColor = lerpColor(colorPalette.text, Color.White, whiteControlsProgress)
-                val barIdleContainerColor = lerpColor(colorPalette.background2, Color.White.copy(alpha = 0.20f), whiteControlsProgress)
+                val barBaseColor = lerpColor(colorPalette.text, controlsInk, whiteControlsProgress)
+                val barIdleContainerColor = lerpColor(colorPalette.background2, controlsContainer2, whiteControlsProgress)
 
                 // Build a custom collapsed bar row from the user's configured action list
                 val customActionsContent: @Composable RowScope.() -> Unit = {

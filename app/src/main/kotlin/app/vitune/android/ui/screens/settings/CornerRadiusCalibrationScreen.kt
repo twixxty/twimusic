@@ -78,6 +78,9 @@ import app.vitune.core.ui.LocalAppearance
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
+private fun Float.round1() = (this * 10f).roundToInt() / 10f
+private fun Float.fmt1() = String.format(java.util.Locale.US, "%.1f", this)
+
 private const val MIN_CORNER_DP = 0f
 private const val MAX_CORNER_DP = 64f
 private val CALIBRATION_RED = Color(0xFFFF1744)
@@ -143,7 +146,7 @@ fun CornerRadiusCalibrationDialog(
     var isCompleting by remember { mutableStateOf(false) }
     var settledRadius by remember { mutableFloatStateOf(initialRadius) }
 
-    val guidedRadius = ((low + high) / 2f).roundToInt().toFloat()
+    val guidedRadius = ((low + high) / 2f).round1()
     val activeRadius = if (manualMode) manualRadius else guidedRadius
 
     val contentAlpha by animateFloatAsState(
@@ -153,7 +156,7 @@ fun CornerRadiusCalibrationDialog(
     )
 
     fun finishCalibration(finalRadius: Float) {
-        val clamped = finalRadius.roundToInt().toFloat().coerceIn(MIN_CORNER_DP, MAX_CORNER_DP)
+        val clamped = finalRadius.round1().coerceIn(MIN_CORNER_DP, MAX_CORNER_DP)
         settledRadius = clamped
         PlayerPreferences.playerCornerRadius = clamped
         isCompleting = true
@@ -258,7 +261,7 @@ fun CornerRadiusCalibrationDialog(
                                     )
                                 ) {
                                     Text(
-                                        text = "Auto (${deviceAutoDp.roundToInt()} dp)",
+                                        text = "Auto (${deviceAutoDp.fmt1()} dp)",
                                         style = typography.xs,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -328,9 +331,9 @@ fun CornerRadiusCalibrationDialog(
                             ) {
                                 Text(
                                     text = if (manualMode) {
-                                        "Radius: ${manualRadius.roundToInt()} dp"
+                                        "Radius: ${manualRadius.fmt1()} dp"
                                     } else {
-                                        "Testing ${guidedRadius.roundToInt()} dp  ·  Range ${low.roundToInt()}–${high.roundToInt()} dp"
+                                        "Testing ${guidedRadius.fmt1()} dp  ·  Range ${low.fmt1()}–${high.fmt1()} dp"
                                     },
                                     style = typography.xs,
                                     fontWeight = FontWeight.SemiBold,
@@ -383,7 +386,7 @@ fun CornerRadiusCalibrationDialog(
                                         if (!isCompleting) {
                                             history.add(low to high)
                                             high = guidedRadius
-                                            if (high - low <= 1f || history.size >= 6) {
+                                            if (high - low <= 0.5f || history.size >= 7) {
                                                 finishCalibration((low + high) / 2f)
                                             }
                                         }
@@ -407,7 +410,7 @@ fun CornerRadiusCalibrationDialog(
                                         if (!isCompleting) {
                                             history.add(low to high)
                                             low = guidedRadius
-                                            if (high - low <= 1f || history.size >= 6) {
+                                            if (high - low <= 0.5f || history.size >= 7) {
                                                 finishCalibration((low + high) / 2f)
                                             }
                                         }
@@ -467,7 +470,7 @@ fun CornerRadiusCalibrationDialog(
                                 Slider(
                                     state = manualRadius,
                                     setState = { manualRadius = it },
-                                    onSlideComplete = { manualRadius = manualRadius.roundToInt().toFloat() },
+                                    onSlideComplete = { manualRadius = manualRadius.round1() },
                                     range = MIN_CORNER_DP..MAX_CORNER_DP,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -523,7 +526,7 @@ fun CornerRadiusCalibrationDialog(
                         }
 
                         Text(
-                            text = "${settledRadius.roundToInt()} dp",
+                            text = "${settledRadius.fmt1()} dp",
                             style = typography.m,
                             fontWeight = FontWeight.SemiBold,
                             color = colorPalette.text

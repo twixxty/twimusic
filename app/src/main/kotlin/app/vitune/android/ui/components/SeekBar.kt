@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -285,7 +286,7 @@ private fun SquigglySeekBarBody(
         enabled = enabled,
         valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
         activeColor = color,
-        inactiveColor = backgroundColor.copy(alpha = 0.35f),
+        inactiveColor = inactiveTrackColor(color, backgroundColor),
         isPlaying = isPlaying,
         modifier = modifier
     )
@@ -329,7 +330,7 @@ private fun TaperedWaveSeekBarBody(
         enabled = enabled,
         valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
         activeColor = color,
-        inactiveColor = backgroundColor.copy(alpha = 0.35f),
+        inactiveColor = inactiveTrackColor(color, backgroundColor),
         isPlaying = isPlaying,
         modifier = modifier
     )
@@ -656,6 +657,12 @@ private fun Duration(
         }
     }
 }
+
+// Dark ink over a translucent dark tint (light-theme translucent player): a 35% copy of that faint
+// tint would vanish, so fall back to a soft copy of the ink. Every other case is unchanged.
+private fun inactiveTrackColor(ink: Color, container: Color): Color =
+    if (container.alpha < 0.5f && ink.luminance() < 0.4f) ink.copy(alpha = 0.22f)
+    else container.copy(alpha = 0.35f)
 
 private fun Density.wavePath(
     size: Size,

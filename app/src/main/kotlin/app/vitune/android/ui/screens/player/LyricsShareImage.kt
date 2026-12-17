@@ -417,7 +417,7 @@ fun renderLyricsImage(
                                 topLeft.y,
                                 topLeft.x + artworkSide,
                                 topLeft.y + artworkSide,
-                                CornerRadius(8 * scale)
+                                CornerRadius(14 * scale)
                             )
                         )
                     }

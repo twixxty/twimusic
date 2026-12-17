@@ -242,7 +242,7 @@ fun LyricsShareDialog(
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(horizontal = 12.dp, vertical = 16.dp)
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .heightIn(max = 880.dp)
@@ -360,10 +360,11 @@ fun LyricsShareDialog(
                 )
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                 BasicText(
                     text = "Cancel",
                     style = typography.xs.copy(color = colorPalette.text, fontWeight = FontWeight.SemiBold),

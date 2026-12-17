@@ -328,10 +328,16 @@ class CoverHeroState {
         val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
         val handedOff = lyricsHandedOff && mini <= 0.001f
 
+        // Cover -> canvas zoom: only the plain open-player morph (no lyrics, no miniplayer flight).
+        val zoom = canvasBounds != null && lyrics <= 0.0005f && mini <= 0.0005f &&
+            canvasProgress > 0.002f && canvasProgress < 0.998f
+
         return Frame(
+            zoom = zoom,
             window = window,
             radius = radius,
             coverAlpha = when {
+                zoom -> 1f
                 handedOff -> 0f
                 morph -> if (miniTarget != null && lyrics >= 0.5f) 1f else 1f - canvasVisibility
                 else -> (1f - canvasWeight) * (1f - lyrics)
@@ -423,7 +429,7 @@ class CoverHeroState {
             return
         }
 
-        scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha)
+        scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha, zoomCover = true)
     }
 
     /** `true` while the above-everything cover overlay is composed. */
@@ -453,12 +459,24 @@ class CoverHeroState {
         scope.applyWindow(natural = natural, frame = frame, alpha = frame.coverAlpha)
     }
 
+    /** Scale and vertical translation of a layer inside a (cover -> canvas) zoom frame. */
+    private fun zoomScaleDy(window: Rect, natural: Rect, forCover: Boolean): Pair<Float, Float> {
+        val scale = if (forCover) {
+            window.width / natural.width
+        } else {
+            max(window.width / natural.width, window.height / natural.height)
+        }
+        // Top aligned: the scaled layer's top edge sits exactly on the window's top edge.
+        val dy = window.top - natural.center.y + natural.height * scale / 2f
+        return scale to dy
+    }
+
     /**
-     * Cover -> canvas "zoom": while the cover grows into the canvas (window lerp, anchored on the
-     * cover's own position) its lower edge dissolves, and that fade travels downward until the
-     * window is fully opaque and fills the screen. Returns a DstIn mask for the layer's content
-     * (layer-local coordinates, [size] = layer size), or `null` when no mask is needed. Pure draw
-     * phase: reads only animated progress values.
+     * Cover -> canvas morph: one container (same left / top / width for cover and canvas, height
+     * growing from the cover's to the canvas') in which the cover zooms in while the canvas is
+     * revealed by a soft wipe travelling top to bottom across the WHOLE container height. Returns a
+     * DstIn mask for the canvas layer (layer-local coordinates), or `null` when not needed. The
+     * cover stays opaque underneath (no see-through dip), so it needs no mask.
      */
     fun zoomFadeBrush(
         size: Size,
@@ -466,38 +484,38 @@ class CoverHeroState {
         canvasProgress: Float,
         forCover: Boolean
     ): Brush? {
-        if (!morphEnabled || canvasIsSeparateVideo) return null
+        if (forCover || !morphEnabled || canvasIsSeparateVideo) return null
         if (canvasProgress <= 0.002f || canvasProgress >= 0.998f) return null
         if (lyricsProgress > 0.001f || miniProgress() > 0.001f) return null
         if (size.width <= 0f || size.height <= 0f) return null
-        val frame = frameOf(lyricsProgress, canvasProgress, 0f, 0f, !forCover) ?: return null
-        val natural = (if (forCover) frame.cover else frame.canvas) ?: return null
+        val frame = frameOf(lyricsProgress, canvasProgress, 0f, 0f, true) ?: return null
+        if (!frame.zoom) return null
+        val natural = frame.canvas ?: return null
         if (natural.width <= 0f || natural.height <= 0f) return null
         val window = frame.window
-        val scale = max(window.width / natural.width, window.height / natural.height)
+        if (window.height <= 0f) return null
+        val (scale, dy) = zoomScaleDy(window, natural, false)
         if (scale <= 0f) return null
-        val halfH = window.height / (2f * scale)
-        val top = size.height / 2f - halfH
-        val h = halfH * 2f
-        val e = canvasProgress.coerceIn(0f, 1f)
-        val band = 0.45f
-        val fadeStart = 0.35f + 0.65f * e
-        val fadeEnd = fadeStart + band
-        val sy = ((top + fadeStart * h) / size.height).coerceIn(0f, 1f)
-        if (sy >= 0.999f) return null
-        val eyRaw = (top + fadeEnd * h) / size.height
-        val black = Color.Black
-        return if (eyRaw >= 1f) {
-            val endAlpha = (1f - (1f - sy) / (eyRaw - sy)).coerceIn(0f, 1f)
-            Brush.verticalGradient(
-                colorStops = arrayOf(0f to black, sy to black, 1f to black.copy(alpha = endAlpha))
-            )
-        } else {
-            val ey = eyRaw.coerceAtLeast(sy + 0.001f).coerceAtMost(0.9995f)
-            Brush.verticalGradient(
-                colorStops = arrayOf(0f to black, sy to black, ey to Color.Transparent, 1f to Color.Transparent)
-            )
+        val cy = size.height / 2f
+        // Window in layer-local coordinates.
+        val top = cy + (window.top - (natural.center.y + dy)) / scale
+        val h = window.height / scale
+        val band = 0.5f
+        val front = canvasProgress.coerceIn(0f, 1f) * (1f + band)
+        fun alphaAt(yFrac: Float): Float {
+            val t = (yFrac * size.height - top) / h
+            return ((front - t) / band).coerceIn(0f, 1f)
         }
+        val s1 = ((top + (front - band) * h) / size.height).coerceIn(0f, 1f)
+        val s2 = ((top + front * h) / size.height).coerceIn(s1, 1f)
+        return Brush.verticalGradient(
+            colorStops = arrayOf(
+                0f to Color.Black.copy(alpha = alphaAt(0f)),
+                s1 to Color.Black.copy(alpha = alphaAt(s1)),
+                s2 to Color.Black.copy(alpha = alphaAt(s2)),
+                1f to Color.Black.copy(alpha = alphaAt(1f))
+            )
+        )
     }
 
     /** Graphics layer block for the wide canvas video. */
@@ -544,13 +562,23 @@ class CoverHeroState {
         frame: Frame,
         alpha: Float,
         window: Rect = frame.window,
-        radius: Float = frame.radius
+        radius: Float = frame.radius,
+        zoomCover: Boolean = false
     ) {
         // "Cover fill": the layer always covers the whole window, extra content is cropped. This is
         // what keeps a square canvas / cover undistorted while the window changes aspect ratio.
-        val scale = max(window.width / natural.width, window.height / natural.height)
+        // In a zoom frame both layers are instead top and width aligned to the same window.
+        val scale: Float
+        val dy: Float
+        if (frame.zoom) {
+            val m = zoomScaleDy(window, natural, zoomCover)
+            scale = m.first
+            dy = m.second
+        } else {
+            scale = max(window.width / natural.width, window.height / natural.height)
+            dy = window.center.y - natural.center.y
+        }
         val dx = window.center.x - natural.center.x
-        val dy = window.center.y - natural.center.y
 
         this.alpha = alpha
         scaleX = scale
@@ -567,14 +595,15 @@ class CoverHeroState {
             val centerX = size.width / 2f
             val centerY = size.height / 2f
             val halfWidth = window.width / (2f * scale)
-            val halfHeight = window.height / (2f * scale)
+            val localTop = centerY + (window.top - (natural.center.y + dy)) / scale
+            val localBottom = centerY + (window.bottom - (natural.center.y + dy)) / scale
 
             WindowClipShape(
                 rect = Rect(
                     left = centerX - halfWidth,
-                    top = centerY - halfHeight,
+                    top = localTop,
                     right = centerX + halfWidth,
-                    bottom = centerY + halfHeight
+                    bottom = localBottom
                 ),
                 radius = radius / scale
             )
@@ -590,7 +619,8 @@ class CoverHeroState {
         val cover: Rect,
         val canvas: Rect?,
         val canvasWindow: Rect? = null,
-        val canvasRadius: Float = 0f
+        val canvasRadius: Float = 0f,
+        val zoom: Boolean = false
     )
 }
 
