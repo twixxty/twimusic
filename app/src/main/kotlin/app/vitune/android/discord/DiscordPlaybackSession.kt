@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 internal var discordSettingsVisible by mutableStateOf(false)
 
-fun setDiscordSettingsVisible(visible: Boolean) {
+fun updateDiscordSettingsVisibility(visible: Boolean) {
     discordSettingsVisible = visible
 }
 

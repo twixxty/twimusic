@@ -57,7 +57,7 @@ import app.vitune.android.discord.DiscordDefaults
 import app.vitune.android.discord.DiscordHttp
 import app.vitune.android.discord.DiscordRpcManager
 import app.vitune.android.discord.DiscordSocialSdkBridge
-import app.vitune.android.discord.setDiscordSettingsVisible
+import app.vitune.android.discord.updateDiscordSettingsVisibility
 import app.vitune.android.preferences.DiscordPreferences
 import app.vitune.android.ui.components.themed.TextFieldDialog
 import app.vitune.android.ui.screens.Route
@@ -113,8 +113,8 @@ fun RichPresenceSettings() {
     val enabled = DiscordPreferences.enabled
 
     DisposableEffect(enabled) {
-        setDiscordSettingsVisible(enabled)
-        onDispose { setDiscordSettingsVisible(false) }
+        updateDiscordSettingsVisibility(enabled)
+        onDispose { updateDiscordSettingsVisibility(false) }
     }
 
     SettingsCategoryScreen(title = stringResource(R.string.discord_rich_presence)) {
