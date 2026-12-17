@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,7 +54,10 @@ import coil3.compose.AsyncImage
 import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.R
 import app.vitune.android.discord.DiscordDefaults
+import app.vitune.android.discord.DiscordHttp
 import app.vitune.android.discord.DiscordRpcManager
+import app.vitune.android.discord.DiscordSocialSdkBridge
+import app.vitune.android.discord.setDiscordSettingsVisible
 import app.vitune.android.preferences.DiscordPreferences
 import app.vitune.android.ui.components.themed.TextFieldDialog
 import app.vitune.android.ui.screens.Route
@@ -102,8 +106,16 @@ fun RichPresenceSettings() {
     val (colorPalette, typography) = LocalAppearance.current
 
     val status by DiscordRpcManager.connectionStatus.collectAsState()
+    val user by DiscordRpcManager.currentUser.collectAsState()
     val error by DiscordRpcManager.lastError.collectAsState()
+    val token by DiscordRpcManager.accessTokenFlow.collectAsState()
+    val loggedIn = token != null || DiscordPreferences.accessToken.isNotBlank()
     val enabled = DiscordPreferences.enabled
+
+    DisposableEffect(enabled) {
+        setDiscordSettingsVisible(enabled)
+        onDispose { setDiscordSettingsVisible(false) }
+    }
 
     SettingsCategoryScreen(title = stringResource(R.string.discord_rich_presence)) {
         // Warning description matching Screenshot 4
@@ -132,9 +144,9 @@ fun RichPresenceSettings() {
 
         SettingsGroupSpacer()
 
-        // Official Discord Social SDK status. Direct Rich Presence needs no OAuth login.
+        // Metrolist-style account row. SDK is used directly when bundled; OAuth gateway is the fallback.
         SettingsGroup(
-            title = "Discord",
+            title = stringResource(R.string.account),
             footerContent = {
                 error?.let { info ->
                     val resId = context.resources.getIdentifier(info.type, "string", context.packageName)
@@ -149,14 +161,45 @@ fun RichPresenceSettings() {
                 }
             }
         ) {
-            SettingsEntry(
-                title = "Discord Social SDK",
-                text = if (status == DiscordRpcManager.Status.Connected)
-                    stringResource(R.string.discord_sdk_ready)
-                else
-                    stringResource(R.string.discord_sdk_unavailable),
-                onClick = {}
-            )
+            if (DiscordSocialSdkBridge.isAvailable) {
+                SettingsEntry(
+                    title = "Discord Social SDK",
+                    text = if (status == DiscordRpcManager.Status.Connected)
+                        stringResource(R.string.discord_sdk_ready)
+                    else
+                        stringResource(R.string.discord_sdk_unavailable),
+                    onClick = {}
+                )
+            } else {
+                SettingsEntry(
+                    title = if (loggedIn) stringResource(R.string.discord_logout)
+                        else stringResource(R.string.discord_login),
+                    text = when {
+                        DiscordLoginFlow.exchanging -> stringResource(R.string.discord_logging_in)
+                        loggedIn -> (
+                            user?.name?.takeIf { it.isNotBlank() }
+                                ?: DiscordPreferences.name.takeIf { it.isNotBlank() }
+                                ?: DiscordPreferences.username
+                            ).ifBlank { status.name }
+                        else -> stringResource(R.string.discord_login_description)
+                    },
+                    onClick = {
+                        if (loggedIn) {
+                            DiscordRpcManager.logout()
+                        } else {
+                            runCatching {
+                                DiscordRpcManager.init(DiscordHttp.client)
+                                DiscordRpcManager.clearLastError()
+                                val session = DiscordRpcManager.auth.createSession()
+                                DiscordLoginFlow.start(session)
+                                launchCustomTab(context, session.authorizeUrl)
+                            }.onFailure {
+                                Toast.makeText(context, R.string.discord_error_token_exchange_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                )
+            }
         }
 
         AnimatedVisibility(visible = enabled) {

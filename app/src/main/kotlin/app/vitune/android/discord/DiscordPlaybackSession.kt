@@ -9,6 +9,10 @@ import kotlinx.coroutines.withContext
 
 internal var discordSettingsVisible by mutableStateOf(false)
 
+fun setDiscordSettingsVisible(visible: Boolean) {
+    discordSettingsVisible = visible
+}
+
 internal data class DiscordPlaybackUpdate(
     val keepConnected: Boolean,
     val songId: String?,

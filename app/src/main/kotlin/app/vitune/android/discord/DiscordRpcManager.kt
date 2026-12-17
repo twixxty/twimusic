@@ -133,43 +133,87 @@ object DiscordRpcManager {
         scope = CoroutineScope(SupervisorJob() + dispatcher)
 
         this.httpClient = httpClient
-        presenceSender =
-            DiscordPresenceSender(
-                scope,
-                send = { frame ->
-                    DiscordSocialSdkBridge.updatePresenceJson(DISCORD_APP_ID.toLong(), frame)
-                },
-            )
         refreshBackoff.reset()
         shuttingDown = false
         initialized = true
-        ready =
+
+        val sdkReady =
             runCatching { DISCORD_APP_ID.toLong() }
                 .map { DiscordSocialSdkBridge.initialize(it) }
                 .getOrDefault(false)
-        authorized = ready
-        sdkCallbackJob?.cancel()
-        sdkCallbackJob =
-            if (ready) {
+
+        if (sdkReady) {
+            presenceSender =
+                DiscordPresenceSender(
+                    scope,
+                    send = { frame ->
+                        DiscordSocialSdkBridge.updatePresenceJson(DISCORD_APP_ID.toLong(), frame)
+                    },
+                )
+            ready = true
+            authorized = true
+            _connectionStatus.value = Status.Connected
+            sdkCallbackJob?.cancel()
+            sdkCallbackJob =
                 scope.launch {
                     while (isActive) {
                         DiscordSocialSdkBridge.runCallbacks()
                         delay(16)
                     }
                 }
-            } else {
-                null
-            }
-        _connectionStatus.value = if (ready) Status.Connected else Status.Disconnected
-        if (!ready) {
-            setError("discord_error_gateway_configuration")
-        } else {
             clearLastError()
             presenceSender?.setReady(true)
             pendingActivity?.let {
                 setActivity(it.activity, it.songId, it.isPlaying, it.status)
             }
+            return
         }
+
+        sdkCallbackJob?.cancel()
+        sdkCallbackJob = null
+        this.gateway =
+            DiscordGateway(
+                DISCORD_APP_ID,
+                { "Bearer ${accessToken ?: ""}" },
+                scope,
+                httpClient,
+                connectionAllowed = ::connectionAllowed,
+            )
+        presenceSender = DiscordPresenceSender(scope, send = { gateway?.sendAndAwait(it) == true })
+        ready = false
+        authorized = false
+        _connectionStatus.value = Status.Disconnected
+        clearLastError()
+        startEventCollection()
+
+        val restoringGeneration = accountGeneration.current()
+        lifecycleJob =
+            scope.launch {
+                if (accountGeneration.isCurrent(restoringGeneration)) {
+                    val saved = DiscordTokenStore.retrieve()
+                    if (!saved.isNullOrEmpty() && accountGeneration.isCurrent(restoringGeneration)) {
+                        reconnectWithToken(saved)
+                    }
+                }
+                discordGatewayConnectionAllowed(
+                    enabled =
+                        snapshotFlow { DiscordPreferences.enabled }.onEach { enabled ->
+                            if (!enabled) {
+                                clear()
+                                refreshBackoff.reset()
+                            }
+                        },
+                    active = combine(playbackActive, snapshotFlow { discordSettingsVisible }) { playing, visible -> playing || visible },
+                    online = PlaybackNetworkStateStore.state.map { it.connected },
+                ).collect { allowed ->
+                    gatewayRequested = allowed
+                    if (allowed) {
+                        reconnect()
+                    } else {
+                        suspendGateway()
+                    }
+                }
+            }
     }
 
     private fun connectionAllowed(): Boolean =
