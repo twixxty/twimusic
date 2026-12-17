@@ -3,6 +3,7 @@
 .gradle
 /local.properties
 /signing/release.keystore
+/app/src/main/vendor/discord_social_sdk/
 .idea
 .DS_Store
 build
