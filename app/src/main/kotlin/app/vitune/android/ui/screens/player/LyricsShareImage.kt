@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -152,24 +154,83 @@ fun prepareLyricsArtwork(image: ImageBitmap): Pair<List<Color>, ImageBitmap> {
     return palette to bitmap.asImageBitmap()
 }
 
-private class LyricsImageLayout(val contentScale: Float, val story: Boolean) {
+private const val MinTextContrast = 4.5f
+
+private fun contrastRatio(a: Color, b: Color): Float {
+    val first = a.luminance()
+    val second = b.luminance()
+    return (max(first, second) + 0.05f) / (minOf(first, second) + 0.05f)
+}
+
+/** Keeps [color] if it is readable on [background], otherwise falls back to white or black. */
+private fun readableColor(color: Color, background: Color): Color {
+    if (contrastRatio(color.compositeOver(background), background) >= MinTextContrast) return color
+    return if (contrastRatio(Color.White, background) >= contrastRatio(Color.Black, background)) Color.White
+    else Color.Black
+}
+
+private fun readableSecondary(secondary: Color, text: Color, background: Color): Color {
+    if (contrastRatio(secondary.compositeOver(background), background) >= MinTextContrast) return secondary
+    val softened = text.copy(alpha = 0.8f)
+    return if (contrastRatio(softened.compositeOver(background), background) >= MinTextContrast) softened
+    else text
+}
+
+/** Picks a scrim alpha so light text stays readable over the brightest parts of the blurred artwork. */
+private fun blurScrim(blurred: ImageBitmap?, fallback: Color): Pair<Float, Color> {
+    val pixels = blurred?.let {
+        runCatching { IntArray(it.width * it.height).also { buffer -> it.readPixels(buffer) } }.getOrNull()
+    }
+    if (pixels == null || pixels.isEmpty()) return 0.45f to Color.Black.copy(alpha = 0.45f).compositeOver(fallback)
+    val bright = pixels.map { Color(it) }.sortedBy { it.luminance() }[(pixels.size * 9 / 10).coerceAtMost(pixels.size - 1)]
+    var alpha = 0.3f
+    var composite = Color.Black.copy(alpha = alpha).compositeOver(bright)
+    while (composite.luminance() > 0.18f && alpha < 0.6f) {
+        alpha += 0.05f
+        composite = Color.Black.copy(alpha = alpha).compositeOver(bright)
+    }
+    return alpha to composite
+}
+
+private class LyricsImageLayout(
+    val contentScale: Float,
+    val story: Boolean,
+    hasArtwork: Boolean,
+    hasLink: Boolean
+) {
     val canvasHeight = if (story) 340f * 16f / 9f else 340f
     val padding = (if (story) 28f else 24f) * contentScale
-    val artworkSize = (if (story) 64f else 56f) * contentScale
-    val artworkX = padding + (if (story) 18f else 16f) * contentScale
-    val cardTop = if (story) 30f else 18f
-    val artworkTop =
-        if (story) max(48f * contentScale, cardTop + 8f * contentScale)
-        else max(30f * contentScale, cardTop + 8f * contentScale)
-    val titleTop = if (story) 58f * contentScale else artworkTop + 6f * contentScale
-    val artistTop = if (story) 84f * contentScale else titleTop + 22f * contentScale
-    val lyricsTop = if (story) 138f * contentScale else artworkTop + artworkSize + 14f * contentScale
-    val footerHeight = 34f * contentScale
-    val footerTop =
-        if (story) 544f
-        else minOf(canvasHeight - 72f * contentScale, canvasHeight - cardTop - footerHeight)
     val lyricsWidth = 340f - 2f * padding
-    val lyricsHeight = footerTop - 10f * contentScale - lyricsTop
+    val insetX = (if (story) 18f else 0f) * contentScale
+    val artworkSize = (if (story) 64f else 52f) * contentScale
+    val artworkX = padding + insetX
+
+    // Story UIs cover the top and bottom of the frame, so the card stays inside a safe area.
+    val safeTop = 56f
+    val safeBottom = 88f
+    val maxCardHeight = canvasHeight - safeTop - safeBottom
+
+    // Every Y below is relative to the card top (story) or the canvas top (square).
+    val headerTop = if (story) 20f * contentScale else padding
+    val headerHeight = if (hasArtwork) artworkSize else (if (story) 44f else 40f) * contentScale
+    val titleSize = (if (story) 20f else 17f) * contentScale
+    val artistSize = (if (story) 16f else 13f) * contentScale
+    private val titleBlock = titleSize * 1.25f + 3f * contentScale + artistSize * 1.25f
+    val titleTop = headerTop + (headerHeight - titleBlock) / 2f
+    val artistTop = titleTop + titleSize * 1.25f + 3f * contentScale
+    val lyricsTop = headerTop + headerHeight + 16f * contentScale
+
+    val appSize = 13f * contentScale
+    val linkSize = 10f * contentScale
+    val linkOffset = 18f * contentScale
+    val footerHeight = (if (hasLink) 32f else 16f) * contentScale
+    val footerGap = 14f * contentScale
+    val bottomMargin = (if (story) 18f else 0f) * contentScale
+
+    val squareFooterTop = 340f - padding - footerHeight
+    val lyricsHeight =
+        if (story) maxCardHeight - lyricsTop - footerGap - footerHeight - bottomMargin
+        else squareFooterTop - footerGap - lyricsTop
 }
 
 private class LyricsTextFit(val fontSize: Float, val drawScale: Float)
@@ -217,20 +278,43 @@ fun renderLyricsImage(
     val bitmap = ImageBitmap(sizePx, if (story) sizePx * 16 / 9 else sizePx)
     val scale = sizePx / 340f
     val density = Density(scale, fontScale = 1f)
-    val layout = LyricsImageLayout(style.contentScale.coerceIn(0.6f, 1.35f), story)
+    val layout = LyricsImageLayout(
+        style.contentScale.coerceIn(0.6f, 1.35f),
+        story,
+        artwork != null,
+        shareUrl != null
+    )
     val contentScale = layout.contentScale
     val padding = layout.padding * scale
     val width = layout.lyricsWidth * scale
-    val lyricsTop = layout.lyricsTop * scale
-    val lyricsHeight = layout.lyricsHeight * scale
     val backgroundColor = if (story) storyBackgroundColor else style.backgroundColor
     val cardColor = if (story) storyCardColor else style.backgroundColor
-    val textColor = if (story) storyTextColor else style.textColor
-    val secondaryColor = if (story) storySecondaryColor else style.secondaryColor
-    val lyricsInsetX = if (story) 18f * contentScale * scale else 0f
-    val lyricsInsetY = if (story) 12f * contentScale * scale else 0f
+
+    val gradientStops = palette.firstOrNull()?.let(::gradientColors)
+        ?: listOf(style.backgroundColor, style.backgroundColor)
+    val blurInfo = if (!story && style.background == LyricsImageBackground.BLUR) {
+        blurScrim(blurredArtwork, style.backgroundColor)
+    } else null
+    val gradientScrim = 0.15f
+    // Colour the text actually sits on, used to guarantee readable contrast.
+    val contrastBackground = when {
+        story -> cardColor
+        style.background == LyricsImageBackground.BLUR && blurredArtwork != null && blurInfo != null ->
+            blurInfo.second
+        style.background == LyricsImageBackground.GRADIENT ->
+            Color.Black.copy(alpha = gradientScrim).compositeOver(gradientStops.first())
+        else -> style.backgroundColor
+    }
+    val textColor = readableColor(if (story) storyTextColor else style.textColor, contrastBackground)
+    val secondaryColor = readableSecondary(
+        if (story) storySecondaryColor else style.secondaryColor,
+        textColor,
+        contrastBackground
+    )
+
+    val lyricsInsetX = layout.insetX * scale
     val textWidth = width - 2 * lyricsInsetX
-    val textHeight = lyricsHeight - 2 * lyricsInsetY
+    val availableTextHeight = layout.lyricsHeight * scale
     val textLeft = padding + lyricsInsetX
     val textStyle = TextStyle(
         color = textColor,
@@ -257,24 +341,23 @@ fun renderLyricsImage(
         layoutDirection = layoutDirection
     )
 
-    val fit = fitLyricsImageText(textHeight, style.textScale, if (story) 34f else 50f) {
+    val fit = fitLyricsImageText(availableTextHeight, style.textScale, if (story) 34f else 50f) {
         measureLyrics(it).size.height.toFloat()
     }
     val lyricsLayout = measureLyrics(fit.fontSize)
     val renderedLyricsHeight = lyricsLayout.size.height * fit.drawScale
+
+    // Story: the card hugs its content and is centred inside the safe area.
     val footerTop =
-        if (story) minOf(
-            layout.footerTop,
-            layout.lyricsTop + 12f * contentScale + renderedLyricsHeight / scale + 18f * contentScale
-        ) else layout.footerTop
-    val cardBottom = if (story) footerTop + layout.footerHeight else 0f
-    val cardHeight = if (story) cardBottom - layout.cardTop else 0f
-    val verticalOffset =
-        if (story) max(0f, ((layout.canvasHeight - cardHeight) / 2f) - layout.cardTop) else 0f
-    val verticalOffsetPx = verticalOffset * scale
-    val textTop = lyricsTop + lyricsInsetY + verticalOffsetPx +
-        if (story) 0f else (textHeight - renderedLyricsHeight) / 2f
-    val textClipHeight = if (story) renderedLyricsHeight else textHeight
+        if (story) layout.lyricsTop + renderedLyricsHeight / scale + layout.footerGap
+        else layout.squareFooterTop
+    val cardHeight =
+        if (story) footerTop + layout.footerHeight + layout.bottomMargin else 0f
+    val originY =
+        if (story) layout.safeTop + (layout.maxCardHeight - cardHeight) / 2f else 0f
+    val textTop = (originY + layout.lyricsTop) * scale +
+        if (story) 0f else (availableTextHeight - renderedLyricsHeight) / 2f
+    val textClipHeight = if (story) renderedLyricsHeight else availableTextHeight
 
     CanvasDrawScope().draw(
         density,
@@ -294,25 +377,24 @@ fun renderLyricsImage(
                     LyricsImageBackground.SOLID -> Unit
                     LyricsImageBackground.BLUR -> blurredArtwork?.let {
                         drawCover(it, Offset.Zero, size.width)
-                        drawRect(Color.Black.copy(alpha = 0.3f))
+                        drawRect(Color.Black.copy(alpha = blurInfo?.first ?: 0.45f))
                     }
                     LyricsImageBackground.GRADIENT -> {
-                        val colors = palette.firstOrNull()?.let(::gradientColors)
-                            ?: listOf(style.backgroundColor, style.backgroundColor)
-                        drawRect(Brush.linearGradient(colors))
+                        drawRect(Brush.linearGradient(gradientStops))
+                        drawRect(Color.Black.copy(alpha = gradientScrim))
                     }
                 }
             }
             if (story) {
                 drawRoundRect(
                     cardColor,
-                    topLeft = Offset(padding, (layout.cardTop + verticalOffset) * scale),
+                    topLeft = Offset(padding, originY * scale),
                     size = Size(width, cardHeight * scale),
                     cornerRadius = CornerRadius(28f * scale)
                 )
             }
             artwork?.let {
-                val topLeft = Offset(layout.artworkX * scale, (layout.artworkTop + verticalOffset) * scale)
+                val topLeft = Offset(layout.artworkX * scale, (originY + layout.headerTop) * scale)
                 val artworkSide = layout.artworkSize * scale
                 if (story) {
                     val artworkClip = Path().apply {
@@ -328,7 +410,18 @@ fun renderLyricsImage(
                     }
                     clipPath(artworkClip) { drawCover(it, topLeft, artworkSide) }
                 } else {
-                    drawCover(it, topLeft, artworkSide)
+                    val artworkClip = Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                topLeft.x,
+                                topLeft.y,
+                                topLeft.x + artworkSide,
+                                topLeft.y + artworkSide,
+                                CornerRadius(8 * scale)
+                            )
+                        )
+                    }
+                    clipPath(artworkClip) { drawCover(it, topLeft, artworkSide) }
                 }
             }
 
@@ -369,36 +462,16 @@ fun renderLyricsImage(
             }
 
             val headerX = when {
-                story && artwork != null -> layout.artworkX + layout.artworkSize + 14f * contentScale
-                story -> layout.padding + 18f * contentScale
-                artwork == null -> layout.padding
-                else -> layout.padding + 80f * contentScale
+                artwork != null -> layout.artworkX + layout.artworkSize + 12f * contentScale
+                else -> layout.padding + layout.insetX
             }
-            val headerWidth = when {
-                story && artwork != null ->
-                    layout.lyricsWidth - (headerX - layout.padding) - 18f * contentScale
-                story -> layout.lyricsWidth - 36f * contentScale
-                else -> 340f - layout.padding - headerX
-            }
-            label(
-                title,
-                headerX,
-                layout.titleTop + verticalOffset,
-                (if (story) 20f else 18f) * contentScale,
-                textColor,
-                headerWidth
-            )
-            label(
-                artist,
-                headerX,
-                layout.artistTop + verticalOffset,
-                (if (story) 16f else 14f) * contentScale,
-                secondaryColor,
-                headerWidth
-            )
+            val headerWidth = 340f - layout.padding - layout.insetX - headerX
+            label(title, headerX, originY + layout.titleTop, layout.titleSize, textColor, headerWidth)
+            label(artist, headerX, originY + layout.artistTop, layout.artistSize, secondaryColor, headerWidth)
+
             val textX = textLeft + when (style.alignment) {
-                TextAlign.Left -> 0f
-                TextAlign.Right -> textWidth * (1f - fit.drawScale)
+                TextAlign.Left, TextAlign.Start -> 0f
+                TextAlign.Right, TextAlign.End -> textWidth * (1f - fit.drawScale)
                 else -> textWidth * (1f - fit.drawScale) / 2f
             }
             clipRect(textLeft, textTop, textLeft + textWidth, textTop + textClipHeight) {
@@ -407,23 +480,17 @@ fun renderLyricsImage(
                 }
             }
             // Metrolist draws its logo badge here; TwiMusic only prints the app name.
-            val footerX = layout.padding + (if (story) 18f else 0f) * contentScale
-            label(
-                appName,
-                footerX,
-                footerTop + verticalOffset + (if (story) 8f else 13f) * contentScale,
-                (if (story) 12f else 14f) * contentScale,
-                secondaryColor,
-                layout.lyricsWidth - (if (story) 36f else 0f) * contentScale
-            )
-            if (story && shareUrl != null) {
+            val footerX = layout.artworkX
+            val footerWidth = layout.lyricsWidth - 2f * layout.insetX
+            label(appName, footerX, originY + footerTop, layout.appSize, secondaryColor, footerWidth)
+            if (shareUrl != null) {
                 label(
                     shareUrl,
                     footerX,
-                    footerTop + verticalOffset + 20f * contentScale,
-                    7f * contentScale,
+                    originY + footerTop + layout.linkOffset,
+                    layout.linkSize,
                     secondaryColor,
-                    layout.lyricsWidth - 36f * contentScale,
+                    footerWidth,
                     shrinkToFit = true
                 )
             }

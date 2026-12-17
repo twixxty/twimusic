@@ -28,6 +28,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
@@ -61,7 +63,7 @@ import kotlin.math.min
 /** Emphasized decelerate: quick start, long soft landing. */
 val HeroEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 const val HeroLyricsDurationMillis = 450
-const val HeroCanvasDurationMillis = 550
+const val HeroCanvasDurationMillis = 850
 
 /**
  * Once the window is this close to the lyrics header slot the real header cover takes over. Both
@@ -449,6 +451,53 @@ class CoverHeroState {
             return
         }
         scope.applyWindow(natural = natural, frame = frame, alpha = frame.coverAlpha)
+    }
+
+    /**
+     * Cover -> canvas "zoom": while the cover grows into the canvas (window lerp, anchored on the
+     * cover's own position) its lower edge dissolves, and that fade travels downward until the
+     * window is fully opaque and fills the screen. Returns a DstIn mask for the layer's content
+     * (layer-local coordinates, [size] = layer size), or `null` when no mask is needed. Pure draw
+     * phase: reads only animated progress values.
+     */
+    fun zoomFadeBrush(
+        size: Size,
+        lyricsProgress: Float,
+        canvasProgress: Float,
+        forCover: Boolean
+    ): Brush? {
+        if (!morphEnabled || canvasIsSeparateVideo) return null
+        if (canvasProgress <= 0.002f || canvasProgress >= 0.998f) return null
+        if (lyricsProgress > 0.001f || miniProgress() > 0.001f) return null
+        if (size.width <= 0f || size.height <= 0f) return null
+        val frame = frameOf(lyricsProgress, canvasProgress, 0f, 0f, !forCover) ?: return null
+        val natural = (if (forCover) frame.cover else frame.canvas) ?: return null
+        if (natural.width <= 0f || natural.height <= 0f) return null
+        val window = frame.window
+        val scale = max(window.width / natural.width, window.height / natural.height)
+        if (scale <= 0f) return null
+        val halfH = window.height / (2f * scale)
+        val top = size.height / 2f - halfH
+        val h = halfH * 2f
+        val e = canvasProgress.coerceIn(0f, 1f)
+        val band = 0.45f
+        val fadeStart = 0.35f + 0.65f * e
+        val fadeEnd = fadeStart + band
+        val sy = ((top + fadeStart * h) / size.height).coerceIn(0f, 1f)
+        if (sy >= 0.999f) return null
+        val eyRaw = (top + fadeEnd * h) / size.height
+        val black = Color.Black
+        return if (eyRaw >= 1f) {
+            val endAlpha = (1f - (1f - sy) / (eyRaw - sy)).coerceIn(0f, 1f)
+            Brush.verticalGradient(
+                colorStops = arrayOf(0f to black, sy to black, 1f to black.copy(alpha = endAlpha))
+            )
+        } else {
+            val ey = eyRaw.coerceAtLeast(sy + 0.001f).coerceAtMost(0.9995f)
+            Brush.verticalGradient(
+                colorStops = arrayOf(0f to black, sy to black, ey to Color.Transparent, 1f to Color.Transparent)
+            )
+        }
     }
 
     /** Graphics layer block for the wide canvas video. */

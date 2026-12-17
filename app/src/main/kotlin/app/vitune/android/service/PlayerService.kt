@@ -195,6 +195,10 @@ private const val LOOP_ACTION = "app.vitune.android.LOOP"
 @Suppress("LargeClass", "TooManyFunctions") // intended in this class: it is a service
 /** How much already-played audio stays buffered so a loop can jump back without reloading. */
 private const val LOOP_BACK_BUFFER_MS = 180_000
+
+/** Length of each half of the loop seam fade (out before the jump, in after it). */
+private const val LOOP_FADE_MS = 160L
+private const val LOOP_FADE_MIN_LOOP_MS = 1_500L
 private const val LOOP_TARGET_BUFFER_BYTES = 24 * 1024 * 1024
 
 @OptIn(UnstableApi::class)
@@ -324,9 +328,64 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var favouriteLoop: FavouriteLoop? by mutableStateOf(null)
     private var favouriteLoopMessage: PlayerMessage? = null
 
+    private val loopFadeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var loopFadeOutMessage: PlayerMessage? = null
+    private var loopFadeRunnable: Runnable? = null
+    private var loopFadeActive = false
+    private var loopFadeBaseVolume = 1f
+
+    /** Stops any running seam fade; with [restore] the volume goes back to what it was. */
+    private fun cancelLoopFade(restore: Boolean) {
+        loopFadeRunnable?.let(loopFadeHandler::removeCallbacks)
+        loopFadeRunnable = null
+        if (restore && loopFadeActive) player.volume = loopFadeBaseVolume
+        loopFadeActive = false
+    }
+
+    /**
+     * Short volume ramp for the loop seam (quarter-sine curves, so the two halves add up to
+     * constant power). [shouldAbort] puts the volume back if the user moved away mid-fade.
+     */
+    private fun rampLoopVolume(fadeIn: Boolean, shouldAbort: () -> Boolean = { false }) {
+        loopFadeRunnable?.let(loopFadeHandler::removeCallbacks)
+        if (!loopFadeActive) {
+            loopFadeBaseVolume = player.volume
+            loopFadeActive = true
+        }
+        val base = loopFadeBaseVolume
+        val startedAt = SystemClock.uptimeMillis()
+        val step = object : Runnable {
+            override fun run() {
+                if (shouldAbort()) {
+                    player.volume = base
+                    loopFadeActive = false
+                    loopFadeRunnable = null
+                    return
+                }
+                val t = ((SystemClock.uptimeMillis() - startedAt).toFloat() / LOOP_FADE_MS).coerceIn(0f, 1f)
+                val angle = t * (Math.PI / 2).toFloat()
+                player.volume = base * if (fadeIn) kotlin.math.sin(angle) else kotlin.math.cos(angle)
+                when {
+                    t < 1f -> loopFadeHandler.postDelayed(this, 16L)
+                    fadeIn -> {
+                        player.volume = base
+                        loopFadeActive = false
+                        loopFadeRunnable = null
+                    }
+                    else -> loopFadeRunnable = null // stays silent until the jump back fades in
+                }
+            }
+        }
+        loopFadeRunnable = step
+        loopFadeHandler.post(step)
+    }
+
     private fun clearFavouriteLoop() {
         favouriteLoopMessage?.cancel()
         favouriteLoopMessage = null
+        loopFadeOutMessage?.cancel()
+        loopFadeOutMessage = null
+        cancelLoopFade(restore = true)
         favouriteLoop = null
     }
 
@@ -339,16 +398,36 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (end - start < 500L) return
 
         favouriteLoopMessage?.cancel()
+        loopFadeOutMessage?.cancel()
+        cancelLoopFade(restore = true)
         val loop = FavouriteLoop(mediaId, start, end)
         favouriteLoop = loop
+        // Loops long enough get a short dip at the seam (fade out, jump, fade in) which hides the
+        // seek gap and any click. Very short loops just jump.
+        val fadeSeam = end - start >= LOOP_FADE_MIN_LOOP_MS
         // Delivered by the player itself at `end` (sample-accurate, no polling), every time the
         // position passes it, so the section keeps repeating without any timer of our own.
         favouriteLoopMessage = player
-            .createMessage { _, _ -> player.seekTo(loop.startMs) }
+            .createMessage { _, _ ->
+                player.seekTo(loop.startMs)
+                if (loopFadeActive) rampLoopVolume(fadeIn = true)
+            }
             .setLooper(player.applicationLooper)
             .setPosition(player.currentMediaItemIndex, loop.endMs)
             .setDeleteAfterDelivery(false)
             .send()
+        if (fadeSeam) {
+            loopFadeOutMessage = player
+                .createMessage { _, _ ->
+                    rampLoopVolume(fadeIn = false) {
+                        favouriteLoop != loop || player.currentPosition < loop.endMs - LOOP_FADE_MS - 300L
+                    }
+                }
+                .setLooper(player.applicationLooper)
+                .setPosition(player.currentMediaItemIndex, loop.endMs - LOOP_FADE_MS)
+                .setDeleteAfterDelivery(false)
+                .send()
+        }
 
         if (player.currentPosition !in start until end) player.seekTo(start)
     }

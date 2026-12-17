@@ -59,6 +59,8 @@ fun KaraokeLyricsView(
     onLinePressed: (ISyncedLine) -> Unit,
     modifier: Modifier = Modifier,
     isLineHighlighted: (ISyncedLine) -> Boolean = { false },
+    suppressBlur: Boolean = false,
+    highlightColor: Color = Color.White.copy(alpha = 0.16f),
     normalLineTextStyle: TextStyle =
         LocalTextStyle.current.copy(
             fontSize = 34.sp,
@@ -275,7 +277,7 @@ fun KaraokeLyricsView(
                     )
                 val blurState =
                     animateFloatAsState(
-                        targetValue = if (useBlurEffect) distance * blurDelta else 0f,
+                        targetValue = if (useBlurEffect && !suppressBlur) distance * blurDelta else 0f,
                         animationSpec = tween(300),
                         label = "blur"
                     )
@@ -331,7 +333,8 @@ fun KaraokeLyricsView(
                             },
                             onLinePressed = { onLinePressed(line) },
                             highlighted = isLineHighlighted(line),
-                            blurRadius = { blurState.value * focusBlurFactor.value },
+                            highlightColor = highlightColor,
+                            blurRadius = { if (suppressBlur) 0f else blurState.value * focusBlurFactor.value },
                         ) {
                             if (prepared != null)
                                 PreparedLineText(
