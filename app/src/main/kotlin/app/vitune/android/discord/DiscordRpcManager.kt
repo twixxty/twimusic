@@ -77,6 +77,7 @@ object DiscordRpcManager {
 
     @Volatile private var refreshRetryJob: Job? = null
     private val refreshBackoff = DiscordReconnectBackoff()
+    private var sdkCallbackJob: Job? = null
 
     private val _accessTokenFlow = MutableStateFlow<String?>(null)
     val accessTokenFlow: StateFlow<String?> = _accessTokenFlow
@@ -132,48 +133,43 @@ object DiscordRpcManager {
         scope = CoroutineScope(SupervisorJob() + dispatcher)
 
         this.httpClient = httpClient
-        this.gateway =
-            DiscordGateway(
-                DISCORD_APP_ID,
-                { "Bearer ${accessToken ?: ""}" },
+        presenceSender =
+            DiscordPresenceSender(
                 scope,
-                httpClient,
-                connectionAllowed = ::connectionAllowed,
+                send = { frame ->
+                    DiscordSocialSdkBridge.updatePresenceJson(DISCORD_APP_ID.toLong(), frame)
+                },
             )
-
-        presenceSender = DiscordPresenceSender(scope, send = { gateway?.sendAndAwait(it) == true })
         refreshBackoff.reset()
         shuttingDown = false
         initialized = true
-        _connectionStatus.value = Status.Disconnected
-        startEventCollection()
-
-        val restoringGeneration = accountGeneration.current()
-        lifecycleJob =
-            scope.launch {
-                if (accountGeneration.isCurrent(restoringGeneration)) {
-                    val saved = DiscordTokenStore.retrieve()
-                    if (!saved.isNullOrEmpty() && accountGeneration.isCurrent(restoringGeneration)) reconnectWithToken(saved)
-                }
-                discordGatewayConnectionAllowed(
-                    enabled =
-                        snapshotFlow { DiscordPreferences.enabled }.onEach { enabled ->
-                            if (!enabled) {
-                                clear()
-                                refreshBackoff.reset()
-                            }
-                        },
-                    active = combine(playbackActive, snapshotFlow { discordSettingsVisible }) { playing, visible -> playing || visible },
-                    online = PlaybackNetworkStateStore.state.map { it.connected },
-                ).collect { allowed ->
-                    gatewayRequested = allowed
-                    if (allowed) {
-                        reconnect()
-                    } else {
-                        suspendGateway()
+        ready =
+            runCatching { DISCORD_APP_ID.toLong() }
+                .map { DiscordSocialSdkBridge.initialize(it) }
+                .getOrDefault(false)
+        authorized = ready
+        sdkCallbackJob?.cancel()
+        sdkCallbackJob =
+            if (ready) {
+                scope.launch {
+                    while (isActive) {
+                        DiscordSocialSdkBridge.runCallbacks()
+                        delay(16)
                     }
                 }
+            } else {
+                null
             }
+        _connectionStatus.value = if (ready) Status.Connected else Status.Disconnected
+        if (!ready) {
+            setError("discord_error_gateway_configuration")
+        } else {
+            clearLastError()
+            presenceSender?.setReady(true)
+            pendingActivity?.let {
+                setActivity(it.activity, it.songId, it.isPlaying, it.status)
+            }
+        }
     }
 
     private fun connectionAllowed(): Boolean =
@@ -438,6 +434,7 @@ object DiscordRpcManager {
 
     fun clear(): Boolean {
         if (shuttingDown) return false
+        DiscordSocialSdkBridge.clear()
         pendingActivity = null
         playbackActive.value = false
         imageResolutionJob?.cancel()
@@ -609,6 +606,7 @@ object DiscordRpcManager {
         needsPresenceResend = pendingActivity != null
         _connectionStatus.value = Status.Disconnected
         presenceSender?.setReady(false)
+        DiscordSocialSdkBridge.clear()
         gateway?.close()
     }
 
@@ -618,6 +616,9 @@ object DiscordRpcManager {
                 if (!initialized || shuttingDown) return@withLock
                 val shouldClear = ready
                 shuttingDown = true
+                sdkCallbackJob?.cancel()
+                sdkCallbackJob = null
+                DiscordSocialSdkBridge.clear()
                 gatewayRequested = false
                 lifecycleJob?.cancelAndJoin()
                 lifecycleJob = null
@@ -670,6 +671,7 @@ object DiscordRpcManager {
     }
 
     fun logout() {
+        DiscordSocialSdkBridge.clear()
         accountGeneration.next()
         playbackActive.value = false
         accessToken = null

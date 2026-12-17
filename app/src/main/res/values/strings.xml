@@ -538,6 +538,8 @@
     <string name="discord_enable">Enable Discord Rich Presence</string>
     <string name="discord_login">Log in with Discord</string>
     <string name="discord_logout">Log out of Discord</string>
+    <string name="discord_sdk_ready">Ready · Direct Rich Presence</string>
+    <string name="discord_sdk_unavailable">Unavailable · Install Discord and enable RPC</string>
     <string name="discord_logging_in">Logging in…</string>
     <string name="discord_login_description">Opens Discord in your browser to authorise</string>
     <string name="discord_show_artist_icon">Show artist icon</string>

@@ -17,6 +17,16 @@ android {
     val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
     val cmakeVersion = "4.1.2"
     ndkVersion = "30.0.16248370"
+    val discordSdkAar = file("src/main/vendor/discord_social_sdk/lib/release/discord_partner_sdk.aar")
+
+    if (discordSdkAar.exists()) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = cmakeVersion
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = appId
@@ -159,6 +169,11 @@ composeCompiler {
 
 dependencies {
     coreLibraryDesugaring(libs.desugaring)
+
+    val discordSdkAar = file("src/main/vendor/discord_social_sdk/lib/release/discord_partner_sdk.aar")
+    if (discordSdkAar.exists()) {
+        implementation(files(discordSdkAar))
+    }
 
     implementation(projects.compose.persist)
     implementation(projects.compose.preferences)
