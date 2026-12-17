@@ -288,14 +288,6 @@ class DiscordGateway(
             buildJsonObject {
                 put("token", token)
                 put("intents", 0)
-                put(
-                    "properties",
-                    buildJsonObject {
-                        put("os", "Android")
-                        put("browser", "Discord Android")
-                        put("device", appId)
-                    },
-                )
                 put("compress", false)
             }
         send(wrapOp(OP_IDENTIFY, d))
