@@ -155,6 +155,36 @@ TWIMUSIC_DISCORD_SDK(nativeSetActivity)(
 }
 
 extern "C" JNIEXPORT void JNICALL
+TWIMUSIC_DISCORD_SDK(nativeConnect)(
+    JNIEnv *env, jclass, jlong applicationId, jstring token) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    auto client = getClient(static_cast<uint64_t>(applicationId));
+    const std::string t = toString(env, token);
+    client->SetStatusChangedCallback(
+        [](discordpp::Client::Status status, discordpp::Client::Error error, int32_t detail) {
+            __android_log_print(ANDROID_LOG_ERROR, kTag, "status=%d error=%d detail=%d",
+                                static_cast<int>(status), static_cast<int>(error), detail);
+        });
+    client->UpdateToken(
+        discordpp::AuthorizationTokenType::Bearer, t,
+        [client](discordpp::ClientResult result) {
+            if (result.Successful()) {
+                __android_log_print(ANDROID_LOG_ERROR, kTag, "token accepted, connecting");
+                client->Connect();
+            } else {
+                __android_log_print(ANDROID_LOG_ERROR, kTag, "token rejected: %s",
+                                    result.Error().c_str());
+            }
+        });
+}
+
+extern "C" JNIEXPORT jint JNICALL
+TWIMUSIC_DISCORD_SDK(nativeStatus)(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    return gClient ? static_cast<jint>(gClient->GetStatus()) : -1;
+}
+
+extern "C" JNIEXPORT void JNICALL
 TWIMUSIC_DISCORD_SDK(nativeClearActivity)(
     JNIEnv *, jclass) {
     std::lock_guard<std::mutex> lock(gMutex);

@@ -177,19 +177,36 @@ object DiscordRpcManager {
                     scope,
                     send = { frame -> DiscordSocialSdkBridge.updatePresenceJson(DISCORD_APP_ID.toLong(), frame) },
                 )
-            ready = true
-            authorized = true
-            _connectionStatus.value = Status.Connected
-            clearLastError()
+            _connectionStatus.value = Status.Authorizing
             sdkCallbackJob?.cancel()
             sdkCallbackJob =
                 scope.launch {
+                    var connectedToken: String? = null
+                    var tick = 0
                     while (isActive) {
                         DiscordSocialSdkBridge.runCallbacks()
+                        if (tick++ % 60 == 0) {
+                            if (accessToken == null) {
+                                runCatching { DiscordTokenStore.retrieve() }.getOrNull()
+                                    ?.takeIf { it.isNotEmpty() }?.let { accessToken = it }
+                            }
+                            val token = accessToken
+                            if (token != null && token != connectedToken) {
+                                connectedToken = token
+                                DiscordSocialSdkBridge.connect(DISCORD_APP_ID.toLong(), token)
+                            }
+                            val up = DiscordSocialSdkBridge.status() == 3
+                            if (up != ready) {
+                                ready = up
+                                authorized = up
+                                presenceSender?.setReady(up)
+                                _connectionStatus.value = if (up) Status.Connected else Status.Authorizing
+                                if (up) clearLastError()
+                            }
+                        }
                         delay(16)
                     }
                 }
-            presenceSender?.setReady(true)
             observeActivity()
             return
         }

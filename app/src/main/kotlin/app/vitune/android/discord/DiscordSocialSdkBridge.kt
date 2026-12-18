@@ -31,7 +31,7 @@ object DiscordSocialSdkBridge {
                 .getMethod("setEngineActivity", android.app.Activity::class.java)
                 .invoke(null, activity)
             hasActivity = true
-        }
+        }.onFailure { android.util.Log.e("TwiMusicDiscordSDK", "setEngineActivity failed", it) }
     }
 
     fun initialize(applicationId: Long): Boolean {
@@ -89,6 +89,15 @@ object DiscordSocialSdkBridge {
         }.getOrDefault(false)
     }
 
+    /** Hands the OAuth bearer token to the SDK client and connects it (the SDK sends presence itself). */
+    fun connect(applicationId: Long, token: String): Boolean {
+        if (!available || !hasActivity) return false
+        return runCatching { nativeConnect(applicationId, token); true }.getOrDefault(false)
+    }
+
+    /** discordpp::Client::Status: 3 = Ready. -1 = no client. */
+    fun status(): Int = if (available) runCatching { nativeStatus() }.getOrDefault(-1) else -1
+
     fun clear() {
         if (available) runCatching { nativeClearActivity() }
     }
@@ -118,6 +127,12 @@ object DiscordSocialSdkBridge {
         startMs: Long,
         endMs: Long,
     )
+
+    @JvmStatic
+    private external fun nativeConnect(applicationId: Long, token: String)
+
+    @JvmStatic
+    private external fun nativeStatus(): Int
 
     @JvmStatic
     private external fun nativeClearActivity()
