@@ -1,22 +1,25 @@
 package app.vitune.android.discord
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-internal var discordSettingsVisible by mutableStateOf(false)
+private val mutableDiscordSettingsVisible = MutableStateFlow(false)
+internal val discordSettingsVisible: StateFlow<Boolean> = mutableDiscordSettingsVisible.asStateFlow()
 
-fun updateDiscordSettingsVisibility(visible: Boolean) {
-    discordSettingsVisible = visible
+internal fun setDiscordSettingsVisible(visible: Boolean) {
+    mutableDiscordSettingsVisible.value = visible
 }
 
 internal data class DiscordPlaybackUpdate(
     val keepConnected: Boolean,
     val songId: String?,
     val activity: DiscordActivity?,
+    val isPlaying: Boolean = false,
+    val isLoading: Boolean = false,
 )
 
 internal suspend fun maintainDiscordPlaybackSession(
@@ -43,3 +46,5 @@ internal suspend fun maintainDiscordPlaybackSession(
         if (connected) withContext(NonCancellable) { disconnect() }
     }
 }
+
+fun updateDiscordSettingsVisibility(visible: Boolean) = setDiscordSettingsVisible(visible)

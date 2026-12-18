@@ -38,6 +38,7 @@ internal class DiscordPresenceController(
 
     fun start() {
         PlaybackNetworkStateStore.init(context)
+        (context.applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(foregroundTracker)
         player.addListener(this)
         scope.launch {
             snapshotFlow {
@@ -57,7 +58,27 @@ internal class DiscordPresenceController(
         scope.launch { DiscordRpcManager.settingsRevision.collect { schedule() } }
     }
 
+    // Metrolist's manager only keeps the "browsing" presence while the app is in the foreground.
+    private val foregroundTracker = object : android.app.Application.ActivityLifecycleCallbacks {
+        private var started = 0
+        override fun onActivityStarted(activity: android.app.Activity) {
+            if (++started == 1) DiscordRpcManager.setForeground(true)
+        }
+        override fun onActivityStopped(activity: android.app.Activity) {
+            if (--started <= 0) {
+                started = 0
+                DiscordRpcManager.setForeground(false)
+            }
+        }
+        override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+        override fun onActivityResumed(activity: android.app.Activity) = Unit
+        override fun onActivityPaused(activity: android.app.Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+        override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+    }
+
     fun release() {
+        (context.applicationContext as? android.app.Application)?.unregisterActivityLifecycleCallbacks(foregroundTracker)
         player.removeListener(this)
         syncJob?.cancel()
         loopJob?.cancel()
@@ -90,7 +111,7 @@ internal class DiscordPresenceController(
         val rpcAllowed = DiscordPreferences.enabled &&
             !(app.vitune.android.preferences.DataPreferences.incognitoMode &&
                 app.vitune.android.preferences.DataPreferences.incognitoDisableRpc)
-        if (!rpcAllowed || !player.shouldBePlaying) {
+        if (!rpcAllowed) {
             loopJob?.cancel()
             DiscordRpcManager.clear()
             return
@@ -140,7 +161,7 @@ internal class DiscordPresenceController(
             }
         }
         // The player may have moved on while the database was queried.
-        if (player.currentMediaItem?.mediaId != item.mediaId || !player.shouldBePlaying) return
+        if (player.currentMediaItem?.mediaId != item.mediaId) return
 
         val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         val timestamps = discordPlaybackTimestamps(
@@ -189,8 +210,9 @@ internal class DiscordPresenceController(
         DiscordRpcManager.setActivity(
             activity = activity,
             songId = item.mediaId,
-            isPlaying = true,
-            status = PresenceStatus.Online
+            isPlaying = player.shouldBePlaying,
+            status = PresenceStatus.Online,
+            isLoading = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         )
     }
 }

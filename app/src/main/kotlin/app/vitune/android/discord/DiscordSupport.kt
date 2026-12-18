@@ -42,6 +42,14 @@ internal object DiscordClock {
 internal enum class PlaybackEventKind { SYNC }
 
 internal object PlaybackEventLog {
+    fun info(kind: PlaybackEventKind, message: String) {
+        Log.i("Discord", "[$kind] $message")
+    }
+
+    fun warn(kind: PlaybackEventKind, message: String) {
+        Log.w("Discord", "[$kind] $message")
+    }
+
     fun error(kind: PlaybackEventKind, tag: String, message: String, error: Throwable? = null) {
         Log.e(tag, "[$kind] $message", error)
     }
