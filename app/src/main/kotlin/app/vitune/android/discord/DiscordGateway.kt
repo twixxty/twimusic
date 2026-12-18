@@ -358,7 +358,7 @@ class DiscordGateway(
                         val data = d as? JsonObject ?: buildJsonObject {}
                         _sessionId = (data["session_id"] as? JsonPrimitive)?.content
                         val resumeUrl = (data["resume_gateway_url"] as? JsonPrimitive)?.contentOrNull
-                        if (resumeUrl != null) gatewayUrl = resumeUrl
+                        if (resumeUrl != null) gatewayUrl = discordResumeGatewayUrl(resumeUrl)
                         _events.emit(GatewayEvent.Ready)
                     }
 
@@ -413,6 +413,12 @@ class DiscordGateway(
             }
 
             is ReconnectAction.Resume, is ReconnectAction.ReIdentify -> {
+                // A failed resume must start over on the initial URL with a new session.
+                if (action is ReconnectAction.ReIdentify) {
+                    _sessionId = null
+                    _currentSeq = 0
+                    gatewayUrl = DEFAULT_GATEWAY_URL
+                }
                 delay(reconnectBackoff.nextDelayMs(rateLimited = code == 4008).milliseconds)
                 if (connectionGeneration.isCurrent(generation) && connectionAllowed()) performReconnect(action)
             }
@@ -480,7 +486,13 @@ class DiscordGateway(
 
     companion object {
         private const val TAG = "DiscordSvc"
-        private const val DEFAULT_GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json"
+        private const val GATEWAY_QUERY = "v=10&encoding=json"
+        private const val DEFAULT_GATEWAY_URL = "wss://gateway.discord.gg/?$GATEWAY_QUERY"
+
+        // Discord sends resume_gateway_url without a query; a resume must keep the version and encoding
+        // (without them Discord answers 4012 "invalid API version", which surfaced as a fatal error).
+        private fun discordResumeGatewayUrl(resumeUrl: String): String =
+            "${resumeUrl.substringBefore('?').trimEnd('/')}/?$GATEWAY_QUERY"
         private const val DEFAULT_HEARTBEAT_MS = 41250L
 
         private const val OP_DISPATCH = 0

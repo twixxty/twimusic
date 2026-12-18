@@ -501,7 +501,13 @@ class CoverHeroState {
         val top = cy + (window.top - (natural.center.y + dy)) / scale
         val h = window.height / scale
         val band = 0.5f
-        val front = canvasProgress.coerceIn(0f, 1f) * (1f + band)
+        val p = canvasProgress.coerceIn(0f, 1f)
+        // The wipe must run ahead of the cover's growing bottom edge: no hard cover line may ever
+        // be visible with empty background under it. It still ends at the bottom of the canvas.
+        val coverW = frame.cover.width
+        val coverFrac = if (coverW > 0f) (frame.cover.height * (window.width / coverW) / window.height).coerceIn(0f, 1f) else 0f
+        val lead = (coverFrac + band) * (p * 2.5f).coerceAtMost(1f)
+        val front = maxOf(p * (1f + band), lead).coerceAtMost(1f + band)
         fun alphaAt(yFrac: Float): Float {
             val t = (yFrac * size.height - top) / h
             return ((front - t) / band).coerceIn(0f, 1f)
