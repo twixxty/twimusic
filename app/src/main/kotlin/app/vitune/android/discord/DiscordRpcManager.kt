@@ -140,6 +140,8 @@ object DiscordRpcManager {
         currentIsPlaying = false
     }
 
+    private var sdkCallbackJob: Job? = null
+
     fun init(httpClient: HttpClient) = init(httpClient, Dispatchers.Default)
 
     internal fun init(
@@ -163,6 +165,37 @@ object DiscordRpcManager {
         refreshBackoff.reset()
         shuttingDown = false
         initialized = true
+
+        // Official Discord Social SDK first (native presence, no gateway and no client spoofing).
+        val sdkReady =
+            runCatching { DISCORD_APP_ID.toLong() }
+                .map { DiscordSocialSdkBridge.initialize(it) }
+                .getOrDefault(false)
+        if (sdkReady) {
+            presenceSender =
+                DiscordPresenceSender(
+                    scope,
+                    send = { frame -> DiscordSocialSdkBridge.updatePresenceJson(DISCORD_APP_ID.toLong(), frame) },
+                )
+            ready = true
+            authorized = true
+            _connectionStatus.value = Status.Connected
+            clearLastError()
+            sdkCallbackJob?.cancel()
+            sdkCallbackJob =
+                scope.launch {
+                    while (isActive) {
+                        DiscordSocialSdkBridge.runCallbacks()
+                        delay(16)
+                    }
+                }
+            presenceSender?.setReady(true)
+            observeActivity()
+            return
+        }
+
+        sdkCallbackJob?.cancel()
+        sdkCallbackJob = null
         _connectionStatus.value = Status.Disconnected
         startEventCollection()
         observeActivity()
