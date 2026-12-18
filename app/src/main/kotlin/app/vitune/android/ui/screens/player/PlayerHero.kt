@@ -315,7 +315,8 @@ class CoverHeroState {
         val miniTarget = if (mini > 0f && canMiniMorph) miniRect() else null
         if (miniTarget != null) {
             // Starts slow and gathers speed: the cover must not race away at the first touch.
-            val ease = mini * mini * mini * (1.6f - 0.6f * mini)
+            val open = 1f - mini // opening: 0 -> 1. Slow at first, fast at the end
+            val ease = 1f - open * open * open * (1.6f - 0.6f * open)
             // Point A is where the cover sits on the open player, point B the miniplayer cover,
             // both fixed spots on the screen: fly between them, then remove the sheet's own
             // downward slide, which this node is carried along by.
@@ -373,7 +374,8 @@ class CoverHeroState {
         val mini = miniProgress()
         val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) miniRect() else null
         if (miniTarget != null) {
-            val ease = mini * mini * mini * (1.6f - 0.6f * mini)
+            val open = 1f - mini // opening: 0 -> 1. Slow at first, fast at the end
+            val ease = 1f - open * open * open * (1.6f - 0.6f * open)
             window = lerp(window, miniTarget, ease).translate(0f, -miniShift())
             radius = lerp(radius, miniRadius(), ease)
         }
