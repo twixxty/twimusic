@@ -1276,7 +1276,7 @@ fun Player(
         )
         // On a light theme the translucent "white" controls would be white-on-pale: use dark ink with
         // a dark translucent tint instead (same idea as the lyrics). Dark themes are unchanged.
-        val lightControlsBackdrop = appearance.colorPalette.background0.luminance() > 0.5f
+        val lightControlsBackdrop = appearance.colorPalette.background0.luminance() > 0.5f && !isCanvasActive
         val controlsInk = if (lightControlsBackdrop) Color(0xFF1A1A1E) else Color.White
         val controlsInkSecondary = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.84f)
         val controlsInkDisabled = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.40f) else Color.White.copy(alpha = 0.50f)

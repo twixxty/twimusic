@@ -86,7 +86,7 @@ fun Thumbnail(
     likedAt: Long?,
     setLikedAt: (Long?) -> Unit,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.FillWidth,
+    contentScale: ContentScale = ContentScale.Crop,
     shouldShowSynchronizedLyrics: Boolean = PlayerPreferences.isShowingSynchronizedLyrics,
     setShouldShowSynchronizedLyrics: (Boolean) -> Unit = {
         PlayerPreferences.isShowingSynchronizedLyrics = it
