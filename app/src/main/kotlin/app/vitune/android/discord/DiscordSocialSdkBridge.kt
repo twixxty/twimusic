@@ -16,8 +16,26 @@ object DiscordSocialSdkBridge {
 
     val isAvailable: Boolean get() = available
 
+    @Volatile
+    var hasActivity: Boolean = false
+        private set
+
+    /**
+     * The SDK's Java layer needs an Activity as its Android context (DiscordSocialSdkInit); without
+     * it the first RPC connect crashes with a NullPointerException in resolveServiceIntent.
+     */
+    fun attachActivity(activity: android.app.Activity) {
+        if (!available) return
+        runCatching {
+            Class.forName("com.discord.socialsdk.DiscordSocialSdkInit")
+                .getMethod("setEngineActivity", android.app.Activity::class.java)
+                .invoke(null, activity)
+            hasActivity = true
+        }
+    }
+
     fun initialize(applicationId: Long): Boolean {
-        if (!available) return false
+        if (!available || !hasActivity) return false
         return runCatching {
             nativeInitialize(applicationId)
             true

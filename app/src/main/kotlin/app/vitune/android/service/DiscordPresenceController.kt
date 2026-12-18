@@ -12,6 +12,7 @@ import app.vitune.android.discord.DiscordActivityBuilder
 import app.vitune.android.discord.DiscordDefaults
 import app.vitune.android.discord.DiscordHttp
 import app.vitune.android.discord.DiscordRpcManager
+import app.vitune.android.discord.DiscordSocialSdkBridge
 import app.vitune.android.discord.PlaybackNetworkStateStore
 import app.vitune.android.discord.PresenceStatus
 import app.vitune.android.discord.discordPlaybackTimestamps
@@ -47,8 +48,7 @@ internal class DiscordPresenceController(
                         app.vitune.android.preferences.DataPreferences.incognitoDisableRpc)
             }.collect { enabled ->
                 if (enabled) {
-                    DiscordRpcManager.init(DiscordHttp.client)
-                    schedule()
+                    tryInit()
                 } else {
                     loopJob?.cancel()
                     DiscordRpcManager.clear()
@@ -70,11 +70,21 @@ internal class DiscordPresenceController(
                 DiscordRpcManager.setForeground(false)
             }
         }
-        override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+        override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
+            DiscordSocialSdkBridge.attachActivity(activity)
+            if (DiscordPreferences.enabled) tryInit()
+        }
         override fun onActivityResumed(activity: android.app.Activity) = Unit
         override fun onActivityPaused(activity: android.app.Activity) = Unit
         override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
         override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+    }
+
+    private fun tryInit() {
+        // The Social SDK needs an Activity context first; init again once an Activity exists.
+        if (DiscordSocialSdkBridge.isAvailable && !DiscordSocialSdkBridge.hasActivity) return
+        DiscordRpcManager.init(DiscordHttp.client)
+        schedule()
     }
 
     fun release() {
