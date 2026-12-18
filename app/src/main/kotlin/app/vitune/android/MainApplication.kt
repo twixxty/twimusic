@@ -108,6 +108,7 @@ import app.vitune.android.ui.screens.player.Thumbnail
 import app.vitune.android.ui.screens.playlistRoute
 import app.vitune.android.ui.screens.searchResultRoute
 import app.vitune.android.ui.screens.settingsRoute
+import app.vitune.android.ui.screens.settings.DiscordLoginFlow
 import app.vitune.android.utils.DisposableListener
 import app.vitune.android.utils.KeyedCrossfade
 import app.vitune.android.utils.LocalMonetCompat
@@ -593,6 +594,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
 
     @Suppress("CyclomaticComplexMethod")
     private fun handleIntent(intent: Intent) = lifecycleScope.launch(Dispatchers.IO) {
+        if (DiscordLoginFlow.handleCallback(intent)) return@launch
         val extras = intent.extras?.activityIntentBundle
 
         when (intent.action) {

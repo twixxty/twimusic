@@ -95,6 +95,7 @@ object DatabaseDependency {
             From30To32Migration(),
             From31To32Migration()
         )
+        .fallbackToDestructiveMigrationOnDowngrade()
         .addCallback(object : RoomDatabase.Callback() {
             override fun onOpen(db: SupportSQLiteDatabase) {
                 super.onOpen(db)
