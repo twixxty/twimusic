@@ -36,6 +36,19 @@ jobs:
             printf '%s' "$S_RELEASE_KEYSTORE" | base64 --decode > signing/release.keystore
           fi
 
+      - name: Restore Discord Social SDK
+        env:
+          DISCORD_SDK_PASSPHRASE: ${{ secrets.DISCORD_SDK_PASSPHRASE }}
+        run: |
+          if [ -z "$DISCORD_SDK_PASSPHRASE" ]; then
+            echo "DISCORD_SDK_PASSPHRASE not set, building without the Discord Social SDK"
+            exit 0
+          fi
+          mkdir -p app/src/main/vendor/discord_social_sdk
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -pass env:DISCORD_SDK_PASSPHRASE -in sdk.tar.enc \
+            | tar x -C app/src/main/vendor/discord_social_sdk
+
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
