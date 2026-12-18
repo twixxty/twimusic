@@ -131,6 +131,14 @@ fun BottomSheetMenu(
         }
     }
 
+    // Safety net for a menu left half-way (interrupted animation): settle to what the state says.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(400L)
+            bottomSheetState.enforce(state.isDisplayed)
+        }
+    }
+
     LaunchedEffect(state.isDisplayed, bottomSheetState.dismissed) {
         if (state.isDisplayed && !bottomSheetState.dismissed) {
             delay(60L)

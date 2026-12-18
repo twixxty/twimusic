@@ -297,6 +297,19 @@ internal constructor(
     private var settlingTo: Dp? = null
     private var settlingSince = 0L
 
+    /**
+     * For sheets whose open/closed state is owned by someone else (the menu): when nothing is
+     * moving the sheet, push it to the anchor that owner wants. The generic watchdog only picks the
+     * nearest anchor, which re-opened a half-closed menu that was meant to be gone.
+     */
+    fun enforce(expandedWanted: Boolean) {
+        if (isUserDragging || animatable.isRunning || bounce.isRunning) return
+        val target = if (expandedWanted) expandedBound else dismissedBound
+        if (animatable.value == target) return
+        settlingTo = null
+        deferAnimateTo(target)
+    }
+
     /** `true` while a finger is on the sheet (set by [sheetDragModifier]). */
     @Volatile
     internal var isUserDragging = false
