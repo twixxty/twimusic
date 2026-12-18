@@ -183,6 +183,7 @@ object DiscordRpcManager {
                 scope.launch {
                     var connectedToken: String? = null
                     var tick = 0
+                    var waited = 0
                     while (isActive) {
                         DiscordSocialSdkBridge.runCallbacks()
                         if (tick++ % 60 == 0) {
@@ -196,6 +197,14 @@ object DiscordRpcManager {
                                 DiscordSocialSdkBridge.connect(DISCORD_APP_ID.toLong(), token)
                             }
                             val up = DiscordSocialSdkBridge.status() == 3
+                            if (!up && ++waited >= 15) {
+                                // SDK never became ready (not signed in with it, no Discord app, rejected
+                                // token): use the OAuth gateway path like Metrolist does.
+                                android.util.Log.e("TwiMusicDiscord", "Social SDK not ready, using OAuth gateway")
+                                DiscordSocialSdkBridge.clear()
+                                scope.launch { startGatewayPath() }
+                                return@launch
+                            }
                             if (up != ready) {
                                 ready = up
                                 authorized = up
@@ -211,6 +220,11 @@ object DiscordRpcManager {
             return
         }
 
+        startGatewayPath()
+    }
+
+    /** Metrolist's OAuth gateway path; also the fallback when the Social SDK never reaches Ready. */
+    private fun startGatewayPath() {
         sdkCallbackJob?.cancel()
         sdkCallbackJob = null
         _connectionStatus.value = Status.Disconnected
