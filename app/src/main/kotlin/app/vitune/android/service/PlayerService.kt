@@ -430,7 +430,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 )
                 .setUsePlatformDiagnostics(false)
                 .build()
-            lp.audioSessionId = player.audioSessionId // equalizer / bass boost keep working
+            // Own audio session: sharing the main player's one made bass boost and the two
+            // AudioTracks fight (quiet / doubled loops). Bass boost is mirrored below instead.
             lp.repeatMode = Player.REPEAT_MODE_ONE
             lp.playbackParameters = player.playbackParameters
             lp.addListener(loopAudioListener)
@@ -441,12 +442,39 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             lp.playWhenReady = player.playWhenReady
             loopAudioPlayer = lp
             player.volume = 0f
+            updateLoopBassBoost()
+            reverb?.id?.let { lp.setAuxEffectInfo(AuxEffectInfo(it, 1f)) }
         }.onFailure { stopLoopAudioPlayer() }
+    }
+
+    private var loopBassBoost: BassBoost? = null
+
+    private fun updateLoopBassBoost() {
+        val lp = loopAudioPlayer
+        if (lp == null || !PlayerPreferences.bassBoost) {
+            runCatching { loopBassBoost?.release() }
+            loopBassBoost = null
+            return
+        }
+        runCatching {
+            if (loopBassBoost == null) loopBassBoost = BassBoost(1, lp.audioSessionId)
+            loopBassBoost?.let { effect ->
+                effect.enabled = true
+                if (effect.strengthSupported) {
+                    effect.setStrength(PlayerPreferences.bassBoostLevel.coerceIn(0, 1000).toShort())
+                }
+            }
+        }.onFailure {
+            runCatching { loopBassBoost?.release() }
+            loopBassBoost = null
+        }
     }
 
     private fun stopLoopAudioPlayer() {
         val lp = loopAudioPlayer ?: return
         loopAudioPlayer = null
+        runCatching { loopBassBoost?.release() }
+        loopBassBoost = null
         runCatching { lp.removeListener(loopAudioListener); lp.release() }
         player.volume = loopMainVolume
     }
@@ -1625,6 +1653,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeBassBoost() {
+        updateLoopBassBoost()
         if (!PlayerPreferences.bassBoost) {
             runCatching {
                 bassBoost?.enabled = false
@@ -1656,6 +1685,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             runCatching {
                 reverb?.enabled = false
                 player.clearAuxEffectInfo()
+                loopAudioPlayer?.clearAuxEffectInfo()
                 reverb?.release()
             }
             reverb = null
@@ -1663,10 +1693,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
 
         runCatching {
-            if (reverb == null) reverb = PresetReverb(1, player.audioSessionId)
+            // An auxiliary (send) effect lives on the global mix, session 0. Attaching it to the
+            // player's own session made it an insert effect as well, which muted the audio.
+            if (reverb == null) reverb = PresetReverb(1, 0)
             reverb?.preset = PlayerPreferences.reverb.preset
             reverb?.enabled = true
-            reverb?.id?.let { player.setAuxEffectInfo(AuxEffectInfo(it, 1f)) }
+            reverb?.id?.let {
+                player.setAuxEffectInfo(AuxEffectInfo(it, 1f))
+                loopAudioPlayer?.setAuxEffectInfo(AuxEffectInfo(it, 1f))
+            }
         }
     }
 
