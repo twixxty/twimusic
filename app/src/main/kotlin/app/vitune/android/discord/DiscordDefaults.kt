@@ -22,11 +22,11 @@ object DiscordDefaults {
     const val DISCORD_OAUTH_TOKEN = "https://discord.com/api/v10/oauth2/token"
     /** Application ID shown in Discord Rich Presence (TwiMusic bot). */
     const val DEFAULT_APP_ID = "1573339712846831666"
-    /** OAuth client ID — uses Metrolist's Social SDK app which supports secret-less PKCE. */
-    const val OAUTH_CLIENT_ID = "1447278780795064401"
+    /** OAuth client ID: TwiMusic's own application (same ID as the presence application). */
+    const val OAUTH_CLIENT_ID = DEFAULT_APP_ID
 
-    const val DEFAULT_REDIRECT_URI = "metrolist-auth://discord/callback"
-    const val OAUTH_REDIRECT_URI = "metrolist-auth://discord/callback"
+    const val DEFAULT_REDIRECT_URI = "twimusic-auth://discord/callback"
+    const val OAUTH_REDIRECT_URI = "twimusic-auth://discord/callback"
     const val CUSTOM_REDIRECT_URI = "twimusic-auth://discord/callback"
 
     const val DISCORD_SCOPES = "openid sdk.social_layer_presence"

@@ -397,6 +397,10 @@ class CoverHeroState {
     }
 
     /** Graphics layer block for the static cover (the Thumbnail). */
+    fun isZoomMorphing(lyricsProgress: Float, canvasProgress: Float): Boolean =
+        morphEnabled && !canvasIsSeparateVideo && lyricsProgress <= 0.001f && miniProgress() <= 0.001f &&
+            canvasProgress > 0.002f && canvasProgress < 0.998f
+
     fun applyCoverLayer(
         scope: GraphicsLayerScope,
         lyricsProgress: Float,
@@ -484,17 +488,17 @@ class CoverHeroState {
         canvasProgress: Float,
         forCover: Boolean
     ): Brush? {
-        if (forCover || !morphEnabled || canvasIsSeparateVideo) return null
+        if (!morphEnabled || canvasIsSeparateVideo) return null
         if (canvasProgress <= 0.002f || canvasProgress >= 0.998f) return null
         if (lyricsProgress > 0.001f || miniProgress() > 0.001f) return null
         if (size.width <= 0f || size.height <= 0f) return null
         val frame = frameOf(lyricsProgress, canvasProgress, 0f, 0f, true) ?: return null
         if (!frame.zoom) return null
-        val natural = frame.canvas ?: return null
+        val natural = (if (forCover) frame.cover else frame.canvas) ?: return null
         if (natural.width <= 0f || natural.height <= 0f) return null
         val window = frame.window
         if (window.height <= 0f) return null
-        val (scale, dy) = zoomScaleDy(window, natural, false)
+        val (scale, dy) = zoomScaleDy(window, natural, forCover)
         if (scale <= 0f) return null
         val cy = size.height / 2f
         // Window in layer-local coordinates.
@@ -504,13 +508,12 @@ class CoverHeroState {
         val p = canvasProgress.coerceIn(0f, 1f)
         // The wipe must run ahead of the cover's growing bottom edge: no hard cover line may ever
         // be visible with empty background under it. It still ends at the bottom of the canvas.
-        val coverW = frame.cover.width
-        val coverFrac = if (coverW > 0f) (frame.cover.height * (window.width / coverW) / window.height).coerceIn(0f, 1f) else 0f
-        val lead = (coverFrac + band) * (p * 2.5f).coerceAtMost(1f)
-        val front = maxOf(p * (1f + band), lead).coerceAtMost(1f + band)
+        val front = p * (1f + band)
         fun alphaAt(yFrac: Float): Float {
             val t = (yFrac * size.height - top) / h
-            return ((front - t) / band).coerceIn(0f, 1f)
+            val reveal = ((front - t) / band).coerceIn(0f, 1f)
+            // The cover dissolves under the very same wipe that reveals the canvas: a true morph.
+            return if (forCover) 1f - reveal else reveal
         }
         val s1 = ((top + (front - band) * h) / size.height).coerceIn(0f, 1f)
         val s2 = ((top + front * h) / size.height).coerceIn(s1, 1f)
