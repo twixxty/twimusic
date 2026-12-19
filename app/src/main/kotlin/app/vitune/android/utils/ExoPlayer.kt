@@ -57,6 +57,14 @@ class CatchingDataSourceFactory(
             parent.open(dataSpec)
         }.getOrElse { ex ->
             ex.printStackTrace()
+            // Plain-text causes survive R8 renaming; this is what tells a 403 from a timeout.
+            Log.e(
+                "TwiStream",
+                "open failed pos=${dataSpec.position} len=${dataSpec.length}: " +
+                    generateSequence(ex) { it.cause }.take(6).joinToString(" <- ") {
+                        "${it.javaClass.simpleName}(${it.message})"
+                    }
+            )
 
             if (ex is PlaybackException) throw ex
             else throw PlaybackException(

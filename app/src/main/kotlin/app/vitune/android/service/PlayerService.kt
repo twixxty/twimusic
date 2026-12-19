@@ -2043,6 +2043,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             ?.let { ServiceNotifications.default.startForeground(this, it) }
     }
 
+    // One resolved-URL cache for the main, crossfade and loop players: they used to resolve the same
+    // song separately, so the player taking over after a crossfade asked for a fresh stream mid-song.
+    private val sharedUriCache = UriCache<String, Long?>()
+
     private fun createMediaSourceFactory(readOnlyCache: Boolean = false) = DefaultMediaSourceFactory(
         /* dataSourceFactory = */
         createYouTubeDataSourceResolverFactory(
@@ -2053,6 +2057,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             },
             context = applicationContext,
             cache = cache,
+            uriCache = sharedUriCache,
             readOnlyCache = readOnlyCache
         ),
         /* extractorsFactory = */
