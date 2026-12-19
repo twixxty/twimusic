@@ -2243,7 +2243,10 @@ fun Player(
         ) {
             SliderDialogBody(
                 provideState = { remember(speed) { mutableFloatStateOf(speed) } },
-                onSlideComplete = { speed = it },
+                onSlideComplete = {
+                    speed = it
+                    if (PlayerPreferences.linkSpeedPitch) pitch = it
+                },
                 min = 0f,
                 max = 2f,
                 toDisplay = {
@@ -2255,7 +2258,10 @@ fun Player(
             )
             SliderDialogBody(
                 provideState = { remember(pitch) { mutableFloatStateOf(pitch) } },
-                onSlideComplete = { pitch = it },
+                onSlideComplete = {
+                    pitch = it
+                    if (PlayerPreferences.linkSpeedPitch) speed = it
+                },
                 min = 0f,
                 max = 2f,
                 toDisplay = {
@@ -2265,6 +2271,20 @@ fun Player(
                 steps = 39,
                 label = stringResource(R.string.playback_pitch)
             )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                var linked by remember { mutableStateOf(PlayerPreferences.linkSpeedPitch) }
+                SecondaryTextButton(
+                    text = if (linked) "Speed + pitch linked (tap to unlink)" else "Link speed and pitch",
+                    onClick = {
+                        linked = !linked
+                        PlayerPreferences.linkSpeedPitch = linked
+                        if (linked) pitch = speed
+                    }
+                )
+            }
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center
