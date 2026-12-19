@@ -1078,9 +1078,10 @@ fun Player(
             // cached progress, so after the app slept the cover can't think it's mid-flight while
             // the player is actually fully open.
             hero.miniProgress = if (!coverFlies) ({ 0f }) else ({
-                val range = (layoutState.collapsedBound - layoutState.expandedBound).value
+                // expandedBound is the tall (open) height, collapsedBound the short (bar) one.
+                val range = (layoutState.expandedBound - layoutState.collapsedBound).value
                 if (range <= 0.5f) 0f
-                else ((layoutState.value - layoutState.expandedBound).value / range).coerceIn(0f, 1f)
+                else ((layoutState.expandedBound - layoutState.value).value / range).coerceIn(0f, 1f)
             })
             hero.miniRect = if (!coverFlies) ({ null }) else ({
                 val room = (
@@ -1414,7 +1415,9 @@ fun Player(
             else -> 12.dp
         }
         // Square corners once the player is fully open; device corners again as soon as it moves.
-        val sheetFullyOpen by remember { derivedStateOf { layoutState.expanded || layoutState.progress >= 0.99f } }
+        // Only once it has actually stopped on the top (not merely close to it), so it reaches the
+        // device corner radius at the end of the travel and then turns square.
+        val sheetFullyOpen by remember { derivedStateOf { layoutState.expanded } }
         val effectivePlayerShape = RoundedCornerShape(
             topStart = resolvedPlayerCornerRadius,
             topEnd = resolvedPlayerCornerRadius
