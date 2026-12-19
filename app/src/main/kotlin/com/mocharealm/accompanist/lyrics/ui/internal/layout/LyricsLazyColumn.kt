@@ -185,8 +185,11 @@ fun LyricsLazyColumn(
                     val bottom = contentPadding.calculateBottomPadding().roundToPx()
                     val spacing = itemSpacing.roundToPx()
                     val buffer =
-                        beyondBounds.roundToPx() +
-                            if (scrollChain != null && state.chain.active) height else 0
+                        if (scrollChain != null && state.chain.active) {
+                            beyondBounds.roundToPx() + (height * 1.7f).roundToInt()
+                        } else {
+                            maxOf(beyondBounds.roundToPx(), 500)
+                        }
                     val childWidth = (width - left - right).coerceAtLeast(0)
                     Snapshot.withoutReadObservation {
                         state.configure(items, indices, childWidth, spacing, top, bottom, height)

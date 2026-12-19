@@ -40,6 +40,31 @@ private const val WORKING_SIGMA_PX = 2.5f
 private const val MAX_DOWNSCALE = 6
 
 /**
+ * Throttles expensive CPU blur rebuilds during active spring/scroll motion to at most once
+ * every `clamp(lastFrameDeltaNanos * 0.75, 1ms, 15ms)`.
+ */
+internal class LyricsBlurThrottle {
+    private var lastRebuildNanos: Long = 0L
+
+    fun shouldRebuild(frameTimeNanos: Long, lastFrameDeltaNanos: Long, isScrolling: Boolean): Boolean {
+        if (!isScrolling || frameTimeNanos <= 0L || lastRebuildNanos == 0L) {
+            lastRebuildNanos = frameTimeNanos
+            return true
+        }
+        val cooldownNanos = (lastFrameDeltaNanos * 0.75f).toLong().coerceIn(1_000_000L, 15_000_000L)
+        if (frameTimeNanos - lastRebuildNanos < cooldownNanos) {
+            return false
+        }
+        lastRebuildNanos = frameTimeNanos
+        return true
+    }
+
+    fun reset() {
+        lastRebuildNanos = 0L
+    }
+}
+
+/**
  * Returns the [width]x[height] region of the software [atlas] at ([left], [top]) shrunk and blurred
  * by [sigma] source pixels, or null if it cannot be produced. Callers draw it stretched back over
  * the region.

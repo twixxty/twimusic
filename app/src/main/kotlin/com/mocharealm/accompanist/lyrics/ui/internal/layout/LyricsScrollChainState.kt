@@ -17,6 +17,9 @@ internal class LyricsScrollChainState {
     private var offsets by mutableStateOf(emptyArray<MutableFloatState>())
     private var stiffness = FloatArray(0)
     private var damping = FloatArray(0)
+    private var staggerDelays = FloatArray(0)
+    private var settled = BooleanArray(0)
+    private var elapsed = 0f
     private var first = 0
     private var end = 0
     private var base = 0.0
@@ -37,6 +40,9 @@ internal class LyricsScrollChainState {
         offsets = Array(count) { mutableFloatStateOf(0f) }
         stiffness = FloatArray(count + 1)
         damping = FloatArray(count + 1)
+        staggerDelays = FloatArray(count)
+        settled = BooleanArray(count) { true }
+        elapsed = 0f
         if (config != null)
             for (distance in stiffness.indices) {
                 val response =
@@ -155,9 +161,12 @@ internal class LyricsScrollChainState {
 
     fun reset(position: Double) {
         base = position
+        elapsed = 0f
         for (i in first until end) {
             positions[i] = base
             velocities[i] = 0f
+            staggerDelays[i] = 0f
+            settled[i] = true
             offsets[i].floatValue = 0f
         }
         active = false
@@ -176,6 +185,9 @@ internal class LyricsScrollChainState {
         val delta = position - base
         if (delta == 0.0) return
         base = position
+        elapsed = 0f
+        var stagger = 0f
+        var delayStep = 0.05f
         var moving = false
         for (i in first until end) {
             // The focus and preceding items ride the configured scroll exactly. Preserve any
@@ -184,7 +196,14 @@ internal class LyricsScrollChainState {
             val offset = (base - positions[i]).toFloat().coerceIn(-limit, limit)
             positions[i] = base - offset
             offsets[i].floatValue = offset
-            if (abs(offset) > 0.08f || abs(velocities[i]) > 0.08f) moving = true
+            staggerDelays[i] = stagger
+            if (i >= focus) {
+                stagger += delayStep
+                delayStep /= 1.05f
+            }
+            val isMoving = abs(offset) > 0.5f || abs(velocities[i]) > 4.0f
+            settled[i] = !isMoving
+            if (isMoving) moving = true
         }
         active = moving
         traceState(LyricsSpringTraceEvent.FOLLOW_SCROLL, eventValue = position, eventValue2 = delta)
@@ -193,12 +212,15 @@ internal class LyricsScrollChainState {
     fun advance(seconds: Float) {
         val config = settings ?: return
         if (!active || seconds <= 0f) return
-        val dt = seconds.coerceAtMost(0.05f)
+        val dt = seconds.coerceIn(0.001f, 0.05f)
+        elapsed += dt
         val steps = ceil(dt / (1f / 240f)).toInt().coerceAtLeast(1)
         val step = dt / steps
         repeat(steps) {
             // Reverse traversal reads the previous substep's neighbour without a scratch array.
             for (i in end - 1 downTo first) {
+                if (settled[i]) continue
+                if (elapsed < staggerDelays[i]) continue
                 val distance = (i - focus).coerceAtLeast(0).coerceAtMost(stiffness.lastIndex)
                 val neighbour =
                     if (i > focus && i > first) positions[i - 1] - base else 0.0
@@ -217,8 +239,25 @@ internal class LyricsScrollChainState {
         }
         var moving = false
         for (i in first until end) {
-            if (abs(positions[i] - base) > 0.08 || abs(velocities[i]) > 0.08f) moving = true
-            offsets[i].floatValue = (base - positions[i]).toFloat()
+            if (settled[i]) {
+                offsets[i].floatValue = 0f
+                continue
+            }
+            if (elapsed < staggerDelays[i]) {
+                offsets[i].floatValue = (base - positions[i]).toFloat()
+                moving = true
+                continue
+            }
+            val offset = (base - positions[i]).toFloat()
+            if (abs(offset) <= 0.5f && abs(velocities[i]) <= 4.0f) {
+                positions[i] = base
+                velocities[i] = 0f
+                settled[i] = true
+                offsets[i].floatValue = 0f
+            } else {
+                offsets[i].floatValue = offset
+                moving = true
+            }
         }
         if (!moving) reset(base)
         traceState(
