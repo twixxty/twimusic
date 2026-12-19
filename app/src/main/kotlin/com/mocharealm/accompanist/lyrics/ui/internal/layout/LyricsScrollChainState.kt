@@ -215,9 +215,11 @@ internal class LyricsScrollChainState {
         val delta = position - base
         if (delta == 0.0) return
         base = position
-        elapsed = 0f
+        // A new target while lines are still moving must not restart their motion: keep the clock
+        // and let moving lines continue immediately; only lines that were at rest wait their turn.
+        if (!active) elapsed = 0f
         var stagger = 0f
-        var delayStep = 0.05f
+        var delayStep = 0.014f
         var moving = false
         for (i in first until end) {
             // The focus and preceding items ride the configured scroll exactly. Preserve any
@@ -228,7 +230,8 @@ internal class LyricsScrollChainState {
             startPositions[i] = positions[i]
             startVelocities[i] = velocities[i]
             offsets[i].floatValue = offset
-            staggerDelays[i] = stagger.coerceAtMost(0.22f)
+            staggerDelays[i] =
+                if (!settled[i]) elapsed else elapsed + stagger.coerceAtMost(0.07f)
             if (i >= focus) {
                 stagger += delayStep
                 delayStep /= 1.05f
