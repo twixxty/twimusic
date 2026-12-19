@@ -1400,21 +1400,28 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     settleElapsed += 8L
                 }
                 if (isActive && player.playWhenReady && player.playbackState == Player.STATE_READY) {
-                    val drift = cfPlayer.currentPosition - player.currentPosition
-                    if (drift in 35L..1_500L) {
-                        val targetCatchUp = (cfPlayer.currentPosition + 24L).coerceAtLeast(0L)
-                        player.seekTo(targetCatchUp)
+                    // Line the (still muted) main player up with the incoming one. A seek takes time,
+                    // and the audible player keeps running meanwhile, so seek *ahead* by the measured
+                    // seek latency, then re-check. A single blind catch-up seek left the main player
+                    // behind, which was the little repeated bit after the switch.
+                    var lead = 120L
+                    for (attempt in 0 until 4) {
+                        val drift = cfPlayer.currentPosition - player.currentPosition // >0: main is behind
+                        if (kotlin.math.abs(drift) <= 25L) break
+                        lead = (lead + drift).coerceIn(0L, 1_500L)
+                        player.seekTo((cfPlayer.currentPosition + lead).coerceAtLeast(0L))
                         delay(16L)
-                        var catchUpElapsed = 16L
+                        var settle = 16L
                         while (
                             isActive &&
                             player.playWhenReady &&
                             player.playbackState != Player.STATE_READY &&
-                            catchUpElapsed < 140L
+                            settle < 600L
                         ) {
                             delay(8L)
-                            catchUpElapsed += 8L
+                            settle += 8L
                         }
+                        if (!isActive || !player.playWhenReady) break
                     }
                     // Smooth 48ms equal-power micro-crossfade instead of a hard cut
                     for (step in 1..3) {
