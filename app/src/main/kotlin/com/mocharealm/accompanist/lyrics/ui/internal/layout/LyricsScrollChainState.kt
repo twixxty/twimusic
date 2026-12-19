@@ -4,18 +4,9 @@ import androidx.compose.runtime.*
 import com.mocharealm.accompanist.lyrics.ui.composable.list.LyricsScrollChain
 import com.mocharealm.accompanist.lyrics.ui.diagnostics.LyricsSpringTrace
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.exp
+import kotlin.math.ceil
 import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlin.time.TimeSource
-
-/** Exact analytical underdamped spring constants for staggered line scrolling. */
-private const val SPRING_OMEGA = 10.0f
-private const val SPRING_ZETA = 0.6f
-private const val SPRING_DECAY = -SPRING_ZETA * SPRING_OMEGA
-private val SPRING_OMEGA_D = sqrt(1.0f - SPRING_ZETA * SPRING_ZETA) * SPRING_OMEGA
 
 /** Physics storage survives lazy item recycling. Only the retained viewport range is advanced. */
 internal class LyricsScrollChainState {
@@ -23,14 +14,9 @@ internal class LyricsScrollChainState {
     private var layoutTops = DoubleArray(0)
     private var positions = DoubleArray(0)
     private var velocities = FloatArray(0)
-    private var startPositions = DoubleArray(0)
-    private var startVelocities = FloatArray(0)
     private var offsets by mutableStateOf(emptyArray<MutableFloatState>())
     private var stiffness = FloatArray(0)
     private var damping = FloatArray(0)
-    private var staggerDelays = FloatArray(0)
-    private var settled = BooleanArray(0)
-    private var elapsed = 0f
     private var first = 0
     private var end = 0
     private var base = 0.0
@@ -48,14 +34,9 @@ internal class LyricsScrollChainState {
         layoutTops = DoubleArray(count) { Double.NaN }
         positions = DoubleArray(count) { position }
         velocities = FloatArray(count)
-        startPositions = DoubleArray(count) { position }
-        startVelocities = FloatArray(count)
         offsets = Array(count) { mutableFloatStateOf(0f) }
         stiffness = FloatArray(count + 1)
         damping = FloatArray(count + 1)
-        staggerDelays = FloatArray(count)
-        settled = BooleanArray(count) { true }
-        elapsed = 0f
         if (config != null)
             for (distance in stiffness.indices) {
                 val response =
@@ -79,12 +60,8 @@ internal class LyricsScrollChainState {
         if (first == from && end == until) return
         for (i in from until until) if (i < first || i >= end) {
             positions[i] = base
-            startPositions[i] = base
             layoutTops[i] = Double.NaN
             velocities[i] = 0f
-            startVelocities[i] = 0f
-            staggerDelays[i] = 0f
-            settled[i] = true
             offsets[i].floatValue = 0f
         }
         first = from
@@ -123,8 +100,6 @@ internal class LyricsScrollChainState {
         }
         if (delta == 0.0) return
         positions[index] += delta
-        startPositions[index] += delta
-        settled[index] = false
         offsets[index].floatValue = (base - positions[index]).toFloat()
         active = true
         traceState(
@@ -141,7 +116,6 @@ internal class LyricsScrollChainState {
         if (delta == 0.0) return
         for (index in maxOf(first, afterIndex + 1) until end) {
             positions[index] += delta
-            startPositions[index] += delta
             if (layoutTops[index].isFinite()) layoutTops[index] += delta
             offsets[index].floatValue = (base - positions[index]).toFloat()
         }
@@ -151,10 +125,7 @@ internal class LyricsScrollChainState {
     fun rebase(position: Double) {
         val delta = position - base
         if (delta == 0.0) return
-        for (i in first until end) {
-            positions[i] += delta
-            startPositions[i] += delta
-        }
+        for (i in first until end) positions[i] += delta
         base = position
         traceState(LyricsSpringTraceEvent.REBASE, eventValue = position, eventValue2 = delta)
     }
@@ -169,12 +140,7 @@ internal class LyricsScrollChainState {
                     // A trailing row's velocity is absolute; a riding row's is relative to
                     // the scroll. Change that basis without changing its screen velocity.
                     velocities[i] += if (rodeScroll) scrollVelocity else -scrollVelocity
-                    if (abs(velocities[i]) > 0.08f) {
-                        startPositions[i] = positions[i]
-                        startVelocities[i] = velocities[i]
-                        settled[i] = false
-                        active = true
-                    }
+                    if (abs(velocities[i]) > 0.08f) active = true
                 }
             }
         }
@@ -189,14 +155,9 @@ internal class LyricsScrollChainState {
 
     fun reset(position: Double) {
         base = position
-        elapsed = 0f
         for (i in first until end) {
             positions[i] = base
-            startPositions[i] = base
             velocities[i] = 0f
-            startVelocities[i] = 0f
-            staggerDelays[i] = 0f
-            settled[i] = true
             offsets[i].floatValue = 0f
         }
         active = false
@@ -215,11 +176,6 @@ internal class LyricsScrollChainState {
         val delta = position - base
         if (delta == 0.0) return
         base = position
-        // A new target while lines are still moving must not restart their motion: keep the clock
-        // and let moving lines continue immediately; only lines that were at rest wait their turn.
-        if (!active) elapsed = 0f
-        var stagger = 0f
-        var delayStep = 0.014f
         var moving = false
         for (i in first until end) {
             // The focus and preceding items ride the configured scroll exactly. Preserve any
@@ -227,71 +183,49 @@ internal class LyricsScrollChainState {
             if (i <= focus) positions[i] += delta
             val offset = (base - positions[i]).toFloat().coerceIn(-limit, limit)
             positions[i] = base - offset
-            startPositions[i] = positions[i]
-            startVelocities[i] = velocities[i]
             offsets[i].floatValue = offset
-            staggerDelays[i] =
-                if (!settled[i]) elapsed else elapsed + stagger.coerceAtMost(0.07f)
-            if (i >= focus) {
-                stagger += delayStep
-                delayStep /= 1.05f
-            }
-            val isMoving = abs(offset) > 0.5f || abs(velocities[i]) > 4.0f
-            settled[i] = !isMoving
-            if (isMoving) moving = true
+            if (abs(offset) > 0.08f || abs(velocities[i]) > 0.08f) moving = true
         }
         active = moving
         traceState(LyricsSpringTraceEvent.FOLLOW_SCROLL, eventValue = position, eventValue2 = delta)
     }
 
     fun advance(seconds: Float) {
-        if (settings == null) return
+        val config = settings ?: return
         if (!active || seconds <= 0f) return
-        val dt = seconds.coerceIn(0.001f, 0.05f)
-        elapsed += dt
+        val dt = seconds.coerceAtMost(0.05f)
+        val steps = ceil(dt / (1f / 240f)).toInt().coerceAtLeast(1)
+        val step = dt / steps
+        repeat(steps) {
+            // Reverse traversal reads the previous substep's neighbour without a scratch array.
+            for (i in end - 1 downTo first) {
+                val distance = (i - focus).coerceAtLeast(0).coerceAtMost(stiffness.lastIndex)
+                val neighbour =
+                    if (i > focus && i > first) positions[i - 1] - base else 0.0
+                val target = base + neighbour * config.coupling
+                val acceleration =
+                    -stiffness[distance] * (positions[i] - target) -
+                        damping[distance] * velocities[i]
+                velocities[i] += (acceleration * step).toFloat()
+                positions[i] += velocities[i] * step
+                if (abs(positions[i] - base) > limit) {
+                    positions[i] =
+                        base + (positions[i] - base).coerceIn(-limit.toDouble(), limit.toDouble())
+                    velocities[i] = 0f
+                }
+            }
+        }
         var moving = false
         for (i in first until end) {
-            if (settled[i]) {
-                offsets[i].floatValue = 0f
-                continue
-            }
-            val t = elapsed - staggerDelays[i]
-            if (t <= 0f) {
-                offsets[i].floatValue = (base - positions[i]).toFloat()
-                moving = true
-                continue
-            }
-            val x0 = (startPositions[i] - base).toFloat()
-            val v0 = startVelocities[i]
-            val env = exp(SPRING_DECAY * t)
-            val c2 = (SPRING_ZETA * SPRING_OMEGA * x0 + v0) / SPRING_OMEGA_D
-            val phase = t * SPRING_OMEGA_D
-            val cosT = cos(phase)
-            val sinT = sin(phase)
-            val wave = x0 * cosT + c2 * sinT
-            val nextX = env * wave
-            val nextV = env * (SPRING_DECAY * wave + SPRING_OMEGA_D * (c2 * cosT - x0 * sinT))
-            val clampedX = nextX.coerceIn(-limit, limit)
-            positions[i] = base + clampedX
-            velocities[i] = if (clampedX != nextX) 0f else nextV
-            if (abs(clampedX) <= 0.5f && abs(velocities[i]) <= 4.0f) {
-                positions[i] = base
-                startPositions[i] = base
-                velocities[i] = 0f
-                startVelocities[i] = 0f
-                settled[i] = true
-                offsets[i].floatValue = 0f
-            } else {
-                offsets[i].floatValue = -clampedX
-                moving = true
-            }
+            if (abs(positions[i] - base) > 0.08 || abs(velocities[i]) > 0.08f) moving = true
+            offsets[i].floatValue = (base - positions[i]).toFloat()
         }
         if (!moving) reset(base)
         traceState(
             LyricsSpringTraceRecord.FRAME,
             requestedSeconds = seconds,
             integratedSeconds = dt,
-            eventFloat = 1f,
+            eventFloat = steps.toFloat(),
         )
     }
 

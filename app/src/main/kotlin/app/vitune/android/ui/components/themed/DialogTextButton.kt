@@ -33,37 +33,21 @@ fun DialogTextButton(
     val (colorPalette, typography) = LocalAppearance.current
 
     if (LocalIsExpressiveCards.current) {
-        if (primary) {
-            Button(
-                onClick = onClick,
-                enabled = enabled,
-                shape = RoundedCornerShape(20.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colorPalette.accent,
-                    contentColor = colorPalette.onAccent
-                ),
-                modifier = modifier
-            ) {
-                BasicText(
-                    text = text,
-                    style = typography.xs.semiBold.color(colorPalette.onAccent)
-                )
-            }
-        } else {
-            TextButton(
-                onClick = onClick,
-                enabled = enabled,
-                shape = RoundedCornerShape(20.dp),
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = colorPalette.accent
-                ),
-                modifier = modifier
-            ) {
-                BasicText(
-                    text = text,
-                    style = typography.xs.medium.color(colorPalette.accent)
-                )
-            }
+        TextButton(
+            onClick = onClick,
+            enabled = enabled,
+            shape = androidx.compose.foundation.shape.CircleShape,
+            colors = ButtonDefaults.textButtonColors(
+                contentColor = colorPalette.accent,
+                disabledContentColor = colorPalette.textDisabled
+            ),
+            modifier = modifier
+        ) {
+            BasicText(
+                text = text,
+                style = (if (primary) typography.xs.semiBold else typography.xs.medium)
+                    .color(if (enabled) colorPalette.accent else colorPalette.textDisabled)
+            )
         }
         return
     }

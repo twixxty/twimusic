@@ -45,9 +45,9 @@ internal class NewtonPolynomialInterpolationEasing(points: List<Pair<Double, Dou
     }
 }
 
-internal val Swell = Swell(0.14)
+internal val Swell = Swell(0.1)
 
-internal fun Swell(swell: Double = 0.14): NewtonPolynomialInterpolationEasing {
+internal fun Swell(swell: Double = 0.1): NewtonPolynomialInterpolationEasing {
     return NewtonPolynomialInterpolationEasing(0.0 to 0.0, 0.5 to swell, 1.0 to 0.0)
 }
 

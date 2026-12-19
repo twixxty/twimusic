@@ -442,6 +442,7 @@ fun Player(
                 if (isTelevision && layoutState.collapsed) alpha = 0f
             },
         verticalSlide = sheetSlides,
+        settleHaptics = true,
         // Landscape on a phone / tablet morphs by clipping to the bar (below), like portrait.
         contentModifier = if (isTelevision && layoutState.progress < 0.999f) {
             val p = layoutState.progress.coerceIn(0f, 1f)
@@ -1073,7 +1074,14 @@ fun Player(
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 floatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
-            hero.miniProgress = if (!coverFlies) ({ 0f }) else ({ (1f - layoutState.progress).coerceIn(0f, 1f) })
+            // Computed from the sheet's live position (same source as the shift), never from the
+            // cached progress, so after the app slept the cover can't think it's mid-flight while
+            // the player is actually fully open.
+            hero.miniProgress = if (!coverFlies) ({ 0f }) else ({
+                val range = (layoutState.collapsedBound - layoutState.expandedBound).value
+                if (range <= 0.5f) 0f
+                else ((layoutState.value - layoutState.expandedBound).value / range).coerceIn(0f, 1f)
+            })
             hero.miniRect = if (!coverFlies) ({ null }) else ({
                 val room = (
                     layoutState.collapsedBound - heroBottomInset - floatingPlayerMargin -

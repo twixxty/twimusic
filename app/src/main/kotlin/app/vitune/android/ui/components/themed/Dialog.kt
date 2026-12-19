@@ -2,6 +2,7 @@ package app.vitune.android.ui.components.themed
 
 import app.vitune.android.utils.tapHaptics
 import androidx.annotation.IntRange
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -110,7 +111,7 @@ fun TextFieldDialog(
     )
 
     Row(
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         modifier = Modifier.fillMaxWidth()
     ) {
         DialogTextButton(
@@ -193,12 +194,12 @@ fun ColumnScope.ConfirmationDialogBody(
 
     BasicText(
         text = text,
-        style = typography.xs.medium.center,
-        modifier = Modifier.padding(all = 16.dp)
+        style = typography.xs.medium,
+        modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
     )
 
     Row(
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         modifier = Modifier.fillMaxWidth()
     ) {
         DialogTextButton(
@@ -224,10 +225,13 @@ fun ColumnScope.ConfirmationDialogBody(
 fun DefaultDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     horizontalPadding: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit
-) = Dialog(onDismissRequest = onDismiss) {
+) = Dialog(
+    onDismissRequest = onDismiss,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+) {
     val isExpressive = LocalIsExpressiveCards.current
     val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
 
@@ -235,6 +239,7 @@ fun DefaultDialog(
         horizontalAlignment = horizontalAlignment,
         modifier = modifier
             .tapHaptics()
+            .dialogAppear(isExpressive)
             .padding(all = if (isExpressive) 24.dp else 48.dp)
             .background(
                 color = LocalAppearance.current.colorPalette.background1,
@@ -257,7 +262,10 @@ fun <T> ValueSelectorDialog(
     onValueSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     valueText: @Composable (T) -> String = { it.toString() }
-) = Dialog(onDismissRequest = onDismiss) {
+) = Dialog(
+    onDismissRequest = onDismiss,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+) {
     val isExpressive = LocalIsExpressiveCards.current
     val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
 
@@ -269,6 +277,7 @@ fun <T> ValueSelectorDialog(
         onValueSelect = onValueSelect,
         modifier = modifier
             .tapHaptics()
+            .dialogAppear(isExpressive)
             .padding(all = if (isExpressive) 24.dp else 48.dp)
             .background(
                 color = LocalAppearance.current.colorPalette.background1,
@@ -416,7 +425,10 @@ fun SliderDialog(
     title: String,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit = { }
-) = Dialog(onDismissRequest = onDismiss) {
+) = Dialog(
+    onDismissRequest = onDismiss,
+    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+) {
     val (colorPalette, typography) = LocalAppearance.current
 
     val isExpressive = LocalIsExpressiveCards.current
@@ -424,6 +436,8 @@ fun SliderDialog(
 
     Column(
         modifier = modifier
+            .tapHaptics()
+            .dialogAppear(isExpressive)
             .padding(all = if (isExpressive) 24.dp else 48.dp)
             .background(color = colorPalette.background1, shape = dialogShape)
             .padding(vertical = if (isExpressive) 24.dp else 16.dp)
@@ -448,4 +462,27 @@ fun SliderDialog(
             )
         }
     }
+}
+
+
+/** Expressive dialogs pop in: a springy scale from 88% together with a fade. */
+@Composable
+internal fun Modifier.dialogAppear(expressive: Boolean): Modifier {
+    if (!expressive) return this
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(
+            1f,
+            androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 520f)
+        )
+    }
+    return this.then(
+        Modifier.graphicsLayer {
+            val v = appear.value
+            val scale = 0.88f + 0.12f * v
+            scaleX = scale
+            scaleY = scale
+            alpha = v.coerceIn(0f, 1f)
+        }
+    )
 }

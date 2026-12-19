@@ -11,12 +11,28 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import kotlin.math.abs
 
 /** Uses the platform haptics so the phone's "touch feedback / vibration" setting is respected. */
+/** Light tick for ordinary taps. */
 fun View.tapHaptic() {
-    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 }
 
 fun View.longPressHaptic() {
-    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+}
+
+/** Slightly firmer, used for the player fully opening and the miniplayer landing. */
+fun View.impactHaptic() {
+    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+}
+
+/** Lets a gesture that has its own haptic (opening the player) silence the generic tap tick. */
+object HapticGate {
+    @Volatile
+    var suppressUntil = 0L
+
+    fun suppressTapFor(ms: Long) {
+        suppressUntil = android.os.SystemClock.uptimeMillis() + ms
+    }
 }
 
 /**
@@ -49,7 +65,7 @@ fun Modifier.tapHaptics(): Modifier {
                         break
                     }
                 }
-                if (tapped) view.tapHaptic()
+                if (tapped && android.os.SystemClock.uptimeMillis() > HapticGate.suppressUntil) view.tapHaptic()
             }
         }
     }

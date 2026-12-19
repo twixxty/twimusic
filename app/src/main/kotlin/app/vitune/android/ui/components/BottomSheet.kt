@@ -1,6 +1,6 @@
 package app.vitune.android.ui.components
 
-import app.vitune.android.utils.tapHaptic
+import app.vitune.android.utils.impactHaptic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.TargetBasedAnimation
@@ -90,6 +90,7 @@ fun BottomSheet(
     indication: Indication? = LocalIndication.current,
     backHandlerEnabled: Boolean = true,
     verticalSlide: Boolean = true,
+    settleHaptics: Boolean = false,
     contentModifier: Modifier = Modifier.fillMaxSize(),
     content: @Composable BoxScope.() -> Unit
 ) = Box(
@@ -101,12 +102,16 @@ fun BottomSheet(
         .then(if (verticalSlide) sheetDragModifier(state, onDismiss) else Modifier)
 ) {
     // A small tick when the sheet settles open or closed (follows the phone's touch-feedback setting).
+    // Only the player sheet vibrates: when it is fully open, and when the miniplayer starts to bounce.
     val sheetHaptics = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        state.impactView = if (settleHaptics) sheetHaptics else null
+    }
     val sheetWasExpanded = androidx.compose.runtime.remember { booleanArrayOf(state.expanded) }
     androidx.compose.runtime.LaunchedEffect(state.expanded) {
         if (state.expanded != sheetWasExpanded[0]) {
             sheetWasExpanded[0] = state.expanded
-            sheetHaptics.tapHaptic()
+            if (settleHaptics && state.expanded) sheetHaptics.impactHaptic()
         }
     }
 
@@ -154,7 +159,11 @@ fun BottomSheet(
         ) {
             collapsedContent(
                 Modifier.clickable(
-                    onClick = state::expandSoft,
+                    onClick = {
+                        // The player's own "fully open" haptic replaces the generic tap tick.
+                        if (settleHaptics) app.vitune.android.utils.HapticGate.suppressTapFor(700L)
+                        state.expandSoft()
+                    },
                     indication = indication,
                     interactionSource = remember { MutableInteractionSource() }
                 )
@@ -189,6 +198,7 @@ internal constructor(
     // The impact bounce lives on its own offset, added on top of the sheet position. The sheet
     // itself is already at rest on the bar, so it keeps following the bar while it bounces
     // (the mini player can grow or shrink) and never gets left behind in a dipped state.
+    internal var impactView: android.view.View? = null
     private val bounce = Animatable(0.dp, Dp.VectorConverter)
     private val rawBounce by bounce.asState()
 
@@ -422,6 +432,7 @@ internal constructor(
                 val dip = (animatable.value - collapsedBound).coerceAtMost(0.dp)
                 // Park the sheet on the live bar and hand the impact to the bounce offset.
                 animatable.snapTo(collapsedBound)
+                impactView?.impactHaptic()
                 bounce.snapTo(dip)
                 bounce.animateTo(
                     0.dp,
