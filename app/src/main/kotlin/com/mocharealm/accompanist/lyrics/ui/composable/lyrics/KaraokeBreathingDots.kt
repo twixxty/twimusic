@@ -17,12 +17,12 @@ import kotlin.math.roundToInt
 
 data class KaraokeBreathingDotsDefaults(
     val number: Int = 3,
-    val size: Dp = 16.dp,
-    val margin: Dp = 12.dp,
-    val enterDurationMs: Int = 3000,
+    val size: Dp = 14.dp,
+    val margin: Dp = 8.dp,
+    val enterDurationMs: Int = 800,
     val preExitStillDuration: Int = 0,
-    val preExitDipAndRiseDuration: Int = 300,
-    val exitDurationMs: Int = 380,
+    val preExitDipAndRiseDuration: Int = 400,
+    val exitDurationMs: Int = 250,
     val breathingDotsColor: Color = Color.White,
 )
 
