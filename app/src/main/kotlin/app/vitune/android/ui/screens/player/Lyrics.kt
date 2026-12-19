@@ -230,6 +230,8 @@ fun Lyrics(
     val hideFullscreenToggleInLayout = isLandscape || shouldAutoHideFullscreen
 
     var lyrics by remember(mediaId) { mutableStateOf<Lyrics?>(null) }
+    var lastFetchedTrackKey by remember { mutableStateOf<String?>(null) }
+    var displayedTrackKey by remember { mutableStateOf<String?>(null) }
     var isFetchingOnline by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
 
     val showSynchronizedLyrics = remember(shouldShowSynchronizedLyrics, lyrics) {
@@ -294,6 +296,15 @@ fun Lyrics(
     }
 
     LaunchedEffect(mediaId, shouldShowSynchronizedLyrics) {
+        val meta = currentMediaMetadataProvider()
+        val trackTitle = meta.title?.toString()?.trim().orEmpty()
+        val trackArtist = meta.artist?.toString()?.trim().orEmpty()
+        val trackAlbum = meta.albumTitle?.toString()?.trim().orEmpty()
+        val trackKey = if (trackTitle.isNotBlank()) "$trackTitle|$trackArtist|$trackAlbum" else mediaId
+        if (trackKey == lastFetchedTrackKey && trackKey == displayedTrackKey && lyrics != null) {
+            return@LaunchedEffect
+        }
+        lastFetchedTrackKey = trackKey
         lyrics = null
         error = false
         isFetchingOnline = shouldShowSynchronizedLyrics
@@ -310,7 +321,10 @@ fun Lyrics(
                         )
 
                         if (!shouldUpdateLyrics || hasSufficientLyrics) {
-                            lyrics = currentLyrics
+                            if (lastFetchedTrackKey == trackKey) {
+                                lyrics = currentLyrics
+                                displayedTrackKey = trackKey
+                            }
                             isFetchingOnline = false
                         } else {
                             isFetchingOnline = true
@@ -571,14 +585,27 @@ fun Lyrics(
         val showTranslationPref = PlayerPreferences.lyricsShowTranslation
         val autoTranslatePref = PlayerPreferences.lyricsAutoTranslate
         val showRomanizationPref = PlayerPreferences.lyricsShowRomanization
-        LaunchedEffect(parsedEntries, showRomanizationPref, showTranslationPref, autoTranslatePref) {
+        LaunchedEffect(parsedEntries, showRomanizationPref, showTranslationPref, autoTranslatePref, lastFetchedTrackKey) {
             if (parsedEntries.isEmpty()) return@LaunchedEffect
+            val expectedTrackKey = lastFetchedTrackKey
             try {
-                if (showRomanizationPref && LyricsUtils.applyRomanization(parsedEntries)) {
-                    metadataRevision++
+                if (showRomanizationPref) {
+                    val updated = withContext(Dispatchers.Default) {
+                        ensureActive()
+                        LyricsUtils.applyRomanization(parsedEntries)
+                    }
+                    if (updated && lastFetchedTrackKey == expectedTrackKey) {
+                        metadataRevision++
+                    }
                 }
-                if (showTranslationPref && autoTranslatePref && LyricsUtils.autoTranslateLyrics(parsedEntries)) {
-                    metadataRevision++
+                if (showTranslationPref && autoTranslatePref) {
+                    val updated = withContext(Dispatchers.Default) {
+                        ensureActive()
+                        LyricsUtils.autoTranslateLyrics(parsedEntries)
+                    }
+                    if (updated && lastFetchedTrackKey == expectedTrackKey) {
+                        metadataRevision++
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -588,15 +615,21 @@ fun Lyrics(
 
         invalidLrc = showSynchronizedLyrics && !lyrics?.synced.isNullOrBlank() && parsedEntries.isEmpty()
 
+        val initialPosMs = ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L)).coerceAtLeast(0L)
+        val positionHolder = remember {
+            object {
+                @Volatile
+                var positionMs: Long = initialPosMs
+            }
+        }
         var currentPositionMs by remember {
-            mutableLongStateOf(
-                ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L)).coerceAtLeast(0L)
-            )
+            mutableLongStateOf(initialPosMs)
         }
         LaunchedEffect(binder?.player, lyrics?.startTime, mediaId, isActive) {
             val player = binder?.player ?: return@LaunchedEffect
             val lyricsStart = lyrics?.startTime ?: 0L
             var smoothPositionMs = (player.currentPosition - lyricsStart).coerceAtLeast(0L)
+            positionHolder.positionMs = smoothPositionMs
             currentPositionMs = smoothPositionMs
             var lastFrameTimeMs = android.os.SystemClock.elapsedRealtime()
             var wasPlaying = false
@@ -610,6 +643,7 @@ fun Lyrics(
                     wasPlaying = false
                     smoothPositionMs = rawPos
                     lastFrameTimeMs = now
+                    positionHolder.positionMs = rawPos
                     currentPositionMs = rawPos
                     delay(250.milliseconds)
                     continue
@@ -619,6 +653,7 @@ fun Lyrics(
                     wasPlaying = true
                     smoothPositionMs = rawPos
                     lastFrameTimeMs = now
+                    positionHolder.positionMs = rawPos
                     currentPositionMs = rawPos
                     withFrameMillis { }
                     continue
@@ -640,6 +675,7 @@ fun Lyrics(
                     smoothPositionMs += step
                 }
 
+                positionHolder.positionMs = smoothPositionMs
                 currentPositionMs = smoothPositionMs
                 withFrameMillis { }
             }
@@ -684,6 +720,7 @@ fun Lyrics(
             LaunchedEffect(synchronized, isActive, parsedEntries) {
                 if (synchronized && isActive && parsedEntries.isNotEmpty()) {
                     val rawPos = ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L)).coerceAtLeast(0L)
+                    positionHolder.positionMs = rawPos
                     currentPositionMs = rawPos
                     isAutoScrollEnabled = true
                     lastPreviewTime = 0L
@@ -968,7 +1005,7 @@ fun Lyrics(
                                 listState = accompanistListState,
                                 lyrics = syncedLyrics,
                                 currentPosition = {
-                                    currentPositionMs.toInt().coerceAtLeast(0)
+                                    positionHolder.positionMs.toInt().coerceAtLeast(0)
                                 },
                                 onLineClicked = { line ->
                                     val offset = lyrics?.startTime ?: 0L

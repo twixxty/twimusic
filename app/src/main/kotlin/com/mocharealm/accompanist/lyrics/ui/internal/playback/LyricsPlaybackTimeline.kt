@@ -63,6 +63,8 @@ internal class LyricsPlaybackTimeline(lyrics: SyncedLyrics, prepared: PreparedLy
     val introEnd: Int
     val interludeEnds: IntArray
     val interludeStarts: IntArray
+    val effectiveEndTimes: IntArray
+    val lineParentIndex: IntArray
 
     init {
         val lines = lyrics.lines
@@ -198,6 +200,8 @@ internal class LyricsPlaybackTimeline(lyrics: SyncedLyrics, prepared: PreparedLy
             }
             visibleIntervals.add(visibleSnapshot)
         }
+        effectiveEndTimes = ends
+        lineParentIndex = anchors
         boundaries = orderedEvents.map { it.key }.toIntArray()
         focusStates = focusIntervals
         activeRows = rowIntervals
@@ -209,6 +213,7 @@ internal class LyricsPlaybackTimeline(lyrics: SyncedLyrics, prepared: PreparedLy
     }
 
     fun update(time: Int) {
+        if (initialized && time == previousTime) return
         val seek = !initialized || time < previousTime || time.toLong() - previousTime > 1000L
         val previousIndex = cursor.index
         if (cursor.advance(time)) {

@@ -14,17 +14,33 @@ class SynchronizedLyrics(
     val sentences: ImmutableMap<Long, String>,
     private val positionProvider: () -> Long
 ) {
+    private val timestamps: LongArray = LongArray(sentences.size).also { array ->
+        var i = 0
+        for (key in sentences.keys) {
+            array[i++] = key
+        }
+    }
+
     var index by mutableIntStateOf(currentIndex)
         private set
 
     private val currentIndex: Int
         get() {
-            var index = -1
-            for ((key) in sentences) {
-                if (key >= positionProvider()) break
-                index++
+            if (timestamps.isEmpty()) return 0
+            val pos = positionProvider()
+            var low = 0
+            var high = timestamps.size - 1
+            var result = -1
+            while (low <= high) {
+                val mid = (low + high) ushr 1
+                if (timestamps[mid] < pos) {
+                    result = mid
+                    low = mid + 1
+                } else {
+                    high = mid - 1
+                }
             }
-            return if (index == -1) 0 else index
+            return if (result == -1) 0 else result
         }
 
     fun update(): Boolean {
