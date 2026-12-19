@@ -51,31 +51,6 @@ jobs:
           if [ -n "$S_KEY_ALIAS" ]; then echo "KEY_ALIAS=$S_KEY_ALIAS" >> "$GITHUB_ENV"; fi
           if [ -n "$S_KEY_PASSWORD" ]; then echo "KEY_PASSWORD=$S_KEY_PASSWORD" >> "$GITHUB_ENV"; fi
 
-      - name: Restore Discord Social SDK
-        env:
-          DISCORD_SDK_PASSPHRASE: ${{ secrets.DISCORD_SDK_PASSPHRASE }}
-        run: |
-          if [ -z "$DISCORD_SDK_PASSPHRASE" ]; then
-            echo "DISCORD_SDK_PASSPHRASE not set, building without the Discord Social SDK"
-            exit 0
-          fi
-          mkdir -p app/src/main/vendor/discord_social_sdk
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
-            -pass env:DISCORD_SDK_PASSPHRASE -in sdk.tar.enc \
-            | tar x -C app/src/main/vendor/discord_social_sdk
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 25
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          # The action only knows wrapper jars up to the version it was released with, and rejects
-          # the Gradle 9.8.2 wrapper committed here as "unknown". The jar is from this repo, so
-          # skip the check rather than failing every release.
-          validate-wrappers: false
-
       - name: Build release APKs (per-ABI + universal)
         run: ./gradlew :app:assembleRelease --no-daemon
 
