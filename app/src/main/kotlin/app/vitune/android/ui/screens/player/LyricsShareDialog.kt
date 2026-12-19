@@ -359,25 +359,17 @@ fun LyricsShareDialog(
                     style = typography.xs.copy(color = colorPalette.red)
                 )
             }
+            // Two equal buttons on one line, Cancel underneath, so nothing gets squeezed or overlaps.
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                BasicText(
-                    text = "Cancel",
-                    style = typography.xs.copy(color = colorPalette.text, fontWeight = FontWeight.SemiBold),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .clickable(enabled = !busy) { onDismiss() }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                )
-                ActionButton("Share as text", !busy) {
+                ActionButton("Share as text", !busy, Modifier.weight(1f)) {
                     shareLyricsText(context, shareText)
                     onDismiss()
                 }
-                ActionButton(if (busy) "Working…" else "Share image", bitmap != null && !busy) {
+                ActionButton(if (busy) "Working…" else "Share image", bitmap != null && !busy, Modifier.weight(1f)) {
                     busy = true
                     failed = false
                     scope.launch {
@@ -394,6 +386,15 @@ fun LyricsShareDialog(
                     }
                 }
             }
+            BasicText(
+                text = "Cancel",
+                style = typography.xs.copy(color = colorPalette.text, fontWeight = FontWeight.SemiBold),
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(enabled = !busy) { onDismiss() }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            )
         }
     }
 }
@@ -427,16 +428,17 @@ private fun ShareChip(label: String, selected: Boolean, enabled: Boolean, onClic
 }
 
 @Composable
-private fun ActionButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ActionButton(label: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val (colorPalette, typography) = LocalAppearance.current
     BasicText(
         text = label,
         maxLines = 1,
         style = typography.xs.copy(
             color = if (enabled) colorPalette.onAccent else colorPalette.textDisabled,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         ),
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(if (enabled) colorPalette.accent else colorPalette.background2)
             .clickable(enabled = enabled, onClick = onClick)
