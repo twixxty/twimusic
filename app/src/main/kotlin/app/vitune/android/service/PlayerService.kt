@@ -198,6 +198,7 @@ private const val LOOP_BACK_BUFFER_MS = 180_000
 
 /** Length of each half of the loop seam fade (out before the jump, in after it). */
 private const val LOOP_FADE_MS = 160L
+private const val LOOP_SEAM_FADE_MS = 220L
 private const val LOOP_MAIN_SEEK_LATENCY_MS = 300L
 private const val LOOP_FADE_MIN_LOOP_MS = 1_500L
 private const val LOOP_TARGET_BUFFER_BYTES = 24 * 1024 * 1024
@@ -432,19 +433,44 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 .build()
             // Own audio session: sharing the main player's one made bass boost and the two
             // AudioTracks fight (quiet / doubled loops). Bass boost is mirrored below instead.
-            lp.repeatMode = Player.REPEAT_MODE_ONE
+            // Two copies of the clip on REPEAT_MODE_ALL: the second is prepared while the first
+            // plays, so the wrap is gapless. REPEAT_MODE_ONE re-created the period at every wrap
+            // (re-read the data), which was the pause between loops.
+            lp.repeatMode = Player.REPEAT_MODE_ALL
             lp.playbackParameters = player.playbackParameters
             lp.addListener(loopAudioListener)
             loopMainVolume = if (player.volume > 0f) player.volume else 1f
             lp.volume = loopMainVolume
-            lp.setMediaItem(clip)
+            lp.setMediaItems(listOf(clip, clip))
             lp.prepare()
             lp.playWhenReady = player.playWhenReady
             loopAudioPlayer = lp
             player.volume = 0f
             updateLoopBassBoost()
             reverb?.id?.let { lp.setAuxEffectInfo(AuxEffectInfo(it, 1f)) }
+            startLoopSeamFade(lp, loop)
         }.onFailure { stopLoopAudioPlayer() }
+    }
+
+    private var loopSeamRunnable: Runnable? = null
+
+    /** Fades the clip out into the wrap and back in (smooth, no click) while the wrap itself is gapless. */
+    private fun startLoopSeamFade(lp: ExoPlayer, loop: FavouriteLoop) {
+        loopSeamRunnable?.let(loopFadeHandler::removeCallbacks)
+        val length = loop.endMs - loop.startMs
+        if (length < LOOP_FADE_MIN_LOOP_MS) return
+        val fadeMs = minOf(LOOP_SEAM_FADE_MS, length / 4L).toFloat()
+        val tick = object : Runnable {
+            override fun run() {
+                if (loopAudioPlayer !== lp) return
+                val pos = lp.currentPosition.coerceIn(0L, length).toFloat()
+                val x = minOf(pos / fadeMs, (length - pos) / fadeMs).coerceIn(0f, 1f)
+                lp.volume = loopMainVolume * (x * x * (3f - 2f * x))
+                loopFadeHandler.postDelayed(this, 10L)
+            }
+        }
+        loopSeamRunnable = tick
+        loopFadeHandler.post(tick)
     }
 
     private var loopBassBoost: BassBoost? = null
@@ -473,6 +499,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private fun stopLoopAudioPlayer() {
         val lp = loopAudioPlayer ?: return
         loopAudioPlayer = null
+        loopSeamRunnable?.let(loopFadeHandler::removeCallbacks)
+        loopSeamRunnable = null
         runCatching { loopBassBoost?.release() }
         loopBassBoost = null
         runCatching { lp.removeListener(loopAudioListener); lp.release() }

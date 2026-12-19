@@ -811,7 +811,7 @@ fun Player(
                 actionsToRender.forEachIndexed { actionIndex, bottomAction ->
                     val isActive = when (bottomAction) {
                         PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
-                        PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled
+                        PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled || activeBinder.favouriteLoop != null
                         PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
                         PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
                         PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
@@ -838,7 +838,9 @@ fun Player(
                         when (bottomAction) {
                             PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
                             PlayerPreferences.PlayerBottomAction.Repeat ->
-                                trackLoopEnabled = !trackLoopEnabled
+                                // Lit by a lyrics loop too; switching it off ends that loop.
+                                if (activeBinder.favouriteLoop != null) activeBinder.stopFavouriteLoop()
+                                else trackLoopEnabled = !trackLoopEnabled
                             PlayerPreferences.PlayerBottomAction.Queue ->
                                 playerBottomSheetState.expandSoft()
                             PlayerPreferences.PlayerBottomAction.Shuffle ->
