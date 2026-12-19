@@ -221,7 +221,7 @@ internal constructor(
     val progress by derivedStateOf {
         val range = (expandedBound - collapsedBound).value
         // collapsed == expanded used to divide by zero, which made the sheet alpha NaN (invisible).
-        if (range <= 0f) 0f else (1f - (expandedBound - value).value / range).coerceAtLeast(0f)
+        if (range <= 0f) (if (value == expandedBound) 1f else 0f) else (1f - (expandedBound - value).value / range).coerceAtLeast(0f)
     }
 
     /** Moves the collapsed bound; a collapsed sheet follows it so the mini player can resize. */

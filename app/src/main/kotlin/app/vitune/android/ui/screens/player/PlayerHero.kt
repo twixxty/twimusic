@@ -324,8 +324,14 @@ class CoverHeroState {
             // Point A is where the cover sits on the open player, point B the miniplayer cover,
             // both fixed spots on the screen: fly between them, then remove the sheet's own
             // downward slide, which this node is carried along by.
-            window = lerp(window, miniTarget, ease).translate(0f, -miniShift())
-            radius = lerp(radius, miniRadius(), ease)
+            val shift = miniShift()
+            val flown = lerp(window, miniTarget, ease).translate(0f, -shift)
+            // The cover only ever flies down towards the miniplayer. A spot above its own slot on
+            // the screen means stale sheet numbers (after the app slept): don't morph then.
+            if (flown.top + shift >= window.top - 8f) {
+                window = flown
+                radius = lerp(radius, miniRadius(), ease)
+            }
         }
 
         // How much of the window currently shows the canvas video.
@@ -379,8 +385,14 @@ class CoverHeroState {
         val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) miniRect()?.takeIf(::isUsableMiniRect) else null
         if (miniTarget != null) {
             val ease = mini.pow(0.85f)
-            window = lerp(window, miniTarget, ease).translate(0f, -miniShift())
-            radius = lerp(radius, miniRadius(), ease)
+            val shift = miniShift()
+            val flown = lerp(window, miniTarget, ease).translate(0f, -shift)
+            // The cover only ever flies down towards the miniplayer. A spot above its own slot on
+            // the screen means stale sheet numbers (after the app slept): don't morph then.
+            if (flown.top + shift >= window.top - 8f) {
+                window = flown
+                radius = lerp(radius, miniRadius(), ease)
+            }
         }
         val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.001f
         val coverAlpha = when {

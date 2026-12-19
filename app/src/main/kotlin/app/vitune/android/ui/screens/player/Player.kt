@@ -1404,7 +1404,7 @@ fun Player(
             else -> 12.dp
         }
         // Square corners once the player is fully open; device corners again as soon as it moves.
-        val sheetFullyOpen by remember { derivedStateOf { layoutState.progress >= 0.999f } }
+        val sheetFullyOpen by remember { derivedStateOf { layoutState.expanded || layoutState.progress >= 0.99f } }
         val effectivePlayerShape = RoundedCornerShape(
             topStart = resolvedPlayerCornerRadius,
             topEnd = resolvedPlayerCornerRadius
