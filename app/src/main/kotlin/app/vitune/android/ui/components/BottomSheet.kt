@@ -107,12 +107,15 @@ fun BottomSheet(
     androidx.compose.runtime.SideEffect {
         state.impactView = if (settleHaptics) sheetHaptics else null
     }
-    val sheetWasExpanded = androidx.compose.runtime.remember { booleanArrayOf(state.expanded) }
-    androidx.compose.runtime.LaunchedEffect(state.expanded) {
-        if (state.expanded != sheetWasExpanded[0]) {
-            sheetWasExpanded[0] = state.expanded
-            if (settleHaptics && state.expanded) sheetHaptics.impactHaptic()
-        }
+    // Fires the moment the sheet first touches the top, not when its spring has finished settling.
+    androidx.compose.runtime.LaunchedEffect(state, settleHaptics) {
+        if (!settleHaptics) return@LaunchedEffect
+        var atTop = (state.value - state.expandedBound) <= 1.dp
+        androidx.compose.runtime.snapshotFlow { (state.value - state.expandedBound) <= 1.dp }
+            .collect { nowAtTop ->
+                if (nowAtTop && !atTop) sheetHaptics.impactHaptic()
+                atTop = nowAtTop
+            }
     }
 
     androidx.compose.runtime.LaunchedEffect(state) {
