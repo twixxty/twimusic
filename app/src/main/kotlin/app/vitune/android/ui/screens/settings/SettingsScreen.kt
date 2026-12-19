@@ -467,7 +467,9 @@ fun SettingsEntry(
 
         trailingContent?.let { content ->
             Box(modifier = Modifier.alpha(contentAlpha)) {
-                content()
+                androidx.compose.runtime.CompositionLocalProvider(
+                    app.vitune.android.ui.components.themed.LocalSwitchRowInteraction provides interaction
+                ) { content() }
             }
         }
     }
@@ -547,8 +549,6 @@ fun SettingsCategoryScreen(
         }
 
         content()
-
-        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

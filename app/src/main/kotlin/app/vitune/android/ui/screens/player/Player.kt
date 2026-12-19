@@ -2247,89 +2247,13 @@ fun Player(
                 }
             }
 
-        if (audioDialogOpen) SliderDialog(
-            onDismiss = { audioDialogOpen = false },
-            title = stringResource(R.string.playback_settings)
-        ) {
-            var linked by remember { mutableStateOf(PlayerPreferences.linkSpeedPitch) }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        linked = !linked
-                        PlayerPreferences.linkSpeedPitch = linked
-                        if (linked) pitch = speed
-                    }
-                    .padding(vertical = 8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    BasicText(
-                        text = "Link speed and pitch",
-                        style = typography.s.semiBold.copy(color = colorPalette.text)
-                    )
-                    BasicText(
-                        text = if (linked) "One slider moves both" else "Speed and pitch move on their own",
-                        style = typography.xs.copy(color = colorPalette.textSecondary)
-                    )
-                }
-                app.vitune.android.ui.components.themed.Switch(isChecked = linked)
-            }
-            if (linked) {
-                SliderDialogBody(
-                    provideState = { remember(speed) { mutableFloatStateOf(speed) } },
-                    onSlideComplete = {
-                        speed = it
-                        pitch = it
-                    },
-                    min = 0f,
-                    max = 2f,
-                    toDisplay = {
-                        if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
-                        else stringResource(R.string.format_multiplier, "%.2f".format(it))
-                    },
-                    steps = 39,
-                    label = "Speed and pitch"
-                )
-            } else {
-                SliderDialogBody(
-                    provideState = { remember(speed) { mutableFloatStateOf(speed) } },
-                    onSlideComplete = { speed = it },
-                    min = 0f,
-                    max = 2f,
-                    toDisplay = {
-                        if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
-                        else stringResource(R.string.format_multiplier, "%.2f".format(it))
-                    },
-                    steps = 39,
-                    label = stringResource(R.string.playback_speed)
-                )
-                SliderDialogBody(
-                    provideState = { remember(pitch) { mutableFloatStateOf(pitch) } },
-                    onSlideComplete = { pitch = it },
-                    min = 0f,
-                    max = 2f,
-                    toDisplay = {
-                        if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
-                        else stringResource(R.string.format_multiplier, "%.2f".format(it))
-                    },
-                    steps = 39,
-                    label = stringResource(R.string.playback_pitch)
-                )
-            }
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                SecondaryTextButton(
-                    text = stringResource(R.string.reset),
-                    onClick = {
-                        speed = 1f
-                        pitch = 1f
-                    }
-                )
-            }
-        }
+        if (audioDialogOpen) PlaybackSettingsDialog(
+            speed = speed,
+            pitch = pitch,
+            onSpeedChange = { speed = it },
+            onPitchChange = { pitch = it },
+            onDismiss = { audioDialogOpen = false }
+        )
 
         if (boostDialogOpen) {
             fun submit(state: Float) = transaction {
