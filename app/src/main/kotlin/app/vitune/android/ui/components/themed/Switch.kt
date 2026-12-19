@@ -4,7 +4,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -33,13 +36,28 @@ fun Switch(
 ) {
     val (colorPalette) = LocalAppearance.current
     val actualInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    // Press feedback comes from touches on the switch itself only (not from the row around it).
+    // The touch is observed, never consumed, so the row's click still fires.
+    val pressTracker = Modifier.pointerInput(actualInteractionSource) {
+        awaitPointerEventScope {
+            while (true) {
+                awaitFirstDown(requireUnconsumed = false)
+                val press = PressInteraction.Press(Offset.Zero)
+                actualInteractionSource.tryEmit(press)
+                do {
+                    val event = awaitPointerEvent()
+                } while (event.changes.any { it.pressed })
+                actualInteractionSource.tryEmit(PressInteraction.Release(press))
+            }
+        }
+    }
 
     if (LocalIsExpressiveCards.current) {
         M3Switch(
             checked = isChecked,
             onCheckedChange = null,
             interactionSource = actualInteractionSource,
-            modifier = modifier,
+            modifier = modifier.then(pressTracker),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = colorPalette.onAccent,
                 checkedTrackColor = colorPalette.accent,
@@ -66,14 +84,14 @@ fun Switch(
     val targetBackgroundColor = if (isChecked) colorPalette.accent else colorPalette.background1
     val targetThumbColor = if (isChecked) colorPalette.onAccent else colorPalette.textDisabled
     val targetThumbOffset = if (isChecked) 36.dp else 12.dp
-    val targetThumbRadius = if (isPressed) 9.dp else 8.dp
+    val targetThumbRadius = if (isPressed) 11.dp else 8.dp
 
     val animatedBackgroundColor by animateColorAsState(targetBackgroundColor, springColorSpec, label = "classicBgColor")
     val animatedThumbColor by animateColorAsState(targetThumbColor, springColorSpec, label = "classicThumbColor")
     val animatedThumbOffset by animateDpAsState(targetThumbOffset, springDpSpec, label = "classicThumbOffset")
     val animatedThumbRadius by animateDpAsState(targetThumbRadius, springDpSpec, label = "classicThumbRadius")
 
-    Canvas(modifier = modifier.size(width = 48.dp, height = 24.dp)) {
+    Canvas(modifier = modifier.size(width = 48.dp, height = 24.dp).then(pressTracker)) {
         drawRoundRect(
             color = animatedBackgroundColor,
             cornerRadius = CornerRadius(x = 12.dp.toPx(), y = 12.dp.toPx())

@@ -2,6 +2,8 @@
 
 package app.vitune.android.ui.screens.settings
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -247,10 +249,7 @@ fun SwitchSettingsEntry(
         usePadding = usePadding,
         interactionSource = interactionSource
     ) {
-        Switch(
-            isChecked = isChecked,
-            interactionSource = interactionSource
-        )
+        Switch(isChecked = isChecked)
     }
 }
 
@@ -400,6 +399,11 @@ fun SettingsEntry(
     interactionSource: MutableInteractionSource? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
+    val haptics = LocalHapticFeedback.current
+    val hapticClick = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+    }
     val isExpressive = LocalIsExpressiveCards.current
     val inSettingsGroup = LocalInSettingsGroup.current
     val (colorPalette, typography) = LocalAppearance.current
@@ -415,7 +419,7 @@ fun SettingsEntry(
                     interactionSource = interaction,
                     indication = ripple(),
                     enabled = isEnabled,
-                    onClick = onClick
+                    onClick = hapticClick
                 )
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         } else {
@@ -427,7 +431,7 @@ fun SettingsEntry(
                     interactionSource = interaction,
                     indication = ripple(),
                     enabled = isEnabled,
-                    onClick = onClick
+                    onClick = hapticClick
                 )
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .fillMaxWidth()
@@ -439,7 +443,7 @@ fun SettingsEntry(
                 interactionSource = interaction,
                 indication = ripple(),
                 enabled = isEnabled,
-                onClick = onClick
+                onClick = hapticClick
             )
             .let { if (usePadding) it.padding(start = 16.dp, end = 16.dp) else it }
             .padding(vertical = 16.dp)

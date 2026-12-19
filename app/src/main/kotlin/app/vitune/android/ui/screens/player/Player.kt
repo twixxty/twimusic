@@ -1498,7 +1498,8 @@ fun Player(
                                 endInsetPx = morphEndPx,
                                 bottomInsetPx = morphBottomPx,
                                 cardRadiusPx = morphCardRadiusPx,
-                                topRadiusPx = morphTopRadiusPx,
+                                // Fully open: square, like the screen. Device corners again the moment it moves.
+                                topRadiusPx = if (sheetFullyOpen) 0f else morphTopRadiusPx,
                                 // Landscape: the sheet does not slide, the window grows from the
                                 // bottom, and the bar sits on the right on wide/landscape screens.
                                 fromBottom = morphFromBottom,
@@ -2241,48 +2242,70 @@ fun Player(
             onDismiss = { audioDialogOpen = false },
             title = stringResource(R.string.playback_settings)
         ) {
-            SliderDialogBody(
-                provideState = { remember(speed) { mutableFloatStateOf(speed) } },
-                onSlideComplete = {
-                    speed = it
-                    if (PlayerPreferences.linkSpeedPitch) pitch = it
-                },
-                min = 0f,
-                max = 2f,
-                toDisplay = {
-                    if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
-                    else stringResource(R.string.format_multiplier, "%.2f".format(it))
-                },
-                steps = 39,
-                label = stringResource(R.string.playback_speed)
-            )
-            SliderDialogBody(
-                provideState = { remember(pitch) { mutableFloatStateOf(pitch) } },
-                onSlideComplete = {
-                    pitch = it
-                    if (PlayerPreferences.linkSpeedPitch) speed = it
-                },
-                min = 0f,
-                max = 2f,
-                toDisplay = {
-                    if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
-                    else stringResource(R.string.format_multiplier, "%.2f".format(it))
-                },
-                steps = 39,
-                label = stringResource(R.string.playback_pitch)
-            )
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                var linked by remember { mutableStateOf(PlayerPreferences.linkSpeedPitch) }
-                SecondaryTextButton(
-                    text = if (linked) "Speed + pitch linked (tap to unlink)" else "Link speed and pitch",
-                    onClick = {
+            var linked by remember { mutableStateOf(PlayerPreferences.linkSpeedPitch) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
                         linked = !linked
                         PlayerPreferences.linkSpeedPitch = linked
                         if (linked) pitch = speed
                     }
+                    .padding(vertical = 8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        text = "Link speed and pitch",
+                        style = typography.s.semiBold.copy(color = colorPalette.text)
+                    )
+                    BasicText(
+                        text = if (linked) "One slider moves both" else "Speed and pitch move on their own",
+                        style = typography.xs.copy(color = colorPalette.textSecondary)
+                    )
+                }
+                app.vitune.android.ui.components.themed.Switch(isChecked = linked)
+            }
+            if (linked) {
+                SliderDialogBody(
+                    provideState = { remember(speed) { mutableFloatStateOf(speed) } },
+                    onSlideComplete = {
+                        speed = it
+                        pitch = it
+                    },
+                    min = 0f,
+                    max = 2f,
+                    toDisplay = {
+                        if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
+                        else stringResource(R.string.format_multiplier, "%.2f".format(it))
+                    },
+                    steps = 39,
+                    label = "Speed and pitch"
+                )
+            } else {
+                SliderDialogBody(
+                    provideState = { remember(speed) { mutableFloatStateOf(speed) } },
+                    onSlideComplete = { speed = it },
+                    min = 0f,
+                    max = 2f,
+                    toDisplay = {
+                        if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
+                        else stringResource(R.string.format_multiplier, "%.2f".format(it))
+                    },
+                    steps = 39,
+                    label = stringResource(R.string.playback_speed)
+                )
+                SliderDialogBody(
+                    provideState = { remember(pitch) { mutableFloatStateOf(pitch) } },
+                    onSlideComplete = { pitch = it },
+                    min = 0f,
+                    max = 2f,
+                    toDisplay = {
+                        if (it <= 0.01f) stringResource(R.string.minimum_speed_value)
+                        else stringResource(R.string.format_multiplier, "%.2f".format(it))
+                    },
+                    steps = 39,
+                    label = stringResource(R.string.playback_pitch)
                 )
             }
             Box(

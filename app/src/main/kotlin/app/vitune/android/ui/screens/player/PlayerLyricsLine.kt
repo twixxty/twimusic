@@ -570,7 +570,7 @@ fun PlayerLyricsLine(
                 )
                 val dualContainerHeight by animateDpAsState(
                     targetValue = if (secondaryVisible) 58.dp else 38.dp,
-                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
                     label = "dualLineHeight"
                 )
                 val secondaryAlpha by animateFloatAsState(
@@ -662,7 +662,7 @@ object MiniPlayerLyricsState {
 }
 
 /** One duration for the slide, the merge and the dim-out, so they move as one. */
-private const val SWAP_MS = 300
+private const val SWAP_MS = 520
 
 @Composable
 private fun CompactLyrics(

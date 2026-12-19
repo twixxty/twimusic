@@ -42,6 +42,7 @@ import app.vitune.android.preferences.UIStatePreferences
 import app.vitune.android.query
 import app.vitune.android.utils.YouTubeSync
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
 import app.vitune.android.ui.components.themed.SecondaryTextButton
@@ -129,7 +130,7 @@ fun HomePlaylists(
             else GridCells.Fixed(1),
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                .asPaddingValues(),
+                .asPaddingValues().withFabClearance(),
             horizontalArrangement = Arrangement.spacedBy(Dimensions.items.alternativePadding),
             verticalArrangement = if (UIStatePreferences.playlistsAsGrid)
                 Arrangement.spacedBy(Dimensions.items.alternativePadding)

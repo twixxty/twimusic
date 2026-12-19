@@ -104,7 +104,7 @@ fun KaraokeLyricsView(
     showDebugRectangles: Boolean = false,
     renderProfiles: List<LyricsProfile> = DefaultLyricsProfiles,
     itemSpacing: Dp = 16.dp,
-    scrollAnimationSpec: AnimationSpec<Float> = tween(650, easing = FastOutSlowInEasing),
+    scrollAnimationSpec: AnimationSpec<Float> = tween(950, easing = FastOutSlowInEasing),
     autoScrollResumeDelayMillis: Long = 2500,
     scrollChain: LyricsScrollChain? = if (PlayerPreferences.lyricsBouncyScroll) LyricsScrollChain.forBounce(PlayerPreferences.lyricsScrollBounceIntensity) else null,
     footer: (@Composable () -> Unit)? = null,

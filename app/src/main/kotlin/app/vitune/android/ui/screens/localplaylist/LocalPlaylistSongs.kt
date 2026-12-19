@@ -44,6 +44,7 @@ import app.vitune.android.ui.components.LocalMenuState
 import app.vitune.android.ui.components.themed.CircularProgressIndicator
 import app.vitune.android.ui.components.themed.ConfirmationDialog
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
 import app.vitune.android.ui.components.themed.InPlaylistMediaItemMenu
@@ -156,7 +157,7 @@ fun LocalPlaylistSongs(
                 state = reorderingState.lazyListState,
                 contentPadding = LocalPlayerAwareWindowInsets.current
                     .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                    .asPaddingValues(),
+                    .asPaddingValues().withFabClearance(),
                 modifier = Modifier
                     .background(colorPalette.background0)
                     .fillMaxSize()

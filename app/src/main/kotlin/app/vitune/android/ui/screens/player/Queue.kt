@@ -316,8 +316,10 @@ fun Queue(
                                 it.padding(
                                     start = 16.dp,
                                     end = 16.dp,
-                                    top = if (PlayerPreferences.showQueueSwipeIndicator) 20.dp else 8.dp,
-                                    bottom = 8.dp
+                                    // Same total (28dp) either way, so the buttons keep their size; without
+                                    // the handle the space is split evenly to keep them centred.
+                                    top = if (PlayerPreferences.showQueueSwipeIndicator) 20.dp else 14.dp,
+                                    bottom = if (PlayerPreferences.showQueueSwipeIndicator) 8.dp else 14.dp
                                 )
                             } else if (PlayerPreferences.showQueueSwipeIndicator) it.padding(top = 10.dp) else it
                         },

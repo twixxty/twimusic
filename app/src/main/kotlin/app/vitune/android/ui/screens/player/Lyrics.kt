@@ -762,7 +762,7 @@ fun Lyrics(
 
                 suspend fun performSmoothPageScroll(
                     targetIndex: Int,
-                    duration: Int = 800
+                    duration: Int = 1100
                 ) {
                     if (parsedEntries.isEmpty()) return
                     val listTargetIndex = (targetIndex + 1).coerceIn(0, parsedEntries.size + 1)
@@ -804,7 +804,7 @@ fun Lyrics(
                 LaunchedEffect(activeIndex, isAutoScrollEnabled, PlayerPreferences.lyricsAnimationStyle) {
                     if (PlayerPreferences.lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.Accompanist) {
                         if (isAutoScrollEnabled && activeIndex >= 0 && activeIndex < parsedEntries.size) {
-                            performSmoothPageScroll(activeIndex, duration = 800)
+                            performSmoothPageScroll(activeIndex, duration = 1100)
                         }
                     }
                 }
@@ -1119,7 +1119,7 @@ fun Lyrics(
                                         isAutoScrollEnabled = true
                                         lastPreviewTime = 0L
                                         coroutineScope.launch {
-                                            performSmoothPageScroll(activeIndex, duration = 800)
+                                            performSmoothPageScroll(activeIndex, duration = 1100)
                                         }
                                     }
                                 }

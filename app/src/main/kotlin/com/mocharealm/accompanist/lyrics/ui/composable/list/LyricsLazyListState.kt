@@ -705,7 +705,7 @@ class LyricsLazyListState(
     suspend fun animateScrollToItem(
         index: Int,
         scrollOffset: Int = 0,
-        animationSpec: AnimationSpec<Float> = tween(650, easing = FastOutSlowInEasing),
+        animationSpec: AnimationSpec<Float> = tween(950, easing = FastOutSlowInEasing),
     ) {
         animateToItem(
             index,

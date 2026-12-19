@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Scaffold
 import app.vitune.android.ui.screens.GlobalRoutes
 import app.vitune.android.ui.screens.Route
@@ -117,7 +118,7 @@ fun LogsList(modifier: Modifier = Modifier) = Box(modifier = modifier.fillMaxSiz
         modifier = Modifier.fillMaxSize(),
         contentPadding = LocalPlayerAwareWindowInsets.current
             .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-            .asPaddingValues(),
+            .asPaddingValues().withFabClearance(),
         reverseLayout = true
     ) {
         fun get(i: Int) = logs[logs.size - i - 1]

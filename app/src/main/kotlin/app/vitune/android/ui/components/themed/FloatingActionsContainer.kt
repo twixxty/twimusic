@@ -303,7 +303,7 @@ private fun BoxScope.ExpressiveFloatingActions(
 private val SMALL_FAB = 62.dp
 
 /** Bottom space a page needs for the *shrunk* floating button: only what the page's own trailing spacing does not already cover. */
-val FabBottomClearance = 24.dp
+val FabBottomClearance = 32.dp
 private val BIG_FAB = 74.dp
 
 @Composable
@@ -413,4 +413,16 @@ fun PrimaryActionButton(
     if (LocalIsExpressiveCards.current) {
         FabSurface(icon = icon, onClick = onClick, size = BIG_FAB, corner = 22.dp, modifier = modifier)
     } else PrimaryButton(icon = icon, onClick = onClick, modifier = modifier)
+}
+
+/** Adds room for the shrunk floating button below a list, so its last item can scroll clear of it. */
+@androidx.compose.runtime.Composable
+fun androidx.compose.foundation.layout.PaddingValues.withFabClearance(): androidx.compose.foundation.layout.PaddingValues {
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    return androidx.compose.foundation.layout.PaddingValues(
+        start = calculateStartPadding(direction),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(direction),
+        bottom = calculateBottomPadding() + FabBottomClearance
+    )
 }

@@ -348,8 +348,9 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     state = intensitySlider,
                     onSlide = { intensitySlider = it },
                     onSlideComplete = { miniPlayerBounceIntensity = intensitySlider },
-                    toDisplay = { "${(it * 100).toInt()}%" },
-                    range = 0.25f..2.0f,
+                    // 100% is what used to be 200%: the strength that feels natural.
+                    toDisplay = { "${(it * 50).toInt()}%" },
+                    range = 0.5f..4.0f,
                     steps = 6,
                     showTicks = true
                 )
@@ -474,7 +475,7 @@ private fun CanvasSourceEntry(
                 onClick = { if (!isLast) PlayerPreferences.moveCanvasSource(source, 1) },
                 modifier = Modifier.size(28.dp)
             )
-            Switch(isChecked = enabled, interactionSource = interactionSource)
+            Switch(isChecked = enabled)
         }
     }
 }

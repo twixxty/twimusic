@@ -51,6 +51,7 @@ import app.vitune.android.preferences.DataPreferences
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.query
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.utils.align
@@ -121,7 +122,7 @@ fun OnlineSearch(
         state = lazyListState,
         contentPadding = LocalPlayerAwareWindowInsets.current
             .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-            .asPaddingValues(),
+            .asPaddingValues().withFabClearance(),
         modifier = Modifier.fillMaxSize()
     ) {
         item(

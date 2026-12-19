@@ -1,5 +1,7 @@
 package app.vitune.android.ui.components.themed
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -88,7 +90,9 @@ fun IconButton(
     enabled: Boolean = true,
     indication: Indication? = ripple(bounded = false),
     onLongClick: (() -> Unit)? = null
-) = Image(
+) {
+    val haptics = LocalHapticFeedback.current
+    Image(
     painter = painterResource(getAppIcon(icon)),
     contentDescription = null,
     colorFilter = ColorFilter.tint(color),
@@ -97,8 +101,17 @@ fun IconButton(
             indication = indication,
             interactionSource = remember { MutableInteractionSource() },
             enabled = enabled,
-            onClick = onClick,
-            onLongClick = onLongClick
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+            onLongClick = onLongClick?.let { long ->
+                {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    long()
+                }
+            }
         )
         .then(modifier)
-)
+    )
+}

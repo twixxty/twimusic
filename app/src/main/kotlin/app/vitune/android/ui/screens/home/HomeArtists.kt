@@ -32,6 +32,7 @@ import app.vitune.android.R
 import app.vitune.android.models.Artist
 import app.vitune.android.preferences.OrderPreferences
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
 import app.vitune.android.ui.items.ArtistItem
@@ -76,7 +77,7 @@ fun HomeArtistList(
             columns = GridCells.Adaptive(Dimensions.thumbnails.song * 2 + Dimensions.items.verticalPadding * 2),
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                .asPaddingValues(),
+                .asPaddingValues().withFabClearance(),
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier
                 .background(colorPalette.background0)

@@ -99,6 +99,16 @@ fun BottomSheet(
         }
         .then(if (verticalSlide) sheetDragModifier(state, onDismiss) else Modifier)
 ) {
+    // A small tick when the sheet settles open or closed (follows the phone's touch-feedback setting).
+    val sheetHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val sheetWasExpanded = androidx.compose.runtime.remember { booleanArrayOf(state.expanded) }
+    androidx.compose.runtime.LaunchedEffect(state.expanded) {
+        if (state.expanded != sheetWasExpanded[0]) {
+            sheetWasExpanded[0] = state.expanded
+            sheetHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+    }
+
     androidx.compose.runtime.LaunchedEffect(state) {
         while (true) {
             kotlinx.coroutines.delay(700L)
@@ -189,7 +199,7 @@ internal constructor(
         get() {
             val v = rawValue
             val maxBounce = if (app.vitune.android.preferences.PlayerPreferences.miniPlayerBounce) {
-                MaxSheetBounce * app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 2f)
+                MaxSheetBounce * app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 4f)
             } else 0.dp
             val base = if (animatable.isRunning && animatable.targetValue >= collapsedBound) {
                 v.coerceAtLeast(collapsedBound - maxBounce)
@@ -371,7 +381,7 @@ internal constructor(
         val target = collapsedBound
         val distance = animatable.value - target
         val bounceEnabled = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounce
-        val bounceIntensity = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 2f)
+        val bounceIntensity = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 4f)
         if (!bounceEnabled || bounceIntensity <= 0f) {
             return deferAnimateTo(
                 target,

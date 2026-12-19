@@ -83,7 +83,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var miniPlayerCornerRadiusCustomized by boolean(false)
     var playerCornerRadius by float(-1f)
     var miniPlayerBounce by boolean(true)
-    var miniPlayerBounceIntensity by float(1f)
+    var miniPlayerBounceIntensity by float(2f)
     var lyricsUseAppFont by boolean(true)
     var lyricsShareImageStyle by string("")
     var lyricsBouncyScroll by boolean(true)
