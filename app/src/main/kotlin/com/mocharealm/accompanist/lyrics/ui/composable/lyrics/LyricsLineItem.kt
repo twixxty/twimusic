@@ -66,12 +66,12 @@ fun LyricsLineItem(
 ) {
     val scaleState =
         animateFloatAsState(
-            targetValue = if (isFocused) 1f else 0.98f,
+            targetValue = if (isFocused) 1f else 0.94f,
             animationSpec =
                 if (isFocused) {
-                    tween(durationMillis = 600, easing = LinearOutSlowInEasing)
+                    tween(durationMillis = 500, easing = LinearOutSlowInEasing)
                 } else {
-                    tween(durationMillis = 300, easing = EaseInOut)
+                    tween(durationMillis = 320, easing = EaseInOut)
                 },
             label = "scale",
         )

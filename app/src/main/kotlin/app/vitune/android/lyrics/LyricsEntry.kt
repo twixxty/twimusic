@@ -53,7 +53,7 @@ private fun LyricsEntry.alignmentFor(position: PlayerPreferences.LyricsTextPosit
         PlayerPreferences.LyricsTextPosition.Center -> KaraokeAlignment.Center
         PlayerPreferences.LyricsTextPosition.Right -> KaraokeAlignment.End
         PlayerPreferences.LyricsTextPosition.Left ->
-            if (!isBackground && agent?.trim().equals("v2", ignoreCase = true)) KaraokeAlignment.End
+            if (agent?.trim().equals("v2", ignoreCase = true)) KaraokeAlignment.End
             else KaraokeAlignment.Start
     }
 
@@ -194,7 +194,9 @@ fun List<LyricsEntry>.toSyncedLyrics(
                 if (i in standaloneBg) lines.add(item)
             }
             is KaraokeLine.MainKaraokeLine -> {
-                val acc = attachedTo[i]
+                val acc = attachedTo[i]?.map { bg ->
+                    if (bg.alignment == item.alignment) bg else bg.copy(alignment = item.alignment)
+                }
                 lines.add(if (acc.isNullOrEmpty()) item else item.copy(accompanimentLines = acc))
             }
             else -> lines.add(item)

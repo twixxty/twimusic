@@ -1762,6 +1762,7 @@ fun Player(
                         bitmap = sampleBitmap,
                         overlayAlpha = { darkOverlayAlpha },
                         fallbackColor = colorPalette.background0,
+                        isLyricsOpen = activeLyricsShowing,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

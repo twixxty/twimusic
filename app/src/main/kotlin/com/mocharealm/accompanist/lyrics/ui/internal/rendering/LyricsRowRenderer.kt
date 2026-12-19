@@ -233,14 +233,11 @@ internal fun DrawScope.drawPreparedRow(
     }
 }
 
-private const val DIP_RISE_AMPLITUDE_PX = 9.5f
-private const val DIP_RISE_OVERSHOOT = 1.4f
+private const val DIP_RISE_AMPLITUDE_PX = 4.5f
+private const val DIP_RISE_OVERSHOOT = 0.3f
 
 /**
- * Quadratic dip-rise bounce curve:
- * - starts dipped down at t=0
- * - rises cleanly past the baseline mid-syllable
- * - settles smoothly to 0 at t=1
+ * Subtle quadratic lift curve so active syllables float gently up and settle smoothly.
  */
 private fun dipRiseBounce(progress: Float): Float {
     val inv = 1f - progress.coerceIn(0f, 1f)

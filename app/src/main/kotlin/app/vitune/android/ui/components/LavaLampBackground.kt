@@ -335,8 +335,16 @@ fun LavaLampBackground(
     bitmap: Bitmap?,
     modifier: Modifier = Modifier,
     overlayAlpha: () -> Float = { 0.40f },
-    fallbackColor: Color = Color(0xff121216)
+    fallbackColor: Color = Color(0xff121216),
+    isLyricsOpen: Boolean = false,
 ) {
+    val optimizedBlur = app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
+    val disturbanceSoftness by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isLyricsOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 450),
+        label = "backdropDisturbance",
+    )
+
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         val assets = rememberPrerendered(bitmap, ArtworkBlur.lavaCache, ArtworkBlur::renderLava)
         Box(
@@ -346,7 +354,14 @@ fun LavaLampBackground(
                 .clipToBounds()
         ) {
             ArtworkTransition(target = assets, label = "lavaLampArtwork") { current ->
-                LavaLampLayers(current)
+                LavaLampLayers(
+                    assets = current,
+                    optimized = optimizedBlur,
+                    softness = { disturbanceSoftness },
+                )
+            }
+            if (!optimizedBlur) {
+                SubtleTextureOverlay(alpha = { 0.045f + (1f - disturbanceSoftness) * 0.03f })
             }
             Scrim(
                 overlayAlpha = overlayAlpha,
@@ -415,7 +430,11 @@ fun LavaLampBackground(
                 crossfadeAlpha = { transitionProgress },
                 elapsedMs = { elapsedMsState.floatValue },
                 volume = DEFAULT_VOLUME,
+                softness = { disturbanceSoftness },
             )
+        }
+        if (!optimizedBlur) {
+            SubtleTextureOverlay(alpha = { 0.04f + (1f - disturbanceSoftness) * 0.025f })
         }
 
         Scrim(
@@ -426,25 +445,60 @@ fun LavaLampBackground(
     }
 }
 
+private val grainShaderBitmap: Bitmap by lazy {
+    val size = 64
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(size * size)
+    var seed = 0x5DEECE66DL
+    for (i in pixels.indices) {
+        seed = (seed * 0x5DEECE66DL + 0xBL) and ((1L shl 48) - 1)
+        val v = ((seed ushr 40).toInt() and 0xFF)
+        pixels[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+    }
+    bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    bmp
+}
+
 @Composable
-private fun LavaLampLayers(assets: LavaLampAssets) {
+private fun SubtleTextureOverlay(alpha: () -> Float) {
+    val brush = remember {
+        ShaderBrush(
+            BitmapShader(
+                grainShaderBitmap,
+                Shader.TileMode.REPEAT,
+                Shader.TileMode.REPEAT
+            )
+        )
+    }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawRect(brush = brush, alpha = alpha().coerceIn(0f, 0.12f))
+    }
+}
+
+@Composable
+private fun LavaLampLayers(
+    assets: LavaLampAssets,
+    optimized: Boolean,
+    softness: () -> Float,
+) {
     val transition = rememberInfiniteTransition(label = "lavaLamp")
+    val speedScale = if (optimized) 1.35f else 1.0f
     val frameRotation = transition.animateFloat(
         initialValue = 0f,
         targetValue = -360f,
-        animationSpec = infiniteRepeatable(tween(36000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween((36000 * speedScale).toInt(), easing = LinearEasing), RepeatMode.Restart),
         label = "lavaLampFrameRotation"
     )
     val topLeftRotation = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween((20000 * speedScale).toInt(), easing = LinearEasing), RepeatMode.Restart),
         label = "lavaLampTopLeftRotation"
     )
     val bottomRightRotation = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(28000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween((28000 * speedScale).toInt(), easing = LinearEasing), RepeatMode.Restart),
         label = "lavaLampBottomRightRotation"
     )
 
@@ -460,8 +514,9 @@ private fun LavaLampLayers(assets: LavaLampAssets) {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = 1.35f
-                    scaleY = 1.35f
+                    val s = 1.35f + (1f - softness()) * 0.08f
+                    scaleX = s
+                    scaleY = s
                 }
         )
 
@@ -469,8 +524,12 @@ private fun LavaLampLayers(assets: LavaLampAssets) {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = 1.3f
-                    scaleY = 1.3f
+                    val soft = softness()
+                    val disturbance = sin(soft * PI).toFloat() * 0.06f
+                    val s = 1.3f + disturbance
+                    scaleX = s
+                    scaleY = s
+                    rotationZ = (1f - soft) * 14f
                 }
         ) {
             Image(
@@ -538,6 +597,7 @@ private fun AgslMeshLayer(
     crossfadeAlpha: () -> Float,
     elapsedMs: () -> Float,
     volume: Float,
+    softness: () -> Float,
 ) {
     val shader = remember { RuntimeShader(MESH_GRADIENT_AGSL) }
     val brush = remember(shader) { ShaderBrush(shader) }
@@ -559,7 +619,7 @@ private fun AgslMeshLayer(
         shader.setFloatUniform("u_sinAngle", sinA)
         shader.setFloatUniform("u_cosAngle", cosA)
         shader.setFloatUniform("u_volume", volume)
-        shader.setFloatUniform("u_softness", 1.0f)
+        shader.setFloatUniform("u_softness", softness().coerceIn(0f, 1f))
 
         if (previous != null && previous !== current && previousBitmapShader != null && alpha < 1f) {
             shader.setInputShader("u_swatch", previousBitmapShader)
