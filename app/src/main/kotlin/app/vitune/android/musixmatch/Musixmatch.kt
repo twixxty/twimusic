@@ -440,25 +440,79 @@ object Musixmatch {
         return String.format(Locale.US, "%s%02d:%02d.%03d%s", prefix, minutes, seconds, millis, suffix)
     }
 
+    private class RichToken(var text: String, val startMs: Long)
+
+    /** Musixmatch only sends word start offsets, so a sensible sung length is estimated per word. */
+    private fun estimateWordMs(text: String): Long =
+        (text.trim().length * 110L + 150L).coerceIn(220L, 1300L)
+
+    /**
+     * Writes `<start>word ` tokens. Every word gets an explicit end marker: the next word's start
+     * when they follow each other, otherwise an estimated end so a word is not "sung" across a pause.
+     */
+    private fun appendRichTokens(sb: StringBuilder, tokens: List<RichToken>, groupEndMs: Long) {
+        tokens.forEachIndexed { i, token ->
+            val last = i == tokens.lastIndex
+            val nextStart = if (last) groupEndMs else tokens[i + 1].startMs
+            sb.append(formatTime(token.startMs, isSyllable = true))
+            sb.append(token.text)
+            val estimate = estimateWordMs(token.text)
+            val natural = (nextStart - token.startMs).coerceAtLeast(0L)
+            when {
+                last -> {
+                    val end = if (natural > 4_000L) token.startMs + estimate else nextStart
+                    if (end > token.startMs) sb.append(formatTime(end, isSyllable = true))
+                }
+                natural > estimate + 200L -> sb.append(formatTime(token.startMs + estimate, isSyllable = true))
+            }
+        }
+    }
+
     internal fun convertRichSyncToLrc(entries: List<RichSyncEntry>): String {
         val sb = StringBuilder()
         for (entry in entries) {
             val lineText = entry.x.trim()
             if (lineText.isEmpty()) continue
 
-            // Line header timestamp
-            val lineTimeMs = (entry.ts * 1000).toLong()
-            sb.append(formatTime(lineTimeMs, isSyllable = false))
+            val lineStartMs = (entry.ts * 1000).toLong()
+            val lineEndMs = (entry.te * 1000).toLong().coerceAtLeast(lineStartMs)
 
-            // Build inline syllable timings
+            // Words with their start; spaces stay attached to the word before them.
+            val tokens = mutableListOf<RichToken>()
             for (word in entry.l) {
                 if (word.c.isBlank()) {
-                    sb.append(word.c)
+                    tokens.lastOrNull()?.let { it.text += word.c }
                 } else {
-                    val wordTimeMs = ((entry.ts + word.o) * 1000).toLong()
-                    sb.append(formatTime(wordTimeMs, isSyllable = true))
-                    sb.append(word.c)
+                    tokens.add(RichToken(word.c, ((entry.ts + word.o) * 1000).toLong()))
                 }
+            }
+
+            sb.append(
+                if (lineEndMs > lineStartMs)
+                    "[" + formatTime(lineStartMs, false).trim('[', ']') + "~" + formatTime(lineEndMs, false).trim('[', ']') + "]"
+                else formatTime(lineStartMs, isSyllable = false)
+            )
+
+            if (tokens.isEmpty()) {
+                sb.append(lineText).append("\n")
+                continue
+            }
+
+            // A trailing "(background vocal)" becomes a real background line part.
+            val bgStart = tokens.indexOfFirst { it.text.trimStart().startsWith("(") }
+            val hasTrailingBackground = bgStart > 0 &&
+                tokens.last().text.trimEnd().endsWith(")") &&
+                tokens.subList(bgStart, tokens.lastIndex).none { it.text.contains(")") }
+            if (hasTrailingBackground) {
+                val main = tokens.subList(0, bgStart)
+                val bg = tokens.subList(bgStart, tokens.size)
+                main.last().text = main.last().text.trimEnd() + " "
+                appendRichTokens(sb, main, bg.first().startMs)
+                sb.append("[bg:")
+                appendRichTokens(sb, bg, lineEndMs)
+                sb.append("]")
+            } else {
+                appendRichTokens(sb, tokens, lineEndMs)
             }
             sb.append("\n")
         }
