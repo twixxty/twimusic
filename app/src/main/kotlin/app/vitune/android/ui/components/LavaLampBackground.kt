@@ -31,12 +31,19 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -57,6 +65,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,7 +82,7 @@ import kotlin.math.sin
 private const val ARTWORK_CROSSFADE_MS = 600
 private const val SWATCH_SIZE = 32
 private const val SWATCH_PIXELS = SWATCH_SIZE * SWATCH_SIZE
-private const val SWATCH_BLUR_PASSES = 4
+private const val SWATCH_BLUR_PASSES = 2
 private const val MIN_DIM = 0.4f
 private const val TARGET_CONTRAST = 2.4f
 private const val DEFAULT_VOLUME = 0f
@@ -328,6 +337,26 @@ fun LavaLampBackground(
     overlayAlpha: () -> Float = { 0.40f },
     fallbackColor: Color = Color(0xff121216)
 ) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        val assets = rememberPrerendered(bitmap, ArtworkBlur.lavaCache, ArtworkBlur::renderLava)
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(fallbackColor)
+                .clipToBounds()
+        ) {
+            ArtworkTransition(target = assets, label = "lavaLampArtwork") { current ->
+                LavaLampLayers(current)
+            }
+            Scrim(
+                overlayAlpha = overlayAlpha,
+                gradientStart = 0.65f,
+                gradientEndAlpha = 0.55f
+            )
+        }
+        return
+    }
+
     val currentSwatch = rememberMeshSwatch(bitmap)
     var previousSwatch by remember { mutableStateOf<MeshSwatch?>(null) }
     var transitionProgress by remember { mutableFloatStateOf(1f) }
@@ -380,23 +409,13 @@ fun LavaLampBackground(
     ) {
         val active = currentSwatch
         if (active != null) {
-            val prev = previousSwatch
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                AgslMeshLayer(
-                    current = active,
-                    previous = prev,
-                    crossfadeAlpha = { transitionProgress },
-                    elapsedMs = { elapsedMsState.floatValue },
-                    volume = DEFAULT_VOLUME,
-                )
-            } else {
-                RadialFallbackMeshLayer(
-                    current = active,
-                    previous = prev,
-                    crossfadeAlpha = { transitionProgress },
-                    elapsedMs = { elapsedMsState.floatValue },
-                )
-            }
+            AgslMeshLayer(
+                current = active,
+                previous = previousSwatch,
+                crossfadeAlpha = { transitionProgress },
+                elapsedMs = { elapsedMsState.floatValue },
+                volume = DEFAULT_VOLUME,
+            )
         }
 
         Scrim(
@@ -406,6 +425,110 @@ fun LavaLampBackground(
         )
     }
 }
+
+@Composable
+private fun LavaLampLayers(assets: LavaLampAssets) {
+    val transition = rememberInfiniteTransition(label = "lavaLamp")
+    val frameRotation = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = -360f,
+        animationSpec = infiniteRepeatable(tween(36000, easing = LinearEasing), RepeatMode.Restart),
+        label = "lavaLampFrameRotation"
+    )
+    val topLeftRotation = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart),
+        label = "lavaLampTopLeftRotation"
+    )
+    val bottomRightRotation = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(28000, easing = LinearEasing), RepeatMode.Restart),
+        label = "lavaLampBottomRightRotation"
+    )
+
+    val quarterBox = QUARTER_SIZE * assets.quarterScale
+    val quarterPadding = (quarterBox - QUARTER_SIZE) / 2
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            bitmap = assets.base,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.Low,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.35f
+                    scaleY = 1.35f
+                }
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.3f
+                    scaleY = 1.3f
+                }
+        ) {
+            Image(
+                bitmap = assets.wash,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.Low,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.2f
+                        scaleY = 1.2f
+                        alpha = 0.55f
+                    }
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { rotationZ = frameRotation.value }
+            ) {
+                Image(
+                    bitmap = assets.topLeft,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    filterQuality = FilterQuality.Low,
+                    modifier = Modifier
+                        .size(quarterBox)
+                        .align(Alignment.TopStart)
+                        .offset(x = (-30).dp - quarterPadding, y = (-30).dp - quarterPadding)
+                        .graphicsLayer {
+                            rotationZ = topLeftRotation.value
+                            scaleX = 2.2f
+                            scaleY = 2.2f
+                        }
+                )
+
+                Image(
+                    bitmap = assets.bottomRight,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    filterQuality = FilterQuality.Low,
+                    modifier = Modifier
+                        .size(quarterBox)
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 30.dp + quarterPadding, y = 30.dp + quarterPadding)
+                        .graphicsLayer {
+                            rotationZ = bottomRightRotation.value
+                            scaleX = 2.2f
+                            scaleY = 2.2f
+                        }
+                )
+            }
+        }
+    }
+}
+
+private val QUARTER_SIZE = 320.dp
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable

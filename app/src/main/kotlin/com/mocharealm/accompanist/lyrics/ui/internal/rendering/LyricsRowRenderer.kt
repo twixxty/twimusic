@@ -98,7 +98,7 @@ internal fun DrawScope.drawPreparedRow(
                                     .coerceIn(0f, 1f)
                         val lift =
                             if (time >= group.effectsEnd || !row.animated) 0f
-                            else if (PlayerPreferences.lyricsFade && group.effects.lift) 4f * (1f - progress) * (1f - progress)
+                            else if (PlayerPreferences.lyricsFade && group.effects.lift) dipRiseBounce(progress)
                             else 0f
                         translate(group.staticPosition.x, group.staticPosition.y + lift) {
                             if (cachedGroup?.combined != null)
@@ -135,7 +135,7 @@ internal fun DrawScope.drawPreparedRow(
                                     .toFloat()
                                     .coerceIn(0f, 1f)
                         val lift =
-                            if (PlayerPreferences.lyricsFade && group.effects.lift) 4f * (1f - liftProgress) * (1f - liftProgress)
+                            if (PlayerPreferences.lyricsFade && group.effects.lift) dipRiseBounce(liftProgress)
                             else 0f
                         val scale =
                             if (group.effects.scale) 1f + group.swell.transform(progress) else 1f
@@ -231,4 +231,18 @@ internal fun DrawScope.drawPreparedRow(
             if (masked) canvas.restore()
         }
     }
+}
+
+private const val DIP_RISE_AMPLITUDE_PX = 9.5f
+private const val DIP_RISE_OVERSHOOT = 1.4f
+
+/**
+ * Quadratic dip-rise bounce curve:
+ * - starts dipped down at t=0
+ * - rises cleanly past the baseline mid-syllable
+ * - settles smoothly to 0 at t=1
+ */
+private fun dipRiseBounce(progress: Float): Float {
+    val inv = 1f - progress.coerceIn(0f, 1f)
+    return DIP_RISE_AMPLITUDE_PX * (((2f + DIP_RISE_OVERSHOOT) * inv * inv) - ((DIP_RISE_OVERSHOOT + 1f) * inv))
 }
