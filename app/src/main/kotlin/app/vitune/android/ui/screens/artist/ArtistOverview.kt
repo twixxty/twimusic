@@ -1,5 +1,6 @@
 package app.vitune.android.ui.screens.artist
 
+import app.vitune.android.ui.components.themed.withFabClearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -91,6 +92,7 @@ fun ArtistOverview(
                     windowInsets
                         .only(WindowInsetsSides.Vertical)
                         .asPaddingValues()
+                        .withFabClearance()
                 )
         ) {
             Box(modifier = Modifier.padding(endPaddingValues)) {

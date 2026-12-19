@@ -1,5 +1,6 @@
 package app.vitune.android.ui.components.themed
 
+import app.vitune.android.ui.components.themed.withFabClearance
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -305,7 +306,7 @@ private fun BoxScope.ExpressiveFloatingActions(
 private val SMALL_FAB = 62.dp
 
 /** Bottom space a page needs for the *shrunk* floating button: only what the page's own trailing spacing does not already cover. */
-val FabBottomClearance = 32.dp
+val FabBottomClearance = 88.dp
 private val BIG_FAB = 74.dp
 
 @Composable

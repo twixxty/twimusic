@@ -392,6 +392,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private val loopAudioListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             // Fall back to the plain seek-based loop.
+            android.util.Log.e("TwiLoop", "loop voice failed, using seek loop", error)
             stopLoopAudioPlayer()
         }
     }
@@ -458,46 +459,66 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
     private var loopSeamRunnable: Runnable? = null
 
+    /**
+     * How long before the overlap window the standby voice is started (it needs time to resume
+     * its audio output). Measured on every cycle and corrected, so the two voices line up.
+     */
+    private var loopLeadMs = 220L
+
     private fun runLoopCrossfade(loop: FavouriteLoop) {
         loopSeamRunnable?.let(loopFadeHandler::removeCallbacks)
         val length = loop.endMs - loop.startMs
         val overlapMs = minOf(LOOP_SEAM_FADE_MS, length / 3L).coerceAtLeast(1L)
+        val fadeStart = length - overlapMs
+        var measured = false
         val tick = object : Runnable {
             override fun run() {
                 val active = loopAudioPlayer ?: return
                 val standby = loopStandbyPlayer ?: return
-                val pos = active.currentPosition.coerceAtLeast(0L)
-                val into = pos - (length - overlapMs) // > 0 once the overlap window begins
+                val ap = active.currentPosition.coerceAtLeast(0L)
                 val ended = active.playbackState == Player.STATE_ENDED
-                if (into <= 0L && !ended) {
-                    // Only the very start of a cycle ramps up (first start has nothing before it).
-                    active.volume = loopMainVolume
-                    loopFadeHandler.postDelayed(this, 10L)
-                    return
-                }
-                if (!loopXfading) {
+
+                // 1. Wake the standby voice a little early so it is already sounding when needed.
+                if (!loopXfading && (ap >= fadeStart - loopLeadMs || ended)) {
                     loopXfading = true
-                    standby.seekTo(0L)
+                    measured = false
+                    standby.volume = 0f
                     standby.playWhenReady = player.playWhenReady
                 }
-                val t = if (ended) 1f else (into.toFloat() / overlapMs).coerceIn(0f, 1f)
-                val (out, inn) = playbackCrossfadeGains(t)
-                active.volume = loopMainVolume * out
-                standby.volume = loopMainVolume * inn
-                if (t >= 1f) {
-                    // Hand over: the standby is now the audible voice; rewind the old one for next time.
+                if (!loopXfading) {
+                    active.volume = loopMainVolume
+                    loopFadeHandler.postDelayed(this, 8L)
+                    return
+                }
+
+                // 2. First audible progress of the standby tells how early it should start next time.
+                val sp = standby.currentPosition.coerceAtLeast(0L)
+                if (!measured && sp >= 30L && !ended) {
+                    measured = true
+                    val err = (ap - fadeStart) - sp
+                    loopLeadMs = (loopLeadMs + err).coerceIn(0L, 800L)
+                    android.util.Log.d("TwiLoop", "standby lag err=${err}ms lead=${loopLeadMs}ms")
+                }
+
+                // 3. Equal-power crossfade, each voice follows its own position.
+                val outT = if (ended) 1f else ((ap - fadeStart).toFloat() / overlapMs).coerceIn(0f, 1f)
+                val inT = (sp.toFloat() / overlapMs).coerceIn(0f, 1f)
+                active.volume = loopMainVolume * playbackCrossfadeGains(outT).first
+                standby.volume = loopMainVolume * playbackCrossfadeGains(inT).second
+
+                // 4. Hand over: standby is the audible voice, the old one rewinds silently.
+                if (outT >= 1f && inT >= 1f) {
                     active.pause()
                     active.volume = 0f
                     active.seekTo(0L)
                     loopAudioPlayer = standby
                     loopStandbyPlayer = active
                     loopXfading = false
-                    // The silent main clock follows the audible position.
                     loopSelfSeekUntil = android.os.SystemClock.uptimeMillis() + 400L
                     player.seekTo(loop.startMs + standby.currentPosition.coerceAtLeast(0L))
                     updateLoopBassBoost()
                 }
-                loopFadeHandler.postDelayed(this, 10L)
+                loopFadeHandler.postDelayed(this, 8L)
             }
         }
         loopSeamRunnable = tick
@@ -2209,6 +2230,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         /** Active loop of the current song, or `null`. Observable (Compose state). */
         val favouriteLoop get() = this@PlayerService.favouriteLoop
+
+        /** Real time between two passes over the same lyric while looping (the seam overlaps). */
+        val favouriteLoopPeriodMs: Long
+            get() {
+                val loop = this@PlayerService.favouriteLoop ?: return 0L
+                val length = loop.endMs - loop.startMs
+                return if (loopAudioPlayer != null) length - minOf(LOOP_SEAM_FADE_MS, length / 3L).coerceAtLeast(1L)
+                else length
+            }
 
         fun startFavouriteLoop(startMs: Long, endMs: Long) = setFavouriteLoop(startMs, endMs)
 

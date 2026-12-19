@@ -98,7 +98,7 @@ internal fun DrawScope.drawPreparedRow(
                                     .coerceIn(0f, 1f)
                         val lift =
                             if (time >= group.effectsEnd || !row.animated) 0f
-                            else if (PlayerPreferences.lyricsFade && group.effects.lift) dipRiseBounce(progress)
+                            else if (PlayerPreferences.lyricsFade && group.effects.lift) 4f * (1f - progress) * (1f - progress)
                             else 0f
                         translate(group.staticPosition.x, group.staticPosition.y + lift) {
                             if (cachedGroup?.combined != null)
@@ -135,7 +135,7 @@ internal fun DrawScope.drawPreparedRow(
                                     .toFloat()
                                     .coerceIn(0f, 1f)
                         val lift =
-                            if (PlayerPreferences.lyricsFade && group.effects.lift) dipRiseBounce(liftProgress)
+                            if (PlayerPreferences.lyricsFade && group.effects.lift) 4f * (1f - liftProgress) * (1f - liftProgress)
                             else 0f
                         val scale =
                             if (group.effects.scale) 1f + group.swell.transform(progress) else 1f

@@ -399,11 +399,7 @@ fun SettingsEntry(
     interactionSource: MutableInteractionSource? = null,
     trailingContent: @Composable (() -> Unit)? = null
 ) {
-    val haptics = LocalHapticFeedback.current
-    val hapticClick = {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        onClick()
-    }
+    val hapticClick = onClick
     val isExpressive = LocalIsExpressiveCards.current
     val inSettingsGroup = LocalInSettingsGroup.current
     val (colorPalette, typography) = LocalAppearance.current

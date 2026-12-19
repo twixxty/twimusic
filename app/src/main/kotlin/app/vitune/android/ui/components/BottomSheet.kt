@@ -1,5 +1,6 @@
 package app.vitune.android.ui.components
 
+import app.vitune.android.utils.tapHaptic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.TargetBasedAnimation
@@ -100,12 +101,12 @@ fun BottomSheet(
         .then(if (verticalSlide) sheetDragModifier(state, onDismiss) else Modifier)
 ) {
     // A small tick when the sheet settles open or closed (follows the phone's touch-feedback setting).
-    val sheetHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val sheetHaptics = androidx.compose.ui.platform.LocalView.current
     val sheetWasExpanded = androidx.compose.runtime.remember { booleanArrayOf(state.expanded) }
     androidx.compose.runtime.LaunchedEffect(state.expanded) {
         if (state.expanded != sheetWasExpanded[0]) {
             sheetWasExpanded[0] = state.expanded
-            sheetHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            sheetHaptics.tapHaptic()
         }
     }
 

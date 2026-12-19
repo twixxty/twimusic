@@ -1,5 +1,6 @@
 package app.vitune.android.ui.components.themed
 
+import app.vitune.android.utils.tapHaptics
 import androidx.annotation.IntRange
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -8,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import app.vitune.android.utils.tapHaptics
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -232,6 +234,7 @@ fun DefaultDialog(
     Column(
         horizontalAlignment = horizontalAlignment,
         modifier = modifier
+            .tapHaptics()
             .padding(all = if (isExpressive) 24.dp else 48.dp)
             .background(
                 color = LocalAppearance.current.colorPalette.background1,
@@ -265,6 +268,7 @@ fun <T> ValueSelectorDialog(
         values = values,
         onValueSelect = onValueSelect,
         modifier = modifier
+            .tapHaptics()
             .padding(all = if (isExpressive) 24.dp else 48.dp)
             .background(
                 color = LocalAppearance.current.colorPalette.background1,

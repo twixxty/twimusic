@@ -30,10 +30,10 @@ import app.vitune.android.utils.formatAsDuration
 import app.vitune.core.ui.LocalAppearance
 
 /** Lead-in so the loop doesn't clip the first syllable (lyric timestamps tend to be a bit late). */
-private const val LoopLeadInMs = 600L
+internal const val LoopLeadInMs = 600L
 
 /** Room after the last line: the crossfade into the next round uses it. */
-private const val LoopTailMs = 600L
+internal const val LoopTailMs = 600L
 
 /**
  * Lines picked with a long-press on the lyrics. Always one contiguous block of lines, stored as

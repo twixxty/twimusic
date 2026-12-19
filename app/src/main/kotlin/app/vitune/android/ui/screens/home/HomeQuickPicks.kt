@@ -1,5 +1,6 @@
 package app.vitune.android.ui.screens.home
 
+import app.vitune.android.ui.components.themed.withFabClearance
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -543,6 +544,7 @@ fun QuickPicks(
 
         LazyColumn(
             state = lazyListState,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = app.vitune.android.ui.components.themed.FabBottomClearance),
             modifier = Modifier
                 .background(colorPalette.background0)
                 .fillMaxSize()

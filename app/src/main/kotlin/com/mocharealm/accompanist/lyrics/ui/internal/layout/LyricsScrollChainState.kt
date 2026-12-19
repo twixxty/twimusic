@@ -215,12 +215,9 @@ internal class LyricsScrollChainState {
         val delta = position - base
         if (delta == 0.0) return
         base = position
-        val wasActive = active
-        if (!wasActive) {
-            elapsed = 0f
-        }
+        elapsed = 0f
         var stagger = 0f
-        var delayStep = 0.022f
+        var delayStep = 0.05f
         var moving = false
         for (i in first until end) {
             // The focus and preceding items ride the configured scroll exactly. Preserve any
@@ -231,12 +228,10 @@ internal class LyricsScrollChainState {
             startPositions[i] = positions[i]
             startVelocities[i] = velocities[i]
             offsets[i].floatValue = offset
-            if (!wasActive) {
-                staggerDelays[i] = stagger.coerceAtMost(0.18f)
-                if (i >= focus) {
-                    stagger += delayStep
-                    delayStep /= 1.05f
-                }
+            staggerDelays[i] = stagger.coerceAtMost(0.22f)
+            if (i >= focus) {
+                stagger += delayStep
+                delayStep /= 1.05f
             }
             val isMoving = abs(offset) > 0.5f || abs(velocities[i]) > 4.0f
             settled[i] = !isMoving

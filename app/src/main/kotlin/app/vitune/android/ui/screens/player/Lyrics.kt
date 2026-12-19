@@ -1,5 +1,6 @@
 package app.vitune.android.ui.screens.player
 
+import app.vitune.android.utils.longPressHaptic
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -544,7 +545,7 @@ fun Lyrics(
             )
         }
 
-        val parsedEntries = remember(lyrics?.synced) {
+        val baseEntries = remember(lyrics?.synced) {
             val synced = lyrics?.synced
             if (!synced.isNullOrBlank()) {
                 LyricsUtils.parseLyrics(synced)
@@ -553,9 +554,58 @@ fun Lyrics(
             }
         }
 
+        // While a favourite part loops (synced lyrics only) the page shows just the looped lines,
+        // repeated as "ghost" copies after each other, so the lyrics keep moving forward with the
+        // music instead of jumping back to the start of the loop every time it wraps.
+        val ghostLoop = binder?.favouriteLoop
+        val lyricsStartOffset = lyrics?.startTime ?: 0L
+        val ghostBase = remember(baseEntries, ghostLoop, lyricsStartOffset) {
+            if (ghostLoop == null || baseEntries.isEmpty()) emptyList()
+            else baseEntries.filter {
+                val t = it.time + lyricsStartOffset
+                t >= ghostLoop.startMs + LoopLeadInMs - 80L && t < ghostLoop.endMs - LoopTailMs - 80L
+            }
+        }
+        val ghostOn = ghostBase.isNotEmpty() && showSynchronizedLyrics
+        val ghostRepeats = if (ghostOn) (150 / ghostBase.size).coerceIn(3, 40) else 1
+        val ghostPeriodMs = if (ghostOn) (binder?.favouriteLoopPeriodMs ?: 0L) else 0L
+        val loopCycle = remember(ghostLoop) { intArrayOf(0) }
+        val parsedEntries = remember(baseEntries, ghostBase, ghostOn, ghostRepeats, ghostPeriodMs) {
+            if (!ghostOn || ghostPeriodMs <= 0L) baseEntries
+            else buildList {
+                for (j in 0 until ghostRepeats) {
+                    val shift = j * ghostPeriodMs
+                    for (e in ghostBase) {
+                        add(
+                            if (j == 0) e else e.copy(
+                                time = e.time + shift,
+                                words = e.words?.map { w ->
+                                    w.copy(
+                                        startTime = w.startTime + shift / 1000.0,
+                                        endTime = w.endTime + shift / 1000.0
+                                    )
+                                }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        val usingGhost = ghostOn && ghostPeriodMs > 0L
+        // Maps a (possibly ghost) lyric time back to the real song time and remembers which pass it was.
+        val ghostToReal: (Long) -> Long = { t ->
+            if (!usingGhost) t
+            else {
+                val first = ghostBase.first().time
+                val j = ((t - first) / ghostPeriodMs).toInt().coerceIn(0, ghostRepeats - 1)
+                loopCycle[0] = j
+                t - j * ghostPeriodMs
+            }
+        }
+
         val loopSelection = remember(lyrics?.synced) { LyricLoopSelection() }
         var pendingShareText by remember(lyrics?.synced) { mutableStateOf<String?>(null) }
-        val loopHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val loopHaptics = androidx.compose.ui.platform.LocalView.current
         // Tap: while selecting it edits the selection; otherwise it seeks, and seeking outside an
         // active loop ends that loop (inside it, the loop keeps going).
         val onLyricLineTap: (Long, Long, () -> Unit) -> Unit = { startMs, endMs, seek ->
@@ -571,7 +621,7 @@ fun Lyrics(
         }
         val onLyricLineLongPress: (Long, Long) -> Unit = { startMs, endMs ->
             if (binder?.listenTogether?.isGuestPlaybackLocked != true && !loopSelection.isActive) {
-                loopHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                loopHaptics.longPressHaptic()
                 loopSelection.begin(startMs, endMs)
             }
         }
@@ -585,14 +635,14 @@ fun Lyrics(
         val showTranslationPref = PlayerPreferences.lyricsShowTranslation
         val autoTranslatePref = PlayerPreferences.lyricsAutoTranslate
         val showRomanizationPref = PlayerPreferences.lyricsShowRomanization
-        LaunchedEffect(parsedEntries, showRomanizationPref, showTranslationPref, autoTranslatePref, lastFetchedTrackKey) {
-            if (parsedEntries.isEmpty()) return@LaunchedEffect
+        LaunchedEffect(baseEntries, showRomanizationPref, showTranslationPref, autoTranslatePref, lastFetchedTrackKey) {
+            if (baseEntries.isEmpty()) return@LaunchedEffect
             val expectedTrackKey = lastFetchedTrackKey
             try {
                 if (showRomanizationPref) {
                     val updated = withContext(Dispatchers.Default) {
                         ensureActive()
-                        LyricsUtils.applyRomanization(parsedEntries)
+                        LyricsUtils.applyRomanization(baseEntries)
                     }
                     if (updated && lastFetchedTrackKey == expectedTrackKey) {
                         metadataRevision++
@@ -601,7 +651,7 @@ fun Lyrics(
                 if (showTranslationPref && autoTranslatePref) {
                     val updated = withContext(Dispatchers.Default) {
                         ensureActive()
-                        LyricsUtils.autoTranslateLyrics(parsedEntries)
+                        LyricsUtils.autoTranslateLyrics(baseEntries)
                     }
                     if (updated && lastFetchedTrackKey == expectedTrackKey) {
                         metadataRevision++
@@ -620,17 +670,26 @@ fun Lyrics(
                 ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L)).coerceAtLeast(0L)
             )
         }
-        LaunchedEffect(binder?.player, lyrics?.startTime, mediaId, isActive) {
+        LaunchedEffect(binder?.player, lyrics?.startTime, mediaId, isActive, loopCycle, usingGhost, ghostPeriodMs, ghostRepeats) {
             val player = binder?.player ?: return@LaunchedEffect
             val lyricsStart = lyrics?.startTime ?: 0L
-            var smoothPositionMs = (player.currentPosition - lyricsStart).coerceAtLeast(0L)
+            var lastPlayerPos = player.currentPosition
+            // Each pass over the loop moves the shown position one ghost repeat further.
+            fun ghostShift() = if (usingGhost) loopCycle[0] * ghostPeriodMs else 0L
+            var smoothPositionMs = (player.currentPosition - lyricsStart + ghostShift()).coerceAtLeast(0L)
             currentPositionMs = smoothPositionMs
             var lastFrameTimeMs = android.os.SystemClock.elapsedRealtime()
             var wasPlaying = false
 
             while (coroutineContext[kotlinx.coroutines.Job]?.isActive != false) {
                 val isPlaying = player.isPlaying
-                val rawPos = (player.currentPosition - lyricsStart).coerceAtLeast(0L)
+                val playerPos = player.currentPosition
+                if (usingGhost && lastPlayerPos - playerPos > ghostPeriodMs / 2) {
+                    // The loop wrapped: continue on the next ghost copy (wrap around only after the last).
+                    loopCycle[0] = if (loopCycle[0] + 1 >= ghostRepeats - 1) 0 else loopCycle[0] + 1
+                }
+                lastPlayerPos = playerPos
+                val rawPos = (playerPos - lyricsStart + ghostShift()).coerceAtLeast(0L)
                 val now = android.os.SystemClock.elapsedRealtime()
 
                 if (!isPlaying) {
@@ -710,7 +769,8 @@ fun Lyrics(
             var hasResumed by remember(parsedEntries) { mutableStateOf(false) }
             LaunchedEffect(synchronized, isActive, parsedEntries) {
                 if (synchronized && isActive && parsedEntries.isNotEmpty()) {
-                    val rawPos = ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L)).coerceAtLeast(0L)
+                    val rawPos = ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L) +
+                        (if (usingGhost) loopCycle[0] * ghostPeriodMs else 0L)).coerceAtLeast(0L)
                     currentPositionMs = rawPos
                     isAutoScrollEnabled = true
                     lastPreviewTime = 0L
@@ -900,21 +960,23 @@ fun Lyrics(
                                             indication = ripple(bounded = false),
                                             interactionSource = remember { MutableInteractionSource() },
                                             onClick = {
-                                                val lineEnd = parsedEntries.getOrNull(index + 1)?.time
+                                                val realTime = ghostToReal(entry.time)
+                                                val lineEnd = (parsedEntries.getOrNull(index + 1)?.time
                                                     ?: binder?.player?.duration?.takeIf { it > 0L }
-                                                    ?: (entry.time + 5_000L)
-                                                onLyricLineTap(entry.time, lineEnd) {
-                                                    binder?.player?.seekTo(entry.time)
+                                                    ?: (entry.time + 5_000L)) - (entry.time - realTime)
+                                                onLyricLineTap(realTime, lineEnd) {
+                                                    binder?.player?.seekTo(realTime)
                                                     coroutineScope.launch {
                                                         performSmoothPageScroll(index, duration = 800)
                                                     }
                                                 }
                                             },
                                             onLongClick = {
-                                                val lineEnd = parsedEntries.getOrNull(index + 1)?.time
+                                                val realTime = ghostToReal(entry.time)
+                                                val lineEnd = (parsedEntries.getOrNull(index + 1)?.time
                                                     ?: binder?.player?.duration?.takeIf { it > 0L }
-                                                    ?: (entry.time + 5_000L)
-                                                onLyricLineLongPress(entry.time, lineEnd)
+                                                    ?: (entry.time + 5_000L)) - (entry.time - realTime)
+                                                onLyricLineLongPress(realTime, lineEnd)
                                             }
                                         )
                                         .padding(vertical = 10.dp, horizontal = 24.dp)
@@ -999,13 +1061,15 @@ fun Lyrics(
                                 },
                                 onLineClicked = { line ->
                                     val offset = lyrics?.startTime ?: 0L
-                                    onLyricLineTap(line.start.toLong() + offset, line.end.toLong() + offset) {
-                                        binder?.player?.seekTo(line.start.toLong() + offset)
+                                    val shiftBack = line.start.toLong() - ghostToReal(line.start.toLong())
+                                    onLyricLineTap(line.start.toLong() - shiftBack + offset, line.end.toLong() - shiftBack + offset) {
+                                        binder?.player?.seekTo(line.start.toLong() - shiftBack + offset)
                                     }
                                 },
                                 onLinePressed = { line ->
                                     val offset = lyrics?.startTime ?: 0L
-                                    onLyricLineLongPress(line.start.toLong() + offset, line.end.toLong() + offset)
+                                    val shiftBack = line.start.toLong() - ghostToReal(line.start.toLong())
+                                    onLyricLineLongPress(line.start.toLong() - shiftBack + offset, line.end.toLong() - shiftBack + offset)
                                 },
                                 isLineHighlighted = { line ->
                                     loopSelection.contains(line.start.toLong() + (lyrics?.startTime ?: 0L))
@@ -1100,7 +1164,7 @@ fun Lyrics(
                                 if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
                                     lyrics?.startTime ?: 0L
                                 } else 0L
-                            val picked = parsedEntries
+                            val picked = baseEntries
                                 .filter { it.time + shareOffset >= loopSelection.startMs && it.time + shareOffset < loopSelection.endMs }
                                 .map { it.text.trim() }
                                 .filter { it.isNotEmpty() }

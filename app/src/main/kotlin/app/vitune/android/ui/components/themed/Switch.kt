@@ -1,5 +1,6 @@
 package app.vitune.android.ui.components.themed
 
+import app.vitune.android.ui.components.themed.withFabClearance
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -9,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,11 +55,16 @@ fun Switch(
     }
 
     if (LocalIsExpressiveCards.current) {
+        // Generous press area around the switch so holding next to it still zooms the thumb.
+        androidx.compose.foundation.layout.Box(
+            modifier = modifier.then(pressTracker).padding(10.dp),
+            contentAlignment = androidx.compose.ui.Alignment.Center
+        ) {
         M3Switch(
             checked = isChecked,
             onCheckedChange = null,
             interactionSource = actualInteractionSource,
-            modifier = modifier.then(pressTracker),
+            modifier = Modifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = colorPalette.onAccent,
                 checkedTrackColor = colorPalette.accent,
@@ -67,6 +74,7 @@ fun Switch(
                 uncheckedBorderColor = colorPalette.textDisabled.copy(alpha = 0.5f)
             )
         )
+        }
         return
     }
 

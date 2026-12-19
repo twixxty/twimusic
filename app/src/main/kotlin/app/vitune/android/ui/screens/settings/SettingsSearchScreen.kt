@@ -19,6 +19,7 @@
 
 package app.vitune.android.ui.screens.settings
 
+import app.vitune.android.ui.components.themed.withFabClearance
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -895,7 +896,8 @@ fun SettingsSearchScreen(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal)
-                .asPaddingValues(),
+                .asPaddingValues()
+                .withFabClearance(),
             modifier = Modifier.fillMaxSize()
         ) {
             // Header: identical to the song search (right-aligned field + Clear action)

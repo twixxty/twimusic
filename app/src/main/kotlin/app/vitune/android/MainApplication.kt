@@ -13,6 +13,7 @@ import android.os.StrictMode
 import android.os.StrictMode.VmPolicy
 import android.provider.MediaStore
 import android.util.Log
+import app.vitune.android.utils.tapHaptics
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -349,7 +350,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     .displayCutout
                     .only(WindowInsetsSides.Horizontal)
                     .asPaddingValues()
-            )
+            ).tapHaptics()
         ) {
             val isTelevision = LocalIsTelevision.current
             val tvMiniPlayerFocusRequester = LocalTvMiniPlayerFocusRequester.current
