@@ -1009,6 +1009,9 @@ fun Lyrics(
                                     textMotion = androidx.compose.ui.text.style.TextMotion.Static
                                 ),
                                 textColor = lyricsInk,
+                                breathingDotsDefaults = com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults(
+                                    breathingDotsColor = lyricsInk
+                                ),
                                 suppressBlur = loopSelection.isActive,
                                 blendMode = if (lightBackdrop || !PlayerPreferences.lyricsShine) androidx.compose.ui.graphics.BlendMode.SrcOver else androidx.compose.ui.graphics.BlendMode.Plus,
                                 highlightColor = if (lightBackdrop) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f),

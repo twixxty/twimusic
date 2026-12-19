@@ -288,6 +288,15 @@ class DiscordGateway(
             buildJsonObject {
                 put("token", token)
                 put("intents", 0)
+                // Same three plain fields Metrolist sends on Android (no spoofed client identity).
+                put(
+                    "properties",
+                    buildJsonObject {
+                        put("os", "Android")
+                        put("browser", "TwiMusic")
+                        put("device", appId)
+                    },
+                )
                 put("compress", false)
             }
         send(wrapOp(OP_IDENTIFY, d))

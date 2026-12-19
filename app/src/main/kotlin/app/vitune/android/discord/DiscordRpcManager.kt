@@ -167,10 +167,8 @@ object DiscordRpcManager {
         initialized = true
 
         // Official Discord Social SDK first (native presence, no gateway and no client spoofing).
-        val sdkReady =
-            runCatching { DISCORD_APP_ID.toLong() }
-                .map { DiscordSocialSdkBridge.initialize(it) }
-                .getOrDefault(false)
+        // Disabled: like Metrolist, use the OAuth login + gateway. The SDK path only got in the way.
+        val sdkReady = false
         if (sdkReady) {
             presenceSender =
                 DiscordPresenceSender(

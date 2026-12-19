@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.min
 
 /**
@@ -253,6 +254,10 @@ class CoverHeroState {
      * `true` when an album cover is visible (either the main square slot or the lyrics-header
      * cover when a canvas/bleed background is active) so the miniplayer cover morph can run.
      */
+    /** After the app sat in the background the layout can report a zero/unknown spot (top-left). */
+    private fun isUsableMiniRect(r: Rect): Boolean =
+        r.width > 1f && r.height > 1f && r.left > 1f && r.top > 1f && rootWidthPx() > 1f
+
     private fun hasMiniMorphCover(
         lyrics: Float,
         canvasWeight: Float,
@@ -312,11 +317,10 @@ class CoverHeroState {
         // into the miniplayer's cover.
         val mini = miniProgress()
         val canMiniMorph = hasMiniMorphCover(lyrics, maxOf(canvasProgress, canvasWeight), headerBounds)
-        val miniTarget = if (mini > 0f && canMiniMorph) miniRect() else null
+        val miniTarget = if (mini > 0f && canMiniMorph) miniRect()?.takeIf(::isUsableMiniRect) else null
         if (miniTarget != null) {
-            // Starts slow and gathers speed: the cover must not race away at the first touch.
-            val open = 1f - mini // opening: 0 -> 1. Slow at first, fast at the end
-            val ease = 1f - open * open * open * (1.6f - 0.6f * open)
+            // Follows the finger, just a touch behind it, so it stays inside the moving player.
+            val ease = mini.pow(0.85f)
             // Point A is where the cover sits on the open player, point B the miniplayer cover,
             // both fixed spots on the screen: fly between them, then remove the sheet's own
             // downward slide, which this node is carried along by.
@@ -372,10 +376,9 @@ class CoverHeroState {
         var window = if (headerBounds != null) lerp(coverBounds, headerBounds, t) else coverBounds
         var radius = if (headerBounds != null) lerp(coverRadius, headerRadius, t) else coverRadius
         val mini = miniProgress()
-        val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) miniRect() else null
+        val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) miniRect()?.takeIf(::isUsableMiniRect) else null
         if (miniTarget != null) {
-            val open = 1f - mini // opening: 0 -> 1. Slow at first, fast at the end
-            val ease = 1f - open * open * open * (1.6f - 0.6f * open)
+            val ease = mini.pow(0.85f)
             window = lerp(window, miniTarget, ease).translate(0f, -miniShift())
             radius = lerp(radius, miniRadius(), ease)
         }

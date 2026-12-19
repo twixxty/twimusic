@@ -1276,7 +1276,8 @@ fun Player(
         )
         // On a light theme the translucent "white" controls would be white-on-pale: use dark ink with
         // a dark translucent tint instead (same idea as the lyrics). Dark themes are unchanged.
-        val lightControlsBackdrop = appearance.colorPalette.background0.luminance() > 0.5f && !isCanvasActive
+        val lightControlsBackdrop = appearance.colorPalette.background0.luminance() > 0.5f &&
+            !(isCanvasActive && !activeLyricsShowing) // dark ink over a canvas, light again with lyrics
         val controlsInk = if (lightControlsBackdrop) Color(0xFF1A1A1E) else Color.White
         val controlsInkSecondary = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.84f)
         val controlsInkDisabled = if (lightControlsBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.40f) else Color.White.copy(alpha = 0.50f)
@@ -1402,6 +1403,8 @@ fun Player(
             deviceCornerRadiusDp != null -> deviceCornerRadiusDp.dp
             else -> 12.dp
         }
+        // Square corners once the player is fully open; device corners again as soon as it moves.
+        val sheetFullyOpen by remember { derivedStateOf { layoutState.progress >= 0.999f } }
         val effectivePlayerShape = RoundedCornerShape(
             topStart = resolvedPlayerCornerRadius,
             topEnd = resolvedPlayerCornerRadius
@@ -2408,7 +2411,7 @@ fun Player(
                             0f
                         }
                     },
-                    shape = if (isTelevision) RoundedCornerShape(0.dp) else effectivePlayerShape,
+                    shape = if (isTelevision || sheetFullyOpen) RoundedCornerShape(0.dp) else effectivePlayerShape,
                     windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
                 )
             }

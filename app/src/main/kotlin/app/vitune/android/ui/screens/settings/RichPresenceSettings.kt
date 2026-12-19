@@ -161,16 +161,7 @@ fun RichPresenceSettings() {
                 }
             }
         ) {
-            if (DiscordSocialSdkBridge.isAvailable) {
-                SettingsEntry(
-                    title = "Discord Social SDK",
-                    text = if (status == DiscordRpcManager.Status.Connected)
-                        stringResource(R.string.discord_sdk_ready)
-                    else
-                        stringResource(R.string.discord_sdk_unavailable),
-                    onClick = {}
-                )
-            } else {
+            run {
                 SettingsEntry(
                     title = if (loggedIn) stringResource(R.string.discord_logout)
                         else stringResource(R.string.discord_login),

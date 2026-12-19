@@ -82,7 +82,7 @@ internal class DiscordPresenceController(
 
     private fun tryInit() {
         // The Social SDK needs an Activity context first; init again once an Activity exists.
-        if (DiscordSocialSdkBridge.isAvailable && !DiscordSocialSdkBridge.hasActivity) return
+        
         DiscordRpcManager.init(DiscordHttp.client)
         schedule()
     }
