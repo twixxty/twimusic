@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.updateTransition
@@ -276,18 +277,10 @@ inline fun NavigationRail(
     ) {
         val isExpressive = LocalIsExpressiveNavRail.current
 
-        Column(
-            horizontalAlignment = if (forceHorizontalLayout) Alignment.Start else Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .width(railWidth)
-                .padding(
-                    top = 16.dp,
-                    bottom = 8.dp,
-                    start = if (forceHorizontalLayout) 12.dp else 0.dp,
-                    end = if (forceHorizontalLayout) 12.dp else 0.dp
-                )
-        ) {
+        val topButtonBg = if (forceHorizontalLayout) colorPalette.background2 else colorPalette.background1
+        val showTopButtonBg = isExpressive || forceHorizontalLayout
+
+        val topButtons: @Composable () -> Unit = {
             Image(
                 painter = painterResource(getAppIcon(topIconButtonId)),
                 contentDescription = null,
@@ -298,7 +291,7 @@ inline fun NavigationRail(
                     scaleOnFocus = 1.08f
                 )
                     .let {
-                        if (isExpressive) it.background(colorPalette.background1, CircleShape)
+                        if (showTopButtonBg) it.background(topButtonBg, CircleShape)
                         else it
                     }
                     .clip(CircleShape)
@@ -315,7 +308,7 @@ inline fun NavigationRail(
                         colorFilter = ColorFilter.tint(colorPalette.textSecondary),
                         modifier = Modifier
                             .let {
-                                if (isExpressive) it.background(colorPalette.background1, CircleShape)
+                                if (showTopButtonBg) it.background(topButtonBg, CircleShape)
                                 else it
                             }
                             .clip(CircleShape)
@@ -334,19 +327,34 @@ inline fun NavigationRail(
                 if (app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle ||
                     app.vitune.android.preferences.DataPreferences.incognitoMode
                 ) {
+                    val incognitoEnabled = app.vitune.android.preferences.DataPreferences.incognitoMode
+                    val incognitoCorner by animateDpAsState(
+                        targetValue = if (incognitoEnabled) 12.dp else 23.dp,
+                        animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f),
+                        label = "incognitoShape"
+                    )
+                    val incognitoShape = RoundedCornerShape(incognitoCorner)
+
                     Image(
                         painter = painterResource(R.drawable.ms_incognito),
                         contentDescription = stringResource(R.string.incognito_mode),
                         colorFilter = ColorFilter.tint(
-                            if (app.vitune.android.preferences.DataPreferences.incognitoMode) colorPalette.accent
+                            if (incognitoEnabled) colorPalette.accent
                             else colorPalette.textDisabled
                         ),
                         modifier = Modifier
+                            .clip(incognitoShape)
                             .let {
-                                if (isExpressive) it.background(colorPalette.background1, CircleShape)
-                                else it
+                                if (showTopButtonBg) {
+                                    it.background(
+                                        if (incognitoEnabled) colorPalette.accent.copy(alpha = 0.2f)
+                                        else topButtonBg,
+                                        incognitoShape
+                                    )
+                                } else if (incognitoEnabled) {
+                                    it.background(colorPalette.accent.copy(alpha = 0.2f), incognitoShape)
+                                } else it
                             }
-                            .clip(CircleShape)
                             .combinedClickable(
                                 onClick = {
                                     app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
@@ -364,19 +372,34 @@ inline fun NavigationRail(
                 }
 
                 if (DiscordPreferences.showQuickToggle) {
+                    val discordEnabled = DiscordPreferences.enabled
+                    val discordCorner by animateDpAsState(
+                        targetValue = if (discordEnabled) 12.dp else 23.dp,
+                        animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f),
+                        label = "discordShape"
+                    )
+                    val discordShape = RoundedCornerShape(discordCorner)
+
                     Image(
                         painter = painterResource(R.drawable.discord),
                         contentDescription = stringResource(R.string.discord_rich_presence),
                         colorFilter = ColorFilter.tint(
-                            if (DiscordPreferences.enabled) colorPalette.accent
+                            if (discordEnabled) colorPalette.accent
                             else colorPalette.textDisabled
                         ),
                         modifier = Modifier
+                            .clip(discordShape)
                             .let {
-                                if (isExpressive) it.background(colorPalette.background1, CircleShape)
-                                else it
+                                if (showTopButtonBg) {
+                                    it.background(
+                                        if (discordEnabled) colorPalette.accent.copy(alpha = 0.2f)
+                                        else topButtonBg,
+                                        discordShape
+                                    )
+                                } else if (discordEnabled) {
+                                    it.background(colorPalette.accent.copy(alpha = 0.2f), discordShape)
+                                } else it
                             }
-                            .clip(CircleShape)
                             .combinedClickable(
                                 onClick = {
                                     DiscordPreferences.enabled = !DiscordPreferences.enabled
@@ -390,6 +413,36 @@ inline fun NavigationRail(
                             .size(22.dp)
                     )
                 }
+            }
+        }
+
+        if (forceHorizontalLayout) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .width(railWidth)
+                    .padding(
+                        top = 16.dp,
+                        bottom = 12.dp,
+                        start = 6.dp,
+                        end = 12.dp
+                    )
+            ) {
+                topButtons()
+            }
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .width(railWidth)
+                    .padding(
+                        top = 16.dp,
+                        bottom = 8.dp
+                    )
+            ) {
+                topButtons()
             }
         }
 

@@ -12,6 +12,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -62,7 +66,7 @@ import kotlinx.coroutines.launch
 /** Provided by [Scaffold] when drawer mode is active so [Header] can display a left-aligned menu button. */
 val LocalOpenDrawer = compositionLocalOf<(() -> Unit)?> { null }
 
-private val DrawerWidth = 240.dp
+private val DrawerWidth = 260.dp
 private val DrawerSpringSpec = spring<Float>(
     dampingRatio = 0.85f,
     stiffness = Spring.StiffnessMediumLow
@@ -275,6 +279,7 @@ fun Scaffold(
                     modifier = Modifier
                         .width(DrawerWidth)
                         .fillMaxHeight()
+                        .padding(start = 12.dp)
                         .graphicsLayer {
                             alpha = (rawProgress * 1.25f).coerceIn(0f, 1f)
                             translationX = -parallaxOffsetPx * (1f - rawProgress)
@@ -286,8 +291,12 @@ fun Scaffold(
                     NavigationRail(
                         topIconButtonId = topIconButtonId,
                         onTopIconButtonClick = {
-                            closeDrawer()
-                            onTopIconButtonClick()
+                            if (topIconButtonId == R.drawable.chevron_back) {
+                                closeDrawer()
+                            } else {
+                                closeDrawer()
+                                onTopIconButtonClick()
+                            }
                         },
                         tabIndex = tabIndex,
                         onTabIndexChange = { index ->
@@ -322,6 +331,7 @@ fun Scaffold(
                 AnimatedContent(
                     modifier = Modifier
                         .fillMaxSize()
+                        .padding(start = 16.dp)
                         .focusProperties {
                             exit = { direction ->
                                 if (
@@ -335,18 +345,7 @@ fun Scaffold(
                         .focusGroup(),
                     targetState = tabIndex,
                     transitionSpec = {
-                        val slideDirection = if (targetState > initialState) Up else Down
-                        val animationSpec = spring(
-                            dampingRatio = 0.9f,
-                            stiffness = Spring.StiffnessLow,
-                            visibilityThreshold = IntOffset.VisibilityThreshold
-                        )
-
-                        ContentTransform(
-                            targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
-                            initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
-                            sizeTransform = null
-                        )
+                        fadeIn() togetherWith fadeOut()
                     },
                     content = content,
                     label = ""
