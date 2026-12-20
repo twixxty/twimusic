@@ -787,7 +787,7 @@ fun Lyrics(
                 ) {
                     if (onSetFullscreen == null) return@LaunchedEffect
 
-                    if (isFullscreen && (!shouldBePlaying || !isActive)) {
+                    if (isFullscreen && !isActive) {
                         onSetFullscreen(false)
                     } else if (isActive && shouldAutoHideFullscreen && !isFullscreen && isPlayerPlaying) {
                         delay(5000L)

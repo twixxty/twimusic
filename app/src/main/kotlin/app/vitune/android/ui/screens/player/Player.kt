@@ -2090,6 +2090,7 @@ fun Player(
                 }
                 val lyricsBottomInsetTarget = remember(availableHeight, isShowingLyrics, isLyricsFullscreen, isExpressive) {
                     when {
+                        isShowingLyrics && isLyricsFullscreen && isExpressive -> 96.dp
                         isShowingLyrics && isLyricsFullscreen -> 0.dp
                         isExpressive -> 180.dp
                         else -> availableHeight * (1f / 2.7f)
@@ -2100,7 +2101,7 @@ fun Player(
                     animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
                     label = "lyricsBottomInset"
                 )
-                val controlsVisible = !isShowingLyrics || !isLyricsFullscreen
+                val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
                 val controlsAlpha by animateFloatAsState(
                     targetValue = if (controlsVisible) 1f else 0f,
                     animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),

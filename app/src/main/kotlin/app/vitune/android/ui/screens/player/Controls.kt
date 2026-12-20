@@ -838,11 +838,11 @@ private fun ExpressiveControls(
             }
         }
 
-        // 2. Playback Controls & Seekbar (collapses when fullscreen lyrics, leaving song info visible)
+        // 2. Playback Controls & Seekbar (fades out when fullscreen lyrics, leaving song info visible)
         AnimatedVisibility(
             visible = !isLyricsFullscreen || !isShowingLyrics,
-            enter = expandVertically(animationSpec = tween(350, easing = FastOutSlowInEasing)) + fadeIn(tween(350)),
-            exit = shrinkVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeOut(tween(300))
+            enter = fadeIn(tween(300, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(250, easing = FastOutSlowInEasing))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Generous breathing room between Title/Artist and Controls in lyrics page

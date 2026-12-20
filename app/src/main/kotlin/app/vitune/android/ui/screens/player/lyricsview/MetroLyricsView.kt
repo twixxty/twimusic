@@ -221,15 +221,9 @@ internal fun MetroLyricsView(
                             return@items
                         }
                         val st = active
-                        val bouncyScroll = PlayerPreferences.lyricsBouncyScroll
-                        val bounceIntensity = PlayerPreferences.lyricsScrollBounceIntensity
                         val rowModifier = Modifier
                             .fillMaxWidth()
-                            .graphicsLayer {
-                                translationY = if (bouncyScroll) {
-                                    scroller.stagger.lagOf(row) * bounceIntensity
-                                } else 0f
-                            }
+                            .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
                         when (val item = items[row]) {
                             is LyricsListItem.Line -> {
                                 val t = timeline.firstOrNull { it.listIndex == row }

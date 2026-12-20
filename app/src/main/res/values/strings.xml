@@ -513,8 +513,6 @@
     <string name="lyrics_glow_description">Add bouncing glowing shadows behind syllables during vocal playback</string>
     <string name="lyrics_scroll_speed">Lyrics scroll speed</string>
     <string name="lyrics_scroll_speed_description">How fast the lyrics glide to the next line</string>
-    <string name="lyrics_bouncy_scroll">Bouncy lyrics scroll</string>
-    <string name="lyrics_bouncy_scroll_description">Give lines a staggered swing as the lyrics scroll</string>
     <string name="lyrics_translation">Show lyrics translation</string>
     <string name="lyrics_translation_description">Display translation subtitle text when provided by the lyrics provider</string>
     <string name="hide_lyrics_fullscreen_button">Hide controls automatically</string>
