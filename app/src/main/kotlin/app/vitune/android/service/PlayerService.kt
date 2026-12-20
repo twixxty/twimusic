@@ -175,6 +175,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import android.os.Binder as AndroidBinder
@@ -2358,11 +2360,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             uriCache: UriCache<String, Long?> = UriCache(),
             readOnlyCache: Boolean = false
         ): DataSource.Factory {
-            fun DataSpec.ranged(contentLength: Long?) = contentLength?.let {
-                if (chunkLength == null) return@let null
+            val lastStreamHeaders = ConcurrentHashMap<String, Map<String, String>>()
+            val lastChunkLength = ConcurrentHashMap<String, Long>()
+            val lastResolvedClient = AtomicReference<Pair<String, String>?>(null)
+
+            fun DataSpec.ranged(contentLength: Long?, preferredChunkLength: Long? = chunkLength) = contentLength?.let {
+                val effectiveChunk = preferredChunkLength ?: chunkLength ?: return@let null
 
                 val start = uriPositionOffset
-                val length = (contentLength - start).coerceAtMost(chunkLength)
+                val length = (contentLength - start).coerceAtMost(effectiveChunk)
                 val rangeText = "$start-${start + length}"
 
                 this.subrange(start, length)
@@ -2376,7 +2382,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 return uriCache[mediaId]?.let { cachedUri ->
                     dataSpec
                         .withUri(cachedUri.uri)
-                        .ranged(cachedUri.meta)
+                        .withAdditionalHeaders(lastStreamHeaders[mediaId].orEmpty())
+                        .ranged(cachedUri.meta, lastChunkLength[mediaId])
                 } ?: run {
                     val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                     val playbackData = runBlocking(Dispatchers.IO) {
@@ -2420,6 +2427,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     val uri = playbackData.streamUrl.toUri()
                     val loudnessDb = playbackData.audioConfig?.loudnessDb
                     val contentLength = format.contentLength
+                    val effectiveChunk = when {
+                        playbackData.requireBoundedRange && playbackData.rangeChunkSizeBytes > 0L ->
+                            playbackData.rangeChunkSizeBytes
+                        playbackData.useRangeChunks && playbackData.rangeChunkSizeBytes > 0L ->
+                            playbackData.rangeChunkSizeBytes
+                        else -> chunkLength
+                    }
 
                     val mediaItem = runCatching {
                         runBlocking(Dispatchers.IO) { findMediaItem(mediaId) }
@@ -2457,6 +2471,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         }
                     }
 
+                    lastStreamHeaders[mediaId] = playbackData.streamHeaders
+                    if (effectiveChunk != null) lastChunkLength[mediaId] = effectiveChunk
+                    lastResolvedClient.set(mediaId to playbackData.streamClient)
+
                     uriCache.push(
                         key = mediaId,
                         meta = contentLength,
@@ -2466,7 +2484,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     dataSpec
                         .withUri(uri)
                         .withAdditionalHeaders(playbackData.streamHeaders)
-                        .ranged(contentLength)
+                        .ranged(contentLength, effectiveChunk)
                 }
             }
 
@@ -2503,6 +2521,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     resolveRemoteDataSpec(dataSpec)
                 }
             }.handleUnknownErrors {
+                lastResolvedClient.getAndSet(null)?.let { (mediaId, clientName) ->
+                    InnerTubeXPlayer.markStreamClientFailed(mediaId, clientName)
+                    lastStreamHeaders.remove(mediaId)
+                    lastChunkLength.remove(mediaId)
+                }
                 uriCache.clear()
                 runBlocking(Dispatchers.IO) {
                     try {
