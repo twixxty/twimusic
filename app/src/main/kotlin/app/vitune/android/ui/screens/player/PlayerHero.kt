@@ -327,7 +327,7 @@ class CoverHeroState {
         val target = miniRect() ?: return null
         if (!target.isFiniteRect() || !isUsableMiniRect(target)) return null
         val shift = miniShift()
-        if (!shift.isFinite() || shift < 0f || !isSheetPositionConsistent(shift)) return null
+        if (!shift.isFinite() || shift < 0f) return null
         return target
     }
 

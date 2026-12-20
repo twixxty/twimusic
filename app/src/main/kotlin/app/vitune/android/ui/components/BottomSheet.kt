@@ -271,7 +271,7 @@ internal constructor(
         // instead of every release taking the same fixed time.
         // Capped low on purpose: a stiff spring makes the bounce so quick (under 100 ms) that it
         // cannot be seen at all. The release speed already enters as the initial velocity.
-        val stiffness = 300f + 140f * (speed / 4500f).coerceIn(0f, 1f)
+        val stiffness = 180f + 110f * (speed / 4500f).coerceIn(0f, 1f)
         // Pick the damping so the settle always overshoots by about the same few dp, whatever the
         // travel: from a short pull a fixed damping gave an invisible bounce, from a long one a
         // huge one, which is why only some closes seemed to bounce.
@@ -437,10 +437,10 @@ internal constructor(
                 }
                 val launch = velocity.coerceAtMost(-MinSettleSpeed)
                 val fallAnim = TargetBasedAnimation(
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 260f, visibilityThreshold = 0.1.dp),
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 145f, visibilityThreshold = 0.1.dp),
                     typeConverter = Dp.VectorConverter,
                     initialValue = animatable.value,
-                    targetValue = target - 60.dp,
+                    targetValue = target - 36.dp,
                     initialVelocity = (launch / density.density).dp
                 )
                 val startNanos = withFrameNanos { it }
@@ -503,7 +503,7 @@ internal constructor(
      * same way a release does, even when the sheet has only a little distance left to travel.
      */
     fun collapseSoft() = collapse(
-        velocity = if (animatable.value - collapsedBound < 150.dp) -1300f else 0f
+        velocity = if (animatable.value - collapsedBound < 150.dp) -650f else 0f
     )
     fun expandSoft() = expand()
     fun dismissSoft() = dismiss()
@@ -661,4 +661,4 @@ fun rememberBottomSheetState(
 internal val MaxSheetBounce = 10.dp
 
 /** Minimum launch speed (px/s) of a settle towards a distant anchor. */
-private const val MinSettleSpeed = 1100f
+private const val MinSettleSpeed = 450f
