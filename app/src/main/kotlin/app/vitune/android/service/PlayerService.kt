@@ -1157,6 +1157,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         player.currentMediaItem?.mediaId?.let { id ->
             if (retriedAfterCacheWipe.add(id)) {
                 sharedUriCache.clear()
+                // The cache key is the plain media id for most paths and the watch URL for others.
+                runCatching { cache.removeResource(id) }
                 runCatching { cache.removeResource("https://youtube.com/watch?v=$id") }
                 val resumeAt = player.currentPosition
                 player.prepare()
