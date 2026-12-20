@@ -18,9 +18,14 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.CancellationException
 import okhttp3.Dns
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.io.EOFException
+import java.net.ConnectException
 import java.net.Inet4Address
+import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.pow
 
@@ -200,8 +205,101 @@ fun DataSource.Factory.retryIf(
 
 val Cache.asDataSource: CacheDataSource.Factory get() = CacheDataSource.Factory().setCache(this)
 
+private const val DEAD_NODE_TTL_MS = 5 * 60 * 1000L
+private val GOOGLEVIDEO_HOST_REGEX = Regex("""^([^.]+---)(sn-[^.]+)(\.googlevideo\.com)$""")
+private val deadGoogleVideoNodes = ConcurrentHashMap<String, Long>()
+
+private fun isNodeDead(node: String, now: Long): Boolean {
+    val expiresAt = deadGoogleVideoNodes[node] ?: return false
+    if (now >= expiresAt) {
+        deadGoogleVideoNodes.remove(node, expiresAt)
+        return false
+    }
+    return true
+}
+
+/**
+ * When an ISP's local Google Global Cache (GGC) node is unreachable (e.g. IPv6-only dead subnet),
+ * `SocketTimeoutException` hits every retry against the same `rr*---sn-*.googlevideo.com` host.
+ * GoogleVideo URLs carry backup mirror nodes in the `mn=` query parameter (signed identically),
+ * so on connect timeout/refusal we fail over to the next mirror and remember the dead node briefly.
+ */
+private class GoogleVideoMirrorFailoverInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val originalRequest = chain.request()
+        val originalUrl = originalRequest.url
+        val hostMatch = GOOGLEVIDEO_HOST_REGEX.matchEntire(originalUrl.host)
+            ?: return chain.proceed(originalRequest)
+
+        val prefix = hostMatch.groupValues[1]
+        val primaryNode = hostMatch.groupValues[2]
+        val suffix = hostMatch.groupValues[3]
+
+        val mirrorNodes = originalUrl.queryParameter("mn")
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.startsWith("sn-") }
+            ?.distinct()
+            .orEmpty()
+
+        if (mirrorNodes.none { it != primaryNode }) {
+            return chain.proceed(originalRequest)
+        }
+
+        val allNodes = buildList {
+            add(primaryNode)
+            mirrorNodes.forEach { if (it != primaryNode) add(it) }
+        }
+
+        val now = System.currentTimeMillis()
+        val orderedNodes = buildList {
+            val healthy = allNodes.filterNot { isNodeDead(it, now) }
+            val dead = allNodes.filter { isNodeDead(it, now) }
+            addAll(healthy)
+            addAll(dead)
+        }
+
+        val baseFallbackCount = originalUrl.queryParameter("fallback_count")?.toIntOrNull() ?: 0
+        var lastException: Exception? = null
+
+        orderedNodes.forEachIndexed { index, node ->
+            val targetHost = "$prefix$node$suffix"
+            val request = if (node == primaryNode && index == 0) {
+                originalRequest
+            } else {
+                val updatedUrl = originalUrl.newBuilder()
+                    .host(targetHost)
+                    .setQueryParameter("fallback_count", (baseFallbackCount + index).toString())
+                    .build()
+                originalRequest.newBuilder()
+                    .url(updatedUrl)
+                    .removeHeader("Host")
+                    .build()
+            }
+
+            try {
+                if (node != primaryNode) {
+                    Log.i("TwiStream", "Failing over googlevideo host ${originalUrl.host} -> $targetHost")
+                }
+                return chain.proceed(request)
+            } catch (e: SocketTimeoutException) {
+                deadGoogleVideoNodes[node] = System.currentTimeMillis() + DEAD_NODE_TTL_MS
+                Log.w("TwiStream", "Timeout connecting to $targetHost; marking node dead for 5m")
+                lastException = e
+            } catch (e: ConnectException) {
+                deadGoogleVideoNodes[node] = System.currentTimeMillis() + DEAD_NODE_TTL_MS
+                Log.w("TwiStream", "Connect error on $targetHost; marking node dead for 5m")
+                lastException = e
+            }
+        }
+
+        throw lastException ?: SocketTimeoutException("All googlevideo mirrors failed for ${originalUrl.host}")
+    }
+}
+
 private val streamingOkHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
+        .addInterceptor(GoogleVideoMirrorFailoverInterceptor())
         .dns(
             Dns { hostname ->
                 // Prefer IPv4 addresses first so broken carrier IPv6 routes to googlevideo.com
@@ -209,7 +307,7 @@ private val streamingOkHttpClient: OkHttpClient by lazy {
                 Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
             }
         )
-        .connectTimeout(8, TimeUnit.SECONDS)
+        .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .followRedirects(true)
