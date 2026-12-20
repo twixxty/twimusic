@@ -130,6 +130,13 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 )
             }
 
+            SwitchSettingsEntry(
+                title = stringResource(R.string.player_text_marquee),
+                text = stringResource(R.string.player_text_marquee_description),
+                isChecked = playerTextMarquee,
+                onCheckedChange = { playerTextMarquee = it }
+            )
+
             SettingsEntry(
                 title = stringResource(R.string.player_bottom_bar_buttons),
                 text = stringResource(R.string.player_bottom_bar_buttons_description),

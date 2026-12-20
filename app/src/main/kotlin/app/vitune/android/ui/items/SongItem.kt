@@ -247,7 +247,7 @@ private fun SongItem(
                         )
                     )
 
-                    if (explicit) Image(
+                    if (explicit && AppearancePreferences.explicitBadgeOnTitle) Image(
                         painter = painterResource(R.drawable.explicit),
                         contentDescription = "Explicit",
                         colorFilter = ColorFilter.tint(colorPalette.text),
@@ -264,6 +264,7 @@ private fun SongItem(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     authors?.let {
@@ -278,6 +279,13 @@ private fun SongItem(
                             )
                         )
                     }
+
+                    if (explicit && !AppearancePreferences.explicitBadgeOnTitle) Image(
+                        painter = painterResource(R.drawable.explicit),
+                        contentDescription = "Explicit",
+                        colorFilter = ColorFilter.tint(colorPalette.text),
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
 
                 if (showDuration) duration?.let {

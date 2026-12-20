@@ -584,12 +584,16 @@ fun Player(
                         .height(Dimensions.items.collapsedPlayerHeight)
                         .weight(1f)
                 ) {
+                    val explicitOnTitle = AppearancePreferences.explicitBadgeOnTitle
                     AnimatedContent(
-                        targetState = metadata?.title?.toString().orEmpty() to
-                            (extras?.explicit == true),
+                        targetState = Triple(
+                            metadata?.title?.toString().orEmpty(),
+                            extras?.explicit == true,
+                            explicitOnTitle
+                        ),
                         label = "",
                         transitionSpec = { fadeIn() togetherWith fadeOut() }
-                    ) { (text, explicit) ->
+                    ) { (text, explicit, onTitle) ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -602,7 +606,7 @@ fun Player(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
 
-                            if (explicit) {
+                            if (explicit && onTitle) {
                                 Image(
                                     painter = painterResource(R.drawable.explicit),
                                     contentDescription = "Explicit",
@@ -619,12 +623,27 @@ fun Player(
                             label = "",
                             transitionSpec = { fadeIn() togetherWith fadeOut() }
                         ) { text ->
-                            BasicText(
-                                text = text,
-                                style = typography.xs.semiBold.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                BasicText(
+                                    text = text,
+                                    style = typography.xs.semiBold.secondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+
+                                if (extras?.explicit == true && !explicitOnTitle) {
+                                    Image(
+                                        painter = painterResource(R.drawable.explicit),
+                                        contentDescription = "Explicit",
+                                        colorFilter = ColorFilter.tint(colorPalette.text),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -1298,20 +1298,24 @@ internal fun MediaInfo(
     val arrangement = if (isLeftAligned) Arrangement.Start else Arrangement.Center
     val contentAlignment = if (isLeftAligned) Alignment.CenterStart else Alignment.Center
 
+    val explicitOnTitle = AppearancePreferences.explicitBadgeOnTitle
+    val autoScrollText = PlayerPreferences.playerTextMarquee
+
     Column(
         horizontalAlignment = horizontalAlignment,
         modifier = modifier
     ) {
         AnimatedContent(
-            targetState = media.title to media.explicit,
+            targetState = Triple(media.title, media.explicit, explicitOnTitle),
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             contentAlignment = contentAlignment,
             label = "mediaTitle"
-        ) { (title, explicit) ->
+        ) { (title, explicit, onTitle) ->
             FadingRow(
                 modifier = rowModifier,
                 horizontalArrangement = arrangement,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                autoScroll = autoScrollText
             ) {
                 BasicText(
                     text = title,
@@ -1319,7 +1323,7 @@ internal fun MediaInfo(
                     maxLines = 1
                 )
 
-                if (explicit) {
+                if (explicit && onTitle) {
                     Spacer(Modifier.width(4.dp))
 
                     Image(
@@ -1333,17 +1337,18 @@ internal fun MediaInfo(
         }
 
         AnimatedContent(
-            targetState = media to artistInfo,
+            targetState = Triple(media, artistInfo, explicitOnTitle),
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             contentAlignment = contentAlignment,
             label = "mediaArtist"
-        ) { (media, state) ->
+        ) { (media, state, onTitle) ->
             state?.let { artists ->
                 FadingRow(
                     modifier = rowModifier
                         .heightIn(maxHeight.px.dp),
                     horizontalArrangement = arrangement,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    autoScroll = autoScrollText
                 ) {
                     artists.fastForEachIndexed { i, artist ->
                         if (i == artists.lastIndex && artists.size > 1) BasicText(
@@ -1364,11 +1369,23 @@ internal fun MediaInfo(
                             style = typography.s.semiBold.secondary
                         )
                     }
+
+                    if (media.explicit && !onTitle) {
+                        Spacer(Modifier.width(4.dp))
+
+                        Image(
+                            painter = painterResource(R.drawable.explicit),
+                            contentDescription = "Explicit",
+                            colorFilter = ColorFilter.tint(colorPalette.text),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             } ?: FadingRow(
                 modifier = rowModifier,
                 horizontalArrangement = arrangement,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                autoScroll = autoScrollText
             ) {
                 BasicText(
                     text = media.artist,
@@ -1378,6 +1395,17 @@ internal fun MediaInfo(
                         maxHeight = it.size.height
                     }
                 )
+
+                if (media.explicit && !onTitle) {
+                    Spacer(Modifier.width(4.dp))
+
+                    Image(
+                        painter = painterResource(R.drawable.explicit),
+                        contentDescription = "Explicit",
+                        colorFilter = ColorFilter.tint(colorPalette.text),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
     }

@@ -61,6 +61,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var showSeekBarOnTop by boolean(false)
     var showLike by boolean(false)
     var showRemaining by boolean(false)
+    var playerTextMarquee by boolean(true)
     var lyricsKeepScreenAwake by boolean(false)
     var lyricsTextPosition by enum(LyricsTextPosition.Left)
     var playerBackgroundStyle by enum(PlayerBackgroundStyle.LavaLamp)
