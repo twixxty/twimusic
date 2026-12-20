@@ -1,6 +1,5 @@
 package app.vitune.android.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -9,20 +8,26 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.vitune.android.ui.modifiers.horizontalFadingEdge
 import kotlinx.coroutines.delay
 
 private const val MarqueePauseMs = 3_000L
-private const val MarqueeReturnDurationMs = 600
 private val MarqueeSpeedDpPerSec = 30.dp
+private val MarqueeGapDp = 48.dp
 
 @Composable
 fun FadingRow(
@@ -35,12 +40,17 @@ fun FadingRow(
 ) {
     val scrollState = rememberScrollState()
     val isDragged by scrollState.interactionSource.collectIsDraggedAsState()
-    val speedPxPerSec = with(LocalDensity.current) { MarqueeSpeedDpPerSec.toPx() }
+    val density = LocalDensity.current
+    val speedPxPerSec = with(density) { MarqueeSpeedDpPerSec.toPx() }
+    val gapPx = with(density) { MarqueeGapDp.roundToPx() }
 
-    LaunchedEffect(autoScroll, scrollState.maxValue, isDragged) {
-        if (!autoScroll || isDragged) return@LaunchedEffect
-        val maxScroll = scrollState.maxValue
-        if (maxScroll <= 0 || maxScroll == Int.MAX_VALUE) return@LaunchedEffect
+    var containerWidthPx by remember { mutableIntStateOf(0) }
+    var contentWidthPx by remember { mutableIntStateOf(0) }
+    val overflows = autoScroll && containerWidthPx > 0 && contentWidthPx > containerWidthPx
+    val singlePassPx = if (overflows) contentWidthPx + gapPx else 0
+
+    LaunchedEffect(overflows, singlePassPx, isDragged) {
+        if (!overflows || isDragged || singlePassPx <= 0) return@LaunchedEffect
 
         // Wait for any manual fling to finish, then pause before starting/resuming the marquee.
         while (scrollState.isScrollInProgress) {
@@ -49,19 +59,17 @@ fun FadingRow(
         delay(MarqueePauseMs)
 
         while (true) {
-            val remaining = (scrollState.maxValue - scrollState.value).coerceAtLeast(0)
+            val target = singlePassPx.coerceAtMost(scrollState.maxValue)
+            val remaining = (target - scrollState.value).coerceAtLeast(0)
             if (remaining > 0) {
                 val durationMs = ((remaining / speedPxPerSec) * 1000f).toInt().coerceAtLeast(1)
                 scrollState.animateScrollTo(
-                    value = scrollState.maxValue,
+                    value = target,
                     animationSpec = tween(durationMillis = durationMs, easing = LinearEasing)
                 )
             }
-            delay(MarqueePauseMs)
-            scrollState.animateScrollTo(
-                value = 0,
-                animationSpec = tween(durationMillis = MarqueeReturnDurationMs, easing = FastOutSlowInEasing)
-            )
+            // The duplicate copy is now aligned identically with position 0, so reset seamlessly.
+            scrollState.scrollTo(0)
             delay(MarqueePauseMs)
         }
     }
@@ -77,6 +85,7 @@ fun FadingRow(
 
     Row(
         modifier = modifier
+            .onSizeChanged { containerWidthPx = it.width }
             .horizontalFadingEdge(
                 left = true,
                 middle = segments - 2,
@@ -90,8 +99,20 @@ fun FadingRow(
                 alpha = alphaRight
             )
             .horizontalScroll(scrollState),
-        horizontalArrangement = horizontalArrangement,
-        verticalAlignment = verticalAlignment,
-        content = content
-    )
+        horizontalArrangement = if (overflows) Arrangement.Start else horizontalArrangement,
+        verticalAlignment = verticalAlignment
+    ) {
+        Row(
+            modifier = Modifier.onSizeChanged { contentWidthPx = it.width },
+            verticalAlignment = verticalAlignment,
+            content = content
+        )
+        if (overflows) {
+            Spacer(Modifier.width(MarqueeGapDp))
+            Row(
+                verticalAlignment = verticalAlignment,
+                content = content
+            )
+        }
+    }
 }

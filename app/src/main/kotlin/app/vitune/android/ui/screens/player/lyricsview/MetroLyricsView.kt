@@ -153,9 +153,10 @@ internal fun MetroLyricsView(
                 PlayerPreferences.LyricsTextPosition.Right -> TextAlign.End
             }
             val multiplier = (if (isLandscape) 24f else 34f) / Settings.shared.lyricsTextSize
-            val bodyLarge = MaterialTheme.typography.bodyLarge
-            val typography = remember(bodyLarge, appFontFamily) {
-                MaterialTheme.typography.copy(
+            val baseTypography = MaterialTheme.typography
+            val bodyLarge = baseTypography.bodyLarge
+            val typography = remember(baseTypography, bodyLarge, appFontFamily) {
+                baseTypography.copy(
                     bodyLarge = bodyLarge.copy(fontFamily = appFontFamily ?: FontFamily.Default)
                 )
             }

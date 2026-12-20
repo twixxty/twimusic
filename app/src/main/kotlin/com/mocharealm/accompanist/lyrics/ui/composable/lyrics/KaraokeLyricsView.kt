@@ -106,7 +106,7 @@ fun KaraokeLyricsView(
     itemSpacing: Dp = 16.dp,
     scrollAnimationSpec: AnimationSpec<Float> = tween(950, easing = FastOutSlowInEasing),
     autoScrollResumeDelayMillis: Long = 2500,
-    scrollChain: LyricsScrollChain? = if (PlayerPreferences.lyricsBouncyScroll) LyricsScrollChain.forBounce(PlayerPreferences.lyricsScrollBounceIntensity) else null,
+    scrollChain: LyricsScrollChain? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
     val currentProvider by rememberUpdatedState(currentPosition)
