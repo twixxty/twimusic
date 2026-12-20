@@ -66,6 +66,9 @@ import kotlinx.coroutines.launch
 /** Provided by [Scaffold] when drawer mode is active so [Header] can display a left-aligned menu button. */
 val LocalOpenDrawer = compositionLocalOf<(() -> Unit)?> { null }
 
+/** Provided by [Scaffold] in drawer mode on sub-pages (e.g. Settings) so [Header] shows a back button instead of the menu button. */
+val LocalDrawerBackAction = compositionLocalOf<(() -> Unit)?> { null }
+
 private val DrawerWidth = 260.dp
 private val DrawerSpringSpec = spring<Float>(
     dampingRatio = 0.85f,
@@ -261,7 +264,12 @@ fun Scaffold(
     val rawProgress = drawerProgress.value.coerceIn(0f, 1f)
     val contentCornerDp = if (rawProgress > 0.001f) targetCornerRadiusDp.dp else 0.dp
 
-    CompositionLocalProvider(LocalOpenDrawer provides ::openDrawer) {
+    val backAction = if (topIconButtonId == R.drawable.chevron_back) onTopIconButtonClick else null
+
+    CompositionLocalProvider(
+        LocalOpenDrawer provides ::openDrawer,
+        LocalDrawerBackAction provides backAction
+    ) {
         Box(
             modifier = modifier
                 .background(colorPalette.background1)

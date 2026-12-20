@@ -70,6 +70,7 @@ fun Header(
     modifier: Modifier = Modifier
 ) {
     val openDrawer = LocalOpenDrawer.current
+    val backAction = LocalDrawerBackAction.current
     val (colorPalette) = LocalAppearance.current
 
     Box(
@@ -79,15 +80,15 @@ fun Header(
             .height(Dimensions.items.headerHeight)
             .fillMaxWidth()
     ) {
-        if (openDrawer != null) {
+        if (openDrawer != null || backAction != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 IconButton(
-                    onClick = openDrawer,
-                    icon = R.drawable.menu,
+                    onClick = backAction ?: openDrawer!!,
+                    icon = if (backAction != null) R.drawable.chevron_back else R.drawable.menu,
                     color = colorPalette.text,
                     modifier = Modifier
                         .clip(CircleShape)

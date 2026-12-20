@@ -389,7 +389,7 @@
     <string name="player_text_marquee">Auto-scroll title and artist</string>
     <string name="player_text_marquee_description">Automatically scroll overflowing song title and artist text in the player</string>
     <string name="drawer_mode">Drawer mode</string>
-    <string name="drawer_mode_desc">Hide the sidebar and access navigation items in a swipeable drawer</string>
+    <string name="drawer_mode_desc">Hide the sidebar. Swipe right or tap the section title to open the drawer.</string>
     <string name="version">Version</string>
     <string name="check_new_version">Check for updates</string>
     <string name="current_version">You\'re currently running version v%1$s</string>

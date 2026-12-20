@@ -271,10 +271,10 @@ private class FluidRuntimeShaderLayer {
         val height = scope.size.height.coerceAtLeast(1f)
         shader.setFloatUniform("iResolution", width, height)
         shader.setFloatUniform("iTime", time)
-        shader.setColorUniform("color0", accents[0].toArgb())
-        shader.setColorUniform("color1", accents[1].toArgb())
-        shader.setColorUniform("color2", accents[2].toArgb())
-        shader.setColorUniform("color3", accents[3].toArgb())
+        shader.setFloatUniform("color0", accents[0].red, accents[0].green, accents[0].blue, accents[0].alpha)
+        shader.setFloatUniform("color1", accents[1].red, accents[1].green, accents[1].blue, accents[1].alpha)
+        shader.setFloatUniform("color2", accents[2].red, accents[2].green, accents[2].blue, accents[2].alpha)
+        shader.setFloatUniform("color3", accents[3].red, accents[3].green, accents[3].blue, accents[3].alpha)
         scope.drawRect(brush = brush, size = scope.size)
     }
 }

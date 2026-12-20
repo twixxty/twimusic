@@ -281,24 +281,26 @@ inline fun NavigationRail(
         val showTopButtonBg = isExpressive || forceHorizontalLayout
 
         val topButtons: @Composable () -> Unit = {
-            Image(
-                painter = painterResource(getAppIcon(topIconButtonId)),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(colorPalette.textSecondary),
-                modifier = applyTvFocusHighlight(
-                    modifier = Modifier,
-                    shape = CircleShape,
-                    scaleOnFocus = 1.08f
+            if (!(forceHorizontalLayout && topIconButtonId == R.drawable.chevron_back)) {
+                Image(
+                    painter = painterResource(getAppIcon(topIconButtonId)),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                    modifier = applyTvFocusHighlight(
+                        modifier = Modifier,
+                        shape = CircleShape,
+                        scaleOnFocus = 1.08f
+                    )
+                        .let {
+                            if (showTopButtonBg) it.background(topButtonBg, CircleShape)
+                            else it
+                        }
+                        .clip(CircleShape)
+                        .clickable(onClick = onTopIconButtonClick)
+                        .padding(all = 12.dp)
+                        .size(22.dp)
                 )
-                    .let {
-                        if (showTopButtonBg) it.background(topButtonBg, CircleShape)
-                        else it
-                    }
-                    .clip(CircleShape)
-                    .clickable(onClick = onTopIconButtonClick)
-                    .padding(all = 12.dp)
-                    .size(22.dp)
-            )
+            }
 
             if (topIconButtonId == R.drawable.settings) {
                 if (ListenTogetherPreferences.showQuickAccess) {
