@@ -11,13 +11,17 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.CancellationException
+import okhttp3.Dns
+import okhttp3.OkHttpClient
 import java.io.EOFException
+import java.net.Inet4Address
+import java.util.concurrent.TimeUnit
 import kotlin.math.pow
 
 class RangeHandlerDataSourceFactory(private val parent: DataSource.Factory) : DataSource.Factory {
@@ -141,6 +145,7 @@ class RetryingDataSourceFactory(
                 return try {
                     parent.open(dataSpec)
                 } catch (ex: Throwable) {
+                    runCatching { parent.close() }
                     lastException = ex
                     if (printStackTrace) Log.e(
                         /* tag = */ TAG,
@@ -195,10 +200,26 @@ fun DataSource.Factory.retryIf(
 
 val Cache.asDataSource: CacheDataSource.Factory get() = CacheDataSource.Factory().setCache(this)
 
+private val streamingOkHttpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .dns(
+            Dns { hostname ->
+                // Prefer IPv4 addresses first so broken carrier IPv6 routes to googlevideo.com
+                // don't stall for the full connect timeout while still falling back to IPv6.
+                Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
+            }
+        )
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+}
+
 val Context.defaultDataSource
     get() = DefaultDataSource.Factory(
         this,
-        DefaultHttpDataSource.Factory().setConnectTimeoutMs(16000)
-            .setReadTimeoutMs(8000)
+        OkHttpDataSource.Factory(streamingOkHttpClient)
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0")
     )
