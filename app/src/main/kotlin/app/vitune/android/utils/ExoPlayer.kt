@@ -37,18 +37,20 @@ class RangeHandlerDataSourceFactory(private val parent: DataSource.Factory) : Da
             if (
                 e.findCause<EOFException>() != null ||
                 e.findCause<InvalidResponseCodeException>()?.responseCode == 416
-            ) parent.open(
-                dataSpec
-                    .buildUpon()
-                    .setHttpRequestHeaders(
-                        dataSpec.httpRequestHeaders.filterNot {
-                            it.key.equals("range", ignoreCase = true)
-                        }
-                    )
-                    .setLength(C.LENGTH_UNSET.toLong())
-                    .build()
-            )
-            else throw e
+            ) {
+                runCatching { parent.close() }
+                parent.open(
+                    dataSpec
+                        .buildUpon()
+                        .setHttpRequestHeaders(
+                            dataSpec.httpRequestHeaders.filterNot {
+                                it.key.equals("range", ignoreCase = true)
+                            }
+                        )
+                        .setLength(C.LENGTH_UNSET.toLong())
+                        .build()
+                )
+            } else throw e
         }
 
         override fun getResponseHeaders(): Map<String, List<String>> = parent.responseHeaders
