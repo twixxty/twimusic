@@ -236,11 +236,16 @@ internal fun MetroLyricsView(
                                 val isActive = row in st.activeRows
                                 val signed = if (st.anchorRow < 0) row else row - st.anchorRow
                                 val distance = kotlin.math.abs(signed)
+                                val maxBlurDist = if (optimizedBlur) 2 else 4
                                 val blurTarget = if (blurEnabled && !suppressBlur && scroller.followPlayback && !isActive) {
-                                    with(density) { (distance.coerceAtMost(4) * 1.5f).dp.toPx() }
+                                    with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
                                 } else 0f
-                                val blur by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
-                                val activeBlur = if (optimizedBlur) blurTarget else blur
+                                val activeBlur = if (optimizedBlur) {
+                                    blurTarget
+                                } else {
+                                    val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
+                                    animated
+                                }
                                 InlineLyricsLine(
                                     entry = item.entry,
                                     isActive = isActive,

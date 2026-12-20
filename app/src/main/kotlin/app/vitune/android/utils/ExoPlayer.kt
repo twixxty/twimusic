@@ -56,6 +56,7 @@ class CatchingDataSourceFactory(
         override fun open(dataSpec: DataSpec) = runCatching {
             parent.open(dataSpec)
         }.getOrElse { ex ->
+            runCatching { parent.close() }
             ex.printStackTrace()
             // Plain-text causes survive R8 renaming; this is what tells a 403 from a timeout.
             Log.e(
