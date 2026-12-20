@@ -61,24 +61,30 @@ private fun sheetDragModifier(state: BottomSheetState, onDismiss: (() -> Unit)?)
     Modifier.pointerInput(state, onDismiss) {
         val velocityTracker = VelocityTracker()
 
-        detectVerticalDragGestures(
-            onDragStart = { state.isUserDragging = true },
-            onVerticalDrag = { change, dragAmount ->
-                velocityTracker.addPointerInputChange(change)
-                state.dispatchRawDelta(dragAmount)
-            },
-            onDragCancel = {
-                state.isUserDragging = false
-                velocityTracker.resetTracking()
-                state.snapTo(state.collapsedBound)
-            },
-            onDragEnd = {
-                state.isUserDragging = false
-                val velocity = -velocityTracker.calculateVelocity().y
-                velocityTracker.resetTracking()
-                state.fling(velocity, onDismiss)
-            }
-        )
+        // A gesture killed by the app going to the background never reports its end, which used to
+        // leave the sheet believing a finger was still on it (and its watchdog switched off).
+        try {
+            detectVerticalDragGestures(
+                onDragStart = { state.isUserDragging = true },
+                onVerticalDrag = { change, dragAmount ->
+                    velocityTracker.addPointerInputChange(change)
+                    state.dispatchRawDelta(dragAmount)
+                },
+                onDragCancel = {
+                    state.isUserDragging = false
+                    velocityTracker.resetTracking()
+                    state.snapTo(state.collapsedBound)
+                },
+                onDragEnd = {
+                    state.isUserDragging = false
+                    val velocity = -velocityTracker.calculateVelocity().y
+                    velocityTracker.resetTracking()
+                    state.fling(velocity, onDismiss)
+                }
+            )
+        } finally {
+            state.isUserDragging = false
+        }
     }
 
 @Composable
@@ -377,13 +383,31 @@ internal constructor(
             return
         }
         lastIdleValue = null
-        val target = when {
-            v < collapsedBound -> collapsedBound
-            v > expandedBound -> expandedBound
-            v > collapsedBound + (expandedBound - collapsedBound) / 2 -> expandedBound
-            else -> collapsedBound
-        }
-        deferAnimateTo(target)
+        deferAnimateTo(nearestAnchor(v))
+    }
+
+    private fun nearestAnchor(v: Dp): Dp = when {
+        v < collapsedBound -> collapsedBound
+        v > expandedBound -> expandedBound
+        v > collapsedBound + (expandedBound - collapsedBound) / 2 -> expandedBound
+        else -> collapsedBound
+    }
+
+    /**
+     * Safety net for coming back from the background: no finger from before the pause can still be
+     * on the sheet, a half-finished impact bounce is dropped, and a sheet that rests between its
+     * anchors is sent to the nearest one right away instead of waiting for the watchdog.
+     */
+    fun settleAfterResume() {
+        isUserDragging = false
+        if (animatable.isRunning) return
+        settlingTo = null
+        lastIdleValue = null
+        if (!bounce.isRunning && bounce.value != 0.dp) coroutineScope.launch { bounce.snapTo(0.dp) }
+        val v = animatable.value
+        val atAnchor = v == dismissedBound || v == expandedBound ||
+            (v - collapsedBound).value.let { it > -0.5f && it < 0.5f }
+        if (!atAnchor) deferAnimateTo(nearestAnchor(v))
     }
 
     /**

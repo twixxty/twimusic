@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
@@ -99,6 +100,7 @@ class CoverHeroState {
         val sizeChanged = root?.size != coordinates.size
         val replaced = root !== coordinates
         root = coordinates
+        captureRestPosition()
         val newCover = boundsOf(cover)
         val newCanvas = boundsOf(canvas)
         val newHeader = boundsOf(header)
@@ -138,6 +140,63 @@ class CoverHeroState {
             lastHeaderRect = r
             layoutTick++
         }
+    }
+
+    /**
+     * Window-space y of the root while the sheet was fully open. The sheet is carried down the
+     * screen by its own offset, so comparing the real on-screen position with the numbers the
+     * flight is computed from tells us when those numbers are stale (after a long time in the
+     * background) instead of flying the cover to a bogus spot such as the top-left corner.
+     */
+    private var restWindowY: Float? = null
+
+    /** Where the overlay cover was really laid out (root coordinates), or null while it isn't. */
+    private var overlayPlaced: Rect? = null
+
+    /** Called by the overlay's layout pass with the rectangle it actually placed itself at. */
+    internal fun reportOverlayPlacement(rect: Rect?) {
+        overlayPlaced = rect?.takeIf { it.isFiniteRect() && it.width > 1f && it.height > 1f }
+    }
+
+    private fun rootWindowY(): Float? {
+        val r = root ?: return null
+        if (!r.isAttached) return null
+        return r.positionInWindow().y.takeIf { it.isFinite() }
+    }
+
+    private fun captureRestPosition() {
+        val y = rootWindowY() ?: return
+        val shift = miniShift()
+        if (shift.isFinite() && shift <= 0.5f && safeMini() <= 0.0005f) restWindowY = y
+    }
+
+    /** `true` when the sheet really sits where [shift] says it does (or when we can't tell). */
+    private fun isSheetPositionConsistent(shift: Float): Boolean {
+        val rest = restWindowY ?: return true
+        val y = rootWindowY() ?: return true
+        val tolerance = max(48f, rootHeightPx() * 0.08f)
+        return abs((y - rest) - shift) <= tolerance
+    }
+
+    /** [miniProgress] clamped to 0..1 and never NaN / infinite. */
+    private fun safeMini(): Float {
+        val m = this.miniProgress.invoke()
+        return if (m.isFinite()) m.coerceIn(0f, 1f) else 0f
+    }
+
+    /**
+     * Safety net for returning from the background: every cached rectangle and the measured sheet
+     * position may be stale, so forget them and let the next layout pass re-measure.
+     */
+    fun resetAfterBackground() {
+        lastCoverRect = null
+        lastCanvasRect = null
+        lastHeaderRect = null
+        cachedHeader = null
+        overlayPlaced = null
+        restWindowY = null
+        captureRestPosition()
+        layoutTick++
     }
 
     /** The header slot is going away for good (e.g. the player layout changed). */
@@ -247,7 +306,7 @@ class CoverHeroState {
         } else {
             lyricsProgress()
         }
-        return if (progress >= HandoffThreshold && headerImageReady() && miniProgress() <= 0.001f) 1f else 0f
+        return if (progress >= HandoffThreshold && headerImageReady() && safeMini() <= 0.001f) 1f else 0f
     }
 
     /**
@@ -257,6 +316,47 @@ class CoverHeroState {
     /** After the app sat in the background the layout can report a zero/unknown spot (top-left). */
     private fun isUsableMiniRect(r: Rect): Boolean =
         r.width > 1f && r.height > 1f && r.left > 1f && r.top > 1f && rootWidthPx() > 1f
+
+    /**
+     * The miniplayer cover spot, but only when everything the flight depends on is believable:
+     * finite numbers, a plausible rectangle and a sheet that really is where it claims to be.
+     * Anything else means "unknown", and the cover then simply stays in its own slot.
+     */
+    private fun validMiniTarget(): Rect? {
+        if (safeMini() <= 0f) return null
+        val target = miniRect() ?: return null
+        if (!target.isFiniteRect() || !isUsableMiniRect(target)) return null
+        val shift = miniShift()
+        if (!shift.isFinite() || shift < 0f || !isSheetPositionConsistent(shift)) return null
+        return target
+    }
+
+    /** `true` when [window] is somewhere near the root, i.e. not a stale / garbage position. */
+    private fun isNearRoot(window: Rect): Boolean {
+        val w = rootWidthPx()
+        val h = rootHeightPx()
+        if (w <= 1f || h <= 1f) return true
+        val c = window.center
+        return c.x >= -w * 0.5f && c.x <= w * 1.5f && c.y >= -h * 0.5f && c.y <= h * 1.5f
+    }
+
+    /**
+     * Whether the overlay cover (drawn above the controls) is the one showing the artwork right
+     * now. The real cover and the overlay BOTH ask this exact question, so they can never
+     * disagree: either the overlay is really drawn, or the real cover stays visible.
+     */
+    private fun overlayTakesOver(
+        lyrics: Float,
+        canvas: Float,
+        coverRadius: Float,
+        headerRadius: Float
+    ): Boolean {
+        if (!morphEnabled || !overlayActive || safeMini() <= 0.0005f) return false
+        if (!hasMiniMorphCover(lyrics, canvas, headerRect())) return false
+        val natural = overlayPlaced ?: return false
+        val frame = frameOf(lyrics, canvas, coverRadius, headerRadius) ?: return false
+        return transformFor(natural, frame, frame.window, false) != null
+    }
 
     private fun hasMiniMorphCover(
         lyrics: Float,
@@ -315,9 +415,9 @@ class CoverHeroState {
 
         // Closing the player: the cover (from the cover slot or the lyrics header) flies on
         // into the miniplayer's cover.
-        val mini = miniProgress()
+        val mini = safeMini()
         val canMiniMorph = hasMiniMorphCover(lyrics, maxOf(canvasProgress, canvasWeight), headerBounds)
-        val miniTarget = if (mini > 0f && canMiniMorph) miniRect()?.takeIf(::isUsableMiniRect) else null
+        val miniTarget = if (mini > 0f && canMiniMorph) validMiniTarget() else null
         if (miniTarget != null) {
             // Follows the finger, just a touch behind it, so it stays inside the moving player.
             val ease = mini.pow(0.85f)
@@ -381,8 +481,8 @@ class CoverHeroState {
         val morph = headerBounds != null
         var window = if (headerBounds != null) lerp(coverBounds, headerBounds, t) else coverBounds
         var radius = if (headerBounds != null) lerp(coverRadius, headerRadius, t) else coverRadius
-        val mini = miniProgress()
-        val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) miniRect()?.takeIf(::isUsableMiniRect) else null
+        val mini = safeMini()
+        val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) validMiniTarget() else null
         if (miniTarget != null) {
             val ease = mini.pow(0.85f)
             val shift = miniShift()
@@ -415,7 +515,7 @@ class CoverHeroState {
 
     /** Graphics layer block for the static cover (the Thumbnail). */
     fun isZoomMorphing(lyricsProgress: Float, canvasProgress: Float): Boolean =
-        morphEnabled && !canvasIsSeparateVideo && lyricsProgress <= 0.001f && miniProgress() <= 0.001f &&
+        morphEnabled && !canvasIsSeparateVideo && lyricsProgress <= 0.001f && safeMini() <= 0.001f &&
             canvasProgress > 0.002f && canvasProgress < 0.998f
 
     fun applyCoverLayer(
@@ -430,17 +530,12 @@ class CoverHeroState {
             scope.alpha = ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
             return
         }
-        if (lyricsProgress <= 0.0005f && canvasProgress <= 0.0005f && miniProgress() <= 0.0005f) {
+        if (lyricsProgress <= 0.0005f && canvasProgress <= 0.0005f && safeMini() <= 0.0005f) {
             // At rest the cover is exactly in its slot. Not depending on any measured rectangle
             // here keeps stale coordinates (after the app was in the background) from leaving
             // the cover stuck in a corner.
             scope.resetTransform()
             scope.alpha = 1f
-            return
-        }
-        if (miniProgress() > 0.0005f && overlayActive && hasMiniMorphCover(lyricsProgress, canvasProgress, headerRect())) {
-            // The overlay (drawn above all controls) takes over while the player closes.
-            scope.alpha = 0f
             return
         }
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius)
@@ -449,8 +544,17 @@ class CoverHeroState {
             scope.alpha = (1f - lyricsProgress).coerceIn(0f, 1f)
             return
         }
+        if (overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
+            // The overlay (drawn above all controls) takes over while the player closes.
+            scope.alpha = 0f
+            return
+        }
 
-        scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha, zoomCover = true)
+        if (!scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha, zoomCover = true)) {
+            // Garbage numbers: never leave the cover transformed, just show it in its slot.
+            scope.resetTransform()
+            scope.alpha = ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
+        }
     }
 
     /** `true` while the above-everything cover overlay is composed. */
@@ -467,17 +571,19 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ) {
-        if (!morphEnabled || miniProgress() <= 0.0005f || !hasMiniMorphCover(lyricsProgress, canvasProgress, headerRect())) {
+        if (!overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
             scope.alpha = 0f
             return
         }
-        val natural = coverBounds()
+        // The overlay is measured against the rectangle it was really laid out at, so layout and
+        // transform can never disagree (a stale slot used to leave it pinned to the top-left).
+        val natural = overlayPlaced
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius)
-        if (natural == null || frame == null) {
+        if (natural == null || frame == null ||
+            !scope.applyWindow(natural = natural, frame = frame, alpha = frame.coverAlpha)
+        ) {
             scope.alpha = 0f
-            return
         }
-        scope.applyWindow(natural = natural, frame = frame, alpha = frame.coverAlpha)
     }
 
     /** Scale and vertical translation of a layer inside a (cover -> canvas) zoom frame. */
@@ -507,7 +613,7 @@ class CoverHeroState {
     ): Brush? {
         if (!morphEnabled || canvasIsSeparateVideo) return null
         if (canvasProgress <= 0.002f || canvasProgress >= 0.998f) return null
-        if (lyricsProgress > 0.001f || miniProgress() > 0.001f) return null
+        if (lyricsProgress > 0.001f || safeMini() > 0.001f) return null
         if (size.width <= 0f || size.height <= 0f) return null
         val frame = frameOf(lyricsProgress, canvasProgress, 0f, 0f, true) ?: return null
         if (!frame.zoom) return null
@@ -565,13 +671,17 @@ class CoverHeroState {
             return
         }
 
-        scope.applyWindow(
+        val applied = scope.applyWindow(
             natural = natural,
             frame = frame,
             alpha = frame.canvasAlpha,
             window = frame.canvasWindow ?: frame.window,
             radius = frame.canvasWindow?.let { frame.canvasRadius } ?: frame.radius
         )
+        if (!applied) {
+            scope.resetTransform()
+            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
+        }
     }
 
     private fun GraphicsLayerScope.resetTransform() {
@@ -583,14 +693,24 @@ class CoverHeroState {
         shape = RectangleShape
     }
 
-    private fun GraphicsLayerScope.applyWindow(
+    private class Transform(val scale: Float, val dx: Float, val dy: Float)
+
+    /**
+     * Scale / translation that carries [natural] onto [window], or `null` when any number is not
+     * finite or the result would land nowhere near the screen. Callers then fall back to a safe,
+     * untransformed layer instead of drawing the artwork at a garbage position.
+     */
+    private fun transformFor(
         natural: Rect,
         frame: Frame,
-        alpha: Float,
-        window: Rect = frame.window,
-        radius: Float = frame.radius,
-        zoomCover: Boolean = false
-    ) {
+        window: Rect,
+        zoomCover: Boolean
+    ): Transform? {
+        if (!natural.isFiniteRect() || !window.isFiniteRect()) return null
+        if (natural.width <= 1f || natural.height <= 1f) return null
+        if (window.width <= 0f || window.height <= 0f) return null
+        if (!isNearRoot(window)) return null
+
         // "Cover fill": the layer always covers the whole window, extra content is cropped. This is
         // what keeps a square canvas / cover undistorted while the window changes aspect ratio.
         // In a zoom frame both layers are instead top and width aligned to the same window.
@@ -605,15 +725,34 @@ class CoverHeroState {
             dy = window.center.y - natural.center.y
         }
         val dx = window.center.x - natural.center.x
+        if (!scale.isFinite() || scale <= 0f || scale > MaxHeroScale) return null
+        if (!dx.isFinite() || !dy.isFinite()) return null
+        return Transform(scale, dx, dy)
+    }
 
-        this.alpha = alpha
+    /** Returns `false` (and leaves the layer untouched) when the numbers can't be trusted. */
+    private fun GraphicsLayerScope.applyWindow(
+        natural: Rect,
+        frame: Frame,
+        alpha: Float,
+        window: Rect = frame.window,
+        radius: Float = frame.radius,
+        zoomCover: Boolean = false
+    ): Boolean {
+        val t = transformFor(natural, frame, window, zoomCover) ?: return false
+        val scale = t.scale
+        val dx = t.dx
+        val dy = t.dy
+        val safeRadius = if (radius.isFinite()) radius.coerceAtLeast(0f) else 0f
+
+        this.alpha = if (alpha.isFinite()) alpha.coerceIn(0f, 1f) else 0f
         scaleX = scale
         scaleY = scale
         translationX = dx
         translationY = dy
 
         val isIdentity = abs(scale - 1f) < 0.001f && abs(dx) < 0.5f && abs(dy) < 0.5f
-        val needsClip = !(frame.atRest || (isIdentity && radius < 0.5f))
+        val needsClip = !(frame.atRest || (isIdentity && safeRadius < 0.5f))
 
         clip = needsClip
         shape = if (needsClip) {
@@ -631,9 +770,10 @@ class CoverHeroState {
                     right = centerX + halfWidth,
                     bottom = localBottom
                 ),
-                radius = radius / scale
+                radius = safeRadius / scale
             )
         } else RectangleShape
+        return true
     }
 
     private class Frame(
@@ -673,6 +813,12 @@ private data class WindowClipShape(
 }
 
 private fun lerp(start: Float, stop: Float, fraction: Float) = start + (stop - start) * fraction
+
+private fun Rect.isFiniteRect() =
+    left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite()
+
+/** No legitimate hero flight scales a layer by more than this. */
+private const val MaxHeroScale = 64f
 
 private fun lerp(start: Rect, stop: Rect, fraction: Float) = Rect(
     left = lerp(start.left, stop.left, fraction),

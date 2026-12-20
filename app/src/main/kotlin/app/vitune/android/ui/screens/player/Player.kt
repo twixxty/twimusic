@@ -1152,6 +1152,21 @@ fun Player(
                 }
             }
         }
+        // Safety net: after the app sat in the background every measured position and the sheet's
+        // own state may be stale. Forget the cached bounds and let the sheet settle on an anchor.
+        val heroLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(heroLifecycleOwner, hero, layoutState) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_START ||
+                    event == androidx.lifecycle.Lifecycle.Event.ON_RESUME
+                ) {
+                    hero.resetAfterBackground()
+                    layoutState.settleAfterResume()
+                }
+            }
+            heroLifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { heroLifecycleOwner.lifecycle.removeObserver(observer) }
+        }
         val isCoverInteractive by remember { derivedStateOf { canvasProgress.value < 0.5f } }
         val heroCoverRadius = with(LocalDensity.current) { thumbnailCornerSize.toPx() }
         val heroHeaderRadius = with(LocalDensity.current) { 12.dp.toPx() }
@@ -2234,14 +2249,25 @@ fun Player(
                     modifier = Modifier
                         .layout { measurable, _ ->
                             val bounds = hero.coverBounds()
-                            val w = bounds?.width?.roundToInt() ?: 0
-                            val h = bounds?.height?.roundToInt() ?: 0
+                            val w = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
+                            val h = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
+                            val x = bounds?.left?.roundToInt() ?: 0
+                            val y = bounds?.top?.roundToInt() ?: 0
+                            // Tell the hero where this layer REALLY sits: the flight is computed
+                            // against that, never against a possibly newer / stale slot.
+                            hero.reportOverlayPlacement(
+                                if (bounds != null && w > 1 && h > 1) {
+                                    androidx.compose.ui.geometry.Rect(
+                                        x.toFloat(),
+                                        y.toFloat(),
+                                        (x + w).toFloat(),
+                                        (y + h).toFloat()
+                                    )
+                                } else null
+                            )
                             val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
                             layout(w, h) {
-                                placeable.place(
-                                    bounds?.left?.roundToInt() ?: 0,
-                                    bounds?.top?.roundToInt() ?: 0
-                                )
+                                placeable.place(x, y)
                             }
                         }
                         .graphicsLayer {
