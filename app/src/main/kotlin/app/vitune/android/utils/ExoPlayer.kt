@@ -41,7 +41,7 @@ class RangeHandlerDataSourceFactory(private val parent: DataSource.Factory) : Da
                 dataSpec
                     .buildUpon()
                     .setHttpRequestHeaders(
-                        dataSpec.httpRequestHeaders.filter {
+                        dataSpec.httpRequestHeaders.filterNot {
                             it.key.equals("range", ignoreCase = true)
                         }
                     )

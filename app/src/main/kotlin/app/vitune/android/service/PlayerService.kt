@@ -101,6 +101,7 @@ import app.vitune.android.utils.forcePlayFromBeginning
 import app.vitune.android.utils.forceSeekToNext
 import app.vitune.android.utils.forceSeekToPrevious
 import app.vitune.android.utils.get
+import app.vitune.android.utils.handleRangeErrors
 import app.vitune.android.utils.handleUnknownErrors
 import app.vitune.android.utils.intent
 import app.vitune.android.utils.mediaItems
@@ -2368,8 +2369,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 val effectiveChunk = preferredChunkLength ?: chunkLength ?: return@let null
 
                 val start = uriPositionOffset
+                if (contentLength <= 0L || start >= contentLength) return@let null
                 val length = (contentLength - start).coerceAtMost(effectiveChunk)
-                val rangeText = "$start-${start + length}"
+                if (length <= 0L) return@let null
+                val rangeText = "$start-${start + length - 1}"
 
                 this.subrange(start, length)
                     .withAdditionalHeaders(mapOf("Range" to "bytes=$rangeText"))
@@ -2520,11 +2523,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 } else {
                     resolveRemoteDataSpec(dataSpec)
                 }
-            }.handleUnknownErrors {
-                lastResolvedClient.getAndSet(null)?.let { (mediaId, clientName) ->
-                    InnerTubeXPlayer.markStreamClientFailed(mediaId, clientName)
-                    lastStreamHeaders.remove(mediaId)
-                    lastChunkLength.remove(mediaId)
+            }.handleRangeErrors().handleUnknownErrors { error ->
+                val responseCode = error.findCause<InvalidResponseCodeException>()?.responseCode
+                val isFormatNotFound = error.findCause<PlayableFormatNotFoundException>() != null
+                if (responseCode != 416 && !isFormatNotFound) {
+                    lastResolvedClient.getAndSet(null)?.let { (mediaId, clientName) ->
+                        InnerTubeXPlayer.markStreamClientFailed(mediaId, clientName)
+                        lastStreamHeaders.remove(mediaId)
+                        lastChunkLength.remove(mediaId)
+                    }
                 }
                 uriCache.clear()
                 runBlocking(Dispatchers.IO) {
