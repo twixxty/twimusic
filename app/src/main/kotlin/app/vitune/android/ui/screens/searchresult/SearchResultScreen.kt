@@ -75,6 +75,10 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
             val headerContent: @Composable (textButton: (@Composable () -> Unit)?) -> Unit = {
                 Header(
                     title = query,
+                    onTitleClick = {
+                        persistMap?.clean("searchResults/$query/")
+                        onSearchAgain()
+                    },
                     modifier = Modifier.pointerInput(Unit) {
                         detectTapGestures {
                             persistMap?.clean("searchResults/$query/")

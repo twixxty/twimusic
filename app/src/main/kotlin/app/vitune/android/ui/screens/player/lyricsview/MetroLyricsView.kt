@@ -39,13 +39,15 @@ import androidx.compose.ui.unit.dp
 import app.vitune.android.lyrics.LyricsEntry
 import app.vitune.android.preferences.PlayerPreferences
 import app.vitune.android.ui.screens.player.metrolist.HIGHLIGHT_LOOK_AHEAD_MS
-import app.vitune.android.ui.screens.player.metrolist.IntervalIndicator
 import app.vitune.android.ui.screens.player.metrolist.InlineLyricsLine
 import app.vitune.android.ui.screens.player.metrolist.LyricsListItem
 import app.vitune.android.ui.screens.player.metrolist.buildLyricsListItems
 import app.vitune.android.ui.screens.player.metrolist.buildLyricsTimelineItems
 import app.vitune.android.ui.screens.player.metrolist.mergeBackgroundLyricsEntries
 import app.vitune.android.ui.screens.player.metrolist.compat.Settings
+import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeAlignment
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDots
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
 import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsEdgeFade
 
@@ -81,6 +83,9 @@ internal fun MetroLyricsView(
     val position by rememberUpdatedState(positionMs)
 
     val merged = remember(entries, entriesRevision) { mergeBackgroundLyricsEntries(entries.toMetroEntries()) }
+    val hasMultipleSingers = remember(merged) {
+        merged.mapNotNull { it.agent?.takeIf { a -> a.isNotBlank() } }.distinct().size > 1
+    }
     val items = remember(merged) { buildLyricsListItems(merged) }
     val timeline = remember(items, merged) { buildLyricsTimelineItems(items, merged) }
     val footerRow = items.size
@@ -101,16 +106,17 @@ internal fun MetroLyricsView(
     val active by remember(timeline) {
         derivedStateOf {
             val p = position() + HIGHLIGHT_LOOK_AHEAD_MS
-            var anchor = -1
-            val rows = ArrayList<Int>(2)
+            var lastStarted = -1
+            val rows = ArrayList<Int>(4)
             for (t in timeline) {
                 if (t.isGap) continue
                 if (t.startTimeMs <= p) {
-                    anchor = t.listIndex
+                    lastStarted = t.listIndex
                     if (p < t.sourceEndTimeMs) rows.add(t.listIndex)
                 }
             }
-            // Keep only lines still running next to the newest started one.
+            // Anchor to the first still-active line so multiple simultaneous active lines stay in view.
+            val anchor = rows.firstOrNull() ?: lastStarted
             ActiveState(anchor, rows)
         }
     }
@@ -144,13 +150,19 @@ internal fun MetroLyricsView(
             val textMeasurer = rememberTextMeasurer()
             val shine = PlayerPreferences.lyricsShine && !lightBackdrop
             val fadeEdges = PlayerPreferences.lyricsFade
-            val blurEnabled = PlayerPreferences.lyricsLineBlur &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                !PlayerPreferences.lyricsOptimizedAndroid12
+            val blurEnabled = PlayerPreferences.lyricsLineBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val optimizedBlur = PlayerPreferences.lyricsOptimizedAndroid12
+            // Pre-baked quantized BlurEffect cache (avoids allocating new RenderEffects every frame).
+            val blurEffectCache = remember { HashMap<Int, BlurEffect>() }
             val align = when (PlayerPreferences.lyricsTextPosition) {
                 PlayerPreferences.LyricsTextPosition.Left -> TextAlign.Start
                 PlayerPreferences.LyricsTextPosition.Center -> TextAlign.Center
                 PlayerPreferences.LyricsTextPosition.Right -> TextAlign.End
+            }
+            val dotsAlign = when (PlayerPreferences.lyricsTextPosition) {
+                PlayerPreferences.LyricsTextPosition.Left -> KaraokeAlignment.Start
+                PlayerPreferences.LyricsTextPosition.Center -> KaraokeAlignment.Start
+                PlayerPreferences.LyricsTextPosition.Right -> KaraokeAlignment.End
             }
             val multiplier = (if (isLandscape) 24f else 34f) / Settings.shared.lyricsTextSize
             val baseTypography = MaterialTheme.typography
@@ -163,6 +175,9 @@ internal fun MetroLyricsView(
             val anchorDp = restingDp + maxHeight * restingFraction
             val topFade = if (!fadeEdges) LyricsFade.Fixed(0.dp) else if (center) LyricsFade.Fraction(0.3f) else LyricsFade.ToAnchor(16.dp)
             val bottomFade = if (!fadeEdges) LyricsFade.Fixed(0.dp) else LyricsFade.Fraction(if (isLandscape) 0.18f else 0.5f)
+            val dotsDefaults = remember(textColor) {
+                KaraokeBreathingDotsDefaults(breathingDotsColor = textColor)
+            }
 
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = typography) {
                 LazyColumn(
@@ -185,18 +200,26 @@ internal fun MetroLyricsView(
                             return@items
                         }
                         val st = active
+                        val bouncyScroll = PlayerPreferences.lyricsBouncyScroll
+                        val bounceIntensity = PlayerPreferences.lyricsScrollBounceIntensity
                         val rowModifier = Modifier
                             .fillMaxWidth()
-                            .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
+                            .graphicsLayer {
+                                translationY = if (bouncyScroll) {
+                                    scroller.stagger.lagOf(row) * bounceIntensity
+                                } else 0f
+                            }
                         when (val item = items[row]) {
                             is LyricsListItem.Line -> {
                                 val t = timeline.firstOrNull { it.listIndex == row }
                                 val isActive = row in st.activeRows
                                 val signed = if (st.anchorRow < 0) row else row - st.anchorRow
                                 val distance = kotlin.math.abs(signed)
-                                val blurTarget = if (blurEnabled && !suppressBlur && scroller.followPlayback && !isActive)
-                                    with(density) { (distance.coerceAtMost(4) * 1.5f).dp.toPx() } else 0f
+                                val blurTarget = if (blurEnabled && !suppressBlur && scroller.followPlayback && !isActive) {
+                                    with(density) { (distance.coerceAtMost(4) * 1.5f).dp.toPx() }
+                                } else 0f
                                 val blur by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
+                                val activeBlur = if (optimizedBlur) blurTarget else blur
                                 InlineLyricsLine(
                                     entry = item.entry,
                                     isActive = isActive,
@@ -214,7 +237,7 @@ internal fun MetroLyricsView(
                                         onLineLongPress(item.entry.time, t?.sourceEndTimeMs ?: (item.entry.time + 5_000L))
                                     },
                                     alignment = align,
-                                    hasMultipleSingers = false,
+                                    hasMultipleSingers = hasMultipleSingers,
                                     isSelected = isLineSelected(item.entry.time),
                                     isSelectionMode = false,
                                     textSizeMultiplier = multiplier,
@@ -224,19 +247,22 @@ internal fun MetroLyricsView(
                                     isPlaying = isPlaying,
                                     isPlusLighter = shine,
                                     modifier = rowModifier.graphicsLayer {
-                                        renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
+                                        renderEffect = if (activeBlur > 0.5f) {
+                                            val quantized = activeBlur.toInt().coerceAtLeast(1)
+                                            blurEffectCache.getOrPut(quantized) {
+                                                BlurEffect(quantized.toFloat(), quantized.toFloat(), TileMode.Decal)
+                                            }
+                                        } else null
                                     },
                                 )
                             }
                             is LyricsListItem.Indicator -> {
-                                val t = timeline.firstOrNull { it.listIndex == row }
-                                IntervalIndicator(
-                                    gapStartMs = item.gapStartMs,
-                                    gapEndMs = item.gapEndMs,
-                                    currentPositionMs = position,
-                                    visible = t != null && position() in t.startTimeMs until t.endTimeMs,
-                                    isPlaying = isPlaying,
-                                    color = textColor,
+                                KaraokeBreathingDots(
+                                    alignment = dotsAlign,
+                                    startTimeMs = item.gapStartMs.toInt(),
+                                    endTimeMs = item.gapEndMs.toInt(),
+                                    currentTimeProvider = { position().toInt().coerceAtLeast(0) },
+                                    defaults = dotsDefaults,
                                     modifier = rowModifier,
                                 )
                             }

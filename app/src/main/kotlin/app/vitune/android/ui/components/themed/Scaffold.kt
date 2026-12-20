@@ -291,12 +291,8 @@ fun Scaffold(
                     NavigationRail(
                         topIconButtonId = topIconButtonId,
                         onTopIconButtonClick = {
-                            if (topIconButtonId == R.drawable.chevron_back) {
-                                closeDrawer()
-                            } else {
-                                closeDrawer()
-                                onTopIconButtonClick()
-                            }
+                            closeDrawer()
+                            onTopIconButtonClick()
                         },
                         tabIndex = tabIndex,
                         onTabIndexChange = { index ->
@@ -331,7 +327,6 @@ fun Scaffold(
                 AnimatedContent(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 16.dp)
                         .focusProperties {
                             exit = { direction ->
                                 if (

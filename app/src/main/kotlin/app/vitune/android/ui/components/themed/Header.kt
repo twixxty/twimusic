@@ -32,19 +32,21 @@ import kotlin.random.Random
 fun Header(
     title: String,
     modifier: Modifier = Modifier,
+    onTitleClick: (() -> Unit)? = null,
     actionsContent: @Composable RowScope.() -> Unit = {}
 ) {
     val openDrawer = LocalOpenDrawer.current
+    val titleAction = onTitleClick ?: openDrawer
 
     Header(
         modifier = modifier,
         titleContent = {
             FadingRow(
-                modifier = if (openDrawer != null) {
+                modifier = if (titleAction != null) {
                     Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = openDrawer
+                        onClick = titleAction
                     )
                 } else {
                     Modifier
@@ -73,10 +75,7 @@ fun Header(
     Box(
         contentAlignment = Alignment.CenterEnd,
         modifier = modifier
-            .padding(
-                start = if (openDrawer != null) 0.dp else 16.dp,
-                end = 16.dp
-            )
+            .padding(horizontal = 16.dp)
             .height(Dimensions.items.headerHeight)
             .fillMaxWidth()
     ) {

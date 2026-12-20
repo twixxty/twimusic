@@ -207,7 +207,7 @@ private fun LyricsBgReveal(
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     measuredHeight[0] = placeable.height
-                    val reportedH = if (visible) placeable.height else 0
+                    val reportedH = (placeable.height * progress.value.coerceIn(0f, 1f)).roundToInt()
                     onBgMeasured(placeable.height, reportedH)
                     if (lastLayoutH[0] >= 0 && lastLayoutH[0] != reportedH) {
                         onLayoutShift((reportedH - lastLayoutH[0]).toFloat())

@@ -89,6 +89,8 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsShareImageStyle by string("")
     /** Multiplier for the lyrics auto-scroll speed (1x = Mochy's default 950 ms recenter). */
     var lyricsScrollSpeed by float(1f)
+    var lyricsBouncyScroll by boolean(true)
+    var lyricsScrollBounceIntensity by float(1f)
     var lyricsShowTranslation by boolean(true)
     var lyricsShowRomanization by boolean(true)
     var lyricsAutoTranslate by boolean(true)
