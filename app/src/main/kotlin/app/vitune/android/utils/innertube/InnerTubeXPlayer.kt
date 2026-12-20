@@ -126,7 +126,10 @@ object InnerTubeXPlayer {
         val initial = try {
             extract(excludedClients, false)
         } catch (error: StreamResolveException) {
-            if (error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) throw error
+            if (excludedClients.isEmpty() && error.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM) {
+                throw error
+            }
+            Timber.tag(TAG).w(error, "Primary stream extraction failed (reason=${error.reason}); attempting fallback")
             null
         } catch (error: Exception) {
             Timber.tag(TAG).w(error, "Primary stream extraction failed; attempting fallback")
