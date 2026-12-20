@@ -749,7 +749,14 @@ fun Lyrics(
 
         AnimatedContent(
             targetState = showSynchronizedLyrics && parsedEntries.isNotEmpty(),
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                androidx.compose.animation.ContentTransform(
+                    targetContentEnter = fadeIn(),
+                    initialContentExit = fadeOut(),
+                    sizeTransform = null
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
             label = ""
         ) { synchronized ->
             val lyricsHandle = remember { app.vitune.android.ui.screens.player.lyricsview.LyricsViewHandle() }

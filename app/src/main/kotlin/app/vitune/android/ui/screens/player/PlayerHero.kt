@@ -540,8 +540,8 @@ class CoverHeroState {
         }
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius)
         if (frame == null) {
-            // Not measured yet (or not a portrait layout): behave like a plain fade.
-            scope.alpha = (1f - lyricsProgress).coerceIn(0f, 1f)
+            // While transitioning to/from the miniplayer, never flash the cover at its full-open slot.
+            scope.alpha = if (safeMini() > 0.0005f) 0f else (1f - lyricsProgress).coerceIn(0f, 1f)
             return
         }
         if (overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
@@ -551,9 +551,9 @@ class CoverHeroState {
         }
 
         if (!scope.applyWindow(natural = frame.cover, frame = frame, alpha = frame.coverAlpha, zoomCover = true)) {
-            // Garbage numbers: never leave the cover transformed, just show it in its slot.
+            // During miniplayer transitions hide instead of snapping back to the full-open slot.
             scope.resetTransform()
-            scope.alpha = ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
+            scope.alpha = if (safeMini() > 0.0005f) 0f else ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
         }
     }
 
