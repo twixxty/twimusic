@@ -74,8 +74,17 @@ fun FadingRow(
         }
     }
 
+    val rawLeftAlpha = if (!scrollState.canScrollBackward) {
+        0f
+    } else if (overflows && singlePassPx > 0) {
+        val remaining = (singlePassPx - scrollState.value).coerceAtLeast(0)
+        // Fade the left edge smoothly to 0 across the gap right before the duplicate aligns at 0.
+        (remaining.toFloat() / gapPx.coerceAtLeast(1)).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
     val alphaLeft by animateFloatAsState(
-        targetValue = if (scrollState.canScrollBackward) 1f else 0f,
+        targetValue = rawLeftAlpha,
         label = ""
     )
     val alphaRight by animateFloatAsState(
@@ -98,7 +107,10 @@ fun FadingRow(
                 right = true,
                 alpha = alphaRight
             )
-            .horizontalScroll(scrollState),
+            .horizontalScroll(
+                state = scrollState,
+                enabled = !autoScroll
+            ),
         horizontalArrangement = if (overflows) Arrangement.Start else horizontalArrangement,
         verticalAlignment = verticalAlignment
     ) {
