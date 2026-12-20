@@ -2081,54 +2081,56 @@ fun Player(
                 )
                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
-                val controlsTargetHeight = remember(availableHeight, isShowingLyrics, isLyricsFullscreen, isExpressive) {
+                val restingControlsHeight = remember(availableHeight, isShowingLyrics, isExpressive) {
                     when {
-                        isLyricsFullscreen && isExpressive -> 96.dp
-                        isLyricsFullscreen -> 0.dp
                         isShowingLyrics && isExpressive -> 180.dp
                         isShowingLyrics -> availableHeight * (1f / 2.7f)
                         else -> availableHeight * (1f / 2.5f)
                     }
                 }
-                val animatedControlsHeight by animateDpAsState(
-                    targetValue = controlsTargetHeight,
+                val lyricsBottomInsetTarget = remember(availableHeight, isShowingLyrics, isLyricsFullscreen, isExpressive) {
+                    when {
+                        isShowingLyrics && isLyricsFullscreen && isExpressive -> 96.dp
+                        isShowingLyrics && isLyricsFullscreen -> 0.dp
+                        isExpressive -> 180.dp
+                        else -> availableHeight * (1f / 2.7f)
+                    }
+                }
+                val animatedLyricsBottomInset by animateDpAsState(
+                    targetValue = lyricsBottomInsetTarget,
                     animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                    label = "playerControlsHeight"
+                    label = "lyricsBottomInset"
+                )
+                val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
+                val controlsAlpha by animateFloatAsState(
+                    targetValue = if (controlsVisible) 1f else 0f,
+                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                    label = "playerControlsAlpha"
                 )
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = topPadding)
                 ) {
+                    val lyricsAlpha by animateFloatAsState(
+                        targetValue = if (isShowingLyrics) 1f else 0f,
+                        animationSpec = if (isShowingLyrics) {
+                            tween(260, delayMillis = 80, easing = FastOutSlowInEasing)
+                        } else {
+                            tween(200, easing = FastOutSlowInEasing)
+                        },
+                        label = "LyricsAlpha"
+                    )
+
+                    // Cover slot sits in its resting area above the controls.
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxSize()
+                            .padding(bottom = restingControlsHeight)
                     ) {
-                        // Lyrics wait for the artwork to clear the way before fading in; they are
-                        // composed right away though, so the (heavy) first composition happens
-                        // before the morph starts to move instead of in the middle of it.
-                        val lyricsAlpha by animateFloatAsState(
-                            targetValue = if (isShowingLyrics) 1f else 0f,
-                            animationSpec = if (isShowingLyrics) {
-                                tween(300, delayMillis = 140, easing = FastOutSlowInEasing)
-                            } else {
-                                tween(200, easing = FastOutSlowInEasing)
-                            },
-                            label = "LyricsAlpha"
-                        )
-
-                        // The cover box stays composed in Bleed too (unless static covers already use the
-                        // Bleed style): it is what grows into the Bleed window and what flies to the
-                        // lyrics header, exactly like in Wide.
                         if (!isBleedVisible || (isBleedHero && !staticUsesCanvasStyle)) {
-                            // The cover is always composed (so its image, swipe handling and square
-                            // canvas stay alive) and is moved / faded purely in the graphics layer.
-                            // This slot is measured un-transformed, the layer inside it is the
-                            // thing that morphs towards the canvas or the lyrics header.
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 32.dp, vertical = 8.dp)
@@ -2164,7 +2166,6 @@ fun Player(
                         }
 
                         if ((isBleedVisible || isWideReady) && !isShowingLyrics) {
-                            // Gesture surface above the (now invisible) cover box.
                             FullscreenArtworkOverlay(
                                 binder = binder,
                                 isShowingLyrics = isShowingLyrics,
@@ -2180,31 +2181,35 @@ fun Player(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
+                    }
 
-                        if (isShowingLyrics || lyricsAlpha > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { alpha = lyricsAlpha }
-                            ) {
-                                lyricsContent(Modifier.fillMaxSize().padding(horizontal = 16.dp))
-                            }
+                    // Lyrics container stays at its steady full target size and expands cleanly on fullscreen.
+                    if (isShowingLyrics || lyricsAlpha > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = animatedLyricsBottomInset)
+                                .graphicsLayer { alpha = lyricsAlpha }
+                        ) {
+                            lyricsContent(Modifier.fillMaxSize().padding(horizontal = 16.dp))
                         }
                     }
 
-                    AnimatedVisibility(
-                        visible = !isShowingLyrics || !isLyricsFullscreen || isExpressive,
-                        enter = expandVertically(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)) +
-                                fadeIn(animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)),
-                        exit = shrinkVertically(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
-                               fadeOut(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing))
-                    ) {
-                        controlsContent(
-                            Modifier
-                                .padding(vertical = 8.dp)
+                    // Controls fade away cleanly without shrinking their height.
+                    if (controlsVisible || controlsAlpha > 0.001f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(animatedControlsHeight)
-                        )
+                                .height(if (isLyricsFullscreen && isExpressive) 96.dp else restingControlsHeight)
+                                .graphicsLayer { alpha = controlsAlpha }
+                        ) {
+                            controlsContent(
+                                Modifier
+                                    .padding(vertical = 8.dp)
+                                    .fillMaxSize()
+                            )
+                        }
                     }
                 }
             }

@@ -681,7 +681,7 @@ fun SettingsSearchScreen(
             ),
             SearchSettingEntry(
                 title = "Hide Fullscreen Lyrics Button",
-                description = "Remove the fullscreen expand toggle button on lyrics sheet",
+                description = "Automatically hide controls when scrolling down on lyrics and show them when scrolling up",
                 categoryName = "Lyrics",
                 tabIndex = 3,
                 onInteract = { PlayerPreferences.hideLyricsFullscreenButton = !PlayerPreferences.hideLyricsFullscreenButton },

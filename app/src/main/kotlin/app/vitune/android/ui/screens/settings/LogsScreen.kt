@@ -153,15 +153,6 @@ fun LogsList(modifier: Modifier = Modifier) = Box(modifier = modifier.fillMaxSiz
 }
 
 fun shareAppLogs(context: android.content.Context) {
-    val logText = runCatching {
-        val process = ProcessBuilder("logcat", "-d", "-t", "2500")
-            .redirectErrorStream(true)
-            .start()
-        process.inputStream.bufferedReader().use { it.readText() }
-    }.getOrElse { e ->
-        "Failed to read logcat: ${e.message}"
-    }
-
     val header = buildString {
         appendLine("App: TwiMusic ${app.vitune.android.BuildConfig.VERSION_NAME} (${app.vitune.android.BuildConfig.VERSION_CODE})")
         appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.DEVICE})")
@@ -170,27 +161,51 @@ fun shareAppLogs(context: android.content.Context) {
         appendLine("----------------------------------------")
     }
 
-    runCatching {
-        val logFile = java.io.File(context.cacheDir, "twimusic-logs.txt")
-        logFile.writeText(header + logText)
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            logFile
-        )
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "TwiMusic Logs")
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = android.content.ClipData.newRawUri("TwiMusic Logs", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    Thread {
+        val pid = android.os.Process.myPid().toString()
+        fun readLogcat(vararg cmd: String): String = runCatching {
+            val process = ProcessBuilder(*cmd)
+                .redirectErrorStream(true)
+                .start()
+            val out = process.inputStream.bufferedReader().use { it.readText() }
+            runCatching { process.waitFor() }
+            out
+        }.getOrElse { e ->
+            "Failed to read logcat (${cmd.joinToString(" ")}): ${e.message}"
         }
-        val chooser = Intent.createChooser(sendIntent, "Share logs").apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        var logText = readLogcat("/system/bin/logcat", "-d", "-v", "time,year", "--pid=$pid", "-t", "2500")
+        if (logText.isBlank()) {
+            logText = readLogcat("/system/bin/logcat", "-d", "-v", "time", "-t", "2500")
         }
-        context.startActivity(chooser)
-    }
+        if (logText.isBlank()) {
+            logText = "(No logcat entries returned by system for PID $pid on Android ${android.os.Build.VERSION.RELEASE})"
+        }
+
+        runCatching {
+            val logFile = java.io.File(context.cacheDir, "twimusic-logs.txt")
+            logFile.writeText(header + logText)
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                logFile
+            )
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "TwiMusic Logs")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newRawUri("TwiMusic Logs", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(sendIntent, "Share logs").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { context.startActivity(chooser) }
+            }
+        }
+    }.start()
 }
 
 @Composable

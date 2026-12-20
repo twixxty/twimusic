@@ -767,9 +767,6 @@ fun Lyrics(
                 val isDesynced = lyricsHandle.isManualScrolling
 
                 val desyncedNow by rememberUpdatedState(isDesynced)
-                LaunchedEffect(isDesynced) {
-                    if (isDesynced && isFullscreen) onSetFullscreen?.invoke(false)
-                }
 
                 LaunchedEffect(
                     interactionNonce,
@@ -839,8 +836,10 @@ fun Lyrics(
                         },
                         onUserScroll = {
                             interactionNonce++
-                            onSetFullscreen?.invoke(false)
                         },
+                        onScrollDirection = if (shouldAutoHideFullscreen) { isScrollingDown ->
+                            onSetFullscreen?.invoke(isScrollingDown)
+                        } else null,
                         modifier = Modifier.fillMaxSize(),
                         footer = if (hasCredits) {
                             {
@@ -977,38 +976,11 @@ fun Lyrics(
         }
 
         androidx.compose.animation.AnimatedVisibility(
-            visible = showControls,
+            visible = showControls && !isFullscreen,
             enter = fadeIn(tween(350, easing = FastOutSlowInEasing)),
             exit = fadeOut(tween(300, easing = FastOutSlowInEasing))
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val expandAction = onToggleFullscreen ?: onOpenDialog
-                if (!hideFullscreenToggleInLayout && expandAction != null) {
-                    AnimatedContent(
-                        targetState = isFullscreen,
-                        transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
-                        label = "FullscreenToggleIcon",
-                        modifier = Modifier.align(Alignment.BottomStart)
-                    ) { fullscreen ->
-                        Image(
-                            painter = painterResource(getAppIcon(if (fullscreen) R.drawable.contract else R.drawable.expand)),
-                            contentDescription = if (fullscreen) "Exit fullscreen" else "Fullscreen lyrics",
-                            colorFilter = ColorFilter.tint(colorPalette.onOverlay),
-                            modifier = Modifier
-                                .padding(all = 4.dp)
-                                .clickable(
-                                    indication = ripple(bounded = false),
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    onClick = {
-                                        expandAction()
-                                    }
-                                )
-                                .padding(all = 8.dp)
-                                .size(20.dp)
-                        )
-                    }
-                }
-
                 val isExpressive = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Expressive
                 val triggerLyricsMenu: () -> Unit = {
                     onMenuLaunch()

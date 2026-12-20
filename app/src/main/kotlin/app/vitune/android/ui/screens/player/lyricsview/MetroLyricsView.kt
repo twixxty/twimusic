@@ -24,12 +24,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -76,6 +80,7 @@ internal fun MetroLyricsView(
     onLineTap: (startMs: Long, endMs: Long) -> Unit,
     onLineLongPress: (startMs: Long, endMs: Long) -> Unit,
     onUserScroll: () -> Unit,
+    onScrollDirection: ((isScrollingDown: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     footer: (@Composable () -> Unit)? = null,
 ) {
@@ -179,6 +184,21 @@ internal fun MetroLyricsView(
                 KaraokeBreathingDotsDefaults(breathingDotsColor = textColor)
             }
 
+            val scrollDirectionCallback by rememberUpdatedState(onScrollDirection)
+            val scrollDirectionConnection = remember {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (source == NestedScrollSource.UserInput) {
+                            when {
+                                available.y < -18f -> scrollDirectionCallback?.invoke(true)
+                                available.y > 18f -> scrollDirectionCallback?.invoke(false)
+                            }
+                        }
+                        return Offset.Zero
+                    }
+                }
+            }
+
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = typography) {
                 LazyColumn(
                     state = listState,
@@ -188,6 +208,7 @@ internal fun MetroLyricsView(
                     ),
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(scrollDirectionConnection)
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
                             this.blendMode = if (shine) BlendMode.Plus else BlendMode.SrcOver
