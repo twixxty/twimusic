@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.vitune.android.R
 import app.vitune.android.ui.components.FadingRow
 import app.vitune.android.utils.medium
 import app.vitune.core.ui.Dimensions
@@ -47,23 +48,39 @@ fun Header(
     titleContent: @Composable () -> Unit,
     actionsContent: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier
-) = Box(
-    contentAlignment = Alignment.CenterEnd,
-    modifier = modifier
-        .padding(horizontal = 16.dp)
-        .height(Dimensions.items.headerHeight)
-        .fillMaxWidth()
 ) {
-    titleContent()
+    val openDrawer = LocalOpenDrawer.current
+    val (colorPalette) = LocalAppearance.current
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .heightIn(min = 48.dp),
-        content = actionsContent
-    )
+    Box(
+        contentAlignment = Alignment.CenterEnd,
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .height(Dimensions.items.headerHeight)
+            .fillMaxWidth()
+    ) {
+        if (openDrawer != null) {
+            IconButton(
+                onClick = openDrawer,
+                icon = R.drawable.menu,
+                color = colorPalette.text,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(end = 8.dp)
+            )
+        }
+
+        titleContent()
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .heightIn(min = 48.dp),
+            content = actionsContent
+        )
+    }
 }
 
 @Composable

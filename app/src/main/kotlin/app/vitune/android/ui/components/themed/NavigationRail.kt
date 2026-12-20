@@ -207,18 +207,28 @@ inline fun NavigationRail(
     modifier: Modifier = Modifier,
     tabsEditingTitle: String = stringResource(R.string.tabs),
     focusRailOnBack: Boolean = false,
+    forceHorizontalLayout: Boolean = false,
     crossinline content: TabsBuilder.() -> Unit
 ) {
     val (colorPalette, typography) = LocalAppearance.current
 
     val tabs = TabsBuilder.rememberTabs(content)
     val isLandscape = isLandscape
+    val useHorizontalLayout = isLandscape || forceHorizontalLayout
+    val railWidth = when {
+        forceHorizontalLayout -> 240.dp
+        isLandscape -> Dimensions.navigationRail.widthLandscape
+        else -> Dimensions.navigationRail.width
+    }
 
     val paddingValues = LocalPlayerAwareWindowInsets.current
         .only(
             WindowInsetsSides.Vertical +
-                if (app.vitune.android.preferences.AppearancePreferences.navRailOnRight) WindowInsetsSides.End
-                else WindowInsetsSides.Start
+                if (!forceHorizontalLayout && app.vitune.android.preferences.AppearancePreferences.navRailOnRight) {
+                    WindowInsetsSides.End
+                } else {
+                    WindowInsetsSides.Start
+                }
         )
         .asPaddingValues()
 
@@ -267,16 +277,15 @@ inline fun NavigationRail(
         val isExpressive = LocalIsExpressiveNavRail.current
 
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = if (forceHorizontalLayout) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .width(
-                    if (isLandscape) Dimensions.navigationRail.widthLandscape
-                    else Dimensions.navigationRail.width
-                )
+                .width(railWidth)
                 .padding(
                     top = 16.dp,
-                    bottom = 8.dp
+                    bottom = 8.dp,
+                    start = if (forceHorizontalLayout) 12.dp else 0.dp,
+                    end = if (forceHorizontalLayout) 12.dp else 0.dp
                 )
         ) {
             Image(
@@ -407,10 +416,7 @@ inline fun NavigationRail(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (isExpressive) Arrangement.spacedBy(6.dp) else Arrangement.SpaceBetween,
             modifier = Modifier
-                .width(
-                    if (isLandscape) Dimensions.navigationRail.widthLandscape
-                    else Dimensions.navigationRail.width
-                )
+                .width(railWidth)
                 .focusProperties {
                     onEnter = {
                         if (
@@ -498,7 +504,7 @@ inline fun NavigationRail(
                             )
                     }
 
-                    if (isLandscape) {
+                    if (useHorizontalLayout) {
                         Box(
                             contentAlignment = Alignment.CenterStart,
                             modifier = contentModifier

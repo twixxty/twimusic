@@ -2,35 +2,71 @@
 
 package app.vitune.android.ui.components.themed
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.Down
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.Up
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import app.vitune.android.R
 import app.vitune.android.preferences.AppearancePreferences
+import app.vitune.android.preferences.PlayerPreferences
 import app.vitune.android.preferences.UIStatePreferences
+import app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp
+import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.LocalIsTelevision
 import app.vitune.core.ui.LocalTvMiniPlayerFocusRequester
 import app.vitune.core.ui.TvMiniPlayerState
-import app.vitune.core.ui.LocalAppearance
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.launch
+
+/** Provided by [Scaffold] when drawer mode is active so [Header] can display a left-aligned menu button. */
+val LocalOpenDrawer = compositionLocalOf<(() -> Unit)?> { null }
+
+private val DrawerWidth = 240.dp
+private val DrawerSpringSpec = spring<Float>(
+    dampingRatio = 0.85f,
+    stiffness = Spring.StiffnessMediumLow
+)
 
 @Composable
 fun Scaffold(
@@ -47,73 +83,289 @@ fun Scaffold(
 ) {
     val (colorPalette) = LocalAppearance.current
     var hiddenTabs by UIStatePreferences.mutableTabStateOf(key)
+    val drawerMode = AppearancePreferences.drawerMode
     val railOnRight = AppearancePreferences.navRailOnRight
     val isTelevision = LocalIsTelevision.current
     val tvMini = LocalTvMiniPlayerFocusRequester.current
 
-    Row(
-        modifier = modifier
-            .background(colorPalette.background0)
-            .fillMaxSize()
-    ) {
-        if (!railOnRight) NavigationRail(
-            topIconButtonId = topIconButtonId,
-            onTopIconButtonClick = onTopIconButtonClick,
-            tabIndex = tabIndex,
-            onTabIndexChange = onTabChange,
-            hiddenTabs = hiddenTabs,
-            setHiddenTabs = { hiddenTabs = it.toImmutableList() },
-            tabsEditingTitle = tabsEditingTitle,
-            focusRailOnBack = focusRailOnBack,
-            content = tabColumnContent
-        )
+    if (!drawerMode) {
+        Row(
+            modifier = modifier
+                .background(colorPalette.background0)
+                .fillMaxSize()
+        ) {
+            if (!railOnRight) NavigationRail(
+                topIconButtonId = topIconButtonId,
+                onTopIconButtonClick = onTopIconButtonClick,
+                tabIndex = tabIndex,
+                onTabIndexChange = onTabChange,
+                hiddenTabs = hiddenTabs,
+                setHiddenTabs = { hiddenTabs = it.toImmutableList() },
+                tabsEditingTitle = tabsEditingTitle,
+                focusRailOnBack = focusRailOnBack,
+                content = tabColumnContent
+            )
 
-        AnimatedContent(
-            modifier = Modifier
-                .weight(1f)
-                // Up from the top of any page goes straight to the TV mini player instead of
-                // needing a second press.
-                .focusProperties {
-                    exit = { direction ->
-                        if (
-                            isTelevision &&
-                            tvMini != null &&
-                            TvMiniPlayerState.attached &&
-                            direction == FocusDirection.Up
-                        ) tvMini else FocusRequester.Default
+            AnimatedContent(
+                modifier = Modifier
+                    .weight(1f)
+                    // Up from the top of any page goes straight to the TV mini player instead of
+                    // needing a second press.
+                    .focusProperties {
+                        exit = { direction ->
+                            if (
+                                isTelevision &&
+                                tvMini != null &&
+                                TvMiniPlayerState.attached &&
+                                direction == FocusDirection.Up
+                            ) tvMini else FocusRequester.Default
+                        }
+                    }
+                    .focusGroup(),
+                targetState = tabIndex,
+                transitionSpec = {
+                    val slideDirection = if (targetState > initialState) Up else Down
+                    val animationSpec = spring(
+                        dampingRatio = 0.9f,
+                        stiffness = Spring.StiffnessLow,
+                        visibilityThreshold = IntOffset.VisibilityThreshold
+                    )
+
+                    ContentTransform(
+                        targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
+                        initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
+                        sizeTransform = null
+                    )
+                },
+                content = content,
+                label = ""
+            )
+
+            if (railOnRight) NavigationRail(
+                topIconButtonId = topIconButtonId,
+                onTopIconButtonClick = onTopIconButtonClick,
+                tabIndex = tabIndex,
+                onTabIndexChange = onTabChange,
+                hiddenTabs = hiddenTabs,
+                setHiddenTabs = { hiddenTabs = it.toImmutableList() },
+                tabsEditingTitle = tabsEditingTitle,
+                focusRailOnBack = focusRailOnBack,
+                content = tabColumnContent
+            )
+        }
+        return
+    }
+
+    val density = LocalDensity.current
+    val drawerWidthPx = with(density) { DrawerWidth.toPx() }
+    val parallaxOffsetPx = with(density) { 28.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val drawerProgress = remember { Animatable(0f) }
+
+    val deviceAutoCornerDp = rememberDeviceCornerRadiusDp()
+    val targetCornerRadiusDp = when {
+        PlayerPreferences.playerCornerRadius >= 0f -> PlayerPreferences.playerCornerRadius
+        deviceAutoCornerDp != null -> deviceAutoCornerDp
+        else -> 28f
+    }
+
+    fun settleDrawer(velocityX: Float = 0f) {
+        val open = when {
+            velocityX > 600f -> true
+            velocityX < -600f -> false
+            else -> drawerProgress.value > 0.35f
+        }
+        scope.launch {
+            drawerProgress.animateTo(
+                targetValue = if (open) 1f else 0f,
+                animationSpec = DrawerSpringSpec,
+                initialVelocity = velocityX / drawerWidthPx
+            )
+        }
+    }
+
+    fun openDrawer() {
+        scope.launch {
+            drawerProgress.animateTo(1f, DrawerSpringSpec)
+        }
+    }
+
+    fun closeDrawer() {
+        scope.launch {
+            drawerProgress.animateTo(0f, DrawerSpringSpec)
+        }
+    }
+
+    val nestedScrollConnection = remember(drawerWidthPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // While drawer is open, dragging left closes it before passing scroll to children.
+                if (source == NestedScrollSource.UserInput && available.x < 0f && drawerProgress.value > 0f) {
+                    val delta = available.x / drawerWidthPx
+                    val next = (drawerProgress.value + delta).coerceIn(0f, 1f)
+                    val consumed = (next - drawerProgress.value) * drawerWidthPx
+                    scope.launch { drawerProgress.snapTo(next) }
+                    return Offset(consumed, 0f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // Only open when the user swipes right and the content didn't consume the drag.
+                if (source == NestedScrollSource.UserInput && available.x > 0f) {
+                    val delta = available.x / drawerWidthPx
+                    val next = (drawerProgress.value + delta).coerceIn(0f, 1f)
+                    val used = (next - drawerProgress.value) * drawerWidthPx
+                    if (used > 0f) {
+                        scope.launch { drawerProgress.snapTo(next) }
+                        return Offset(used, 0f)
                     }
                 }
-                .focusGroup(),
+                return Offset.Zero
+            }
 
-            targetState = tabIndex,
-            transitionSpec = {
-                val slideDirection = if (targetState > initialState) Up else Down
-                val animationSpec = spring(
-                    dampingRatio = 0.9f,
-                    stiffness = Spring.StiffnessLow,
-                    visibilityThreshold = IntOffset.VisibilityThreshold
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (drawerProgress.value > 0f && drawerProgress.value < 1f) {
+                    settleDrawer(available.x)
+                    return available
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (drawerProgress.value > 0f && drawerProgress.value < 1f) {
+                    settleDrawer(available.x)
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val draggableState = rememberDraggableState { delta ->
+        val next = (drawerProgress.value + delta / drawerWidthPx).coerceIn(0f, 1f)
+        scope.launch { drawerProgress.snapTo(next) }
+    }
+
+    BackHandler(enabled = drawerProgress.value > 0.01f) {
+        closeDrawer()
+    }
+
+    val rawProgress = drawerProgress.value.coerceIn(0f, 1f)
+    val contentCornerDp = if (rawProgress > 0.001f) targetCornerRadiusDp.dp else 0.dp
+
+    CompositionLocalProvider(LocalOpenDrawer provides ::openDrawer) {
+        Box(
+            modifier = modifier
+                .background(colorPalette.background1)
+                .fillMaxSize()
+                .nestedScroll(nestedScrollConnection)
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = draggableState,
+                    onDragStopped = { velocity -> settleDrawer(velocity) }
+                )
+        ) {
+            // Drawer options behind the main screen — fade in with subtle parallax as screen slides out.
+            if (rawProgress > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .width(DrawerWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            alpha = (rawProgress * 1.25f).coerceIn(0f, 1f)
+                            translationX = -parallaxOffsetPx * (1f - rawProgress)
+                            val s = 0.96f + 0.04f * rawProgress
+                            scaleX = s
+                            scaleY = s
+                        }
+                ) {
+                    NavigationRail(
+                        topIconButtonId = topIconButtonId,
+                        onTopIconButtonClick = {
+                            closeDrawer()
+                            onTopIconButtonClick()
+                        },
+                        tabIndex = tabIndex,
+                        onTabIndexChange = { index ->
+                            onTabChange(index)
+                            closeDrawer()
+                        },
+                        hiddenTabs = hiddenTabs,
+                        setHiddenTabs = { hiddenTabs = it.toImmutableList() },
+                        tabsEditingTitle = tabsEditingTitle,
+                        focusRailOnBack = focusRailOnBack,
+                        forceHorizontalLayout = true,
+                        content = tabColumnContent
+                    )
+                }
+            }
+
+            // Main screen slides right, rounds to the calibrated screen corner radius, and slightly scales down.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = rawProgress * drawerWidthPx
+                        val s = 1f - 0.06f * rawProgress
+                        scaleX = s
+                        scaleY = s
+                        shape = RoundedCornerShape(contentCornerDp)
+                        clip = rawProgress > 0.001f
+                        shadowElevation = if (rawProgress > 0.001f) 16.dp.toPx() * rawProgress else 0f
+                    }
+                    .background(colorPalette.background0)
+            ) {
+                AnimatedContent(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusProperties {
+                            exit = { direction ->
+                                if (
+                                    isTelevision &&
+                                    tvMini != null &&
+                                    TvMiniPlayerState.attached &&
+                                    direction == FocusDirection.Up
+                                ) tvMini else FocusRequester.Default
+                            }
+                        }
+                        .focusGroup(),
+                    targetState = tabIndex,
+                    transitionSpec = {
+                        val slideDirection = if (targetState > initialState) Up else Down
+                        val animationSpec = spring(
+                            dampingRatio = 0.9f,
+                            stiffness = Spring.StiffnessLow,
+                            visibilityThreshold = IntOffset.VisibilityThreshold
+                        )
+
+                        ContentTransform(
+                            targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
+                            initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
+                            sizeTransform = null
+                        )
+                    },
+                    content = content,
+                    label = ""
                 )
 
-                ContentTransform(
-                    targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
-                    initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
-                    sizeTransform = null
-                )
-            },
-            content = content,
-            label = ""
-        )
-
-        if (railOnRight) NavigationRail(
-            topIconButtonId = topIconButtonId,
-            onTopIconButtonClick = onTopIconButtonClick,
-            tabIndex = tabIndex,
-            onTabIndexChange = onTabChange,
-            hiddenTabs = hiddenTabs,
-            setHiddenTabs = { hiddenTabs = it.toImmutableList() },
-            tabsEditingTitle = tabsEditingTitle,
-            focusRailOnBack = focusRailOnBack,
-            content = tabColumnContent
-        )
+                // Subtle dim overlay + tap-to-close while the drawer is open.
+                if (rawProgress > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.16f * rawProgress))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = ::closeDrawer
+                            )
+                    )
+                }
+            }
+        }
     }
 }

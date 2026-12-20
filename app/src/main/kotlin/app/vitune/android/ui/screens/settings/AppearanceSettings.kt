@@ -55,6 +55,8 @@ fun AppearanceSettings() = with(AppearancePreferences) {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
     var showExpressiveElementsDialog by rememberSaveable { mutableStateOf(false) }
+    var showCornerCalibration by rememberSaveable { mutableStateOf(false) }
+    val deviceCornerRadiusDp = rememberDeviceCornerRadiusDp()
 
     SettingsCategoryScreen(title = stringResource(R.string.appearance)) {
         SettingsGroup(title = stringResource(R.string.theme)) {
@@ -72,11 +74,36 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 )
             }
             SwitchSettingsEntry(
-                title = stringResource(R.string.nav_rail_on_right),
-                text = stringResource(R.string.nav_rail_on_right_desc),
-                isChecked = AppearancePreferences.navRailOnRight,
-                onCheckedChange = { AppearancePreferences.navRailOnRight = it }
+                title = stringResource(R.string.drawer_mode),
+                text = stringResource(R.string.drawer_mode_desc),
+                isChecked = AppearancePreferences.drawerMode,
+                onCheckedChange = { AppearancePreferences.drawerMode = it }
             )
+            AnimatedVisibility(visible = !AppearancePreferences.drawerMode) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.nav_rail_on_right),
+                    text = stringResource(R.string.nav_rail_on_right_desc),
+                    isChecked = AppearancePreferences.navRailOnRight,
+                    onCheckedChange = { AppearancePreferences.navRailOnRight = it }
+                )
+            }
+            AnimatedVisibility(visible = AppearancePreferences.drawerMode) {
+                SettingsEntry(
+                    title = stringResource(R.string.player_corner_radius),
+                    text = when {
+                        PlayerPreferences.playerCornerRadius >= 0f -> stringResource(
+                            R.string.player_corner_radius_calibrated,
+                            kotlin.math.round(PlayerPreferences.playerCornerRadius).toInt()
+                        )
+                        deviceCornerRadiusDp != null -> stringResource(
+                            R.string.player_corner_radius_calibrated_auto,
+                            kotlin.math.round(deviceCornerRadiusDp).toInt()
+                        )
+                        else -> stringResource(R.string.player_corner_radius_requires_calibration)
+                    },
+                    onClick = { showCornerCalibration = true }
+                )
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.lyrics_optimized_android_12),
@@ -88,6 +115,9 @@ fun AppearanceSettings() = with(AppearancePreferences) {
         }
         if (showExpressiveElementsDialog && themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
             ExpressiveElementsDialog(onDismiss = { showExpressiveElementsDialog = false })
+        }
+        if (showCornerCalibration) {
+            CornerRadiusCalibrationDialog(onDismiss = { showCornerCalibration = false })
         }
         SettingsGroup(title = stringResource(R.string.colors)) {
             EnumValueSelectorSettingsEntry(

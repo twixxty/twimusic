@@ -91,6 +91,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var useMaterialSymbols by boolean(true)
     var expressiveNavRail by boolean(true)
     var navRailOnRight by boolean(false)
+    var drawerMode by boolean(false)
     var expressiveColorPalette by boolean(true)
     var expressiveCardBackgrounds by boolean(true)
 }
