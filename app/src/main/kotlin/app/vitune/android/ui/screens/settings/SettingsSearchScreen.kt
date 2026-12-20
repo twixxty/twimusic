@@ -174,7 +174,7 @@ fun SettingsSearchScreen(
         PlayerPreferences.lyricsPlayerLineRomanized,
         PlayerPreferences.lyricsMiniPlayer,
         PlayerPreferences.lyricsOptimizedAndroid12,
-        PlayerPreferences.lyricsBouncyScroll,
+        PlayerPreferences.lyricsScrollSpeed,
         PlayerPreferences.lyricsShowTranslation,
         PlayerPreferences.hideLyricsFullscreenButton,
         PlayerPreferences.pauseCache,
@@ -670,14 +670,6 @@ fun SettingsSearchScreen(
                 tabIndex = 3,
                 onInteract = { PlayerPreferences.lyricsBounce = !PlayerPreferences.lyricsBounce },
                 trailingContent = { Switch(isChecked = PlayerPreferences.lyricsBounce) }
-            ),
-            SearchSettingEntry(
-                title = "Lyrics Bouncy Scroll",
-                description = "Fluid spring physics when auto-scrolling lyrics lines",
-                categoryName = "Lyrics",
-                tabIndex = 3,
-                onInteract = { PlayerPreferences.lyricsBouncyScroll = !PlayerPreferences.lyricsBouncyScroll },
-                trailingContent = { Switch(isChecked = PlayerPreferences.lyricsBouncyScroll) }
             ),
             SearchSettingEntry(
                 title = "Show Lyric Translations",

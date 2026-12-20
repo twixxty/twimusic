@@ -1,0 +1,224 @@
+/*
+ * Scrolling logic ported from Mochy Music (ui/player/LyricsScreen.kt + LyricsStagger.kt):
+ * follow-playback state machine, fixed-duration eased recenter, far-jump staging and the
+ * per-row cascade ("stagger") spring. Mochy has no bounce, so the user-facing knob is
+ * `lyricsScrollSpeed`, which scales the recenter duration and the cascade lag.
+ */
+package app.vitune.android.ui.screens.player.lyricsview
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+
+internal const val RecenterDurationMs = 950
+internal const val IdleRecenterDelayMs = 3500L
+private const val StaggerLagPerRowMs = 55f
+private const val StaggerMaxRows = 9
+private const val FarJumpRows = 8
+private const val StagingRows = 4
+
+internal val LyricsSmoothRecenterEasing = CubicBezierEasing(0.42f, 0f, 0.16f, 1f)
+
+/** Critically damped per-row lag; rows further from the anchor follow more slowly. */
+@Stable
+internal class LyricsStagger {
+    private var lag = FloatArray(0)
+    private val tick = mutableIntStateOf(0)
+    var anchorRow: Int = 0
+    var perRowMs: Float = StaggerLagPerRowMs
+
+    private fun ensure(row: Int) {
+        if (row >= lag.size) lag = lag.copyOf(max(row + 1, lag.size * 2))
+    }
+
+    fun holdBack(row: Int, px: Float) {
+        if (row < 0) return
+        ensure(row)
+        lag[row] += px
+        tick.intValue++
+    }
+
+    /** Read from a draw/graphicsLayer lambda so only the layer invalidates. */
+    fun lagOf(row: Int): Float {
+        tick.intValue
+        return if (row in lag.indices) lag[row] else 0f
+    }
+
+    suspend fun run() {
+        val vel = HashMap<Int, Float>()
+        var last = 0L
+        while (true) {
+            val now = androidx.compose.runtime.withFrameNanos { it }
+            val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
+            last = now
+            var changed = false
+            for (i in lag.indices) {
+                val x = lag[i]
+                val v = vel[i] ?: 0f
+                if (x == 0f && v == 0f) continue
+                val k = (i - anchorRow).coerceIn(1, StaggerMaxRows)
+                val omega = 1000f / (perRowMs * k)
+                // exact critically damped step
+                val e = exp(-omega * dt)
+                val nx = (x + (v + omega * x) * dt) * e
+                val nv = (v - omega * (v + omega * x) * dt) * e
+                if (abs(nx) < 0.3f && abs(nv) < 2f) {
+                    lag[i] = 0f
+                    vel.remove(i)
+                } else {
+                    lag[i] = nx
+                    vel[i] = nv
+                }
+                changed = true
+            }
+            if (changed) tick.intValue++
+        }
+    }
+}
+
+@Stable
+internal class MochyScroller(val listState: LazyListState, val stagger: LyricsStagger) {
+    var followPlayback by mutableStateOf(true)
+        private set
+    internal var autoScrolls = 0
+
+    /** True while the user has taken over the list. */
+    val isManualScrolling: Boolean get() = !followPlayback
+
+    fun resume() {
+        followPlayback = true
+    }
+
+    internal fun release() {
+        followPlayback = false
+    }
+}
+
+/**
+ * @param targetRow list index that should rest at [restingOffsetPx] (-1 before the first line).
+ */
+@Composable
+internal fun rememberMochyScroller(
+    listState: LazyListState,
+    targetRow: Int,
+    restingOffsetPx: Float,
+    speed: Float,
+    resetKey: Any?,
+    onUserScroll: () -> Unit,
+): MochyScroller {
+    val stagger = remember { LyricsStagger() }
+    val scroller = remember(listState) { MochyScroller(listState, stagger) }
+    val onUser by rememberUpdatedState(onUserScroll)
+    val safeSpeed = speed.coerceIn(0.25f, 4f)
+    stagger.perRowMs = StaggerLagPerRowMs / safeSpeed
+    stagger.anchorRow = targetRow.coerceAtLeast(0)
+
+    LaunchedEffect(stagger) { stagger.run() }
+
+    // User drag / fling takes over; our own animated scrolls are reference counted and ignored.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling && scroller.autoScrolls == 0) {
+                if (scroller.followPlayback) scroller.release()
+                onUser()
+            }
+        }
+    }
+
+    // After the user stops touching the list for a while, go back to following playback.
+    LaunchedEffect(scroller.followPlayback) {
+        if (!scroller.followPlayback) {
+            snapshotFlow { listState.isScrollInProgress }.collectLatest { scrolling ->
+                if (!scrolling) {
+                    delay(IdleRecenterDelayMs)
+                    scroller.resume()
+                }
+            }
+        }
+    }
+
+    // New song / new lyrics: start at the top, following.
+    LaunchedEffect(resetKey) {
+        scroller.resume()
+        scroller.autoScrolls++
+        try {
+            listState.scrollToItem(0, 0)
+        } finally {
+            scroller.autoScrolls--
+        }
+    }
+
+    LaunchedEffect(targetRow, scroller.followPlayback, restingOffsetPx, safeSpeed, resetKey) {
+        if (!scroller.followPlayback) return@LaunchedEffect
+        scroller.autoScrolls++
+        try {
+            recenter(listState, stagger, targetRow, restingOffsetPx, safeSpeed)
+        } finally {
+            scroller.autoScrolls--
+        }
+    }
+    return scroller
+}
+
+private suspend fun recenter(
+    listState: LazyListState,
+    stagger: LyricsStagger,
+    targetRow: Int,
+    restingPx: Float,
+    speed: Float,
+) {
+    val durationMs = (RecenterDurationMs / speed).toInt().coerceIn(150, 4000)
+    if (targetRow < 0) {
+        if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+            listState.animateScrollToItem(0)
+        }
+        return
+    }
+    fun visibleTarget() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetRow }
+    if (visibleTarget() == null) {
+        val count = listState.layoutInfo.totalItemsCount
+        if (count == 0) return
+        val first = listState.firstVisibleItemIndex
+        if (abs(targetRow - first) > FarJumpRows) {
+            val staging = if (targetRow > first) targetRow - StagingRows else targetRow + StagingRows
+            listState.scrollToItem(staging.coerceIn(0, count - 1), 0)
+        }
+        if (visibleTarget() == null) {
+            listState.animateScrollToItem(targetRow.coerceIn(0, count - 1), 0)
+            return
+        }
+    }
+    val info = listState.layoutInfo
+    val item = visibleTarget() ?: return
+    val distance = (item.offset - info.viewportStartOffset) - restingPx
+    if (abs(distance) < 1f) return
+    listState.scroll {
+        var done = 0f
+        animate(0f, distance, animationSpec = tween(durationMs, easing = LyricsSmoothRecenterEasing)) { value, _ ->
+            val delta = value - done
+            done = value
+            val consumed = scrollBy(delta)
+            if (consumed > 0f) {
+                for (vi in listState.layoutInfo.visibleItemsInfo) {
+                    if (vi.index > targetRow) stagger.holdBack(vi.index, consumed)
+                }
+            }
+        }
+    }
+}

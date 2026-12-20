@@ -65,7 +65,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsKeepScreenAwake by boolean(false)
     var lyricsTextPosition by enum(LyricsTextPosition.Left)
     var playerBackgroundStyle by enum(PlayerBackgroundStyle.LavaLamp)
-    var lyricsAnimationStyle by enum(LyricsAnimationStyle.Accompanist)
+    var lyricsAnimationStyle by enum(LyricsAnimationStyle.Apple)
     var lyricsLocation by enum(LyricsLocation.Top)
     var lyricsLineBlur by boolean(true)
     var lyricsOptimizedAndroid12 by boolean(true)
@@ -87,8 +87,8 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var miniPlayerBounceIntensity by float(2f)
     var lyricsUseAppFont by boolean(true)
     var lyricsShareImageStyle by string("")
-    var lyricsBouncyScroll by boolean(true)
-    var lyricsScrollBounceIntensity by float(1f)
+    /** Multiplier for the lyrics auto-scroll speed (1x = Mochy's default 950 ms recenter). */
+    var lyricsScrollSpeed by float(1f)
     var lyricsShowTranslation by boolean(true)
     var lyricsShowRomanization by boolean(true)
     var lyricsAutoTranslate by boolean(true)
@@ -395,7 +395,10 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     }
 
     enum class LyricsAnimationStyle(val displayName: @Composable () -> String) {
-        Accompanist(displayName = { stringResource(R.string.lyrics_style_accompanist) }),
-        Classic(displayName = { stringResource(R.string.lyrics_style_classic) })
+        Apple(displayName = { "Apple" }),
+        Braccato(displayName = { "Braccato" }),
+        Expressive(displayName = { "Expressive" }),
+        Simple(displayName = { "Simple" }),
+        None(displayName = { "None" })
     }
 }

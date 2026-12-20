@@ -332,6 +332,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var loopAudioPlayer: ExoPlayer? = null
     private var loopAudioReady = false
     private var loopMainVolume = 1f
+    private var favouriteLoopWrapCount = 0L
     private val retriedAfterCacheWipe = mutableSetOf<String>()
     private var loopSelfSeekUntil = 0L
     private var loopBassBoost: BassBoost? = null
@@ -367,6 +368,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             // Sync the muted main player clock to the exact moment REPEAT_MODE_ONE wraps.
             val loop = favouriteLoop ?: return
             if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && loopAudioReady) {
+                favouriteLoopWrapCount++
                 loopSelfSeekUntil = SystemClock.uptimeMillis() + 400L
                 player.seekTo(loop.startMs)
             }
@@ -465,6 +467,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         favouriteLoopMessage?.cancel()
         favouriteLoopMessage = null
         favouriteLoop = null
+        favouriteLoopWrapCount = 0L
     }
 
     private fun setFavouriteLoop(startMs: Long, endMs: Long) {
@@ -476,12 +479,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (end - start < 200L) return
 
         favouriteLoopMessage?.cancel()
+        favouriteLoopWrapCount = 0L
         val loop = FavouriteLoop(mediaId, start, end)
         favouriteLoop = loop
         // Fallback direct seek on the main player if the loop voice is unavailable/not yet ready.
         favouriteLoopMessage = player
             .createMessage { _, _ ->
                 if (!loopAudioReady) {
+                    favouriteLoopWrapCount++
                     player.seekTo(loop.startMs)
                 }
             }
@@ -2092,6 +2097,25 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
         /** Active loop of the current song, or `null`. Observable (Compose state). */
         val favouriteLoop get() = this@PlayerService.favouriteLoop
+
+        /** Exact number of times the active loop has wrapped since it started. */
+        val favouriteLoopWrapCount get() = this@PlayerService.favouriteLoopWrapCount
+
+        /**
+         * Position in the current song that is actually being heard right now. While a lyrics
+         * loop is active this reads directly from the loop voice so lyrics never drift from audio.
+         */
+        val currentPlaybackPositionMs: Long
+            get() {
+                val loop = this@PlayerService.favouriteLoop
+                val lp = this@PlayerService.loopAudioPlayer
+                return if (loop != null && lp != null && loopAudioReady) {
+                    (loop.startMs + lp.currentPosition.coerceAtLeast(0L))
+                        .coerceIn(loop.startMs, loop.endMs)
+                } else {
+                    player.currentPosition
+                }
+            }
 
         /** Exact duration of one pass over the active loop (no crossfade overlap). */
         val favouriteLoopPeriodMs: Long

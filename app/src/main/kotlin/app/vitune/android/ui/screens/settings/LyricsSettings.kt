@@ -118,28 +118,17 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsGlow = it }
             )
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_bouncy_scroll),
-                text = stringResource(R.string.lyrics_bouncy_scroll_description),
-                isChecked = lyricsBouncyScroll,
-                onCheckedChange = { lyricsBouncyScroll = it }
+            var speedSlider by remember(lyricsScrollSpeed) { mutableFloatStateOf(lyricsScrollSpeed) }
+            SliderSettingsEntry(
+                title = stringResource(R.string.lyrics_scroll_speed),
+                text = stringResource(R.string.lyrics_scroll_speed_description),
+                state = speedSlider,
+                onSlide = { speedSlider = it },
+                onSlideComplete = { lyricsScrollSpeed = speedSlider },
+                toDisplay = { String.format(java.util.Locale.US, "%.1fx", it) },
+                range = 0.5f..2f,
+                steps = 14
             )
-
-            AnimatedVisibility(visible = lyricsBouncyScroll) {
-                var bounceSlider by remember(lyricsScrollBounceIntensity) {
-                    mutableFloatStateOf(lyricsScrollBounceIntensity)
-                }
-                SliderSettingsEntry(
-                    title = "Scroll bounce intensity",
-                    text = "How far the lines swing when the lyrics scroll",
-                    state = bounceSlider,
-                    onSlide = { bounceSlider = it },
-                    onSlideComplete = { lyricsScrollBounceIntensity = bounceSlider },
-                    toDisplay = { String.format(java.util.Locale.US, "%.1fx", it) },
-                    range = 0.5f..2.5f,
-                    steps = 19
-                )
-            }
         }
 
         SettingsGroup(title = stringResource(R.string.lyrics_performance_and_fullscreen)) {

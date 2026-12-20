@@ -1,0 +1,249 @@
+/*
+ * Lyrics list: Metrolist's per-line UI (InlineLyricsLine, IntervalIndicator, word animations)
+ * driven by Mochy's scrolling (see MochyScroll.kt).
+ */
+package app.vitune.android.ui.screens.player.lyricsview
+
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.vitune.android.lyrics.LyricsEntry
+import app.vitune.android.preferences.PlayerPreferences
+import app.vitune.android.ui.screens.player.metrolist.HIGHLIGHT_LOOK_AHEAD_MS
+import app.vitune.android.ui.screens.player.metrolist.IntervalIndicator
+import app.vitune.android.ui.screens.player.metrolist.InlineLyricsLine
+import app.vitune.android.ui.screens.player.metrolist.LyricsListItem
+import app.vitune.android.ui.screens.player.metrolist.buildLyricsListItems
+import app.vitune.android.ui.screens.player.metrolist.buildLyricsTimelineItems
+import app.vitune.android.ui.screens.player.metrolist.mergeBackgroundLyricsEntries
+import app.vitune.android.ui.screens.player.metrolist.compat.Settings
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
+import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsEdgeFade
+
+private data class ActiveState(val anchorRow: Int, val activeRows: List<Int>)
+
+/** Hands the scroller to the caller so it can drive the "Sync" button / desync state. */
+internal class LyricsViewHandle {
+    internal var scroller by mutableStateOf<MochyScroller?>(null)
+    val isManualScrolling: Boolean get() = scroller?.isManualScrolling == true
+    fun resume() { scroller?.resume() }
+}
+
+@Composable
+internal fun MetroLyricsView(
+    entries: List<LyricsEntry>,
+    entriesRevision: Any?,
+    positionMs: () -> Long,
+    isPlaying: Boolean,
+    isLandscape: Boolean,
+    textColor: Color,
+    lightBackdrop: Boolean,
+    suppressBlur: Boolean,
+    appFontFamily: FontFamily?,
+    handle: LyricsViewHandle,
+    isLineSelected: (Long) -> Boolean,
+    onLineTap: (startMs: Long, endMs: Long) -> Unit,
+    onLineLongPress: (startMs: Long, endMs: Long) -> Unit,
+    onUserScroll: () -> Unit,
+    modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
+) {
+    val density = LocalDensity.current
+    val position by rememberUpdatedState(positionMs)
+
+    val merged = remember(entries, entriesRevision) { mergeBackgroundLyricsEntries(entries.toMetroEntries()) }
+    val items = remember(merged) { buildLyricsListItems(merged) }
+    val timeline = remember(items, merged) { buildLyricsTimelineItems(items, merged) }
+    val footerRow = items.size
+
+    val center = PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center
+    val restingDp: Dp = when {
+        isLandscape && center -> 0.dp
+        isLandscape -> 36.dp
+        center -> 0.dp
+        else -> 64.dp
+    }
+    val restingFraction = when {
+        isLandscape && center -> 0.32f
+        center -> 0.46f
+        else -> 0f
+    }
+
+    val active by remember(timeline) {
+        derivedStateOf {
+            val p = position() + HIGHLIGHT_LOOK_AHEAD_MS
+            var anchor = -1
+            val rows = ArrayList<Int>(2)
+            for (t in timeline) {
+                if (t.isGap) continue
+                if (t.startTimeMs <= p) {
+                    anchor = t.listIndex
+                    if (p < t.sourceEndTimeMs) rows.add(t.listIndex)
+                }
+            }
+            // Keep only lines still running next to the newest started one.
+            ActiveState(anchor, rows)
+        }
+    }
+    // A running gap (interlude) is the scroll target while it is showing.
+    val targetRow by remember(timeline) {
+        derivedStateOf {
+            val p = position()
+            val gap = timeline.firstOrNull { it.isGap && p >= it.startTimeMs && p < it.endTimeMs }
+            gap?.listIndex ?: active.anchorRow
+        }
+    }
+
+    val listState = rememberLazyListState()
+    var restingPx = 0f
+    val speed = PlayerPreferences.lyricsScrollSpeed
+
+    Box(modifier = modifier.fillMaxSize()) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val heightPx = with(density) { maxHeight.toPx() }
+            restingPx = with(density) { restingDp.toPx() } + heightPx * restingFraction
+            val scroller = rememberMochyScroller(
+                listState = listState,
+                targetRow = targetRow,
+                restingOffsetPx = restingPx,
+                speed = speed,
+                resetKey = merged,
+                onUserScroll = onUserScroll,
+            )
+            SideEffect { handle.scroller = scroller }
+
+            val textMeasurer = rememberTextMeasurer()
+            val shine = PlayerPreferences.lyricsShine && !lightBackdrop
+            val fadeEdges = PlayerPreferences.lyricsFade
+            val blurEnabled = PlayerPreferences.lyricsLineBlur &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                !PlayerPreferences.lyricsOptimizedAndroid12
+            val align = when (PlayerPreferences.lyricsTextPosition) {
+                PlayerPreferences.LyricsTextPosition.Left -> TextAlign.Start
+                PlayerPreferences.LyricsTextPosition.Center -> TextAlign.Center
+                PlayerPreferences.LyricsTextPosition.Right -> TextAlign.End
+            }
+            val multiplier = (if (isLandscape) 24f else 34f) / Settings.shared.lyricsTextSize
+            val bodyLarge = MaterialTheme.typography.bodyLarge
+            val typography = remember(bodyLarge, appFontFamily) {
+                MaterialTheme.typography.copy(
+                    bodyLarge = bodyLarge.copy(fontFamily = appFontFamily ?: FontFamily.Default)
+                )
+            }
+            val anchorDp = restingDp + maxHeight * restingFraction
+            val topFade = if (!fadeEdges) LyricsFade.Fixed(0.dp) else if (center) LyricsFade.Fraction(0.3f) else LyricsFade.ToAnchor(16.dp)
+            val bottomFade = if (!fadeEdges) LyricsFade.Fixed(0.dp) else LyricsFade.Fraction(if (isLandscape) 0.18f else 0.5f)
+
+            MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = typography) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        top = with(density) { restingPx.toDp() },
+                        bottom = maxHeight * 0.55f,
+                    ),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
+                            this.blendMode = if (shine) BlendMode.Plus else BlendMode.SrcOver
+                        }
+                        .lyricsEdgeFade(topFade, bottomFade, anchorDp),
+                ) {
+                    items(count = items.size + if (footer != null) 1 else 0, key = { it }) { row ->
+                        if (row == footerRow) {
+                            footer?.invoke()
+                            return@items
+                        }
+                        val st = active
+                        val rowModifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
+                        when (val item = items[row]) {
+                            is LyricsListItem.Line -> {
+                                val t = timeline.firstOrNull { it.listIndex == row }
+                                val isActive = row in st.activeRows
+                                val signed = if (st.anchorRow < 0) row else row - st.anchorRow
+                                val distance = kotlin.math.abs(signed)
+                                val blurTarget = if (blurEnabled && !suppressBlur && scroller.followPlayback && !isActive)
+                                    with(density) { (distance.coerceAtMost(4) * 1.5f).dp.toPx() } else 0f
+                                val blur by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
+                                InlineLyricsLine(
+                                    entry = item.entry,
+                                    isActive = isActive,
+                                    signedDistance = signed,
+                                    distance = distance,
+                                    currentPosition = position,
+                                    adjustedEndTimeMs = t?.sourceEndTimeMs,
+                                    isAutoScrollEnabled = scroller.followPlayback,
+                                    isLrcSynced = true,
+                                    onSeek = {
+                                        scroller.resume()
+                                        onLineTap(item.entry.time, t?.sourceEndTimeMs ?: (item.entry.time + 5_000L))
+                                    },
+                                    onLongClick = {
+                                        onLineLongPress(item.entry.time, t?.sourceEndTimeMs ?: (item.entry.time + 5_000L))
+                                    },
+                                    alignment = align,
+                                    hasMultipleSingers = false,
+                                    isSelected = isLineSelected(item.entry.time),
+                                    isSelectionMode = false,
+                                    textSizeMultiplier = multiplier,
+                                    textColor = textColor,
+                                    textMeasurer = textMeasurer,
+                                    isInteractive = true,
+                                    isPlaying = isPlaying,
+                                    isPlusLighter = shine,
+                                    modifier = rowModifier.graphicsLayer {
+                                        renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
+                                    },
+                                )
+                            }
+                            is LyricsListItem.Indicator -> {
+                                val t = timeline.firstOrNull { it.listIndex == row }
+                                IntervalIndicator(
+                                    gapStartMs = item.gapStartMs,
+                                    gapEndMs = item.gapEndMs,
+                                    currentPositionMs = position,
+                                    visible = t != null && position() in t.startTimeMs until t.endTimeMs,
+                                    isPlaying = isPlaying,
+                                    color = textColor,
+                                    modifier = rowModifier,
+                                )
+                            }
+                            is LyricsListItem.Provider -> Unit
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
