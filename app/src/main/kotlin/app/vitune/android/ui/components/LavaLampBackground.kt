@@ -18,6 +18,8 @@
 package app.vitune.android.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Shader
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,9 +27,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +48,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -67,9 +73,16 @@ fun LavaLampBackground(
     bitmap: Bitmap?,
     modifier: Modifier = Modifier,
     overlayAlpha: () -> Float = { 0.40f },
-    fallbackColor: Color = Color(0xff121216)
+    fallbackColor: Color = Color(0xff121216),
+    isLyricsOpen: Boolean = false
 ) {
     val assets = rememberPrerendered(bitmap, ArtworkBlur.lavaCache, ArtworkBlur::renderLava)
+    val optimizedBlur = app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
+    val disturbanceSoftness by animateFloatAsState(
+        targetValue = if (isLyricsOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 450),
+        label = "backdropDisturbance",
+    )
 
     Box(
         modifier = modifier
@@ -80,7 +93,11 @@ fun LavaLampBackground(
         // The infinite transition lives inside the content, so nothing keeps ticking frames when
         // there is no artwork to animate.
         ArtworkTransition(target = assets, label = "lavaLampArtwork") { current ->
-            LavaLampLayers(current)
+            LavaLampLayers(current, softness = { disturbanceSoftness })
+        }
+
+        if (!optimizedBlur) {
+            SubtleTextureOverlay(alpha = { 0.045f + (1f - disturbanceSoftness) * 0.03f })
         }
 
         Scrim(
@@ -91,8 +108,41 @@ fun LavaLampBackground(
     }
 }
 
+private val grainShaderBitmap: Bitmap by lazy {
+    val size = 64
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(size * size)
+    var seed = 0x5DEECE66DL
+    for (i in pixels.indices) {
+        seed = (seed * 0x5DEECE66DL + 0xBL) and ((1L shl 48) - 1)
+        val v = ((seed ushr 40).toInt() and 0xFF)
+        pixels[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+    }
+    bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+    bmp
+}
+
 @Composable
-private fun LavaLampLayers(assets: LavaLampAssets) {
+private fun SubtleTextureOverlay(alpha: () -> Float) {
+    val brush = remember {
+        ShaderBrush(
+            BitmapShader(
+                grainShaderBitmap,
+                Shader.TileMode.REPEAT,
+                Shader.TileMode.REPEAT
+            )
+        )
+    }
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawRect(brush = brush, alpha = alpha().coerceIn(0f, 0.12f))
+    }
+}
+
+@Composable
+private fun LavaLampLayers(
+    assets: LavaLampAssets,
+    softness: () -> Float = { 0f }
+) {
     val transition = rememberInfiniteTransition(label = "lavaLamp")
     // These are deliberately NOT read with `by`: they are only read inside graphicsLayer blocks, so
     // each frame only updates GPU layer properties - no recomposition, no re-recording.
@@ -130,8 +180,9 @@ private fun LavaLampLayers(assets: LavaLampAssets) {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = 1.35f
-                    scaleY = 1.35f
+                    val s = 1.35f + (1f - softness()) * 0.08f
+                    scaleX = s
+                    scaleY = s
                 }
         )
 
