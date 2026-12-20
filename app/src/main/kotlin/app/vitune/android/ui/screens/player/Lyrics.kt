@@ -563,7 +563,7 @@ fun Lyrics(
             if (ghostLoop == null || baseEntries.isEmpty()) emptyList()
             else baseEntries.filter {
                 val t = it.time + lyricsStartOffset
-                t >= ghostLoop.startMs + LoopLeadInMs - 80L && t < ghostLoop.endMs - LoopTailMs - 80L
+                t >= ghostLoop.startMs - 40L && t < ghostLoop.endMs - 40L
             }
         }
         val ghostOn = ghostBase.isNotEmpty() && showSynchronizedLyrics
@@ -1061,15 +1061,23 @@ fun Lyrics(
                                 },
                                 onLineClicked = { line ->
                                     val offset = lyrics?.startTime ?: 0L
-                                    val shiftBack = line.start.toLong() - ghostToReal(line.start.toLong())
-                                    onLyricLineTap(line.start.toLong() - shiftBack + offset, line.end.toLong() - shiftBack + offset) {
-                                        binder?.player?.seekTo(line.start.toLong() - shiftBack + offset)
+                                    val realStart = ghostToReal(line.start.toLong())
+                                    val startMs = realStart + offset
+                                    val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
+                                    val endMs = (nextStart?.plus(offset))
+                                        ?: (line.end.toLong() - (line.start.toLong() - realStart) + offset)
+                                    onLyricLineTap(startMs, endMs) {
+                                        binder?.player?.seekTo(startMs)
                                     }
                                 },
                                 onLinePressed = { line ->
                                     val offset = lyrics?.startTime ?: 0L
-                                    val shiftBack = line.start.toLong() - ghostToReal(line.start.toLong())
-                                    onLyricLineLongPress(line.start.toLong() - shiftBack + offset, line.end.toLong() - shiftBack + offset)
+                                    val realStart = ghostToReal(line.start.toLong())
+                                    val startMs = realStart + offset
+                                    val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
+                                    val endMs = (nextStart?.plus(offset))
+                                        ?: (line.end.toLong() - (line.start.toLong() - realStart) + offset)
+                                    onLyricLineLongPress(startMs, endMs)
                                 },
                                 isLineHighlighted = { line ->
                                     loopSelection.contains(line.start.toLong() + (lyrics?.startTime ?: 0L))

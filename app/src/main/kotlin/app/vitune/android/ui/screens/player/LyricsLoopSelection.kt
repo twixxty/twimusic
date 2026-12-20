@@ -29,11 +29,11 @@ import app.vitune.android.service.PlayerService
 import app.vitune.android.utils.formatAsDuration
 import app.vitune.core.ui.LocalAppearance
 
-/** Lead-in so the loop doesn't clip the first syllable (lyric timestamps tend to be a bit late). */
-internal const val LoopLeadInMs = 600L
+/** Tiny error margin before the first word's exact timestamp so frame boundaries don't clip its attack. */
+internal const val LoopStartPaddingMs = 20L
 
-/** Room after the last line: the crossfade into the next round uses it. */
-internal const val LoopTailMs = 600L
+/** Stop just before the start of the line after the loop so the next line never bleeds in. */
+internal const val LoopEndTrimMs = 15L
 
 /**
  * Lines picked with a long-press on the lyrics. Always one contiguous block of lines, stored as
@@ -78,7 +78,9 @@ class LyricLoopSelection {
 
     fun startLoop(binder: PlayerService.Binder?) {
         if (!isActive) return
-        binder?.startFavouriteLoop((startMs - LoopLeadInMs).coerceAtLeast(0L), endMs + LoopTailMs)
+        val start = (startMs - LoopStartPaddingMs).coerceAtLeast(0L)
+        val end = (endMs - LoopEndTrimMs).coerceAtLeast(start + 1L)
+        binder?.startFavouriteLoop(start, end)
         clear()
     }
 }
