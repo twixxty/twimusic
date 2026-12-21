@@ -342,7 +342,7 @@ inline fun NavigationRail(
                         contentDescription = stringResource(R.string.incognito_mode),
                         colorFilter = ColorFilter.tint(
                             if (incognitoEnabled) colorPalette.accent
-                            else colorPalette.textDisabled
+                            else colorPalette.text.copy(alpha = 0.72f)
                         ),
                         modifier = Modifier
                             .clip(incognitoShape)
@@ -387,7 +387,7 @@ inline fun NavigationRail(
                         contentDescription = stringResource(R.string.discord_rich_presence),
                         colorFilter = ColorFilter.tint(
                             if (discordEnabled) colorPalette.accent
-                            else colorPalette.textDisabled
+                            else colorPalette.text.copy(alpha = 0.72f)
                         ),
                         modifier = Modifier
                             .clip(discordShape)

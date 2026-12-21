@@ -33,6 +33,7 @@ import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.android.utils.getAppIcon
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.verticalScroll
@@ -163,11 +164,22 @@ fun SettingsScreen() {
                     // Same floating buttons as the home page: the search button shrinks while scrolling
                     // down and a "back to top" button appears. They stay put at the very bottom; the
                     // page has bottom padding (FabBottomClearance) so the last item stays reachable.
-                    FloatingActionsContainerWithScrollToTop(
-                        scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
-                        icon = R.drawable.search,
-                        onClick = { isSearchPageOpen = true }
-                    )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.translationX
+                                val s = app.vitune.android.ui.components.themed.DrawerOverlayState.scale
+                                scaleX = s
+                                scaleY = s
+                            }
+                    ) {
+                        FloatingActionsContainerWithScrollToTop(
+                            scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
+                            icon = R.drawable.search,
+                            onClick = { isSearchPageOpen = true }
+                        )
+                    }
                 }
             }
         }

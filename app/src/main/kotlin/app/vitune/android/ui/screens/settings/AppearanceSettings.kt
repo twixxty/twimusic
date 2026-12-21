@@ -106,23 +106,27 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                     onCheckedChange = { AppearancePreferences.drawerCloseAfterChange = it }
                 )
             }
-            AnimatedVisibility(visible = AppearancePreferences.drawerMode) {
-                SettingsEntry(
-                    title = stringResource(R.string.player_corner_radius),
-                    text = when {
-                        PlayerPreferences.playerCornerRadius >= 0f -> stringResource(
-                            R.string.player_corner_radius_calibrated,
-                            kotlin.math.round(PlayerPreferences.playerCornerRadius).toInt()
-                        )
-                        deviceCornerRadiusDp != null -> stringResource(
-                            R.string.player_corner_radius_calibrated_auto,
-                            kotlin.math.round(deviceCornerRadiusDp).toInt()
-                        )
-                        else -> stringResource(R.string.player_corner_radius_requires_calibration)
-                    },
-                    onClick = { showCornerCalibration = true }
-                )
-            }
+            SwitchSettingsEntry(
+                title = stringResource(R.string.back_to_quick_picks),
+                text = stringResource(R.string.back_to_quick_picks_desc),
+                isChecked = AppearancePreferences.backToQuickPicks,
+                onCheckedChange = { AppearancePreferences.backToQuickPicks = it }
+            )
+            SettingsEntry(
+                title = stringResource(R.string.player_corner_radius),
+                text = when {
+                    PlayerPreferences.playerCornerRadius >= 0f -> stringResource(
+                        R.string.player_corner_radius_calibrated,
+                        kotlin.math.round(PlayerPreferences.playerCornerRadius).toInt()
+                    )
+                    deviceCornerRadiusDp != null -> stringResource(
+                        R.string.player_corner_radius_calibrated_auto,
+                        kotlin.math.round(deviceCornerRadiusDp).toInt()
+                    )
+                    else -> stringResource(R.string.player_corner_radius_requires_calibration)
+                },
+                onClick = { showCornerCalibration = true }
+            )
         }
         if (showExpressiveElementsDialog && themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
             ExpressiveElementsDialog(onDismiss = { showExpressiveElementsDialog = false })

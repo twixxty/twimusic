@@ -56,6 +56,12 @@ fun LibrarySearchSettings() {
                 isChecked = DataPreferences.searchBackToHome,
                 onCheckedChange = { DataPreferences.searchBackToHome = it }
             )
+            SwitchSettingsEntry(
+                title = stringResource(R.string.open_all_tab_on_search),
+                text = stringResource(R.string.open_all_tab_on_search_desc),
+                isChecked = DataPreferences.openAllTabOnSearch,
+                onCheckedChange = { DataPreferences.openAllTabOnSearch = it }
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.playlists)) {

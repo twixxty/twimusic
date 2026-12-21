@@ -1028,9 +1028,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 // The cache key is the plain media id for most paths and the watch URL for others.
                 runCatching { cache.removeResource(id) }
                 runCatching { cache.removeResource("https://youtube.com/watch?v=$id") }
-                val resumeAt = player.currentPosition
+                val resumeAt = if (player.playbackState == Player.STATE_READY) player.currentPosition.coerceAtLeast(0L) else 0L
                 player.prepare()
-                player.seekTo(resumeAt)
+                if (resumeAt > 0L) player.seekTo(resumeAt)
                 player.play()
                 return
             }

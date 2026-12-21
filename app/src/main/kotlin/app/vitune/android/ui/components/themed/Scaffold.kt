@@ -374,7 +374,7 @@ fun Scaffold(
                 AnimatedContent(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp)
+                        .padding(start = 16.dp)
                         .focusProperties {
                             exit = { direction ->
                                 if (

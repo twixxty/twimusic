@@ -67,18 +67,24 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
 
     val dismissToHome = LocalDismissToHome.current
     val backToHome = DataPreferences.searchBackToHome
+    val openAllOnSearch = DataPreferences.openAllTabOnSearch
     var currentTabIndex by rememberSaveable(query) {
-        mutableIntStateOf(SEARCH_TAB_ALL)
+        mutableIntStateOf(
+            if (openAllOnSearch) SEARCH_TAB_ALL else UIStatePreferences.searchResultScreenTabIndex
+        )
     }
 
     RouteHandler {
         GlobalRoutes()
 
-        BackHandler(enabled = child == null && currentTabIndex != SEARCH_TAB_ALL) {
+        BackHandler(enabled = openAllOnSearch && child == null && currentTabIndex != SEARCH_TAB_ALL) {
             currentTabIndex = SEARCH_TAB_ALL
         }
 
-        BackHandler(enabled = backToHome && child == null && currentTabIndex == SEARCH_TAB_ALL && dismissToHome != null) {
+        BackHandler(
+            enabled = backToHome && child == null &&
+                (!openAllOnSearch || currentTabIndex == SEARCH_TAB_ALL) && dismissToHome != null
+        ) {
             dismissToHome?.invoke()
         }
 
@@ -103,7 +109,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                 key = "searchresult",
                 topIconButtonId = R.drawable.chevron_back,
                 onTopIconButtonClick = {
-                    if (currentTabIndex != SEARCH_TAB_ALL) {
+                    if (openAllOnSearch && currentTabIndex != SEARCH_TAB_ALL) {
                         currentTabIndex = SEARCH_TAB_ALL
                     } else if (backToHome && dismissToHome != null) {
                         dismissToHome()
@@ -112,7 +118,10 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                     }
                 },
                 tabIndex = currentTabIndex,
-                onTabChange = { currentTabIndex = it },
+                onTabChange = {
+                    currentTabIndex = it
+                    UIStatePreferences.searchResultScreenTabIndex = it
+                },
                 tabColumnContent = {
                     tab(SEARCH_TAB_ALL, R.string.all, R.drawable.sparkles)
                     tab(SEARCH_TAB_SONGS, R.string.songs, R.drawable.musical_notes)

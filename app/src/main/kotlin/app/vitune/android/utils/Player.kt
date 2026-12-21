@@ -56,7 +56,7 @@ fun Player.forcePlayAtIndex(
 ) {
     if (items.isEmpty()) return
 
-    setMediaItems(items, index, C.TIME_UNSET)
+    setMediaItems(items, index, 0L)
     playWhenReady = true
     prepare()
 }

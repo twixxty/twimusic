@@ -46,6 +46,10 @@
     <string name="navigation">Navigation</string>
     <string name="drawer_close_after_change">Close after changing</string>
     <string name="drawer_close_after_change_desc">Automatically close the drawer when switching tabs</string>
+    <string name="back_to_quick_picks">Back to Quick Picks</string>
+    <string name="back_to_quick_picks_desc">Pressing back on any home tab returns to Quick Picks before closing the app</string>
+    <string name="open_all_tab_on_search">Open All tab on search</string>
+    <string name="open_all_tab_on_search_desc">Always open the All results tab when searching and return to it on back</string>
     <string name="nav_rail_on_right">Navigation rail on the right</string>
     <string name="nav_rail_on_right_desc">Move the navigation rail to the right edge on every screen</string>
     <string name="expressive_nav_rail">Navigation rail</string>
