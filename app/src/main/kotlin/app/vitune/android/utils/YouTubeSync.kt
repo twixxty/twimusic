@@ -29,6 +29,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.vitune.android.Database
 import app.vitune.android.inTransaction
+import app.vitune.android.models.Album
+import app.vitune.android.models.Artist
 import app.vitune.android.models.Playlist
 import app.vitune.android.models.SongPlaylistMap
 import app.vitune.android.preferences.AccountPreferences
@@ -335,6 +337,8 @@ object YouTubeSync {
 
         try {
             var playlistCount = 0
+            var albumCount = 0
+            var artistCount = 0
             var songCount = 0
 
             // 1. Fetch user's YouTube Music playlists (both liked and created/library playlists)
@@ -403,6 +407,86 @@ object YouTubeSync {
                 }
             }
 
+            // 1b. Fetch and bookmark saved albums from YouTube Music library
+            try {
+                _syncStatus.value = "Syncing albums..."
+                val libraryAlbums = runCatching {
+                    YouTube.library("FEmusic_liked_albums").completed().getOrThrow().items
+                        .filterIsInstance<com.metrolist.innertube.models.AlbumItem>()
+                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_liked_albums") }
+                    .getOrElse { emptyList() }
+                    .distinctBy { it.browseId }
+
+                if (libraryAlbums.isNotEmpty()) {
+                    val syncTime = System.currentTimeMillis()
+                    inTransaction {
+                        libraryAlbums.forEach { albumItem ->
+                            val existing = runCatching {
+                                kotlinx.coroutines.runBlocking { Database.album(albumItem.browseId).first() }
+                            }.getOrNull()
+                            val album = Album(
+                                id = albumItem.browseId,
+                                title = albumItem.title.ifBlank { existing?.title },
+                                description = existing?.description,
+                                thumbnailUrl = albumItem.thumbnail.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
+                                year = albumItem.year?.toString() ?: existing?.year,
+                                authorsText = albumItem.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() }
+                                    ?: existing?.authorsText,
+                                shareUrl = existing?.shareUrl,
+                                timestamp = existing?.timestamp ?: syncTime,
+                                bookmarkedAt = existing?.bookmarkedAt ?: syncTime,
+                                otherInfo = existing?.otherInfo
+                            )
+                            Database.upsert(album, emptyList())
+                            albumCount++
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to sync albums")
+            }
+
+            // 1c. Fetch and bookmark subscribed/library artists from YouTube Music library
+            try {
+                _syncStatus.value = "Syncing artists..."
+                val corpusArtists = runCatching {
+                    YouTube.library("FEmusic_library_corpus_artists").completed().getOrThrow().items
+                        .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
+                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_corpus_artists") }
+                    .getOrElse { emptyList() }
+
+                val trackedArtists = if (corpusArtists.isEmpty()) {
+                    runCatching {
+                        YouTube.library("FEmusic_library_corpus_tracked_artists").completed().getOrThrow().items
+                            .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
+                    }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_corpus_tracked_artists") }
+                        .getOrElse { emptyList() }
+                } else emptyList()
+
+                val libraryArtists = (corpusArtists + trackedArtists).distinctBy { it.id }
+                if (libraryArtists.isNotEmpty()) {
+                    val syncTime = System.currentTimeMillis()
+                    inTransaction {
+                        libraryArtists.forEach { artistItem ->
+                            val existing = runCatching {
+                                kotlinx.coroutines.runBlocking { Database.artist(artistItem.id).first() }
+                            }.getOrNull()
+                            val artist = Artist(
+                                id = artistItem.id,
+                                name = artistItem.title.ifBlank { existing?.name },
+                                thumbnailUrl = artistItem.thumbnail?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
+                                timestamp = existing?.timestamp ?: syncTime,
+                                bookmarkedAt = existing?.bookmarkedAt ?: syncTime
+                            )
+                            Database.upsert(artist)
+                            artistCount++
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to sync artists")
+            }
+
             // 2. Pull liked songs from YTM account → mark them liked locally
             try {
                 _syncStatus.value = "Syncing liked songs..."
@@ -451,7 +535,7 @@ object YouTubeSync {
             val now = System.currentTimeMillis()
             _lastSyncTime.value = now
             AccountPreferences.lastSyncTimestamp = now
-            val summary = "Synced $playlistCount playlists ($songCount songs)"
+            val summary = "Synced $playlistCount playlists, $albumCount albums, $artistCount artists ($songCount songs)"
             if (showToast) {
                 context?.let { ctx ->
                     withContext(Dispatchers.Main) {
