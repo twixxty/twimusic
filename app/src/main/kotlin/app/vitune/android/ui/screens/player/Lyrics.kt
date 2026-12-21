@@ -893,6 +893,12 @@ fun Lyrics(
                         )
                     }
 
+                    val isExpressiveSync = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Expressive && !isLandscape
+                    val syncControlsLift by animateDpAsState(
+                        targetValue = if (isExpressiveSync && !isFullscreen) 112.dp else 0.dp,
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                        label = "syncControlsLift"
+                    )
                     androidx.compose.animation.AnimatedVisibility(
                         visible = lyricsHandle.isManualScrolling,
                         enter = fadeIn() + slideInVertically { it },
@@ -900,6 +906,9 @@ fun Lyrics(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 12.dp)
+                            .graphicsLayer {
+                                translationY = -syncControlsLift.toPx()
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

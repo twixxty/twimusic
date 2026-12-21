@@ -960,7 +960,11 @@ private fun ExpressiveControls(
                 )
 
                 val seekBarContent = @Composable {
-                    if (isLandscape || !isShowingLyrics) {
+                    AnimatedVisibility(
+                        visible = isLandscape || !isShowingLyrics,
+                        enter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                        exit = fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (!PlayerPreferences.showSeekBarOnTop) {
                                 Spacer(modifier = Modifier.height(14.dp))
