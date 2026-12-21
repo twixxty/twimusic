@@ -776,7 +776,7 @@ private fun ExpressiveControls(
             Spacer(Modifier.width(12.dp))
 
             val likeRightRadius by animateDpAsState(
-                targetValue = if (isShowingLyrics) 6.dp else 16.dp,
+                targetValue = if (isShowingLyrics && !isLyricsFullscreen) 6.dp else 16.dp,
                 animationSpec = tween(300, easing = FastOutSlowInEasing),
                 label = "likeRightRadius"
             )
@@ -962,8 +962,8 @@ private fun ExpressiveControls(
                 val seekBarContent = @Composable {
                     AnimatedVisibility(
                         visible = isLandscape || !isShowingLyrics,
-                        enter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
-                        exit = fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                        enter = expandVertically(animationSpec = tween(350, easing = FastOutSlowInEasing)) + fadeIn(tween(350)),
+                        exit = shrinkVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeOut(tween(300))
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (!PlayerPreferences.showSeekBarOnTop) {
