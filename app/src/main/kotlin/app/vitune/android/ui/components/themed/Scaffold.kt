@@ -2,6 +2,7 @@
 
 package app.vitune.android.ui.components.themed
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.Down
@@ -31,8 +32,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -62,6 +68,19 @@ import app.vitune.core.ui.LocalTvMiniPlayerFocusRequester
 import app.vitune.core.ui.TvMiniPlayerState
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
+
+/** Shared drawer offset so the collapsed miniplayer moves right alongside the main content. */
+object DrawerOverlayState {
+    var translationX by mutableFloatStateOf(0f)
+    var scale by mutableFloatStateOf(1f)
+    var progress by mutableFloatStateOf(0f)
+
+    fun reset() {
+        translationX = 0f
+        scale = 1f
+        progress = 0f
+    }
+}
 
 /** Provided by [Scaffold] when drawer mode is active so [Header] can display a left-aligned menu button. */
 val LocalOpenDrawer = compositionLocalOf<(() -> Unit)?> { null }
@@ -90,12 +109,14 @@ fun Scaffold(
 ) {
     val (colorPalette) = LocalAppearance.current
     var hiddenTabs by UIStatePreferences.mutableTabStateOf(key)
-    val drawerMode = AppearancePreferences.drawerMode
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val drawerMode = AppearancePreferences.drawerMode && !isLandscape
     val railOnRight = AppearancePreferences.navRailOnRight
     val isTelevision = LocalIsTelevision.current
     val tvMini = LocalTvMiniPlayerFocusRequester.current
 
     if (!drawerMode) {
+        SideEffect { DrawerOverlayState.reset() }
         Row(
             modifier = modifier
                 .background(colorPalette.background0)
@@ -261,8 +282,25 @@ fun Scaffold(
         closeDrawer()
     }
 
+    LaunchedEffect(key) {
+        if (key == "settings") {
+            drawerProgress.animateTo(1f, DrawerSpringSpec)
+        }
+    }
+
     val rawProgress = drawerProgress.value.coerceIn(0f, 1f)
     val contentCornerDp = if (rawProgress > 0.001f) targetCornerRadiusDp.dp else 0.dp
+    val contentTranslationX = rawProgress * drawerWidthPx
+    val contentScale = 1f - 0.06f * rawProgress
+
+    SideEffect {
+        DrawerOverlayState.progress = rawProgress
+        DrawerOverlayState.translationX = contentTranslationX
+        DrawerOverlayState.scale = contentScale
+    }
+    DisposableEffect(Unit) {
+        onDispose { DrawerOverlayState.reset() }
+    }
 
     val backAction = if (topIconButtonId == R.drawable.chevron_back) onTopIconButtonClick else null
 
@@ -305,7 +343,9 @@ fun Scaffold(
                         tabIndex = tabIndex,
                         onTabIndexChange = { index ->
                             onTabChange(index)
-                            closeDrawer()
+                            if (AppearancePreferences.drawerCloseAfterChange) {
+                                closeDrawer()
+                            }
                         },
                         hiddenTabs = hiddenTabs,
                         setHiddenTabs = { hiddenTabs = it.toImmutableList() },
@@ -322,10 +362,9 @@ fun Scaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = rawProgress * drawerWidthPx
-                        val s = 1f - 0.06f * rawProgress
-                        scaleX = s
-                        scaleY = s
+                        translationX = contentTranslationX
+                        scaleX = contentScale
+                        scaleY = contentScale
                         shape = RoundedCornerShape(contentCornerDp)
                         clip = rawProgress > 0.001f
                         shadowElevation = if (rawProgress > 0.001f) 16.dp.toPx() * rawProgress else 0f

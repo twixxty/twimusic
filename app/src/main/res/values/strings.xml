@@ -43,6 +43,9 @@
     <string name="use_material_symbols_desc">Display Material Design symbols throughout the app</string>
     <string name="customize_expressive_elements">Customize Expressive elements</string>
     <string name="customize_expressive_elements_desc">Choose which UI elements use Expressive or Classic style</string>
+    <string name="navigation">Navigation</string>
+    <string name="drawer_close_after_change">Close after changing</string>
+    <string name="drawer_close_after_change_desc">Automatically close the drawer when switching tabs</string>
     <string name="nav_rail_on_right">Navigation rail on the right</string>
     <string name="nav_rail_on_right_desc">Move the navigation rail to the right edge on every screen</string>
     <string name="expressive_nav_rail">Navigation rail</string>

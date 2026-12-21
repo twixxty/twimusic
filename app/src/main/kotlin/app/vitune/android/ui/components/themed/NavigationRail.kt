@@ -565,7 +565,7 @@ inline fun NavigationRail(
                             modifier = contentModifier
                                 .fillMaxWidth()
                                 .height(44.dp)
-                                .padding(horizontal = 10.dp)
+                                .padding(start = 16.dp, end = 12.dp)
                         ) {
                             Image(
                                 painter = painterResource(getAppIcon(tab.icon)),

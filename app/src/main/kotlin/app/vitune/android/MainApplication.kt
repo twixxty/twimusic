@@ -67,6 +67,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
@@ -526,6 +527,13 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                             layoutState = playerBottomSheetState,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .graphicsLayer {
+                                    val follow = (1f - playerBottomSheetState.progress).coerceIn(0f, 1f)
+                                    translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.translationX * follow
+                                    val s = 1f + (app.vitune.android.ui.components.themed.DrawerOverlayState.scale - 1f) * follow
+                                    scaleX = s
+                                    scaleY = s
+                                }
                                 .focusRequester(playerFocus)
                                 .focusGroup()
                         )

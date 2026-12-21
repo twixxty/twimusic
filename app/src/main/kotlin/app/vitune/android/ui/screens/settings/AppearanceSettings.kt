@@ -73,6 +73,17 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                     onClick = { showExpressiveElementsDialog = true }
                 )
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_optimized_android_12),
+                    text = stringResource(R.string.lyrics_optimized_android_12_description),
+                    isChecked = PlayerPreferences.lyricsOptimizedAndroid12,
+                    onCheckedChange = { PlayerPreferences.lyricsOptimizedAndroid12 = it }
+                )
+            }
+        }
+
+        SettingsGroup(title = stringResource(R.string.navigation)) {
             SwitchSettingsEntry(
                 title = stringResource(R.string.drawer_mode),
                 text = stringResource(R.string.drawer_mode_desc),
@@ -85,6 +96,14 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                     text = stringResource(R.string.nav_rail_on_right_desc),
                     isChecked = AppearancePreferences.navRailOnRight,
                     onCheckedChange = { AppearancePreferences.navRailOnRight = it }
+                )
+            }
+            AnimatedVisibility(visible = AppearancePreferences.drawerMode) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.drawer_close_after_change),
+                    text = stringResource(R.string.drawer_close_after_change_desc),
+                    isChecked = AppearancePreferences.drawerCloseAfterChange,
+                    onCheckedChange = { AppearancePreferences.drawerCloseAfterChange = it }
                 )
             }
             AnimatedVisibility(visible = AppearancePreferences.drawerMode) {
@@ -102,14 +121,6 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                         else -> stringResource(R.string.player_corner_radius_requires_calibration)
                     },
                     onClick = { showCornerCalibration = true }
-                )
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.lyrics_optimized_android_12),
-                    text = stringResource(R.string.lyrics_optimized_android_12_description),
-                    isChecked = PlayerPreferences.lyricsOptimizedAndroid12,
-                    onCheckedChange = { PlayerPreferences.lyricsOptimizedAndroid12 = it }
                 )
             }
         }

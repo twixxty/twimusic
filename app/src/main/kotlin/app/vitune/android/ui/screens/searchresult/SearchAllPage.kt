@@ -233,7 +233,7 @@ fun SearchAllPage(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
 
@@ -317,7 +317,7 @@ private fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 6.dp)
+            .padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 6.dp)
     ) {
         BasicText(
             text = title,
@@ -371,12 +371,22 @@ private fun BestMatchCard(
                 is MetroArtistItem -> add("Artist")
                 is MetroSongItem -> {
                     add(if (item.isVideoSong) "Video" else "Song")
-                    item.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() }?.let(::add)
+                    item.artists
+                        .map { it.name.trim() }
+                        .filter { it.isNotEmpty() && it != "," && it != "&" }
+                        .joinToString(", ")
+                        .takeIf { it.isNotBlank() }
+                        ?.let(::add)
                     item.duration?.let { add(DateUtils.formatElapsedTime(it.toLong())) }
                 }
                 is MetroAlbumItem -> {
                     add("Album")
-                    item.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() }?.let(::add)
+                    item.artists
+                        ?.map { it.name.trim() }
+                        ?.filter { it.isNotEmpty() && it != "," && it != "&" }
+                        ?.joinToString(", ")
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(::add)
                     item.year?.let { add(it.toString()) }
                 }
                 is MetroPlaylistItem -> {

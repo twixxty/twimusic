@@ -63,11 +63,18 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
 
     val dismissToHome = LocalDismissToHome.current
     val backToHome = DataPreferences.searchBackToHome
+    var currentTabIndex by androidx.compose.runtime.saveable.rememberSaveable(query) {
+        androidx.compose.runtime.mutableIntStateOf(SEARCH_TAB_ALL)
+    }
 
     RouteHandler {
         GlobalRoutes()
 
-        BackHandler(enabled = backToHome && child == null && dismissToHome != null) {
+        BackHandler(enabled = child == null && currentTabIndex != SEARCH_TAB_ALL) {
+            currentTabIndex = SEARCH_TAB_ALL
+        }
+
+        BackHandler(enabled = backToHome && child == null && currentTabIndex == SEARCH_TAB_ALL && dismissToHome != null) {
             dismissToHome?.invoke()
         }
 
@@ -92,14 +99,16 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                 key = "searchresult",
                 topIconButtonId = R.drawable.chevron_back,
                 onTopIconButtonClick = {
-                    if (backToHome && dismissToHome != null) {
+                    if (currentTabIndex != SEARCH_TAB_ALL) {
+                        currentTabIndex = SEARCH_TAB_ALL
+                    } else if (backToHome && dismissToHome != null) {
                         dismissToHome()
                     } else {
                         pop()
                     }
                 },
-                tabIndex = UIStatePreferences.searchResultScreenTabIndex,
-                onTabChange = { UIStatePreferences.searchResultScreenTabIndex = it },
+                tabIndex = currentTabIndex,
+                onTabChange = { currentTabIndex = it },
                 tabColumnContent = {
                     tab(SEARCH_TAB_ALL, R.string.all, R.drawable.sparkles)
                     tab(SEARCH_TAB_SONGS, R.string.songs, R.drawable.musical_notes)
@@ -114,7 +123,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                         SEARCH_TAB_ALL -> SearchAllPage(
                             query = query,
                             header = headerContent,
-                            onOpenTab = { UIStatePreferences.searchResultScreenTabIndex = it },
+                            onOpenTab = { currentTabIndex = it },
                             onAlbumClick = { albumRoute(it) },
                             onArtistClick = { artistRoute(it) },
                             onPlaylistClick = { playlistRoute(it, null, null, false) }
