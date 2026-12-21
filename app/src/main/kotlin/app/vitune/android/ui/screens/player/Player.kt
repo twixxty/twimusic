@@ -2085,13 +2085,18 @@ fun Player(
                 )
                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
-                val restingControlsHeight = remember(availableHeight, isShowingLyrics, isExpressive) {
+                val targetRestingControlsHeight = remember(availableHeight, isShowingLyrics, isExpressive) {
                     when {
                         isShowingLyrics && isExpressive -> 180.dp
                         isShowingLyrics -> availableHeight * (1f / 2.7f)
                         else -> availableHeight * (1f / 2.5f)
                     }
                 }
+                val restingControlsHeight by animateDpAsState(
+                    targetValue = targetRestingControlsHeight,
+                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+                    label = "restingControlsHeight"
+                )
                 val lyricsBottomInset = if (isExpressive) 74.dp else 0.dp
                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
                 val controlsAlpha by animateFloatAsState(
