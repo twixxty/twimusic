@@ -2429,25 +2429,37 @@ fun Player(
                     renderBottomActions(barBaseColor, barIdleContainerColor, false) {}
                 }
 
-                Queue(
-                    layoutState = playerBottomSheetState,
-                    binder = binder,
-                    beforeContent = {},
-                    afterContent = {},
-                    customActionsContent = customActionsContent,
-                    isTranslucentBar = isBleedBarTranslucent,
-                    collapsedBlurRadius = {
-                        if (revealBlurLive && playerBottomSheetState.collapsed) {
-                            val raw = (1f - layoutState.progress).coerceIn(0f, 1f)
-                            val amount = raw * raw * (3f - 2f * raw)
-                            PlayerPreferences.miniPlayerRevealBlurRadius * 0.9f * amount
-                        } else {
-                            0f
-                        }
-                    },
-                    shape = if (isTelevision || sheetFullyOpen) RoundedCornerShape(0.dp) else effectivePlayerShape,
-                    windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
+                val dimBottomBar = isShowingLyrics &&
+                    isLyricsFullscreen &&
+                    PlayerPreferences.dimBottomBarInFullscreen &&
+                    playerBottomSheetState.collapsed
+                val bottomBarAlpha by animateFloatAsState(
+                    targetValue = if (dimBottomBar) 0.4f else 1f,
+                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                    label = "fullscreenBottomBarAlpha"
                 )
+
+                Box(modifier = Modifier.graphicsLayer { alpha = bottomBarAlpha }) {
+                    Queue(
+                        layoutState = playerBottomSheetState,
+                        binder = binder,
+                        beforeContent = {},
+                        afterContent = {},
+                        customActionsContent = customActionsContent,
+                        isTranslucentBar = isBleedBarTranslucent,
+                        collapsedBlurRadius = {
+                            if (revealBlurLive && playerBottomSheetState.collapsed) {
+                                val raw = (1f - layoutState.progress).coerceIn(0f, 1f)
+                                val amount = raw * raw * (3f - 2f * raw)
+                                PlayerPreferences.miniPlayerRevealBlurRadius * 0.9f * amount
+                            } else {
+                                0f
+                            }
+                        },
+                        shape = if (isTelevision || sheetFullyOpen) RoundedCornerShape(0.dp) else effectivePlayerShape,
+                        windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
+                    )
+                }
             }
         }
 

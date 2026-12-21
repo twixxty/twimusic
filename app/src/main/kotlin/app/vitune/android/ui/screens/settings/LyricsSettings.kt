@@ -146,6 +146,12 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 isChecked = hideLyricsFullscreenButton,
                 onCheckedChange = { hideLyricsFullscreenButton = it }
             )
+            SwitchSettingsEntry(
+                title = stringResource(R.string.dim_bottom_bar_in_fullscreen),
+                text = stringResource(R.string.dim_bottom_bar_in_fullscreen_description),
+                isChecked = dimBottomBarInFullscreen,
+                onCheckedChange = { dimBottomBarInFullscreen = it }
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.lyrics_translation_and_romanization)) {

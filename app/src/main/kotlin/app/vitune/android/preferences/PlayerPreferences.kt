@@ -96,6 +96,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var showLyricsFullscreenButton: Boolean
         get() = !hideLyricsFullscreenButton
         set(value) { hideLyricsFullscreenButton = !value }
+    var dimBottomBarInFullscreen by boolean(true)
     var enableCanvas by boolean(true)
     var canvasLoadOnlyWifi by boolean(false)
 

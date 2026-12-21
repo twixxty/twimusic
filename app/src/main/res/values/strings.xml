@@ -517,6 +517,8 @@
     <string name="lyrics_translation_description">Display translation subtitle text when provided by the lyrics provider</string>
     <string name="hide_lyrics_fullscreen_button">Hide controls automatically</string>
     <string name="hide_lyrics_fullscreen_button_description">Automatically hide controls when scrolling down on lyrics and show them when scrolling up</string>
+    <string name="dim_bottom_bar_in_fullscreen">Dim bottom menu in fullscreen</string>
+    <string name="dim_bottom_bar_in_fullscreen_description">Reduce the opacity of the bottom action bar while lyrics are in fullscreen</string>
     <string name="lyrics">Lyrics</string>
     <string name="lyrics_priority_mode">Provider priority mode</string>
     <string name="lyrics_priority_quality">Quality (Default)</string>
