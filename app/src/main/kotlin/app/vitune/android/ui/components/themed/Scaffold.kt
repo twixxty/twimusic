@@ -188,7 +188,7 @@ fun Scaffold(
     val drawerWidthPx = with(density) { DrawerWidth.toPx() }
     val parallaxOffsetPx = with(density) { 28.dp.toPx() }
     val scope = rememberCoroutineScope()
-    val drawerProgress = remember { Animatable(0f) }
+    val drawerProgress = remember(key) { Animatable(if (key == "settings") 1f else 0f) }
 
     val deviceAutoCornerDp = rememberDeviceCornerRadiusDp()
     val targetCornerRadiusDp = when {
@@ -280,12 +280,6 @@ fun Scaffold(
 
     BackHandler(enabled = drawerProgress.value > 0.01f) {
         closeDrawer()
-    }
-
-    LaunchedEffect(key) {
-        if (key == "settings") {
-            drawerProgress.animateTo(1f, DrawerSpringSpec)
-        }
     }
 
     val rawProgress = drawerProgress.value.coerceIn(0f, 1f)

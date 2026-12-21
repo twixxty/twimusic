@@ -2280,9 +2280,8 @@ fun Player(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                // Same shrunk-on-pause size the real cover has, easing back to full as
-                                // the cover leaves, so it never pops bigger when the drag begins.
-                                val s = 1f + (staticCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
+                                val targetCoverScale = if (shouldShrinkStaticCover) 0.9f else 1f
+                                val s = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
                                 scaleX = s
                                 scaleY = s
                             }

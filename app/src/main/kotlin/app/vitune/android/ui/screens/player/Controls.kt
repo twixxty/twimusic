@@ -811,7 +811,7 @@ private fun ExpressiveControls(
                 }
 
                 AnimatedVisibility(
-                    visible = isShowingLyrics,
+                    visible = isShowingLyrics && !isLyricsFullscreen,
                     enter = expandHorizontally(
                         animationSpec = tween(300, easing = FastOutSlowInEasing),
                         expandFrom = Alignment.Start

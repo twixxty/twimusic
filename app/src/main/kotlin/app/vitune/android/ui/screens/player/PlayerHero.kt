@@ -439,16 +439,30 @@ class CoverHeroState {
         val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
         val handedOff = lyricsHandedOff && mini <= 0.001f
 
-        // Cover -> canvas zoom: only the plain open-player morph (no lyrics, no miniplayer flight).
-        val zoom = canvasBounds != null && lyrics <= 0.0005f && mini <= 0.0005f &&
+        val coverToCanvasOnly = canvasBounds != null && lyrics <= 0.0005f && mini <= 0.0005f &&
             canvasProgress > 0.002f && canvasProgress < 0.998f
+        if (coverToCanvasOnly) {
+            val p = canvasProgress.coerceIn(0f, 1f)
+            val eased = p * p * (3f - 2f * p)
+            return Frame(
+                zoom = false,
+                window = coverBounds,
+                radius = coverRadius,
+                coverAlpha = (1f - eased).coerceIn(0f, 1f),
+                canvasAlpha = eased.coerceIn(0f, 1f),
+                atRest = false,
+                cover = coverBounds,
+                canvas = canvasBounds,
+                canvasWindow = canvasBounds,
+                canvasRadius = 0f
+            )
+        }
 
         return Frame(
-            zoom = zoom,
+            zoom = false,
             window = window,
             radius = radius,
             coverAlpha = when {
-                zoom -> 1f
                 handedOff -> 0f
                 morph -> if (miniTarget != null && lyrics >= 0.5f) 1f else 1f - canvasVisibility
                 else -> (1f - canvasWeight) * (1f - lyrics)
