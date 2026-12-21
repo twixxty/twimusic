@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
+import app.vitune.android.models.toUiMood
 import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.ui.screens.search.OnlineSearch
 import app.vitune.android.ui.screens.searchresult.SearchResultScreen
