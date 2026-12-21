@@ -1,6 +1,7 @@
 package app.vitune.android.ui.screens.searchresult
 
 import android.text.format.DateUtils
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,9 +70,14 @@ import app.vitune.core.ui.shimmer
 import app.vitune.providers.innertube.Innertube
 import app.vitune.providers.innertube.models.NavigationEndpoint
 import app.vitune.providers.innertube.models.Thumbnail
+import app.vitune.providers.innertube.models.bodies.SearchBody
+import app.vitune.providers.innertube.requests.searchPage
+import app.vitune.providers.innertube.utils.from
 import coil3.compose.AsyncImage
 import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.models.Album as MetroAlbum
 import com.metrolist.innertube.models.AlbumItem as MetroAlbumItem
+import com.metrolist.innertube.models.Artist as MetroArtist
 import com.metrolist.innertube.models.ArtistItem as MetroArtistItem
 import com.metrolist.innertube.models.PlaylistItem as MetroPlaylistItem
 import com.metrolist.innertube.models.SongItem as MetroSongItem
@@ -79,6 +85,8 @@ import com.metrolist.innertube.models.YTItem as MetroYTItem
 import com.metrolist.innertube.pages.SearchSummary
 import com.metrolist.innertube.pages.SearchSummaryPage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 /** Tab indices in [SearchResultScreen]. */
@@ -112,14 +120,21 @@ fun SearchAllPage(
     LaunchedEffect(query) {
         isLoading = true
         failed = false
-        val result = withContext(Dispatchers.IO) {
-            YouTube.searchSummary(query = query, recordSearchHistory = false)
+        val page = withContext(Dispatchers.IO) {
+            val primary = YouTube.searchSummary(query = query, recordSearchHistory = false)
+            val primaryPage = primary.onFailure {
+                Log.w("TwiSearch", "YouTube.searchSummary failed for '$query': ${it.message}", it)
+            }.getOrNull()
+
+            if (primaryPage != null && primaryPage.summaries.isNotEmpty()) {
+                primaryPage
+            } else {
+                Log.w("TwiSearch", "YouTube.searchSummary empty for '$query'; falling back to Innertube.searchPage")
+                fetchFallbackSearchSummary(query)
+            }
         }
-        result.onSuccess { page ->
-            summaryPage = page
-        }.onFailure {
-            failed = true
-        }
+        summaryPage = page
+        failed = page.summaries.isEmpty()
         isLoading = false
     }
 
@@ -649,3 +664,147 @@ private fun MetroPlaylistItem.toInnertubePlaylist(): Innertube.PlaylistItem {
         thumbnail = thumbnail?.let { Thumbnail(url = it, height = null, width = null) }
     )
 }
+
+private suspend fun fetchFallbackSearchSummary(query: String): SearchSummaryPage = coroutineScope {
+    val songsDeferred = async {
+        Innertube.searchPage(
+            body = SearchBody(query = query, params = Innertube.SearchFilter.Song.value),
+            fromMusicShelfRendererContent = Innertube.SongItem.Companion::from
+        )?.getOrNull()?.items.orEmpty().take(5)
+    }
+    val videosDeferred = async {
+        Innertube.searchPage(
+            body = SearchBody(query = query, params = Innertube.SearchFilter.Video.value),
+            fromMusicShelfRendererContent = Innertube.VideoItem::from
+        )?.getOrNull()?.items.orEmpty().take(4)
+    }
+    val albumsDeferred = async {
+        Innertube.searchPage(
+            body = SearchBody(query = query, params = Innertube.SearchFilter.Album.value),
+            fromMusicShelfRendererContent = Innertube.AlbumItem::from
+        )?.getOrNull()?.items.orEmpty().take(4)
+    }
+    val artistsDeferred = async {
+        Innertube.searchPage(
+            body = SearchBody(query = query, params = Innertube.SearchFilter.Artist.value),
+            fromMusicShelfRendererContent = Innertube.ArtistItem::from
+        )?.getOrNull()?.items.orEmpty().take(4)
+    }
+    val playlistsDeferred = async {
+        Innertube.searchPage(
+            body = SearchBody(query = query, params = Innertube.SearchFilter.CommunityPlaylist.value),
+            fromMusicShelfRendererContent = Innertube.PlaylistItem::from
+        )?.getOrNull()?.items.orEmpty().take(4)
+    }
+
+    val songs = songsDeferred.await().mapNotNull { it.toMetroSongOrNull() }
+    val videos = videosDeferred.await().mapNotNull { it.toMetroVideoOrNull() }
+    val albums = albumsDeferred.await().mapNotNull { it.toMetroAlbumOrNull() }
+    val artists = artistsDeferred.await().mapNotNull { it.toMetroArtistOrNull() }
+    val playlists = playlistsDeferred.await().mapNotNull { it.toMetroPlaylistOrNull() }
+
+    val summaries = buildList {
+        val top = songs.firstOrNull() ?: artists.firstOrNull() ?: albums.firstOrNull() ?: videos.firstOrNull() ?: playlists.firstOrNull()
+        if (top != null) {
+            add(SearchSummary(title = "Top result", items = listOf(top)))
+        }
+        if (songs.isNotEmpty()) add(SearchSummary(title = "Songs", items = songs))
+        if (videos.isNotEmpty()) add(SearchSummary(title = "Videos", items = videos))
+        if (albums.isNotEmpty()) add(SearchSummary(title = "Albums", items = albums))
+        if (artists.isNotEmpty()) add(SearchSummary(title = "Artists", items = artists))
+        if (playlists.isNotEmpty()) add(SearchSummary(title = "Playlists", items = playlists))
+    }
+
+    SearchSummaryPage(summaries = summaries)
+}
+
+private fun String?.parseDurationSeconds(): Int? {
+    if (this.isNullOrBlank()) return null
+    val parts = trim().split(":").map { it.toIntOrNull() ?: return null }
+    return when (parts.size) {
+        2 -> parts[0] * 60 + parts[1]
+        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+        else -> null
+    }
+}
+
+private fun Innertube.SongItem.toMetroSongOrNull(): MetroSongItem? {
+    val videoId = info?.endpoint?.videoId ?: return null
+    val title = info?.name ?: return null
+    val thumb = thumbnail?.url ?: return null
+    return MetroSongItem(
+        id = videoId,
+        title = title,
+        artists = authors.orEmpty().mapNotNull { author ->
+            author.name?.let { MetroArtist(name = it, id = author.endpoint?.browseId) }
+        },
+        album = album?.let { alb ->
+            val albName = alb.name
+            val albId = alb.endpoint?.browseId
+            if (albName != null && albId != null) MetroAlbum(name = albName, id = albId) else null
+        },
+        duration = durationText.parseDurationSeconds(),
+        thumbnail = thumb,
+        explicit = explicit
+    )
+}
+
+private fun Innertube.VideoItem.toMetroVideoOrNull(): MetroSongItem? {
+    val videoId = info?.endpoint?.videoId ?: return null
+    val title = info?.name ?: return null
+    val thumb = thumbnail?.url ?: return null
+    return MetroSongItem(
+        id = videoId,
+        title = title,
+        artists = authors.orEmpty().mapNotNull { author ->
+            author.name?.let { MetroArtist(name = it, id = author.endpoint?.browseId) }
+        },
+        duration = durationText.parseDurationSeconds(),
+        musicVideoType = "MUSIC_VIDEO_TYPE_OMV",
+        thumbnail = thumb
+    )
+}
+
+private fun Innertube.AlbumItem.toMetroAlbumOrNull(): MetroAlbumItem? {
+    val browseId = info?.endpoint?.browseId ?: return null
+    val title = info?.name ?: return null
+    val thumb = thumbnail?.url ?: return null
+    return MetroAlbumItem(
+        browseId = browseId,
+        playlistId = "",
+        title = title,
+        artists = authors?.mapNotNull { author ->
+            author.name?.let { MetroArtist(name = it, id = author.endpoint?.browseId) }
+        },
+        year = year?.toIntOrNull(),
+        thumbnail = thumb
+    )
+}
+
+private fun Innertube.ArtistItem.toMetroArtistOrNull(): MetroArtistItem? {
+    val browseId = info?.endpoint?.browseId ?: return null
+    val title = info?.name ?: return null
+    return MetroArtistItem(
+        id = browseId,
+        title = title,
+        thumbnail = thumbnail?.url,
+        shuffleEndpoint = null,
+        radioEndpoint = null
+    )
+}
+
+private fun Innertube.PlaylistItem.toMetroPlaylistOrNull(): MetroPlaylistItem? {
+    val browseId = info?.endpoint?.browseId ?: return null
+    val title = info?.name ?: return null
+    return MetroPlaylistItem(
+        id = browseId,
+        title = title,
+        author = channel?.name?.let { MetroArtist(name = it, id = channel?.endpoint?.browseId) },
+        songCountText = songCount?.toString(),
+        thumbnail = thumbnail?.url,
+        playEndpoint = null,
+        shuffleEndpoint = null,
+        radioEndpoint = null
+    )
+}
+
