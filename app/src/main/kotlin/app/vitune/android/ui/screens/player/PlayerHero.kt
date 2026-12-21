@@ -540,8 +540,14 @@ class CoverHeroState {
         headerRadius: Float
     ) {
         if (!morphEnabled) {
-            scope.resetTransform()
-            scope.alpha = ((1f - canvasProgress) * (1f - lyricsProgress)).coerceIn(0f, 1f)
+            val c = canvasProgress.coerceIn(0f, 1f)
+            val eased = c * c * (3f - 2f * c)
+            val scale = 1f + 0.14f * eased
+            scope.scaleX = scale
+            scope.scaleY = scale
+            scope.translationX = 0f
+            scope.translationY = -28f * scope.density * eased
+            scope.alpha = ((1f - eased) * (1f - lyricsProgress)).coerceIn(0f, 1f)
             return
         }
         if (lyricsProgress <= 0.0005f && canvasProgress <= 0.0005f && safeMini() <= 0.0005f) {
@@ -672,8 +678,14 @@ class CoverHeroState {
         squareFlight: Boolean = false
     ) {
         if (!morphEnabled) {
-            scope.resetTransform()
-            scope.alpha = if (canvasProgress > 0f) (canvasProgress * (1f - lyricsProgress)).coerceIn(0f, 1f) else 0f
+            val c = canvasProgress.coerceIn(0f, 1f)
+            val eased = c * c * (3f - 2f * c)
+            val scale = 0.92f + 0.08f * eased
+            scope.scaleX = scale
+            scope.scaleY = scale
+            scope.translationX = 0f
+            scope.translationY = 0f
+            scope.alpha = if (c > 0f) (eased * (1f - lyricsProgress)).coerceIn(0f, 1f) else 0f
             return
         }
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius, squareFlight)

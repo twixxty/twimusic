@@ -72,8 +72,8 @@ import kotlinx.coroutines.launch
 /** Shared drawer offset so the collapsed miniplayer and overlay FABs move alongside the main content. */
 object DrawerOverlayState {
     private var owner: Any? = null
-    private var progressProvider: (() -> Float)? = null
-    private var drawerWidthPx: Float = 0f
+    private var progressProvider by androidx.compose.runtime.mutableStateOf<(() -> Float)?>(null)
+    private var drawerWidthPx by mutableFloatStateOf(0f)
     var translationX by mutableFloatStateOf(0f)
     var scale by mutableFloatStateOf(1f)
     var progress by mutableFloatStateOf(0f)
@@ -95,15 +95,16 @@ object DrawerOverlayState {
         this.scale = scale
     }
 
+    fun currentProgress(): Float = (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
+
+    fun isOpen(): Boolean = currentProgress() > 0.01f
+
     fun currentTranslationX(): Float {
-        val p = (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
+        val p = currentProgress()
         return if (progressProvider != null) p * drawerWidthPx else translationX
     }
 
-    fun currentScale(): Float {
-        val p = (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
-        return 1f - 0.06f * p
-    }
+    fun currentScale(): Float = 1f - 0.06f * currentProgress()
 
     fun reset(owner: Any? = null) {
         if (owner != null && this.owner !== owner) return

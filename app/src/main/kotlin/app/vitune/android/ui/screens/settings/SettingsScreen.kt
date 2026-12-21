@@ -588,7 +588,7 @@ fun SettingsGroup(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(start = 28.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     BasicText(

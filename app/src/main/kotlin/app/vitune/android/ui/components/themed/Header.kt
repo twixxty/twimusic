@@ -77,7 +77,7 @@ fun Header(
         contentAlignment = Alignment.CenterEnd,
         modifier = modifier
             .padding(
-                start = if (openDrawer != null || backAction != null) 0.dp else 16.dp,
+                start = if (backAction != null || openDrawer == null) 16.dp else 0.dp,
                 end = 16.dp
             )
             .height(Dimensions.items.headerHeight)
