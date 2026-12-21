@@ -428,8 +428,8 @@ internal fun FullscreenThumbnailBackground(
                                             scaleY = k
                                             translationY = ty
                                             this.alpha =
-                                                if (hasVideo) (progress * 5f).coerceIn(0f, 1f)
-                                                else (progress * 30f).coerceIn(0f, 1f)
+                                                if (hasVideo) (progress * 1.4f).coerceIn(0f, 1f)
+                                                else (progress * 2.5f).coerceIn(0f, 1f)
                                         },
                             ) {
                                 // The whole square art (not pre-cropped to the screen width) so the
@@ -471,16 +471,25 @@ internal fun FullscreenThumbnailBackground(
     }
 }
 
-private fun heroLandingMask(progress: Float): Brush =
-    Brush.verticalGradient(
+private fun heroLandingMask(progress: Float): Brush {
+    val p = progress.coerceIn(0f, 1f)
+    // Wipe the lower portion of the bleed canvas up from bottom to top while the cover fades in.
+    // Once near completion (p -> 1), restore full opacity on the landed square header.
+    val wipeEdge = (1f - (p * 1.15f)).coerceIn(0.0f, 1.0f)
+    val band = 0.22f
+    val s1 = (wipeEdge - band).coerceIn(0f, 1f)
+    val s2 = wipeEdge.coerceIn(s1, 1f)
+    val bottomAlpha = if (p > 0.7f) ((p - 0.7f) / 0.3f).coerceIn(0f, 1f) else 0f
+    return Brush.verticalGradient(
         colorStops =
             arrayOf(
                 0.0f to Color.Black,
-                0.66f to Color.Black,
-                0.84f to Color.Black.copy(alpha = 0.55f + 0.45f * progress),
-                1.0f to Color.Black.copy(alpha = progress),
+                s1 to Color.Black,
+                s2 to Color.Black.copy(alpha = bottomAlpha),
+                1.0f to Color.Black.copy(alpha = bottomAlpha),
             ),
     )
+}
 
 @Composable
 private fun LandscapeFullscreenThumbnailBackground(

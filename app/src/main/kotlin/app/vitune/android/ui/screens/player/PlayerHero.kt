@@ -612,31 +612,29 @@ class CoverHeroState {
         forCover: Boolean
     ): Brush? {
         if (!morphEnabled || canvasIsSeparateVideo) return null
+        // Cover stays solid and opaque underneath while zooming into the bleed canvas container;
+        // only the canvas layer is wiped in from top to bottom.
+        if (forCover) return null
         if (canvasProgress <= 0.002f || canvasProgress >= 0.998f) return null
         if (lyricsProgress > 0.001f || safeMini() > 0.001f) return null
         if (size.width <= 0f || size.height <= 0f) return null
         val frame = frameOf(lyricsProgress, canvasProgress, 0f, 0f, true) ?: return null
         if (!frame.zoom) return null
-        val natural = (if (forCover) frame.cover else frame.canvas) ?: return null
+        val natural = frame.canvas ?: return null
         if (natural.width <= 0f || natural.height <= 0f) return null
         val window = frame.window
         if (window.height <= 0f) return null
-        val (scale, dy) = zoomScaleDy(window, natural, forCover)
+        val (scale, dy) = zoomScaleDy(window, natural, false)
         if (scale <= 0f) return null
         val cy = size.height / 2f
-        // Window in layer-local coordinates.
         val top = cy + (window.top - (natural.center.y + dy)) / scale
         val h = window.height / scale
-        val band = 0.5f
+        val band = 0.18f
         val p = canvasProgress.coerceIn(0f, 1f)
-        // The wipe must run ahead of the cover's growing bottom edge: no hard cover line may ever
-        // be visible with empty background under it. It still ends at the bottom of the canvas.
         val front = p * (1f + band)
         fun alphaAt(yFrac: Float): Float {
             val t = (yFrac * size.height - top) / h
-            val reveal = ((front - t) / band).coerceIn(0f, 1f)
-            // The cover dissolves under the very same wipe that reveals the canvas: a true morph.
-            return if (forCover) 1f - reveal else reveal
+            return ((front - t) / band).coerceIn(0f, 1f)
         }
         val s1 = ((top + (front - band) * h) / size.height).coerceIn(0f, 1f)
         val s2 = ((top + front * h) / size.height).coerceIn(s1, 1f)
