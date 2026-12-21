@@ -44,6 +44,9 @@
     <string name="customize_expressive_elements">Customize Expressive elements</string>
     <string name="customize_expressive_elements_desc">Choose which UI elements use Expressive or Classic style</string>
     <string name="navigation">Navigation</string>
+    <string name="home">Home</string>
+    <string name="bottom_bar_mode">Bottom navigation bar</string>
+    <string name="bottom_bar_mode_desc">Show Home and Library in a bottom bar with a floating Search tab</string>
     <string name="drawer_close_after_change">Close after changing</string>
     <string name="drawer_close_after_change_desc">Automatically close the drawer when switching tabs</string>
     <string name="back_to_quick_picks">Back to Quick Picks</string>

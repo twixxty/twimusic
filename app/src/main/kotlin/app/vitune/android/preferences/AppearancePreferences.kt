@@ -94,6 +94,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var drawerMode by boolean(false)
     var drawerCloseAfterChange by boolean(true)
     var backToQuickPicks by boolean(true)
+    var bottomBarMode by boolean(true)
     var expressiveColorPalette by boolean(true)
     var expressiveCardBackgrounds by boolean(true)
 }

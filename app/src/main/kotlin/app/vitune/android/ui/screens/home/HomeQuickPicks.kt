@@ -369,7 +369,9 @@ fun QuickPicks(
     onAlbumClick: (Innertube.AlbumItem) -> Unit,
     onArtistClick: (Innertube.ArtistItem) -> Unit,
     onPlaylistClick: (Innertube.PlaylistItem) -> Unit,
-    onSearchClick: () -> Unit
+    onSearchClick: () -> Unit,
+    bottomContent: (@Composable () -> Unit)? = null,
+    showSearchFab: Boolean = true
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
@@ -805,13 +807,20 @@ fun QuickPicks(
                     }
                 }
             }
+            if (bottomContent != null) {
+                item(key = "home_bottom_content") {
+                    bottomContent()
+                }
+            }
         }
 
-        FloatingActionsContainerWithScrollToTop(
-            lazyListState = lazyListState,
-            icon = R.drawable.search,
-            onClick = onSearchClick
-        )
+        if (showSearchFab) {
+            FloatingActionsContainerWithScrollToTop(
+                lazyListState = lazyListState,
+                icon = R.drawable.search,
+                onClick = onSearchClick
+            )
+        }
         }
     }
 }

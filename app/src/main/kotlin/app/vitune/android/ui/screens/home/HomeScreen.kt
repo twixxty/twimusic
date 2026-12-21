@@ -74,6 +74,29 @@ fun HomeScreen() {
                 }
             }
             val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
+            if (app.vitune.android.preferences.AppearancePreferences.bottomBarMode && !isTelevision) {
+                HomeBottomBarLayout(
+                    onAlbumClick = { albumRoute(it) },
+                    onArtistClick = { artistRoute(it) },
+                    onPlaylistClick = { browseId, isYtm ->
+                        playlistRoute(p0 = browseId, p1 = null, p2 = null, p3 = isYtm)
+                    },
+                    onLocalPlaylistClick = { localPlaylistRoute(it) },
+                    onBuiltInPlaylist = { builtInPlaylistRoute(it) },
+                    onPipedPlaylistClick = { session, playlist ->
+                        pipedPlaylistRoute(
+                            p0 = session.apiBaseUrl.toString(),
+                            p1 = session.token,
+                            p2 = playlist.id.toString()
+                        )
+                    },
+                    onMoodClick = { mood -> moodRoute(mood) },
+                    onMoreMoodsClick = { moreMoodsRoute() },
+                    onMoreAlbumsClick = { moreAlbumsRoute() },
+                    onSettingsClick = { settingsRoute() }
+                )
+                return@Content
+            }
             val activeTabIndex = if (!isTelevision && UIStatePreferences.homeScreenTabIndex == 7) {
                 0
             } else {

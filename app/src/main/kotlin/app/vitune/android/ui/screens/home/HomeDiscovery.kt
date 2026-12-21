@@ -91,7 +91,8 @@ fun HomeDiscovery(
     onSearchClick: () -> Unit,
     onMoreMoodsClick: () -> Unit,
     onMoreAlbumsClick: () -> Unit,
-    onPlaylistClick: (browseId: String) -> Unit
+    onPlaylistClick: (browseId: String) -> Unit,
+    embedded: Boolean = false
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     val windowInsets = LocalPlayerAwareWindowInsets.current
@@ -127,11 +128,7 @@ fun HomeDiscovery(
         }
     }
 
-    app.vitune.android.ui.components.themed.PullToRefreshContainer(
-        isRefreshing = isRefreshing,
-        onRefresh = { if (!isRefreshing) refreshNonce++ },
-        modifier = Modifier.fillMaxSize()
-    ) {
+    val discoveryBody: @Composable () -> Unit = {
         BoxWithConstraints {
         val widthFactor = if (isLandscape && maxWidth * 0.475f >= 320.dp) 0.475f else 0.75f
         val moodSnapLayoutInfoProvider = rememberSnapLayoutInfo(
@@ -143,21 +140,29 @@ fun HomeDiscovery(
         val itemWidth = maxWidth * widthFactor
 
         Column(
-            modifier = Modifier
-                .background(colorPalette.background0)
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(
-                    windowInsets
-                        .only(WindowInsetsSides.Vertical)
-                        .asPaddingValues()
-                        .withFabClearance()
-                )
+            modifier = if (embedded) {
+                Modifier
+                    .background(colorPalette.background0)
+                    .fillMaxWidth()
+            } else {
+                Modifier
+                    .background(colorPalette.background0)
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(
+                        windowInsets
+                            .only(WindowInsetsSides.Vertical)
+                            .asPaddingValues()
+                            .withFabClearance()
+                    )
+            }
         ) {
-            Header(
-                title = stringResource(R.string.discover),
-                modifier = Modifier.padding(endPaddingValues)
-            )
+            if (!embedded) {
+                Header(
+                    title = stringResource(R.string.discover),
+                    modifier = Modifier.padding(endPaddingValues)
+                )
+            }
 
             discoverPage?.getOrNull()?.let { page ->
                 if (page.moods.isNotEmpty()) {
@@ -369,11 +374,25 @@ fun HomeDiscovery(
             }
         }
 
-        FloatingActionsContainerWithScrollToTop(
-            scrollState = scrollState,
-            icon = R.drawable.search,
-            onClick = onSearchClick
-        )
+        if (!embedded) {
+            FloatingActionsContainerWithScrollToTop(
+                scrollState = scrollState,
+                icon = R.drawable.search,
+                onClick = onSearchClick
+            )
+        }
+        }
+    }
+
+    if (embedded) {
+        discoveryBody()
+    } else {
+        app.vitune.android.ui.components.themed.PullToRefreshContainer(
+            isRefreshing = isRefreshing,
+            onRefresh = { if (!isRefreshing) refreshNonce++ },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            discoveryBody()
         }
     }
 }
