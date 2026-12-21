@@ -240,6 +240,21 @@ internal fun MetroLyricsView(
                                     val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
                                     animated
                                 }
+                                val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, merged) {
+                                    val normalized = item.entry.agent?.trim()?.lowercase()
+                                    if (!hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
+                                        align
+                                    } else {
+                                        val primaryAgent = merged.firstOrNull { !it.agent.isNullOrBlank() }?.agent?.trim()?.lowercase()
+                                        when {
+                                            normalized == "v1" -> TextAlign.Start
+                                            normalized == "v2" || normalized == "v1000" -> TextAlign.End
+                                            normalized.startsWith("v") && normalized.removePrefix("v").toIntOrNull()?.rem(2) == 0 -> TextAlign.End
+                                            normalized != primaryAgent -> TextAlign.End
+                                            else -> align
+                                        }
+                                    }
+                                }
                                 InlineLyricsLine(
                                     entry = item.entry,
                                     isActive = isActive,
@@ -256,7 +271,7 @@ internal fun MetroLyricsView(
                                     onLongClick = {
                                         onLineLongPress(item.entry.time, t?.sourceEndTimeMs ?: (item.entry.time + 5_000L))
                                     },
-                                    alignment = align,
+                                    alignment = lineAlign,
                                     hasMultipleSingers = hasMultipleSingers,
                                     isSelected = isLineSelected(item.entry.time),
                                     isSelectionMode = false,

@@ -2090,7 +2090,7 @@ fun Player(
                 }
                 val lyricsBottomInsetTarget = remember(availableHeight, isShowingLyrics, isLyricsFullscreen, isExpressive) {
                     when {
-                        isShowingLyrics && isLyricsFullscreen && isExpressive -> 96.dp
+                        isShowingLyrics && isLyricsFullscreen && isExpressive -> 74.dp
                         isShowingLyrics && isLyricsFullscreen -> 0.dp
                         isExpressive -> 180.dp
                         else -> availableHeight * (1f / 2.7f)
