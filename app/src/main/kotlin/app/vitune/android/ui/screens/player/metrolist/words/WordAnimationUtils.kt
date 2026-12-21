@@ -780,8 +780,12 @@ internal fun buildRomanizedWordClusters(
     val result = mutableListOf<RomanizedWordCluster>()
     alignedSyllables.forEachIndexed { idx, syl ->
         val text = sylRomanTexts.getOrNull(idx) ?: return@forEachIndexed
-        if (text.isNotBlank()) {
-            val li = textLayoutResult.getLineForOffset(syl.startOffset.coerceIn(0, maxOf(0, mainText.length - 1)))
+        if (text.isBlank()) return@forEachIndexed
+        val safeStart = syl.startOffset.coerceIn(0, maxOf(0, mainText.length - 1))
+        val safeEnd = (syl.endOffset - 1).coerceIn(safeStart, maxOf(0, mainText.length - 1))
+        val startLine = textLayoutResult.getLineForOffset(safeStart)
+        val endLine = textLayoutResult.getLineForOffset(safeEnd)
+        if (startLine >= endLine) {
             val measuredText =
                 if (text.endsWith(' ')) {
                     text.dropLast(1) + '\u00A0'
@@ -800,10 +804,73 @@ internal fun buildRomanizedWordClusters(
                     wordIndex = idx,
                     startIndex = syl.startOffset,
                     endIndex = syl.endOffset,
-                    lineIdx = li,
+                    lineIdx = startLine,
                     subLayout = subLayout,
                 ),
             )
+        } else {
+            // A single spaceless syllable/word (common in Japanese lyrics) wrapped across
+            // multiple visual lines: distribute its romanized tokens proportionally to each line.
+            val spans = (startLine..endLine).map { li ->
+                val sliceStart = maxOf(syl.startOffset, textLayoutResult.getLineStart(li))
+                val sliceEnd = minOf(syl.endOffset, textLayoutResult.getLineEnd(li, visibleEnd = true))
+                    .coerceAtLeast(sliceStart)
+                Triple(li, sliceStart, sliceEnd)
+            }
+            val weights = spans.map { (_, s, e) -> (e - s).coerceAtLeast(1) }
+            val totalWeight = weights.sum().toFloat()
+            val trimmed = text.trim()
+            val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val rowCount = spans.size
+            val pieces: List<String> = if (tokens.size >= rowCount) {
+                val built = ArrayList<String>(rowCount)
+                var tokStart = 0
+                var acc = 0
+                for (r in 0 until rowCount - 1) {
+                    acc += weights[r]
+                    val remainingRows = rowCount - r - 1
+                    val target = (tokens.size * acc / totalWeight).toInt()
+                    val tokEnd = target.coerceIn(tokStart + 1, tokens.size - remainingRows)
+                    built.add(tokens.subList(tokStart, tokEnd).joinToString(" "))
+                    tokStart = tokEnd
+                }
+                built.add(tokens.subList(tokStart, tokens.size).joinToString(" "))
+                built
+            } else {
+                val built = ArrayList<String>(rowCount)
+                var charStart = 0
+                var acc = 0
+                for (r in 0 until rowCount - 1) {
+                    acc += weights[r]
+                    val remainingRows = rowCount - r - 1
+                    val target = (trimmed.length * acc / totalWeight).toInt()
+                    val charEnd = target.coerceIn(charStart + 1, (trimmed.length - remainingRows).coerceAtLeast(charStart + 1))
+                    built.add(trimmed.substring(charStart, charEnd).trim())
+                    charStart = charEnd
+                }
+                built.add(trimmed.substring(charStart.coerceAtMost(trimmed.length)).trim())
+                built
+            }
+            spans.forEachIndexed { r, (li, sliceStart, sliceEnd) ->
+                val piece = pieces.getOrNull(r)?.takeIf { it.isNotBlank() } ?: return@forEachIndexed
+                val measuredPiece = if (r == rowCount - 1 && text.endsWith(' ')) "$piece\u00A0" else piece
+                val subLayout =
+                    textMeasurer.measure(
+                        text = AnnotatedString(measuredPiece),
+                        style = romStyle,
+                        constraints = Constraints(),
+                        skipCache = false,
+                    )
+                result.add(
+                    RomanizedWordCluster(
+                        wordIndex = idx,
+                        startIndex = sliceStart,
+                        endIndex = sliceEnd,
+                        lineIdx = li,
+                        subLayout = subLayout,
+                    ),
+                )
+            }
         }
     }
     return result
