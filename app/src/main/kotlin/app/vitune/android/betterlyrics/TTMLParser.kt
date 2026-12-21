@@ -37,11 +37,21 @@ object TTMLParser {
     )
 
     private fun getAttr(el: Element, localName: String): String {
+        val nsValue = el.getAttributeNS("http://www.w3.org/ns/ttml#metadata", localName)
+        if (nsValue.isNotEmpty()) return nsValue
         val ttm = el.getAttribute("ttm:$localName")
         if (ttm.isNotEmpty()) return ttm
         val direct = el.getAttribute(localName)
         if (direct.isNotEmpty()) return direct
-        return el.getAttributeNS("http://www.w3.org/ns/ttml#metadata", localName)
+        val attrs = el.attributes
+        for (i in 0 until attrs.length) {
+            val attr = attrs.item(i)
+            val attrName = attr.nodeName ?: continue
+            if (attrName == localName || attrName.endsWith(":$localName")) {
+                return attr.nodeValue ?: ""
+            }
+        }
+        return ""
     }
 
     private fun getKeyAttr(el: Element): String {
@@ -129,7 +139,7 @@ object TTMLParser {
             try { factory.isExpandEntityReferences = false } catch (e: Exception) {}
             
             val builder = factory.newDocumentBuilder()
-            val doc = builder.parse(ttml.byteInputStream())
+            val doc = builder.parse(ttml.replace("\uFEFF", "").trim().byteInputStream())
             val root = doc.documentElement
 
             var globalOffset = 0.0
@@ -260,6 +270,8 @@ object TTMLParser {
         }
 
         val startTime = parseTime(begin) + offset
+        val pEnd = timingAttr(p, "end")
+        val lineEndTime = if (pEnd.isNotEmpty()) parseTime(pEnd) + offset else startTime + 3.0
         val spanInfos = mutableListOf<SpanInfo>()
         val backgroundLines = mutableListOf<ParsedLine>()
         val inlineTranslation = StringBuilder()
@@ -276,7 +288,7 @@ object TTMLParser {
                     val role = getAttr(child, "role")
                     when (role) {
                         "x-bg" -> {
-                            if (isPBackground) parseWordSpan(child, offset, spanInfos, child)
+                            if (isPBackground) parseWordSpan(child, offset, spanInfos, child, lineEndTime)
                             else parseBackgroundSpan(child, startTime, offset)?.let { backgroundLines.add(it) }
                         }
                         "x-translation" -> {
@@ -293,7 +305,7 @@ object TTMLParser {
                                 inlineRoman.append(txt)
                             }
                         }
-                        else -> parseWordSpan(child, offset, spanInfos, child)
+                        else -> parseWordSpan(child, offset, spanInfos, child, lineEndTime)
                     }
                 }
             }
@@ -344,15 +356,49 @@ object TTMLParser {
         }
     }
 
-    private fun parseWordSpan(span: Element, offset: Double, spanInfos: MutableList<SpanInfo>, node: Node) {
+    private fun parseWordSpan(
+        span: Element,
+        offset: Double,
+        spanInfos: MutableList<SpanInfo>,
+        node: Node,
+        fallbackEndTime: Double = 0.0
+    ) {
         val begin = timingAttr(span, "begin")
         val end = timingAttr(span, "end")
+        val hasNestedSpan = (0 until span.childNodes.length).any { idx ->
+            val c = span.childNodes.item(idx)
+            c.nodeType == Node.ELEMENT_NODE &&
+                ((c as? Element)?.localName ?: c.nodeName.substringAfterLast(':')).equals("span", ignoreCase = true)
+        }
+        if (hasNestedSpan) {
+            val nestedFallback = if (end.isNotEmpty()) parseTime(end) + offset else fallbackEndTime
+            var child = span.firstChild
+            while (child != null) {
+                if (child is Element) {
+                    val name = child.localName ?: child.nodeName.substringAfterLast(':')
+                    if (name.equals("span", ignoreCase = true)) {
+                        val role = getAttr(child, "role")
+                        if (role != "x-translation" && role != "x-roman") {
+                            parseWordSpan(child, offset, spanInfos, child, nestedFallback)
+                        }
+                    }
+                }
+                child = child.nextSibling
+            }
+            return
+        }
         val text = span.textContent ?: ""
-        if (begin.isNotEmpty() && end.isNotEmpty()) {
+        if (text.trim().isNotEmpty() && begin.isNotEmpty()) {
+            val start = parseTime(begin) + offset
+            val resolvedEnd = if (end.isNotEmpty()) {
+                parseTime(end) + offset
+            } else {
+                maxOf(start + 0.1, fallbackEndTime)
+            }
             val next = node.nextSibling
-            val space = (text.isNotEmpty() && text.last().isWhitespace()) || 
-                        (next?.nodeType == Node.TEXT_NODE && next.textContent?.firstOrNull()?.isWhitespace() == true)
-            spanInfos.add(SpanInfo(text, parseTime(begin) + offset, parseTime(end) + offset, space))
+            val space = (text.isNotEmpty() && text.last().isWhitespace()) ||
+                (next?.nodeType == Node.TEXT_NODE && next.textContent?.contains(Regex("\\s")) == true)
+            spanInfos.add(SpanInfo(text.trim(), start, resolvedEnd, space))
         }
     }
 
@@ -501,7 +547,8 @@ object TTMLParser {
             if (line.words.isNotEmpty()) {
                 sb.append('<')
                 line.words.forEachIndexed { i, w ->
-                    sb.append(w.text).append(':').append(w.startTime).append(':').append(w.endTime)
+                    val safeText = w.text.replace("|", " ").replace(":", " ")
+                    sb.append(safeText).append(':').append(w.startTime).append(':').append(w.endTime)
                     if (i < line.words.lastIndex) sb.append('|')
                 }
                 sb.append(">\n")
@@ -513,7 +560,8 @@ object TTMLParser {
                 if (bg.words.isNotEmpty()) {
                     sb.append('<')
                     bg.words.forEachIndexed { i, w ->
-                        sb.append(w.text).append(':').append(w.startTime).append(':').append(w.endTime)
+                        val safeText = w.text.replace("|", " ").replace(":", " ")
+                        sb.append(safeText).append(':').append(w.startTime).append(':').append(w.endTime)
                         if (i < bg.words.lastIndex) sb.append('|')
                     }
                     sb.append(">\n")
