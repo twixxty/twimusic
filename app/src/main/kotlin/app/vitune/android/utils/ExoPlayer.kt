@@ -299,8 +299,38 @@ private class GoogleVideoMirrorFailoverInterceptor : Interceptor {
     }
 }
 
+private class RangeNotSatisfiableRetryInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val response = chain.proceed(request)
+        if (response.code != 416) return response
+
+        val reqRange = request.header("Range")
+        val queryRange = request.url.queryParameter("range")
+        val respContentRange = response.header("Content-Range")
+        Log.w(
+            "TwiStream",
+            "HTTP 416 on ${request.url.host} reqRange=$reqRange queryRange=$queryRange respContentRange=$respContentRange; retrying without Range"
+        )
+
+        if (reqRange == null && queryRange == null) return response
+
+        response.close()
+        val retryBuilder = request.newBuilder().removeHeader("Range")
+        if (queryRange != null) {
+            retryBuilder.url(
+                request.url.newBuilder()
+                    .removeAllQueryParameters("range")
+                    .build()
+            )
+        }
+        return chain.proceed(retryBuilder.build())
+    }
+}
+
 private val streamingOkHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
+        .addInterceptor(RangeNotSatisfiableRetryInterceptor())
         .addInterceptor(GoogleVideoMirrorFailoverInterceptor())
         .dns(
             Dns { hostname ->

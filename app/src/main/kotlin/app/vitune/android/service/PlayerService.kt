@@ -2372,10 +2372,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 if (contentLength <= 0L || start >= contentLength) return@let null
                 val length = (contentLength - start).coerceAtMost(effectiveChunk)
                 if (length <= 0L) return@let null
-                val rangeText = "$start-${start + length - 1}"
-
                 this.subrange(start, length)
-                    .withAdditionalHeaders(mapOf("Range" to "bytes=$rangeText"))
             } ?: this
 
             fun resolveRemoteDataSpec(dataSpec: DataSpec): DataSpec {
@@ -2474,7 +2471,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         }
                     }
 
-                    lastStreamHeaders[mediaId] = playbackData.streamHeaders
+                    val sanitizedStreamHeaders = playbackData.streamHeaders.filterNot {
+                        it.key.equals("Range", ignoreCase = true)
+                    }
+                    lastStreamHeaders[mediaId] = sanitizedStreamHeaders
                     if (effectiveChunk != null) lastChunkLength[mediaId] = effectiveChunk
                     lastResolvedClient.set(mediaId to playbackData.streamClient)
 
@@ -2486,7 +2486,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
                     dataSpec
                         .withUri(uri)
-                        .withAdditionalHeaders(playbackData.streamHeaders)
+                        .withAdditionalHeaders(sanitizedStreamHeaders)
                         .ranged(contentLength, effectiveChunk)
                 }
             }
