@@ -1,39 +1,104 @@
 package app.vitune.android.lyrics
 
 import android.content.Context
+import app.vitune.android.betterlyrics.TTMLParser
 import app.vitune.android.preferences.LyricsPreferences
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.text.Normalizer
-import java.util.Locale
 import kotlin.math.abs
 
+/**
+ * Ported from Metrolist's LrcredLyricsProvider (https://lrc.red/api/v1).
+ */
 object LrcRedLyricsProvider : LyricsProvider {
     override val name = "lrc.red"
+
+    private const val LRCRED_BASE_URL = "https://lrc.red/api/v1"
+    private const val LRCRED_ORIGIN = "https://lrc.red"
+    private const val MAX_LYRICS_RESPONSE_BYTES = 1024 * 1024
+
+    private val NON_ALPHANUMERIC_OR_SPACE = Regex("""[^\p{L}\p{N}\s]""")
+    private val MULTIPLE_SPACES = Regex("""\s+""")
+    private val BRACKETED_FEAT =
+        Regex("""[\(\[](?:feat\.?|ft\.?|with|prod\.?|bonus track|remaster(?:ed)?)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE)
+    private val TRAILING_FEAT =
+        Regex("""\b(?:feat\.?|ft\.?|with)\s+.*$""", RegexOption.IGNORE_CASE)
+    private val BRACKETED_MEDIA_TAGS =
+        Regex(
+            """[\(\[](?:official|music video|video|audio|lyrics?|visualizer|album version|explicit)[^\)\]]*[\)\]]""",
+            RegexOption.IGNORE_CASE,
+        )
+    private val ARTIST_DELIMITER =
+        Regex("""[,&/]|(?:\b(?:feat\.?|ft\.?|with|x)\b)""", RegexOption.IGNORE_CASE)
+    private val VIDEO_TAG_REMOVAL =
+        Regex(
+            """\s*[\(\[](?:Official\s*(?:Music\s*)?Video|Music\s*Video|Official\s*Audio|Audio|Lyric\s*Video|Official\s*Lyric\s*Video)[\)\]]""",
+            RegexOption.IGNORE_CASE,
+        )
+
+    private val MODIFIER_KEYWORDS =
+        listOf(
+            "slowed",
+            "reverb",
+            "remix",
+            "mixed",
+            "dj mix",
+            "mashup",
+            "cover",
+            "tribute",
+            "karaoke",
+            "instrumental",
+            "acoustic",
+            "sped up",
+            "speed up",
+            "live",
+            "edit",
+            "versión",
+            "version",
+            "bpm",
+            "guitar",
+            "piano",
+            "lofi",
+            "lo-fi",
+            "nightcore",
+            "club mix",
+            "extended mix",
+            "radio edit",
+        )
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
 
     private val client by lazy {
         HttpClient(OkHttp) {
             install(ContentNegotiation) {
-                json(
-                    Json {
-                        isLenient = true
-                        ignoreUnknownKeys = true
-                    }
-                )
+                json(json)
+            }
+            install(HttpTimeout) {
+                requestTimeoutMillis = 15000
+                connectTimeoutMillis = 10000
+                socketTimeoutMillis = 15000
             }
             defaultRequest {
-                url("https://lrc.red/")
-                header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                )
             }
             expectSuccess = false
         }
@@ -42,16 +107,26 @@ object LrcRedLyricsProvider : LyricsProvider {
     override fun isEnabled(context: Context): Boolean = LyricsPreferences.enableLrcRed
 
     @Serializable
-    data class Hit(
-        val isrc: String? = null,
-        val title: String? = null,
-        val artist: String? = null,
-        val duration: Double? = null
+    data class LrcredSearchResponse(
+        val results: List<LrcredResult> = emptyList(),
+        val source: String? = null,
+        val total: Int? = null,
     )
 
     @Serializable
-    data class Response(
-        val hits: List<Hit>? = null
+    data class LrcredResult(
+        val id: String? = null,
+        val isrc: String? = null,
+        @SerialName("track_name")
+        val trackName: String? = null,
+        @SerialName("artist_name")
+        val artistName: String? = null,
+        @SerialName("album_name")
+        val albumName: String? = null,
+        val duration: Double? = null,
+        val lyricsUrl: String? = null,
+        @SerialName("timing_type")
+        val timingType: String? = null,
     )
 
     override suspend fun getLyrics(
@@ -62,25 +137,17 @@ object LrcRedLyricsProvider : LyricsProvider {
         duration: Int,
         album: String?
     ): Result<String> = runCatching {
-        val q = "$title $artist".trim()
-        val response = client.get("search.json") {
-            parameter("q", q)
-        }.body<Response>()
+        val durationSec = if (duration > 0) duration.toLong() else 0L
+        val primary = fetchFromApi(title, artist, durationSec, album, isrc = null)
+        if (!primary.isNullOrBlank()) return@runCatching primary
 
-        val hits = response.hits ?: throw IllegalStateException("No results from lrc.red")
-        
-        val hit = bestHit(hits, title, artist, duration)
-            ?: hits.firstOrNull { h ->
-                val hTitle = h.title
-                hTitle != null && hTitle.contains(title, ignoreCase = true)
-            }
-            ?: hits.firstOrNull()
-            ?: throw IllegalStateException("No matching track found")
+        val cleanTitle = cleanVideoTitle(title)
+        if (cleanTitle != title || durationSec > 0L) {
+            val fallback = fetchFromApi(cleanTitle, artist, durationSec = 0L, album = album, isrc = null)
+            if (!fallback.isNullOrBlank()) return@runCatching fallback
+        }
 
-        val lyrics = fetchLyricsForHit(hit)
-            ?: throw IllegalStateException("Empty lyrics response from lrc.red")
-
-        lyrics
+        throw IllegalStateException("No matching lyrics from lrc.red")
     }
 
     override suspend fun getAllLyrics(
@@ -92,259 +159,267 @@ object LrcRedLyricsProvider : LyricsProvider {
         album: String?,
         callback: (String) -> Unit
     ) {
-        val q = "$title $artist".trim()
-        val hits = runCatching {
-            client.get("search.json") {
-                parameter("q", q)
-            }.body<Response>().hits
-        }.getOrNull() ?: return
+        val query = "$title $artist".trim()
+        if (query.isEmpty()) return
 
-        for (hit in hits.take(8)) {
-            val lyrics = fetchLyricsForHit(hit)
-            if (!lyrics.isNullOrBlank()) {
-                callback(lyrics)
+        val results = searchApi(query)
+        val ranked = results
+            .sortedByDescending { item ->
+                scoreCandidate(
+                    item = item,
+                    title = title,
+                    artist = artist,
+                    durationSec = if (duration > 0) duration.toLong() else 0L,
+                    album = album
+                ) ?: Double.NEGATIVE_INFINITY
+            }
+            .take(8)
+
+        for (item in ranked) {
+            val parsed = fetchAndParse(item)
+            if (!parsed.isNullOrBlank()) {
+                callback(parsed)
             }
         }
     }
 
-    private suspend fun fetchLyricsForHit(hit: Hit): String? = runCatching {
-        val isrc = hit.isrc?.trim().takeIf { !it.isNullOrBlank() } ?: return@runCatching null
+    private suspend fun fetchFromApi(
+        title: String,
+        artist: String,
+        durationSec: Long,
+        album: String?,
+        isrc: String?,
+    ): String? {
+        val query = "$title $artist".trim()
+        if (query.isEmpty()) return null
 
-        // 1. Try fetching direct .lrc from /s/{isrc}.lrc
-        val lrcText = runCatching {
-            val response = client.get("s/$isrc.lrc")
-            if (response.status.value == 200) response.bodyAsText() else null
-        }.getOrNull()
+        val results = searchApi(query)
+        if (results.isEmpty()) return null
 
-        if (!lrcText.isNullOrBlank() && !lrcText.trimStart().startsWith("<!doctype", ignoreCase = true) && !lrcText.trimStart().startsWith("<html", ignoreCase = true)) {
-            if (!lrcText.trimStart().startsWith("<")) {
-                return@runCatching lrcText
-            }
-        }
+        val match = findBestMatch(
+            results = results,
+            title = title,
+            artist = artist,
+            durationSec = durationSec,
+            album = album,
+            isrc = isrc
+        ) ?: return null
 
-        // 2. Try fetching TTML from /s/{isrc}.ttml
-        val ttmlText = runCatching {
-            val response = client.get("s/$isrc.ttml")
-            if (response.status.value == 200) response.bodyAsText() else null
-        }.getOrNull()
-
-        if (!ttmlText.isNullOrBlank() && !ttmlText.trimStart().startsWith("<!doctype", ignoreCase = true) && !ttmlText.trimStart().startsWith("<html", ignoreCase = true)) {
-            val parsed = if (ttmlText.trimStart().startsWith("<")) parseTtmlToLrc(ttmlText) else ttmlText
-            if (parsed.isNotBlank()) {
-                return@runCatching parsed
-            }
-        }
-
-        null
-    }.getOrNull()
-
-    private fun bestHit(
-        hits: List<Hit>,
-        requestedTitle: String,
-        requestedArtist: String,
-        durationSeconds: Int
-    ): Hit? {
-        val wantedCore = coreOf(requestedTitle)
-        val wantedVersion = versionOf(requestedTitle)
-        val wantedArtists = artistsOf(requestedArtist)
-
-        fun distance(h: Hit): Double =
-            if (durationSeconds > 0 && h.duration != null) abs(h.duration - durationSeconds) else 0.0
-
-        return hits
-            .filter { hit ->
-                val name = hit.title ?: return@filter false
-                coreOf(name) == wantedCore &&
-                    versionOf(name) == wantedVersion &&
-                    (wantedArtists.isEmpty() || artistsOf(hit.artist.orEmpty()).any { it in wantedArtists }) &&
-                    (durationSeconds <= 0 || distance(hit) <= 3.0)
-            }
-            .minByOrNull(::distance)
+        return fetchAndParse(match)
     }
 
-    private fun coreOf(title: String): String =
-        normalized(title.replace(Regex("""[(\[][^)\]]*[)\]]"""), " ").substringBefore(" - "))
-            .ifEmpty { normalized(title) }
-
-    private fun versionOf(title: String): Set<String> {
-        val extras = Regex("""[(\[][^)\]]*[)\]]""").findAll(title).joinToString(" ") { it.value } +
-            " " + title.substringAfter(" - ", "")
-        return normalized(extras).split(' ').filter { 
-            it in setOf(
-                "live", "remix", "remixed", "mix", "acoustic", "unplugged", "instrumental",
-                "karaoke", "cappella", "acapella", "demo", "edit", "version", "cover",
-                "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "extended"
-            )
-        }.toSet()
+    private suspend fun searchApi(query: String): List<LrcredResult> {
+        return try {
+            val response = client.get(LRCRED_BASE_URL) {
+                parameter("q", query)
+            }
+            if (response.status != HttpStatusCode.OK) return emptyList()
+            val body = response.bodyAsText()
+            if (body.isBlank() || body.length > MAX_LYRICS_RESPONSE_BYTES) return emptyList()
+            json.decodeFromString<LrcredSearchResponse>(body).results
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
-    private fun artistsOf(artist: String): Set<String> =
-        artist.split(Regex("""\s*(?:,|&|;|/|\s+and\s+|\s+x\s+|\s+with\s+|\s+feat\.?\s+|\s+ft\.?\s+)\s*""", RegexOption.IGNORE_CASE))
-            .map(::normalized).filter { it.isNotEmpty() }.toSet()
+    private suspend fun fetchAndParse(match: LrcredResult): String? {
+        val lyricsUrl = match.lyricsUrl?.takeIf { it.isNotBlank() } ?: return null
+        val fullLyricsUrl = if (lyricsUrl.startsWith("/")) "$LRCRED_ORIGIN$lyricsUrl" else lyricsUrl
 
-    private fun normalized(value: String): String =
-        Normalizer.normalize(value, Normalizer.Form.NFD)
-            .replace(Regex("""\p{Mn}+"""), "")
-            .lowercase(Locale.ROOT)
-            .map { if (it.isLetterOrDigit()) it else ' ' }
-            .joinToString("")
-            .replace(Regex("""\s+"""), " ")
+        val rawText = try {
+            val response = client.get(fullLyricsUrl)
+            if (response.status != HttpStatusCode.OK) return null
+            val body = response.bodyAsText()
+            if (body.isBlank() || body.length > MAX_LYRICS_RESPONSE_BYTES) return null
+            body
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return null
+        }
+
+        val trimmed = rawText.trimStart()
+        if (trimmed.startsWith("<!doctype", ignoreCase = true) || trimmed.startsWith("<html", ignoreCase = true)) {
+            return null
+        }
+
+        return if (trimmed.startsWith("<")) {
+            val parsedLines = runCatching { TTMLParser.parseTTML(rawText) }.getOrNull()
+            if (!parsedLines.isNullOrEmpty()) {
+                val lrc = TTMLParser.toLRC(parsedLines)
+                if (lrc.isNotBlank()) lrc else null
+            } else {
+                null
+            }
+        } else {
+            rawText.takeIf { it.isNotBlank() }
+        }
+    }
+
+    private fun cleanVideoTitle(title: String): String = title.replace(VIDEO_TAG_REMOVAL, "").trim()
+
+    internal fun normalize(str: String?): String {
+        if (str.isNullOrBlank()) return ""
+        return str
+            .lowercase()
+            .replace(NON_ALPHANUMERIC_OR_SPACE, " ")
+            .replace(MULTIPLE_SPACES, " ")
             .trim()
+    }
 
-    private fun parseTtmlToLrc(rawTtml: String): String {
-        val ttml = rawTtml.replace("\uFEFF", "")
-        
-        val pRegex = Regex("""<p([^>]*)>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
-        val tokenRegex = Regex("""(<[^>]+>)|([^<]+)""")
-        val beginRegex = Regex("""begin="([^"]+)"""")
-        val roleRegex = Regex("""(?:ttm:role|role)="([^"]+)"""")
-        val agentRegex = Regex("""(?:ttm:agent|agent)="([^"]+)"""")
-        val writers = app.vitune.android.betterlyrics.TTMLParser.extractSongWriters(ttml)
-        
-        val lines = buildMap<Long, MutableList<String>> {
-            for (pMatch in pRegex.findAll(ttml)) {
-                val pAttrs = pMatch.groupValues[1]
-                val innerHtml = pMatch.groupValues[2]
-                
-                val pBeginStr = beginRegex.find(pAttrs)?.groupValues?.get(1) ?: continue
-                val lineStartMs = timeToMs(pBeginStr) ?: continue
-                val agent = agentRegex.find(pAttrs)?.groupValues?.get(1)
-                
-                val fgPieces = mutableListOf<Pair<Long, String>>()
-                val bgPieces = mutableListOf<Pair<Long, String>>()
-                val translationBuilder = StringBuilder()
-                val romanBuilder = StringBuilder()
-                var currentSpanMs: Long = lineStartMs
-                
-                val bgStack = mutableListOf<Boolean>()
-                val transStack = mutableListOf<Boolean>()
-                val romanStack = mutableListOf<Boolean>()
-                val timeStack = mutableListOf<Long>()
-                
-                for (tokenMatch in tokenRegex.findAll(innerHtml)) {
-                    val tag = tokenMatch.groupValues[1]
-                    val text = tokenMatch.groupValues[2]
-                    
-                    if (tag.isNotEmpty()) {
-                        if (tag.startsWith("</")) {
-                            if (bgStack.isNotEmpty()) bgStack.removeLast()
-                            if (transStack.isNotEmpty()) transStack.removeLast()
-                            if (romanStack.isNotEmpty()) romanStack.removeLast()
-                            if (timeStack.isNotEmpty()) {
-                                timeStack.removeLast()
-                                currentSpanMs = timeStack.lastOrNull() ?: lineStartMs
-                            }
-                        } else if (tag.startsWith("<span") || tag.startsWith("<s ")) {
-                            val role = roleRegex.find(tag)?.groupValues?.get(1)
-                            val isTrans = role == "x-translation"
-                            val isRoman = role == "x-roman"
-                            val isBg = role == "x-bg"
-                            
-                            bgStack.add(isBg || (bgStack.lastOrNull() ?: false))
-                            transStack.add(isTrans || (transStack.lastOrNull() ?: false))
-                            romanStack.add(isRoman || (romanStack.lastOrNull() ?: false))
-                            
-                            val tBegin = beginRegex.find(tag)?.groupValues?.get(1)
-                            if (tBegin != null) {
-                                val tMs = timeToMs(tBegin)
-                                if (tMs != null) {
-                                    timeStack.add(tMs)
-                                    currentSpanMs = tMs
-                                    continue
-                                }
-                            }
-                            timeStack.add(currentSpanMs)
-                        }
-                    } else if (text.isNotEmpty()) {
-                        if (transStack.lastOrNull() == true) {
-                            translationBuilder.append(text)
-                            continue
-                        }
-                        if (romanStack.lastOrNull() == true) {
-                            romanBuilder.append(text)
-                            continue
-                        }
-                        val isBackground = bgStack.lastOrNull() == true
-                        val cleanText = text.replace(Regex("""\s+"""), " ")
-                        if (cleanText.isNotEmpty()) {
-                            if (isBackground) bgPieces.add(currentSpanMs to cleanText)
-                            else fgPieces.add(currentSpanMs to cleanText)
-                        }
-                    }
-                }
-                
-                val trText = translationBuilder.toString().replace(Regex("""\s+"""), " ").trim().replace("}", ")")
-                val romanText = romanBuilder.toString().replace(Regex("""\s+"""), " ").trim().replace("}", ")")
+    internal fun cleanBaseTitle(str: String?): String {
+        if (str.isNullOrBlank()) return ""
+        var s = str.lowercase()
+        s = s.replace(BRACKETED_FEAT, "")
+        s = s.replace(TRAILING_FEAT, "")
+        s = s.replace(BRACKETED_MEDIA_TAGS, "")
+        return normalize(s)
+    }
 
-                fun buildLine(pieces: List<Pair<Long, String>>, isBg: Boolean) {
-                    if (pieces.isEmpty()) return
-                    val sb = StringBuilder()
-                    
-                    if (isBg) sb.append("{bg}")
-                    if (agent != null) sb.append("{agent:$agent}")
-                    if (romanText.isNotEmpty() && !isBg) sb.append("{roman:$romanText}")
-                    if (trText.isNotEmpty() && !isBg) sb.append("{tr:$trText}")
-                    
-                    var lastMs = -1L
-                    for ((ms, text) in pieces) {
-                        if (text.isBlank()) {
-                            sb.append(text)
-                            continue
-                        }
-                        if (ms != lastMs) {
-                            sb.append("<${formatTime(ms)}>")
-                            lastMs = ms
-                        }
-                        sb.append(text)
-                    }
-                    val richText = sb.toString().trim()
-                    if (richText.isNotEmpty()) {
-                        getOrPut(lineStartMs) { mutableListOf() }.add(richText)
-                    }
-                }
-                
-                val fgStart = fgPieces.firstOrNull()?.first ?: Long.MAX_VALUE
-                val bgStart = bgPieces.firstOrNull()?.first ?: Long.MAX_VALUE
-                if (bgStart <= fgStart) {
-                    buildLine(bgPieces, true)
-                    buildLine(fgPieces, false)
-                } else {
-                    buildLine(fgPieces, false)
-                    buildLine(bgPieces, true)
-                }
-            }
-        }.entries.sortedBy { it.key }
-        
-        val header = if (writers.isNotEmpty()) "[x-writers:${writers.joinToString(", ").replace("]", ")")}]\n" else ""
-        return header + lines.joinToString("\n") { (timeMs, list) ->
-            list.joinToString("\n") { text ->
-                "[${formatTime(timeMs)}]$text"
+    internal fun extractArtists(str: String?): List<String> {
+        if (str.isNullOrBlank()) return emptyList()
+        return str
+            .split(ARTIST_DELIMITER)
+            .map { normalize(it) }
+            .filter { it.isNotEmpty() }
+    }
+
+    internal fun findBestMatch(
+        results: List<LrcredResult>,
+        title: String,
+        artist: String,
+        durationSec: Long,
+        album: String?,
+        isrc: String?,
+    ): LrcredResult? {
+        if (results.isEmpty()) return null
+
+        if (!isrc.isNullOrBlank()) {
+            val targetIsrc = isrc.trim().uppercase()
+            val isrcMatch = results.firstOrNull { it.isrc?.trim()?.uppercase() == targetIsrc }
+            if (isrcMatch != null) return isrcMatch
+        }
+
+        var bestItem: LrcredResult? = null
+        var maxScore = Double.NEGATIVE_INFINITY
+
+        for (item in results) {
+            val score = scoreCandidate(item, title, artist, durationSec, album) ?: continue
+            if (score > maxScore) {
+                maxScore = score
+                bestItem = item
             }
         }
+
+        return if (bestItem != null && maxScore > 0.0) bestItem else null
     }
 
-    private fun formatTime(ms: Long): String {
-        val minutes = (ms / 60000).toString().padStart(2, '0')
-        val seconds = ((ms % 60000) / 1000).toString().padStart(2, '0')
-        val millis = ((ms % 1000) / 10).toString().padStart(2, '0')
-        return "$minutes:$seconds.$millis"
-    }
+    private fun scoreCandidate(
+        item: LrcredResult,
+        title: String,
+        artist: String,
+        durationSec: Long,
+        album: String?,
+    ): Double? {
+        val targetDuration = durationSec.toDouble()
+        val itemDuration = item.duration ?: 0.0
+        if (targetDuration > 0 && itemDuration > 0 && abs(itemDuration - targetDuration) > 2.0) {
+            return null
+        }
 
-    private fun timeToMs(value: String?): Long? {
-        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (raw.endsWith("ms")) return raw.dropLast(2).toDoubleOrNull()?.toLong()
-        val stripped = raw.removeSuffix("s")
-        val parts = stripped.split(':')
-        val seconds = when (parts.size) {
-            1 -> parts[0].toDoubleOrNull()
-            2 -> parts[0].toDoubleOrNull()?.let { m -> parts[1].toDoubleOrNull()?.let { m * 60 + it } }
-            3 -> parts[0].toDoubleOrNull()?.let { h ->
-                parts[1].toDoubleOrNull()?.let { m ->
-                    parts[2].toDoubleOrNull()?.let { h * 3600 + m * 60 + it }
+        val targetFullTitle = normalize(title)
+        val targetBaseTitle = cleanBaseTitle(title)
+        val targetArtist = normalize(artist)
+        val targetAlbum = normalize(album)
+
+        val targetTitleLower = title.lowercase()
+        val targetAlbumLower = album?.lowercase().orEmpty()
+        val targetModifiers = MODIFIER_KEYWORDS.filter { kw ->
+            targetTitleLower.contains(kw) || targetAlbumLower.contains(kw)
+        }
+
+        val itemFullTitle = normalize(item.trackName)
+        val itemBaseTitle = cleanBaseTitle(item.trackName)
+        val itemArtist = normalize(item.artistName)
+        val itemAlbum = normalize(item.albumName)
+
+        var score = 0.0
+
+        if (targetFullTitle.isNotEmpty() && itemFullTitle.isNotEmpty() && targetFullTitle == itemFullTitle) {
+            score += 50.0
+        } else if (targetBaseTitle.isNotEmpty() && itemBaseTitle.isNotEmpty()) {
+            if (targetBaseTitle == itemBaseTitle) {
+                score += 35.0
+            } else if (itemBaseTitle.contains(targetBaseTitle) || targetBaseTitle.contains(itemBaseTitle)) {
+                score += 15.0
+            } else {
+                score -= 40.0
+            }
+        }
+
+        if (targetArtist.isNotEmpty() && itemArtist.isNotEmpty()) {
+            if (targetArtist == itemArtist) {
+                score += 30.0
+            } else if (itemArtist.contains(targetArtist) || targetArtist.contains(itemArtist)) {
+                score += 15.0
+            } else {
+                val targetArtists = extractArtists(artist)
+                val itemArtists = extractArtists(item.artistName)
+                val hasOverlap = targetArtists.any { ta ->
+                    itemArtists.any { ia -> ia == ta || ia.contains(ta) || ta.contains(ia) }
+                }
+                if (hasOverlap) {
+                    score += 10.0
+                } else {
+                    return null
                 }
             }
-            else -> null
-        } ?: return null
-        return (seconds * 1000).toLong()
+        }
+
+        if (targetAlbum.isNotEmpty() && itemAlbum.isNotEmpty()) {
+            if (targetAlbum == itemAlbum) {
+                score += 35.0
+            } else if (itemAlbum.contains(targetAlbum) || targetAlbum.contains(itemAlbum)) {
+                score += 20.0
+            }
+
+            val targetIsSingle = targetAlbum.contains("single")
+            val itemIsSingle = itemAlbum.contains("single")
+            if (!targetIsSingle && itemIsSingle) {
+                score -= 15.0
+            } else if (targetIsSingle && itemIsSingle) {
+                score += 10.0
+            }
+        }
+
+        if (targetDuration > 0 && itemDuration > 0) {
+            val diff = abs(itemDuration - targetDuration)
+            when {
+                diff == 0.0 -> score += 25.0
+                diff <= 1.0 -> score += 20.0
+                diff <= 2.0 -> score += 15.0
+            }
+        }
+
+        when (item.timingType?.lowercase()) {
+            "word" -> score += 15.0
+            "line" -> score += 8.0
+            else -> score -= 10.0
+        }
+
+        val itemTrackLower = item.trackName?.lowercase().orEmpty()
+        val itemAlbumLower = item.albumName?.lowercase().orEmpty()
+        val itemModifiers = MODIFIER_KEYWORDS.filter { kw ->
+            itemTrackLower.contains(kw) || itemAlbumLower.contains(kw)
+        }
+        for (kw in itemModifiers) {
+            if (kw !in targetModifiers) {
+                score -= 30.0
+            }
+        }
+
+        return score
     }
 }
