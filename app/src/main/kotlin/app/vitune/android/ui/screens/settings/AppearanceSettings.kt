@@ -107,6 +107,12 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 )
             }
             SwitchSettingsEntry(
+                title = "Menu buttons at bottom",
+                text = "Move the Settings and quick toggle buttons from the top of the home menu to the bottom",
+                isChecked = AppearancePreferences.navButtonsAtBottom,
+                onCheckedChange = { AppearancePreferences.navButtonsAtBottom = it }
+            )
+            SwitchSettingsEntry(
                 title = stringResource(R.string.back_to_quick_picks),
                 text = stringResource(R.string.back_to_quick_picks_desc),
                 isChecked = AppearancePreferences.backToQuickPicks,

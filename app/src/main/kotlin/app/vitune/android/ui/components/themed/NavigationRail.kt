@@ -418,34 +418,45 @@ inline fun NavigationRail(
             }
         }
 
-        if (forceHorizontalLayout) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .width(railWidth)
-                    .padding(
-                        top = 16.dp,
-                        bottom = 12.dp,
-                        start = 6.dp,
-                        end = 12.dp
-                    )
-            ) {
-                topButtons()
+        val buttonsAtBottom = app.vitune.android.preferences.AppearancePreferences.navButtonsAtBottom &&
+            topIconButtonId == R.drawable.settings
+
+        val topButtonsBlock: @Composable () -> Unit = {
+            if (forceHorizontalLayout) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .width(railWidth)
+                        .padding(
+                            top = 16.dp,
+                            bottom = 12.dp,
+                            start = 6.dp,
+                            end = 12.dp
+                        )
+                ) {
+                    topButtons()
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .width(railWidth)
+                        .padding(
+                            top = 16.dp,
+                            bottom = 8.dp
+                        )
+                ) {
+                    topButtons()
+                }
             }
+        }
+
+        if (!buttonsAtBottom) {
+            topButtonsBlock()
         } else {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .width(railWidth)
-                    .padding(
-                        top = 16.dp,
-                        bottom = 8.dp
-                    )
-            ) {
-                topButtons()
-            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
 
         val tabFocusRequesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
@@ -674,6 +685,11 @@ inline fun NavigationRail(
                     }
                 }
             }
+        }
+
+        if (buttonsAtBottom) {
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.height(16.dp))
+            topButtonsBlock()
         }
     }
 }
