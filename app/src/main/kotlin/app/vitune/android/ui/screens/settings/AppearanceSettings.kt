@@ -85,20 +85,12 @@ fun AppearanceSettings() = with(AppearancePreferences) {
 
         SettingsGroup(title = stringResource(R.string.navigation)) {
             SwitchSettingsEntry(
-                title = stringResource(R.string.bottom_bar_mode),
-                text = stringResource(R.string.bottom_bar_mode_desc),
-                isChecked = AppearancePreferences.bottomBarMode,
-                onCheckedChange = { AppearancePreferences.bottomBarMode = it }
+                title = stringResource(R.string.drawer_mode),
+                text = stringResource(R.string.drawer_mode_desc),
+                isChecked = AppearancePreferences.drawerMode,
+                onCheckedChange = { AppearancePreferences.drawerMode = it }
             )
-            AnimatedVisibility(visible = !AppearancePreferences.bottomBarMode) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.drawer_mode),
-                    text = stringResource(R.string.drawer_mode_desc),
-                    isChecked = AppearancePreferences.drawerMode,
-                    onCheckedChange = { AppearancePreferences.drawerMode = it }
-                )
-            }
-            AnimatedVisibility(visible = !AppearancePreferences.bottomBarMode && !AppearancePreferences.drawerMode) {
+            AnimatedVisibility(visible = !AppearancePreferences.drawerMode) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.nav_rail_on_right),
                     text = stringResource(R.string.nav_rail_on_right_desc),
@@ -106,7 +98,7 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                     onCheckedChange = { AppearancePreferences.navRailOnRight = it }
                 )
             }
-            AnimatedVisibility(visible = !AppearancePreferences.bottomBarMode && AppearancePreferences.drawerMode) {
+            AnimatedVisibility(visible = AppearancePreferences.drawerMode) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.drawer_close_after_change),
                     text = stringResource(R.string.drawer_close_after_change_desc),
