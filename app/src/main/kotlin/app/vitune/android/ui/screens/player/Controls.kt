@@ -65,14 +65,13 @@ import androidx.compose.material3.ripple
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -700,10 +699,25 @@ private fun ExpressiveControls(
             headerRequest?.let { coil3.SingletonImageLoader.get(headerContext).enqueue(it) }
         }
 
+        val showPlaybackControls = !isLyricsFullscreen || !isShowingLyrics
+        val controlsProgress by animateFloatAsState(
+            targetValue = if (showPlaybackControls) 1f else 0f,
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            label = "expressiveControlsProgress"
+        )
+        var controlsBlockHeightPx by remember { mutableIntStateOf(0) }
+
         // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with cover art thumbnail sliding in during lyrics
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(1f)
+                .graphicsLayer {
+                    translationY = if (isShowingLyrics) {
+                        (1f - controlsProgress) * controlsBlockHeightPx
+                    } else 0f
+                }
         ) {
             AnimatedVisibility(
                 visible = (isShowingLyrics || isSpotifyCanvas) && !isLandscape,
@@ -841,27 +855,17 @@ private fun ExpressiveControls(
             }
         }
 
-        // 2. Playback Controls & Seekbar (fades out and collapses layout slot without squishing buttons)
-        val controlsProgress by animateFloatAsState(
-            targetValue = if (!isLyricsFullscreen || !isShowingLyrics) 1f else 0f,
-            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-            label = "expressiveControlsProgress"
-        )
-        if (controlsProgress > 0.001f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clipToBounds()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val visibleHeight = (placeable.height * controlsProgress).roundToInt()
-                        layout(placeable.width, visibleHeight) {
-                            placeable.placeRelative(0, ((1f - controlsProgress) * 12.dp.toPx()).roundToInt())
-                        }
-                    }
-                    .graphicsLayer { alpha = controlsProgress }
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+        // 2. Playback Controls & Seekbar: always laid out at full height, animated purely on the GPU.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { controlsBlockHeightPx = it.height }
+                .graphicsLayer {
+                    alpha = controlsProgress
+                    translationY = (1f - controlsProgress) * 16.dp.toPx()
+                }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 // Generous breathing room between Title/Artist and Controls in lyrics page
                 Spacer(modifier = Modifier.height(if (isShowingLyrics) 20.dp else 16.dp))
 
@@ -1050,9 +1054,8 @@ private fun ExpressiveControls(
                     )
                 }
 
-                    if (!PlayerPreferences.showSeekBarOnTop) {
-                        seekBarContent()
-                    }
+                if (!PlayerPreferences.showSeekBarOnTop) {
+                    seekBarContent()
                 }
             }
         }

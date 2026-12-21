@@ -2088,19 +2088,7 @@ fun Player(
                         else -> availableHeight * (1f / 2.5f)
                     }
                 }
-                val lyricsBottomInsetTarget = remember(availableHeight, isShowingLyrics, isLyricsFullscreen, isExpressive) {
-                    when {
-                        isShowingLyrics && isLyricsFullscreen && isExpressive -> 74.dp
-                        isShowingLyrics && isLyricsFullscreen -> 0.dp
-                        isExpressive -> 180.dp
-                        else -> availableHeight * (1f / 2.7f)
-                    }
-                }
-                val animatedLyricsBottomInset by animateDpAsState(
-                    targetValue = lyricsBottomInsetTarget,
-                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                    label = "lyricsBottomInset"
-                )
+                val lyricsBottomInset = if (isExpressive) 74.dp else 0.dp
                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
                 val controlsAlpha by animateFloatAsState(
                     targetValue = if (controlsVisible) 1f else 0f,
@@ -2183,12 +2171,12 @@ fun Player(
                         }
                     }
 
-                    // Lyrics container stays at its steady full target size and expands cleanly on fullscreen.
+                    // Lyrics container keeps a steady height so toggling fullscreen never relayouts the LazyColumn.
                     if (isShowingLyrics || lyricsAlpha > 0f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = animatedLyricsBottomInset)
+                                .padding(bottom = lyricsBottomInset)
                                 .graphicsLayer { alpha = lyricsAlpha }
                         ) {
                             lyricsContent(Modifier.fillMaxSize().padding(horizontal = 16.dp))
