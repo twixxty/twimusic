@@ -101,16 +101,23 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                 tabIndex = UIStatePreferences.searchResultScreenTabIndex,
                 onTabChange = { UIStatePreferences.searchResultScreenTabIndex = it },
                 tabColumnContent = {
-                    tab(0, R.string.songs, R.drawable.musical_notes)
-                    tab(1, R.string.albums, R.drawable.disc)
-                    tab(2, R.string.artists, R.drawable.person)
-                    tab(3, R.string.videos, R.drawable.film)
-                    tab(4, R.string.playlists, R.drawable.playlist)
+                    tab(SEARCH_TAB_ALL, R.string.all, R.drawable.sparkles)
+                    tab(SEARCH_TAB_SONGS, R.string.songs, R.drawable.musical_notes)
+                    tab(SEARCH_TAB_ALBUMS, R.string.albums, R.drawable.disc)
+                    tab(SEARCH_TAB_ARTISTS, R.string.artists, R.drawable.person)
+                    tab(SEARCH_TAB_VIDEOS, R.string.videos, R.drawable.film)
+                    tab(SEARCH_TAB_PLAYLISTS, R.string.playlists, R.drawable.playlist)
                 }
             ) { tabIndex ->
                 saveableStateHolder.SaveableStateProvider(tabIndex) {
                     when (tabIndex) {
-                        0 -> ItemsPage(
+                        SEARCH_TAB_ALL -> SearchAllPage(
+                            query = query,
+                            header = headerContent,
+                            onOpenTab = { UIStatePreferences.searchResultScreenTabIndex = it }
+                        )
+
+                        SEARCH_TAB_SONGS -> ItemsPage(
                             tag = "searchResults/$query/songs",
                             provider = { continuation ->
                                 if (continuation == null) Innertube.searchPage(
@@ -156,7 +163,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                             }
                         )
 
-                        1 -> ItemsPage(
+                        SEARCH_TAB_ALBUMS -> ItemsPage(
                             tag = "searchResults/$query/albums",
                             provider = { continuation ->
                                 if (continuation == null) {
@@ -188,7 +195,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                             }
                         )
 
-                        2 -> ItemsPage(
+                        SEARCH_TAB_ARTISTS -> ItemsPage(
                             tag = "searchResults/$query/artists",
                             provider = { continuation ->
                                 if (continuation == null) {
@@ -221,7 +228,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                             }
                         )
 
-                        3 -> ItemsPage(
+                        SEARCH_TAB_VIDEOS -> ItemsPage(
                             tag = "searchResults/$query/videos",
                             provider = { continuation ->
                                 if (continuation == null) Innertube.searchPage(
@@ -270,7 +277,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                             }
                         )
 
-                        4 -> ItemsPage(
+                        SEARCH_TAB_PLAYLISTS -> ItemsPage(
                             tag = "searchResults/$query/playlists",
                             provider = { continuation ->
                                 if (continuation == null) Innertube.searchPage(
