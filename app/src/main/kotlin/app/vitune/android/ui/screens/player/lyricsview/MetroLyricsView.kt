@@ -88,8 +88,17 @@ internal fun MetroLyricsView(
     val position by rememberUpdatedState(positionMs)
 
     val merged = remember(entries, entriesRevision) { mergeBackgroundLyricsEntries(entries.toMetroEntries()) }
-    val hasMultipleSingers = remember(merged) {
-        merged.mapNotNull { it.agent?.takeIf { a -> a.isNotBlank() } }.distinct().size > 1
+    val distinctAgents = remember(merged) {
+        merged.mapNotNull { it.agent?.trim()?.lowercase()?.takeIf { a -> a.isNotEmpty() } }.distinct()
+    }
+    val hasMultipleSingers = remember(distinctAgents) {
+        distinctAgents.size > 1 || distinctAgents.any { it != "v1" }
+    }
+    androidx.compose.runtime.LaunchedEffect(merged) {
+        android.util.Log.d(
+            "TwiLyrics",
+            "lines=${merged.size} agents=$distinctAgents multi=$hasMultipleSingers pos=${PlayerPreferences.lyricsTextPosition}"
+        )
     }
     val items = remember(merged) { buildLyricsListItems(merged) }
     val timeline = remember(items, merged) { buildLyricsTimelineItems(items, merged) }
