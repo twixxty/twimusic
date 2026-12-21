@@ -2117,9 +2117,9 @@ fun Player(
 
                     TwiVideoController(
                         mediaId = mediaItem?.mediaId,
-                        positionMs = { binder.player.currentPosition },
+                        positionMs = { binder?.player?.currentPosition ?: 0L },
                         isPlaying = isPlayingState,
-                        playbackSpeed = binder.player.playbackParameters.speed,
+                        playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
                     )
                     val isVideoModeActive = TwiVideoState.isShowingVideoNow && !isShowingLyrics
                     val activeVideoSession = TwiVideoState.activeSession
