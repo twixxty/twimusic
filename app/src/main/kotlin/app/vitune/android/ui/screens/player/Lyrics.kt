@@ -825,7 +825,7 @@ fun Lyrics(
                         }
                     } else null
                     if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
-                        val accompanistListState = com.mocharealm.accompanist.lyrics.ui.composable.lyrics.rememberLyricsLazyListState()
+                        val accompanistListState = com.mocharealm.accompanist.lyrics.ui.composable.list.rememberLyricsLazyListState()
                         val textPosition = PlayerPreferences.lyricsTextPosition
                         val syncedLyrics = remember(parsedEntries, metadataRevision, textPosition) {
                             parsedEntries.toSyncedLyrics(textPosition = textPosition)
