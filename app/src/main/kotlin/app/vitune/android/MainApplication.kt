@@ -529,8 +529,8 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                                 .fillMaxSize()
                                 .graphicsLayer {
                                     val follow = (1f - playerBottomSheetState.progress).coerceIn(0f, 1f)
-                                    translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.translationX * follow
-                                    val s = 1f + (app.vitune.android.ui.components.themed.DrawerOverlayState.scale - 1f) * follow
+                                    translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.currentTranslationX() * follow
+                                    val s = 1f + (app.vitune.android.ui.components.themed.DrawerOverlayState.currentScale() - 1f) * follow
                                     scaleX = s
                                     scaleY = s
                                 }

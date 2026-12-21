@@ -72,9 +72,21 @@ import kotlinx.coroutines.launch
 /** Shared drawer offset so the collapsed miniplayer and overlay FABs move alongside the main content. */
 object DrawerOverlayState {
     private var owner: Any? = null
+    private var progressProvider: (() -> Float)? = null
+    private var drawerWidthPx: Float = 0f
     var translationX by mutableFloatStateOf(0f)
     var scale by mutableFloatStateOf(1f)
     var progress by mutableFloatStateOf(0f)
+
+    fun bind(owner: Any, widthPx: Float, provider: () -> Float) {
+        this.owner = owner
+        this.drawerWidthPx = widthPx
+        this.progressProvider = provider
+        val p = provider().coerceIn(0f, 1f)
+        this.progress = p
+        this.translationX = p * widthPx
+        this.scale = 1f - 0.06f * p
+    }
 
     fun update(owner: Any, progress: Float, translationX: Float, scale: Float) {
         this.owner = owner
@@ -83,9 +95,21 @@ object DrawerOverlayState {
         this.scale = scale
     }
 
+    fun currentTranslationX(): Float {
+        val p = (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
+        return if (progressProvider != null) p * drawerWidthPx else translationX
+    }
+
+    fun currentScale(): Float {
+        val p = (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
+        return 1f - 0.06f * p
+    }
+
     fun reset(owner: Any? = null) {
         if (owner != null && this.owner !== owner) return
         this.owner = null
+        this.progressProvider = null
+        this.drawerWidthPx = 0f
         translationX = 0f
         scale = 1f
         progress = 0f
@@ -299,11 +323,10 @@ fun Scaffold(
 
     val drawerOwner = remember(key) { Any() }
     SideEffect {
-        DrawerOverlayState.update(
+        DrawerOverlayState.bind(
             owner = drawerOwner,
-            progress = rawProgress,
-            translationX = contentTranslationX,
-            scale = contentScale
+            widthPx = drawerWidthPx,
+            provider = { drawerProgress.value }
         )
     }
     DisposableEffect(drawerOwner) {

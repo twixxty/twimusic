@@ -168,8 +168,8 @@ fun SettingsScreen() {
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.translationX
-                                val s = app.vitune.android.ui.components.themed.DrawerOverlayState.scale
+                                translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.currentTranslationX()
+                                val s = app.vitune.android.ui.components.themed.DrawerOverlayState.currentScale()
                                 scaleX = s
                                 scaleY = s
                             }
