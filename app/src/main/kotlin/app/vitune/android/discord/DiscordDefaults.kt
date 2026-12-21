@@ -14,6 +14,7 @@ object DiscordDefaults {
 
     const val BUTTON2_LABEL = "Visit TwiMusic"
     const val BUTTON2_URL = "https://github.com/twixxty/twimusic"
+    const val APP_ICON_URL = "https://raw.githubusercontent.com/twixxty/twimusic/main/app/src/main/ic_launcher-playstore.png"
 
     const val STATE_TEMPLATE = "{artist.name}"
     const val DETAILS_TEMPLATE = "{song.name}"
