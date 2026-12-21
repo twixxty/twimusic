@@ -124,6 +124,7 @@ object TwiVideoState {
 }
 
 object TwiVideoStreamResolver {
+    private const val TAG = "TwiVideo"
     private val cache = object : LinkedHashMap<String, ResolvedVideoStream?>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedVideoStream?>?): Boolean = size > 40
     }
@@ -135,17 +136,32 @@ object TwiVideoStreamResolver {
         val clients = listOf(YouTubeClient.WEB_REMIX, YouTubeClient.WEB)
         var resolved: ResolvedVideoStream? = null
         for (client in clients) {
-            val response = try {
-                YouTube.player(videoId = videoId, client = client).getOrNull()
+            val result = try {
+                YouTube.player(videoId = videoId, client = client)
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                Timber.tag("TwiVideo").w(t, "player() failed for $videoId with $client")
-                null
+                android.util.Log.w(TAG, "player() threw for $videoId with $client", t)
+                Result.failure(t)
             }
-            if (response != null) {
-                resolved = pickBestVideoStream(videoId, response)
-                if (resolved != null) break
+            val response = result.getOrNull()
+            if (response == null) {
+                android.util.Log.w(TAG, "player() failed for $videoId client=$client err=${result.exceptionOrNull()?.message}")
+                continue
+            }
+            val streaming = response.streamingData
+            val prog = streaming?.formats.orEmpty()
+            val adap = streaming?.adaptiveFormats.orEmpty().filter { it.mimeType.startsWith("video/", ignoreCase = true) }
+            android.util.Log.d(
+                TAG,
+                "videoId=$videoId client=$client type=${response.videoDetails?.musicVideoType} " +
+                    "prog=${prog.size}(url=${prog.count { !it.url.isNullOrBlank() }},cipher=${prog.count { !it.signatureCipher.isNullOrBlank() || !it.cipher.isNullOrBlank() }}) " +
+                    "adapVideo=${adap.size}(url=${adap.count { !it.url.isNullOrBlank() }},cipher=${adap.count { !it.signatureCipher.isNullOrBlank() || !it.cipher.isNullOrBlank() }})"
+            )
+            resolved = pickBestVideoStream(videoId, response)
+            if (resolved != null) {
+                android.util.Log.d(TAG, "Resolved video stream for $videoId height=${resolved.height} ratio=${resolved.aspectRatio}")
+                break
             }
         }
         synchronized(cache) {
@@ -157,7 +173,6 @@ object TwiVideoStreamResolver {
     private fun pickBestVideoStream(videoId: String, response: PlayerResponse): ResolvedVideoStream? {
         val streaming = response.streamingData ?: return null
         val videoType = response.videoDetails?.musicVideoType
-        // Treat pure Audio Track Videos (static album art) as non-video unless progressive video exists.
         val isAtv = videoType.equals("MUSIC_VIDEO_TYPE_ATV", ignoreCase = true)
 
         val candidates = mutableListOf<PlayerResponse.StreamingData.Format>()
@@ -256,7 +271,11 @@ class TwiVideoSession(context: Context, val videoId: String) {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            Timber.tag("TwiVideo").w(error, "Video playback error for $videoId")
+            android.util.Log.e(
+                "TwiVideo",
+                "Video playback error for $videoId code=${error.errorCodeName} msg=${error.message}",
+                error
+            )
             main.post {
                 isBuffering = false
                 hasFrame = false
@@ -271,7 +290,18 @@ class TwiVideoSession(context: Context, val videoId: String) {
             .build()
         val renderers = DefaultRenderersFactory(appContext)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+        val okHttp = okhttp3.OkHttpClient.Builder().build()
+        val dataSourceFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(okHttp)
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Origin" to "https://www.youtube.com",
+                    "Referer" to "https://www.youtube.com/"
+                )
+            )
+        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory)
         return ExoPlayer.Builder(appContext, renderers)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setLooper(handler.looper)
             .build()
