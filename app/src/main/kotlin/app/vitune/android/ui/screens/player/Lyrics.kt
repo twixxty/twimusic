@@ -629,11 +629,12 @@ fun Lyrics(
         val showTranslationPref = PlayerPreferences.lyricsShowTranslation
         val autoTranslatePref = PlayerPreferences.lyricsAutoTranslate
         val showRomanizationPref = PlayerPreferences.lyricsShowRomanization
-        LaunchedEffect(baseEntries, showRomanizationPref, showTranslationPref, autoTranslatePref, lastFetchedTrackKey) {
+        val romanizedOnlyPref = PlayerPreferences.lyricsRomanizedOnly
+        LaunchedEffect(baseEntries, showRomanizationPref, romanizedOnlyPref, showTranslationPref, autoTranslatePref, lastFetchedTrackKey) {
             if (baseEntries.isEmpty()) return@LaunchedEffect
             val expectedTrackKey = lastFetchedTrackKey
             try {
-                if (showRomanizationPref) {
+                if (showRomanizationPref || romanizedOnlyPref) {
                     val updated = withContext(Dispatchers.Default) {
                         ensureActive()
                         LyricsUtils.applyRomanization(baseEntries)

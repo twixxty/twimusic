@@ -681,36 +681,19 @@ object LyricsUtils {
             it in '\uFF66'..'\uFF9F'
     }
 
+    private val HorizontalSpaces = Regex("[ \\t\\u3000]+")
+
     suspend fun romanizeJapanese(text: String): String = withContext(Dispatchers.Default) {
         try {
-            val tokens = kuromojiTokenizer.tokenize(text)
-            val out = StringBuilder()
-            var previousEnd = -1
-            var previousJapanese = false
-            tokens.forEachIndexed { index, token ->
-                val isJapanese = token.surface.hasJapanese()
-                if (index > 0 && (isJapanese || previousJapanese || token.position != previousEnd)) {
-                    out.append(' ')
-                }
-                previousEnd = token.position + token.surface.length
-                previousJapanese = isJapanese
-                if (!isJapanese) {
-                    out.append(token.surface)
-                    return@forEachIndexed
-                }
-                val currentReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
-                    token.surface
-                } else {
-                    token.reading
-                }
-                val nextTokenReading = if (index + 1 < tokens.size) {
-                    tokens[index + 1].reading?.takeIf { it.isNotEmpty() && it != "*" } ?: tokens[index + 1].surface
-                } else {
-                    null
-                }
-                out.append(katakanaToRomaji(currentReading, nextTokenReading))
+            if (text.contains('\n') || text.contains('\r')) {
+                return@withContext text
+                    .split(Regex("\\r\\n|\\r|\\n"))
+                    .joinToString("\n") { subLine ->
+                        if (subLine.isBlank()) "" else romanizeJapaneseSingleLine(subLine)
+                    }
+                    .trim('\n')
             }
-            out.toString().replace(MultipleSpaces, " ").trim()
+            romanizeJapaneseSingleLine(text)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -718,65 +701,127 @@ object LyricsUtils {
         }
     }
 
+    private fun romanizeJapaneseSingleLine(text: String): String {
+        val tokens = kuromojiTokenizer.tokenize(text)
+        val out = StringBuilder()
+        var previousEnd = -1
+        var previousJapanese = false
+        tokens.forEachIndexed { index, token ->
+            val isJapanese = token.surface.hasJapanese()
+            if (index > 0 && (isJapanese || previousJapanese || token.position != previousEnd)) {
+                out.append(' ')
+            }
+            previousEnd = token.position + token.surface.length
+            previousJapanese = isJapanese
+            if (!isJapanese) {
+                out.append(token.surface)
+                return@forEachIndexed
+            }
+            val currentReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
+                token.surface
+            } else {
+                token.reading
+            }
+            val nextTokenReading = if (index + 1 < tokens.size) {
+                tokens[index + 1].reading?.takeIf { it.isNotEmpty() && it != "*" } ?: tokens[index + 1].surface
+            } else {
+                null
+            }
+            out.append(katakanaToRomaji(currentReading, nextTokenReading))
+        }
+        return out.toString().replace(HorizontalSpaces, " ").trim()
+    }
+
     suspend fun romanizeJapaneseWords(words: List<WordTimestamp>): List<String?>? = withContext(Dispatchers.Default) {
         if (words.isEmpty()) return@withContext null
         try {
-            val sb = StringBuilder()
-            val spans = ArrayList<IntRange>(words.size)
-            for (index in words.indices) {
-                val word = words[index]
-                val start = sb.length
-                sb.append(word.text)
-                val end = sb.length
-                spans.add(start until end)
-                if (word.hasTrailingSpace && index < words.lastIndex) {
-                    sb.append(' ')
+            // Tokenize newline-separated chunks independently so Kuromoji token positions
+            // never drift or drop romanization on the second line of a wrapped/multi-line entry.
+            val result = arrayOfNulls<String>(words.size)
+            var chunkStart = 0
+            while (chunkStart < words.size) {
+                var chunkEnd = chunkStart
+                while (chunkEnd < words.size && !words[chunkEnd].text.contains('\n') && !words[chunkEnd].text.contains('\r')) {
+                    chunkEnd++
                 }
+                val inclusiveEnd = if (chunkEnd < words.size) chunkEnd else words.lastIndex
+                tokenizeJapaneseWordChunk(words, chunkStart, inclusiveEnd, result)
+                chunkStart = inclusiveEnd + 1
             }
-            val joinedText = sb.toString()
-            if (joinedText.isBlank()) return@withContext null
-
-            val tokens = kuromojiTokenizer.tokenize(joinedText)
-            val perWordTokens = Array(words.size) { ArrayList<String>(2) }
-            var wordIdx = 0
-            for (index in tokens.indices) {
-                val token = tokens[index]
-                val pos = token.position
-                while (wordIdx < spans.size && pos >= spans[wordIdx].last + 1) {
-                    wordIdx++
-                }
-                if (wordIdx >= spans.size) break
-                if (pos !in spans[wordIdx]) continue
-
-                val currentReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
-                    token.surface
-                } else {
-                    token.reading
-                }
-                val nextTokenReading = if (index + 1 < tokens.size) {
-                    tokens[index + 1].reading?.takeIf { it.isNotEmpty() && it != "*" } ?: tokens[index + 1].surface
-                } else {
-                    null
-                }
-                val romaji = katakanaToRomaji(currentReading, nextTokenReading).trim()
-                if (romaji.isNotEmpty()) {
-                    perWordTokens[wordIdx].add(romaji)
-                }
-            }
-
-            val result = words.indices.map { i ->
-                val joined = perWordTokens[i].joinToString(" ").trim()
-                val raw = words[i].text.trim()
-                // Latin words inside Japanese lyrics ("it's", "'cause") get split by the tokenizer
-                // into "it ' s"; keep them exactly as written.
-                if (joined.isEmpty() || !raw.hasJapanese() || joined.equals(raw, ignoreCase = true)) null
-                else joined
-            }
-            if (result.any { it != null }) result else null
+            if (result.any { it != null }) result.toList() else null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    private fun tokenizeJapaneseWordChunk(
+        words: List<WordTimestamp>,
+        startIdx: Int,
+        endIdx: Int,
+        outResult: Array<String?>
+    ) {
+        val count = endIdx - startIdx + 1
+        if (count <= 0) return
+        val sb = StringBuilder()
+        val spans = ArrayList<IntRange>(count)
+        for (i in startIdx..endIdx) {
+            val word = words[i]
+            val start = sb.length
+            sb.append(word.text)
+            val end = sb.length
+            spans.add(start until end)
+            if (word.hasTrailingSpace && i < endIdx) {
+                sb.append(' ')
+            }
+        }
+        val joinedText = sb.toString()
+        if (joinedText.isBlank()) return
+
+        val tokens = kuromojiTokenizer.tokenize(joinedText)
+        val perWordTokens = Array(count) { ArrayList<String>(2) }
+        var localWordIdx = 0
+        for (index in tokens.indices) {
+            val token = tokens[index]
+            val pos = token.position
+            while (localWordIdx < spans.size && pos > spans[localWordIdx].last) {
+                localWordIdx++
+            }
+            if (localWordIdx >= spans.size) break
+            // Match tokens that start inside this word or overlap it.
+            val tokenEnd = pos + token.surface.length - 1
+            val currentSpan = spans[localWordIdx]
+            if (tokenEnd < currentSpan.first) continue
+            val currentReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
+                token.surface
+            } else {
+                token.reading
+            }
+            val nextTokenReading = if (index + 1 < tokens.size) {
+                tokens[index + 1].reading?.takeIf { it.isNotEmpty() && it != "*" } ?: tokens[index + 1].surface
+            } else {
+                null
+            }
+            val romaji = katakanaToRomaji(currentReading, nextTokenReading).trim()
+            if (romaji.isNotEmpty()) {
+                perWordTokens[localWordIdx].add(romaji)
+            }
+        }
+
+        for (localIdx in 0 until count) {
+            val globalIdx = startIdx + localIdx
+            val raw = words[globalIdx].text.trim()
+            if (!raw.hasJapanese()) continue
+            val joined = perWordTokens[localIdx].joinToString(" ").trim()
+            val finalRomaji = when {
+                joined.isNotEmpty() && !joined.equals(raw, ignoreCase = true) -> joined
+                // Fallback: tokenize this single word directly if a span edge case missed it.
+                else -> romanizeJapaneseSingleLine(raw).takeIf { it.isNotEmpty() && !it.equals(raw, ignoreCase = true) }
+            }
+            if (!finalRomaji.isNullOrEmpty()) {
+                outResult[globalIdx] = finalRomaji
+            }
         }
     }
 

@@ -715,6 +715,8 @@
     <string name="incognito_quick_toggle_description">Show a button below the settings button in the navigation rail to toggle Incognito mode</string>
     <string name="lyrics_romanization">Show romanized lyrics</string>
     <string name="lyrics_romanization_description">Transliterate non-Latin lyrics (Japanese, Korean, Chinese, Cyrillic, Devanagari) when available or automatically</string>
+    <string name="lyrics_romanized_only">Romanized only (Japanese)</string>
+    <string name="lyrics_romanized_only_description">Show only romanized lyrics in place of Japanese text</string>
     <string name="lyrics_auto_translate">Auto-translate lyrics</string>
     <string name="lyrics_auto_translate_description">Automatically translate synced lyrics into your device language when translation is missing</string>
     <string name="lyrics_written_by">Written by %1$s</string>

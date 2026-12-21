@@ -167,6 +167,13 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 isChecked = lyricsShowRomanization,
                 onCheckedChange = { lyricsShowRomanization = it }
             )
+
+            SwitchSettingsEntry(
+                title = stringResource(R.string.lyrics_romanized_only),
+                text = stringResource(R.string.lyrics_romanized_only_description),
+                isChecked = lyricsRomanizedOnly,
+                onCheckedChange = { lyricsRomanizedOnly = it }
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.lyrics_player_line_group)) {

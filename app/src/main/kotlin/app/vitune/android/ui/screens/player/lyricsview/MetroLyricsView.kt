@@ -87,7 +87,10 @@ internal fun MetroLyricsView(
     val density = LocalDensity.current
     val position by rememberUpdatedState(positionMs)
 
-    val merged = remember(entries, entriesRevision) { mergeBackgroundLyricsEntries(entries.toMetroEntries()) }
+    val romanizedOnly = PlayerPreferences.lyricsRomanizedOnly
+    val merged = remember(entries, entriesRevision, romanizedOnly) {
+        mergeBackgroundLyricsEntries(entries.toMetroEntries(romanizedOnly = romanizedOnly))
+    }
     val distinctAgents = remember(merged) {
         merged.mapNotNull { it.agent?.trim()?.lowercase()?.takeIf { a -> a.isNotEmpty() } }.distinct()
     }

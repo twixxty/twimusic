@@ -91,6 +91,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsScrollSpeed by float(1f)
     var lyricsShowTranslation by boolean(true)
     var lyricsShowRomanization by boolean(true)
+    var lyricsRomanizedOnly by boolean(false)
     var lyricsAutoTranslate by boolean(true)
     var hideLyricsFullscreenButton by boolean(true)
     var showLyricsFullscreenButton: Boolean
