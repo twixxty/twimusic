@@ -69,13 +69,23 @@ import app.vitune.core.ui.TvMiniPlayerState
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 
-/** Shared drawer offset so the collapsed miniplayer moves right alongside the main content. */
+/** Shared drawer offset so the collapsed miniplayer and overlay FABs move alongside the main content. */
 object DrawerOverlayState {
+    private var owner: Any? = null
     var translationX by mutableFloatStateOf(0f)
     var scale by mutableFloatStateOf(1f)
     var progress by mutableFloatStateOf(0f)
 
-    fun reset() {
+    fun update(owner: Any, progress: Float, translationX: Float, scale: Float) {
+        this.owner = owner
+        this.progress = progress
+        this.translationX = translationX
+        this.scale = scale
+    }
+
+    fun reset(owner: Any? = null) {
+        if (owner != null && this.owner !== owner) return
+        this.owner = null
         translationX = 0f
         scale = 1f
         progress = 0f
@@ -287,13 +297,17 @@ fun Scaffold(
     val contentTranslationX = rawProgress * drawerWidthPx
     val contentScale = 1f - 0.06f * rawProgress
 
+    val drawerOwner = remember(key) { Any() }
     SideEffect {
-        DrawerOverlayState.progress = rawProgress
-        DrawerOverlayState.translationX = contentTranslationX
-        DrawerOverlayState.scale = contentScale
+        DrawerOverlayState.update(
+            owner = drawerOwner,
+            progress = rawProgress,
+            translationX = contentTranslationX,
+            scale = contentScale
+        )
     }
-    DisposableEffect(Unit) {
-        onDispose { DrawerOverlayState.reset() }
+    DisposableEffect(drawerOwner) {
+        onDispose { DrawerOverlayState.reset(drawerOwner) }
     }
 
     val backAction = if (topIconButtonId == R.drawable.chevron_back) onTopIconButtonClick else null
