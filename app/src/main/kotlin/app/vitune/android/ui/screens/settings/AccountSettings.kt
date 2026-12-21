@@ -52,6 +52,7 @@ import app.vitune.android.R
 import app.vitune.android.preferences.AccountPreferences
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.components.themed.Switch
+import app.vitune.android.ui.components.themed.clipRoundedCompat
 import app.vitune.android.utils.YouTubeSync
 import app.vitune.android.utils.bold
 import app.vitune.android.utils.color
@@ -161,7 +162,7 @@ fun AccountSettings(
                 modifier = Modifier
                     .fillMaxWidth()
                     .let { if (isExpressive) it else it.padding(horizontal = 16.dp, vertical = 8.dp) }
-                    .clip(cardShape)
+                    .clipRoundedCompat(cardShape)
                     .background(cardBackground)
                     .padding(16.dp)
             ) {

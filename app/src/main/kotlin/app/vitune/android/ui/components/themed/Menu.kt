@@ -1,5 +1,6 @@
 package app.vitune.android.ui.components.themed
 
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,8 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,6 +40,26 @@ import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
 import app.vitune.core.ui.LocalAppearance
+
+/**
+ * On Android 8.x (API < 28), hardware RenderNode outlines used by [clip] cannot represent
+ * asymmetric per-corner radii and fall back to a single corner radius (e.g. 4.dp).
+ * Using [clipPath] via [drawWithCache] preserves exact per-corner radii on older APIs.
+ */
+fun Modifier.clipRoundedCompat(shape: Shape): Modifier =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        this.clip(shape)
+    } else {
+        this.drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val path = Path().apply { addOutline(outline) }
+            onDrawWithContent {
+                clipPath(path) {
+                    this@onDrawWithContent.drawContent()
+                }
+            }
+        }
+    }
 
 @Composable
 inline fun Menu(
@@ -49,7 +74,7 @@ inline fun Menu(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(effectiveShape)
+            .clipRoundedCompat(effectiveShape)
             .verticalScroll(rememberScrollState())
             .background(LocalAppearance.current.colorPalette.background1)
             .padding(top = 2.dp)
@@ -191,8 +216,8 @@ fun MenuEntry(
     val entryModifier = if (isExpressive) {
         modifier
             .padding(horizontal = 16.dp, vertical = 2.dp)
-            .clip(entryShape)
-            .background(colorPalette.background2, entryShape)
+            .clipRoundedCompat(entryShape)
+            .background(colorPalette.background2)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(),
