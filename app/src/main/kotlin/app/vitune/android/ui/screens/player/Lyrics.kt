@@ -117,6 +117,7 @@ import androidx.compose.ui.unit.dp
 import app.vitune.android.lyrics.LyricsEntry
 import app.vitune.android.lyrics.LyricsUtils
 import app.vitune.android.lyrics.WordTimestamp
+import app.vitune.android.lyrics.toSyncedLyrics
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -810,59 +811,119 @@ fun Lyrics(
                 Box(modifier = Modifier.fillMaxSize()) {
                     val lyricsFontFamily = typography.m.fontFamily
                     val hasCredits = lyricsCredits.writers != null || lyricsCredits.provider != null
-                    app.vitune.android.ui.screens.player.lyricsview.MetroLyricsView(
-                        entries = parsedEntries,
-                        entriesRevision = metadataRevision,
-                        positionMs = { currentPositionMs },
-                        isPlaying = isPlayerPlaying,
-                        isLandscape = isLandscape,
-                        textColor = lyricsInk,
-                        lightBackdrop = lightBackdrop,
-                        suppressBlur = loopSelection.isActive,
-                        appFontFamily = if (PlayerPreferences.lyricsUseAppFont) lyricsFontFamily else null,
-                        handle = lyricsHandle,
-                        isLineSelected = { loopSelection.contains(it + (lyrics?.startTime ?: 0L)) },
-                        onLineTap = { start, end ->
-                            val offset = lyrics?.startTime ?: 0L
-                            val realStart = ghostToReal(start)
-                            val startMs = realStart + offset
-                            val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
-                            val endMs = (nextStart?.plus(offset))
-                                ?: (end - (start - realStart) + offset)
-                            onLyricLineTap(startMs, endMs) {
-                                binder?.player?.seekTo(startMs)
-                            }
-                        },
-                        onLineLongPress = { start, end ->
-                            val offset = lyrics?.startTime ?: 0L
-                            val realStart = ghostToReal(start)
-                            val startMs = realStart + offset
-                            val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
-                            val endMs = (nextStart?.plus(offset))
-                                ?: (end - (start - realStart) + offset)
-                            onLyricLineLongPress(startMs, endMs)
-                        },
-                        onUserScroll = {
-                            interactionNonce++
-                        },
-                        onScrollDirection = if (shouldAutoHideFullscreen) { isScrollingDown ->
-                            onSetFullscreen?.invoke(isScrollingDown)
-                        } else null,
-                        modifier = Modifier.fillMaxSize(),
-                        footer = if (hasCredits) {
-                            {
-                                LyricsCreditsFooter(
-                                    credits = lyricsCredits,
-                                    textAlign = TextAlign.Start,
-                                    color = lyricsInk.copy(alpha = 0.6f),
-                                    fontFamily = if (PlayerPreferences.lyricsUseAppFont) lyricsFontFamily else null,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 12.dp, bottom = 8.dp)
-                                )
-                            }
-                        } else null,
-                    )
+                    val footerContent: (@Composable () -> Unit)? = if (hasCredits) {
+                        {
+                            LyricsCreditsFooter(
+                                credits = lyricsCredits,
+                                textAlign = TextAlign.Start,
+                                color = lyricsInk.copy(alpha = 0.6f),
+                                fontFamily = if (PlayerPreferences.lyricsUseAppFont) lyricsFontFamily else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp, bottom = 8.dp)
+                            )
+                        }
+                    } else null
+                    if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
+                        val accompanistListState = com.mocharealm.accompanist.lyrics.ui.composable.lyrics.rememberLyricsLazyListState()
+                        val textPosition = PlayerPreferences.lyricsTextPosition
+                        val syncedLyrics = remember(parsedEntries, metadataRevision, textPosition) {
+                            parsedEntries.toSyncedLyrics(textPosition = textPosition)
+                        }
+                        val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
+                        val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
+                            com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor.Fraction(if (isLandscape) 0.32f else 0.46f)
+                        } else {
+                            com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor.Fixed(if (isLandscape) 36.dp else 64.dp)
+                        }
+                        val accompanistBlend = if (PlayerPreferences.lyricsShine && !lightBackdrop) {
+                            androidx.compose.ui.graphics.BlendMode.Plus
+                        } else {
+                            androidx.compose.ui.graphics.BlendMode.SrcOver
+                        }
+                        com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView(
+                            listState = accompanistListState,
+                            lyrics = syncedLyrics,
+                            currentPosition = { currentPositionMs.toInt() },
+                            onLineClicked = { line ->
+                                val offset = lyrics?.startTime ?: 0L
+                                val realStart = ghostToReal(line.start.toLong())
+                                val startMs = realStart + offset
+                                val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
+                                val endMs = (nextStart?.plus(offset))
+                                    ?: (line.end.toLong() - (line.start.toLong() - realStart) + offset)
+                                onLyricLineTap(startMs, endMs) {
+                                    binder?.player?.seekTo(startMs)
+                                }
+                            },
+                            onLinePressed = { line ->
+                                val offset = lyrics?.startTime ?: 0L
+                                val realStart = ghostToReal(line.start.toLong())
+                                val startMs = realStart + offset
+                                val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
+                                val endMs = (nextStart?.plus(offset))
+                                    ?: (line.end.toLong() - (line.start.toLong() - realStart) + offset)
+                                onLyricLineLongPress(startMs, endMs)
+                            },
+                            isLineHighlighted = { line ->
+                                loopSelection.contains(line.start.toLong() + (lyrics?.startTime ?: 0L))
+                            },
+                            suppressBlur = loopSelection.isActive,
+                            textColor = lyricsInk,
+                            blendMode = accompanistBlend,
+                            useBlurEffect = PlayerPreferences.lyricsLineBlur,
+                            showTranslation = PlayerPreferences.lyricsShowTranslation,
+                            showPhonetic = PlayerPreferences.lyricsShowRomanization && !PlayerPreferences.lyricsRomanizedOnly,
+                            anchor = accompanistAnchor,
+                            blurDelta = PlayerPreferences.accompanistBlurDelta,
+                            itemSpacing = PlayerPreferences.accompanistItemSpacing.dp,
+                            scrollAnimationSpec = tween(scrollDurationMs, easing = FastOutSlowInEasing),
+                            footer = footerContent,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        app.vitune.android.ui.screens.player.lyricsview.MetroLyricsView(
+                            entries = parsedEntries,
+                            entriesRevision = metadataRevision,
+                            positionMs = { currentPositionMs },
+                            isPlaying = isPlayerPlaying,
+                            isLandscape = isLandscape,
+                            textColor = lyricsInk,
+                            lightBackdrop = lightBackdrop,
+                            suppressBlur = loopSelection.isActive,
+                            appFontFamily = if (PlayerPreferences.lyricsUseAppFont) lyricsFontFamily else null,
+                            handle = lyricsHandle,
+                            isLineSelected = { loopSelection.contains(it + (lyrics?.startTime ?: 0L)) },
+                            onLineTap = { start, end ->
+                                val offset = lyrics?.startTime ?: 0L
+                                val realStart = ghostToReal(start)
+                                val startMs = realStart + offset
+                                val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
+                                val endMs = (nextStart?.plus(offset))
+                                    ?: (end - (start - realStart) + offset)
+                                onLyricLineTap(startMs, endMs) {
+                                    binder?.player?.seekTo(startMs)
+                                }
+                            },
+                            onLineLongPress = { start, end ->
+                                val offset = lyrics?.startTime ?: 0L
+                                val realStart = ghostToReal(start)
+                                val startMs = realStart + offset
+                                val nextStart = baseEntries.firstOrNull { it.time > realStart }?.time
+                                val endMs = (nextStart?.plus(offset))
+                                    ?: (end - (start - realStart) + offset)
+                                onLyricLineLongPress(startMs, endMs)
+                            },
+                            onUserScroll = {
+                                interactionNonce++
+                            },
+                            onScrollDirection = if (shouldAutoHideFullscreen) { isScrollingDown ->
+                                onSetFullscreen?.invoke(isScrollingDown)
+                            } else null,
+                            modifier = Modifier.fillMaxSize(),
+                            footer = footerContent,
+                        )
+                    }
 
                     LyricLoopBar(
                         selection = loopSelection,

@@ -92,6 +92,8 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsShowTranslation by boolean(true)
     var lyricsShowRomanization by boolean(true)
     var lyricsRomanizedOnly by boolean(false)
+    var accompanistBlurDelta by float(2f)
+    var accompanistItemSpacing by int(16)
     var lyricsAutoTranslate by boolean(true)
     var hideLyricsFullscreenButton by boolean(true)
     var showLyricsFullscreenButton: Boolean
@@ -398,6 +400,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
 
     enum class LyricsAnimationStyle(val displayName: @Composable () -> String) {
         Apple(displayName = { "Apple" }),
+        Accompanist(displayName = { "Accompanist" }),
         Braccato(displayName = { "Braccato" }),
         Expressive(displayName = { "Expressive" }),
         Simple(displayName = { "Simple" }),

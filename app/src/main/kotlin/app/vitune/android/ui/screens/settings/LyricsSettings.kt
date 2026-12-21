@@ -67,6 +67,34 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 valueText = { it.displayName() }
             )
 
+            AnimatedVisibility(visible = lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
+                Column {
+                    var blurDeltaSlider by remember(accompanistBlurDelta) { mutableFloatStateOf(accompanistBlurDelta) }
+                    SliderSettingsEntry(
+                        title = "Accompanist blur intensity",
+                        text = "Blur added per line of distance from the active lyric",
+                        state = blurDeltaSlider,
+                        onSlide = { blurDeltaSlider = it },
+                        onSlideComplete = { accompanistBlurDelta = blurDeltaSlider },
+                        toDisplay = { String.format(java.util.Locale.US, "%.1f dp", it) },
+                        range = 0f..4f,
+                        steps = 15
+                    )
+
+                    var spacingSlider by remember(accompanistItemSpacing) { mutableFloatStateOf(accompanistItemSpacing.toFloat()) }
+                    SliderSettingsEntry(
+                        title = "Accompanist line spacing",
+                        text = "Vertical spacing between lyric lines",
+                        state = spacingSlider,
+                        onSlide = { spacingSlider = it },
+                        onSlideComplete = { accompanistItemSpacing = spacingSlider.toInt() },
+                        toDisplay = { "${it.toInt()} dp" },
+                        range = 8f..28f,
+                        steps = 19
+                    )
+                }
+            }
+
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.lyrics_location),
                 selectedValue = lyricsLocation,
@@ -193,14 +221,12 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 )
             }
 
-            AnimatedVisibility(visible = lyricsPlayerLine || lyricsMiniPlayer) {
-                EnumValueSelectorSettingsEntry(
-                    title = stringResource(R.string.lyrics_line_alignment),
-                    selectedValue = lyricsPlayerLineAlignment,
-                    onValueSelect = { lyricsPlayerLineAlignment = it },
-                    valueText = { it.displayName() }
-                )
-            }
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(R.string.lyrics_line_alignment),
+                selectedValue = lyricsPlayerLineAlignment,
+                onValueSelect = { lyricsPlayerLineAlignment = it },
+                valueText = { it.displayName() }
+            )
 
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_mini_player),
