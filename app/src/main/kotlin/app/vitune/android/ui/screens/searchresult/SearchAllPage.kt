@@ -55,9 +55,6 @@ import app.vitune.android.ui.items.PlaylistItem
 import app.vitune.android.ui.items.SongItem
 import app.vitune.android.ui.items.SongItemPlaceholder
 import app.vitune.android.ui.items.VideoItem
-import app.vitune.android.ui.screens.albumRoute
-import app.vitune.android.ui.screens.artistRoute
-import app.vitune.android.ui.screens.playlistRoute
 import app.vitune.android.utils.asMediaItem
 import app.vitune.android.utils.center
 import app.vitune.android.utils.color
@@ -97,6 +94,9 @@ fun SearchAllPage(
     query: String,
     header: @Composable (textButton: (@Composable () -> Unit)?) -> Unit,
     onOpenTab: (Int) -> Unit,
+    onAlbumClick: (String) -> Unit,
+    onArtistClick: (String) -> Unit,
+    onPlaylistClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -205,6 +205,9 @@ fun SearchAllPage(
                                 item = topItem,
                                 onPlaySong = playSong,
                                 onPlayVideo = playVideo,
+                                onAlbumClick = onAlbumClick,
+                                onArtistClick = onArtistClick,
+                                onPlaylistClick = onPlaylistClick,
                                 onShowMenu = { mediaItem ->
                                     menuState.display {
                                         NonQueuedMediaItemMenu(
@@ -230,6 +233,9 @@ fun SearchAllPage(
                                     playing = playing,
                                     onPlaySong = playSong,
                                     onPlayVideo = playVideo,
+                                    onAlbumClick = onAlbumClick,
+                                    onArtistClick = onArtistClick,
+                                    onPlaylistClick = onPlaylistClick,
                                     onShowMenu = { mediaItem ->
                                         menuState.display {
                                             NonQueuedMediaItemMenu(
@@ -262,6 +268,9 @@ fun SearchAllPage(
                                 playing = playing,
                                 onPlaySong = playSong,
                                 onPlayVideo = playVideo,
+                                onAlbumClick = onAlbumClick,
+                                onArtistClick = onArtistClick,
+                                onPlaylistClick = onPlaylistClick,
                                 onShowMenu = { mediaItem ->
                                     menuState.display {
                                         NonQueuedMediaItemMenu(
@@ -331,6 +340,9 @@ private fun BestMatchCard(
     item: MetroYTItem,
     onPlaySong: (Innertube.SongItem) -> Unit,
     onPlayVideo: (Innertube.VideoItem) -> Unit,
+    onAlbumClick: (String) -> Unit,
+    onArtistClick: (String) -> Unit,
+    onPlaylistClick: (String) -> Unit,
     onShowMenu: (androidx.media3.common.MediaItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -367,11 +379,11 @@ private fun BestMatchCard(
                 if (item.isVideoSong) onPlayVideo(item.toInnertubeVideo())
                 else onPlaySong(item.toInnertubeSong())
             }
-            is MetroAlbumItem -> albumRoute(item.browseId)
-            is MetroArtistItem -> artistRoute(item.id)
+            is MetroAlbumItem -> onAlbumClick(item.browseId)
+            is MetroArtistItem -> onArtistClick(item.id)
             is MetroPlaylistItem -> {
                 val browseId = if (item.id.startsWith("VL")) item.id else "VL${item.id}"
-                playlistRoute(browseId, null, null, false)
+                onPlaylistClick(browseId)
             }
             else -> Unit
         }
@@ -473,6 +485,9 @@ private fun SummaryItemRow(
     playing: Boolean,
     onPlaySong: (Innertube.SongItem) -> Unit,
     onPlayVideo: (Innertube.VideoItem) -> Unit,
+    onAlbumClick: (String) -> Unit,
+    onArtistClick: (String) -> Unit,
+    onPlaylistClick: (String) -> Unit,
     onShowMenu: (androidx.media3.common.MediaItem) -> Unit
 ) {
     when (item) {
@@ -507,7 +522,7 @@ private fun SummaryItemRow(
             AlbumItem(
                 album = album,
                 thumbnailSize = Dimensions.thumbnails.album,
-                modifier = Modifier.clickable { albumRoute(album.key) }
+                modifier = Modifier.clickable { onAlbumClick(album.key) }
             )
         }
 
@@ -516,7 +531,7 @@ private fun SummaryItemRow(
             ArtistItem(
                 artist = artist,
                 thumbnailSize = 64.dp,
-                modifier = Modifier.clickable { artistRoute(artist.key) }
+                modifier = Modifier.clickable { onArtistClick(artist.key) }
             )
         }
 
@@ -525,7 +540,7 @@ private fun SummaryItemRow(
             PlaylistItem(
                 playlist = playlist,
                 thumbnailSize = Dimensions.thumbnails.playlist,
-                modifier = Modifier.clickable { playlistRoute(playlist.key, null, null, false) }
+                modifier = Modifier.clickable { onPlaylistClick(playlist.key) }
             )
         }
 

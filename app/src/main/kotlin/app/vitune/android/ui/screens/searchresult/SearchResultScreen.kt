@@ -114,7 +114,10 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                         SEARCH_TAB_ALL -> SearchAllPage(
                             query = query,
                             header = headerContent,
-                            onOpenTab = { UIStatePreferences.searchResultScreenTabIndex = it }
+                            onOpenTab = { UIStatePreferences.searchResultScreenTabIndex = it },
+                            onAlbumClick = { albumRoute(it) },
+                            onArtistClick = { artistRoute(it) },
+                            onPlaylistClick = { playlistRoute(it, null, null, false) }
                         )
 
                         SEARCH_TAB_SONGS -> ItemsPage(
