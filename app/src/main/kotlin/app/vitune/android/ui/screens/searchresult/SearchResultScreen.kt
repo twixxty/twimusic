@@ -5,7 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -63,8 +67,8 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
 
     val dismissToHome = LocalDismissToHome.current
     val backToHome = DataPreferences.searchBackToHome
-    var currentTabIndex by androidx.compose.runtime.saveable.rememberSaveable(query) {
-        androidx.compose.runtime.mutableIntStateOf(SEARCH_TAB_ALL)
+    var currentTabIndex by rememberSaveable(query) {
+        mutableIntStateOf(SEARCH_TAB_ALL)
     }
 
     RouteHandler {
