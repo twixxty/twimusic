@@ -8,24 +8,31 @@ import timber.log.Timber
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -223,14 +230,103 @@ fun AppearanceSettings() = with(AppearancePreferences) {
             )
         }
         SettingsGroup(title = stringResource(R.string.app_icon)) {
-            EnumValueSelectorSettingsEntry(
+            var showAppIconDialog by remember { mutableStateOf(false) }
+
+            if (showAppIconDialog) {
+                app.vitune.android.ui.components.themed.DefaultDialog(
+                    onDismiss = { showAppIconDialog = false },
+                    horizontalPadding = 0.dp
+                ) {
+                    val (colorPalette, typography) = LocalAppearance.current
+                    androidx.compose.foundation.text.BasicText(
+                        text = stringResource(R.string.app_icon),
+                        style = typography.s.semiBold,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AppearancePreferences.AppLogo.entries.forEach { logo ->
+                        val selected = logo == appLogo
+                        androidx.compose.foundation.layout.Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    appLogo = logo
+                                    updateAppIcon(context, logo)
+                                    showAppIconDialog = false
+                                }
+                                .padding(horizontal = 24.dp, vertical = 10.dp)
+                        ) {
+                            androidx.compose.foundation.layout.Box(
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(if (selected) colorPalette.accent else androidx.compose.ui.graphics.Color.Transparent)
+                                    .padding(2.dp)
+                            ) {
+                                if (!selected) {
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(colorPalette.textSecondary.copy(alpha = 0.4f))
+                                            .padding(2.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(colorPalette.background1)
+                                    )
+                                } else {
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(colorPalette.onAccent)
+                                    )
+                                }
+                            }
+
+                            AppLogoPreview(
+                                logo = logo,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+
+                            androidx.compose.foundation.text.BasicText(
+                                text = stringResource(logo.displayNameRes),
+                                style = typography.xs.let { if (selected) it.semiBold else it },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 4.dp)
+                    ) {
+                        app.vitune.android.ui.components.themed.DialogTextButton(
+                            text = stringResource(R.string.cancel),
+                            onClick = { showAppIconDialog = false },
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                        )
+                    }
+                }
+            }
+
+            SettingsEntry(
                 title = stringResource(R.string.app_icon),
-                selectedValue = appLogo,
-                onValueSelect = { newLogo ->
-                    appLogo = newLogo
-                    updateAppIcon(context, newLogo)
-                },
-                valueText = { stringResource(it.displayNameRes) }
+                text = stringResource(appLogo.displayNameRes),
+                onClick = { showAppIconDialog = true },
+                trailingContent = {
+                    AppLogoPreview(
+                        logo = appLogo,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
+                }
             )
         }
         if (!isAtLeastAndroid13) SettingsGroup(title = stringResource(R.string.lockscreen)) {
@@ -282,6 +378,39 @@ val ThumbnailRoundness.nameLocalized
             ThumbnailRoundness.Heaviest -> R.string.thumbnail_roundness_heaviest
         }
     )
+
+@Composable
+private fun AppLogoPreview(
+    logo: AppearancePreferences.AppLogo,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val iconRes = remember(logo) {
+        when (logo) {
+            AppearancePreferences.AppLogo.Headphones -> R.mipmap.ic_launcher_headphones
+            AppearancePreferences.AppLogo.New -> R.mipmap.ic_launcher
+            AppearancePreferences.AppLogo.Classic -> R.mipmap.ic_launcher_classic
+            AppearancePreferences.AppLogo.ViMusic -> R.mipmap.ic_launcher_vimusic
+        }
+    }
+    val bitmap = remember(context, iconRes) {
+        androidx.core.content.ContextCompat.getDrawable(context, iconRes)?.let { drawable ->
+            val bmp = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            drawable.setBounds(0, 0, canvas.width, canvas.height)
+            drawable.draw(canvas)
+            bmp.asImageBitmap()
+        }
+    }
+    if (bitmap != null) {
+        androidx.compose.foundation.Image(
+            bitmap = bitmap,
+            contentDescription = stringResource(logo.displayNameRes),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = modifier
+        )
+    }
+}
 
 fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
     val pm = context.packageManager
