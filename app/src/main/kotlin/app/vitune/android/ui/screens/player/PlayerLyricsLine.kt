@@ -824,6 +824,8 @@ private fun LyricsLane(
     val dots = remember { Animatable(0f) }
     var exitingGap by remember(mediaId, lines) { mutableStateOf<LongArray?>(null) }
     val dotsExit = remember { Animatable(1f) }
+    val lastDotScale = remember(mediaId, lines) { floatArrayOf(0f) }
+    val lastDotAlpha = remember(mediaId, lines) { floatArrayOf(0f) }
     val layerPaint = remember { Paint() }
     var animId by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var positionedKey by remember(mediaId, lines) { mutableIntStateOf(-1) }
@@ -1137,13 +1139,13 @@ private fun LyricsLane(
     LaunchedEffect(gap, isPlaying) {
         val g = gap
         if (g == null) {
-            if (exitingGap != null) {
-                dotsExit.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
-                exitingGap = null
-                dots.snapTo(0f)
-            } else {
-                dots.snapTo(0f)
+            if (exitingGap != null && lastDotScale[0] > 0.05f && lastDotAlpha[0] > 0.05f) {
+                dotsExit.animateTo(0f, tween(250, easing = FastOutSlowInEasing))
             }
+            exitingGap = null
+            lastDotScale[0] = 0f
+            lastDotAlpha[0] = 0f
+            dots.snapTo(0f)
             return@LaunchedEffect
         }
         exitingGap = g
@@ -1404,8 +1406,8 @@ private fun LyricsLane(
             val isExiting = gap == null
             val time = (dots.value * timeline.duration).coerceIn(0f, timeline.duration)
             val exitFactor = dotsExit.value
-            val rawScale = if (isExiting) 0.9f else timeline.scale(time)
-            val rawAlpha = if (isExiting) 1f else timeline.alpha(time)
+            val rawScale = if (isExiting) lastDotScale[0] else timeline.scale(time).also { lastDotScale[0] = it }
+            val rawAlpha = if (isExiting) lastDotAlpha[0] else timeline.alpha(time).also { lastDotAlpha[0] = it }
             val scale = rawScale * exitFactor
             val alpha = rawAlpha * exitFactor
             if (scale > 0.01f && alpha > 0.01f) {
