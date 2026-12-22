@@ -147,90 +147,51 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
         )
     }
 
-    Column(
-        modifier = Modifier
-            .background(colorPalette.background0)
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(windowInsets.asPaddingValues())
+    androidx.activity.compose.BackHandler(onBack = onBack)
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        app.vitune.android.ui.components.themed.LocalDrawerBackAction provides onBack
     ) {
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .fillMaxWidth()
+        app.vitune.android.ui.screens.settings.SettingsCategoryScreen(
+            title = stringResource(R.string.listen_together)
         ) {
-            IconButton(
-                onClick = onBack,
-                icon = R.drawable.chevron_back,
-                color = colorPalette.text
-            )
-            Spacer(Modifier.width(8.dp))
-            BasicText(
-                text = stringResource(R.string.listen_together),
-                style = typography.xxl.bold.copy(color = colorPalette.text)
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Master Switch Card matching Screenshot 1
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(if (enabled) colorPalette.accent.copy(alpha = 0.22f) else colorPalette.background1)
-                .clickable {
-                    val target = !ListenTogetherPreferences.enabled
-                    ListenTogetherPreferences.enabled = target
-                    manager?.setEnabled(target)
-                }
-                .padding(horizontal = 24.dp, vertical = 20.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            SettingsGroup(
+                title = stringResource(R.string.general)
             ) {
-                BasicText(
-                    text = stringResource(R.string.listen_together),
-                    style = typography.l.semiBold.copy(color = colorPalette.text)
-                )
-
-                Switch(
-                    isChecked = ListenTogetherPreferences.enabled
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.listen_together),
+                    text = "Enable Listen Together to host or join rooms",
+                    isChecked = enabled,
+                    onCheckedChange = { target ->
+                        ListenTogetherPreferences.enabled = target
+                        manager?.setEnabled(target)
+                    }
                 )
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
+            // Account Group
+            SettingsGroup(
+                title = stringResource(R.string.account)
+            ) {
+                SettingsEntry(
+                    title = stringResource(R.string.username),
+                    text = ListenTogetherPreferences.username.ifBlank { stringResource(R.string.lt_username_hint) },
+                    onClick = { editingUsername = true },
+                    isEnabled = enabled
+                )
 
-        // Account Group
-        SettingsGroup(
-            title = stringResource(R.string.account)
-        ) {
-            SettingsEntry(
-                title = stringResource(R.string.username),
-                text = ListenTogetherPreferences.username.ifBlank { stringResource(R.string.lt_username_hint) },
-                onClick = { editingUsername = true },
-                isEnabled = enabled
-            )
-
-            val currentServerName = if (serverUrl == ListenTogetherManager.DEFAULT_SERVER_URL) {
-                "The Meowery (metroserver by Nyx)"
-            } else {
-                servers.firstOrNull { it.url == serverUrl }?.name ?: serverUrl
+                val currentServerName = if (serverUrl == ListenTogetherManager.DEFAULT_SERVER_URL) {
+                    "The Meowery (metroserver by Nyx)"
+                } else {
+                    servers.firstOrNull { it.url == serverUrl }?.name ?: serverUrl
+                }
+                SettingsEntry(
+                    title = stringResource(R.string.lt_server),
+                    text = currentServerName.ifBlank { "Select server" },
+                    onClick = { selectingServer = true },
+                    isEnabled = enabled && room == null
+                )
             }
-            SettingsEntry(
-                title = stringResource(R.string.lt_server),
-                text = currentServerName.ifBlank { "Select server" },
-                onClick = { selectingServer = true },
-                isEnabled = enabled && room == null
-            )
-        }
 
         SettingsGroupSpacer()
 
@@ -321,6 +282,6 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        }
     }
 }
