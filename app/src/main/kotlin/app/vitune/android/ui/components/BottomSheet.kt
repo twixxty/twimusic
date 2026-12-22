@@ -97,6 +97,7 @@ fun BottomSheet(
     backHandlerEnabled: Boolean = true,
     verticalSlide: Boolean = true,
     settleHaptics: Boolean = false,
+    collapsedInteractionEnabled: Boolean = true,
     contentModifier: Modifier = Modifier.fillMaxSize(),
     content: @Composable BoxScope.() -> Unit
 ) = Box(
@@ -105,7 +106,11 @@ fun BottomSheet(
             if (verticalSlide) it.offset(y = (state.expandedBound - state.value).coerceAtLeast(0.dp))
             else it
         }
-        .then(if (verticalSlide) sheetDragModifier(state, onDismiss) else Modifier)
+        .then(
+            if (verticalSlide && (collapsedInteractionEnabled || state.value > state.collapsedBound)) {
+                sheetDragModifier(state, onDismiss)
+            } else Modifier
+        )
 ) {
     // A small tick when the sheet settles open or closed (follows the phone's touch-feedback setting).
     // Only the player sheet vibrates: when it is fully open, and when the miniplayer starts to bounce.
@@ -164,10 +169,11 @@ fun BottomSheet(
                 }
                 .fillMaxWidth()
                 .height(state.collapsedBound)
-                .then(if (verticalSlide) Modifier else sheetDragModifier(state, onDismiss))
+                .then(if (verticalSlide || !collapsedInteractionEnabled) Modifier else sheetDragModifier(state, onDismiss))
         ) {
             collapsedContent(
                 Modifier.clickable(
+                    enabled = collapsedInteractionEnabled,
                     onClick = {
                         // The player's own "fully open" haptic replaces the generic tap tick.
                         if (settleHaptics) app.vitune.android.utils.HapticGate.suppressTapFor(700L)
@@ -177,6 +183,17 @@ fun BottomSheet(
                     interactionSource = remember { MutableInteractionSource() }
                 )
             )
+            if (!collapsedInteractionEnabled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                )
+            }
         }
     }
 }

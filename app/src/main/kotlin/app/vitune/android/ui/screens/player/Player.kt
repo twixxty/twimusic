@@ -447,6 +447,7 @@ fun Player(
             },
         verticalSlide = sheetSlides,
         settleHaptics = true,
+        collapsedInteractionEnabled = !app.vitune.android.ui.components.themed.DrawerOverlayState.isOpen(),
         // Landscape on a phone / tablet morphs by clipping to the bar (below), like portrait.
         contentModifier = if (isTelevision && layoutState.progress < 0.999f) {
             val p = layoutState.progress.coerceIn(0f, 1f)
