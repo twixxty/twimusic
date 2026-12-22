@@ -19,6 +19,9 @@ object DataPreferences : GlobalPreferencesHolder() {
     var pauseSearchHistory by boolean(false)
     var incognitoMode by boolean(false)
     var showIncognitoQuickToggle by boolean(false)
+    var incognitoButtonIcon by enum(IncognitoButtonIcon.Default)
+    var incognitoCustomIconPath by string("")
+    var incognitoCustomIconSourceUrl by string("")
     var incognitoDisableRpc by boolean(true)
     var incognitoMonochromePalette by boolean(true)
     var incognitoAutoActivated by boolean(false)
@@ -50,5 +53,12 @@ object DataPreferences : GlobalPreferencesHolder() {
     enum class QuickPicksSource(val displayName: @Composable () -> String) {
         Trending(displayName = { stringResource(R.string.trending) }),
         LastInteraction(displayName = { stringResource(R.string.last_interaction) })
+    }
+
+    enum class IncognitoButtonIcon(val displayName: String) {
+        Default("Default icon"),
+        DiscordAvatar("Discord profile picture"),
+        YouTubeAvatar("YouTube channel image"),
+        Custom("Custom image")
     }
 }

@@ -280,6 +280,7 @@ fun LoginScreen(
                     AccountPreferences.accountName = accountInfo.name
                     AccountPreferences.accountEmail = accountInfo.email.orEmpty()
                     AccountPreferences.accountChannelHandle = accountInfo.channelHandle.orEmpty()
+                    AccountPreferences.accountAvatarUrl = accountInfo.thumbnailUrl.orEmpty()
                 } else if (AccountPreferences.accountName.isBlank()) {
                     AccountPreferences.accountName = "YouTube Account"
                 }

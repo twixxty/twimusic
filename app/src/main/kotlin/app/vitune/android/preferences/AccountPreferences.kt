@@ -27,6 +27,7 @@ object AccountPreferences : GlobalPreferencesHolder() {
     var accountName by string("")
     var accountEmail by string("")
     var accountChannelHandle by string("")
+    var accountAvatarUrl by string("")
     var useLoginForBrowse by boolean(true)
     var reportHistory by boolean(true)
     var lastSyncTimestamp by long(0L)
@@ -134,5 +135,6 @@ object AccountPreferences : GlobalPreferencesHolder() {
         accountName = ""
         accountEmail = ""
         accountChannelHandle = ""
+        accountAvatarUrl = ""
     }
 }

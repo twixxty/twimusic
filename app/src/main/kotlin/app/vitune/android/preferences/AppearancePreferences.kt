@@ -94,7 +94,24 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var drawerMode by boolean(false)
     var drawerCloseAfterChange by boolean(true)
     var navButtonsAtBottom by boolean(false)
+    var navAlignment by enum(NavAlignment.Left)
+    var headerTitleScale by float(1f)
+    var quickPicksTitleMode by enum(QuickPicksTitleMode.Default)
+    var quickPicksCustomTitle by string("Good {time_of_day}")
     var backToQuickPicks by boolean(true)
     var expressiveColorPalette by boolean(true)
     var expressiveCardBackgrounds by boolean(true)
+
+    enum class NavAlignment(val displayName: String) {
+        Left("Left"),
+        Center("Center"),
+        Right("Right")
+    }
+
+    enum class QuickPicksTitleMode(val displayName: String) {
+        Default("Default"),
+        DiscordName("Discord name"),
+        YouTubeName("YouTube account name"),
+        Custom("Custom")
+    }
 }
