@@ -537,12 +537,17 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                                 }
                                 .pointerInput(playerBottomSheetState) {
                                     awaitPointerEventScope {
+                                        val miniHeightPx = 96.dp.toPx()
                                         while (true) {
                                             val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                             if (playerBottomSheetState.collapsed &&
                                                 app.vitune.android.ui.components.themed.DrawerOverlayState.isOpen()
                                             ) {
-                                                event.changes.forEach { it.consume() }
+                                                event.changes.forEach { change ->
+                                                    if (change.position.y >= size.height - miniHeightPx) {
+                                                        change.consume()
+                                                    }
+                                                }
                                             }
                                         }
                                     }

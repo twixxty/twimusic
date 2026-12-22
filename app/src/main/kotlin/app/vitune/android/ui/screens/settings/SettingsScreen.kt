@@ -168,10 +168,12 @@ fun SettingsScreen() {
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
+                                val p = app.vitune.android.ui.components.themed.DrawerOverlayState.currentProgress()
                                 translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.currentTranslationX()
                                 val s = app.vitune.android.ui.components.themed.DrawerOverlayState.currentScale()
                                 scaleX = s
                                 scaleY = s
+                                alpha = (1f - p * 2.5f).coerceIn(0f, 1f)
                             }
                     ) {
                         FloatingActionsContainerWithScrollToTop(
