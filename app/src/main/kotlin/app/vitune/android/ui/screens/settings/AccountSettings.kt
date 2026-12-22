@@ -293,6 +293,30 @@ fun AccountSettings(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    FilledTonalButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("YouTube Token", AccountPreferences.exportTokenBundle()))
+                            Toast.makeText(context, "Token copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        shape = expressiveShape,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colorPalette.background2,
+                            contentColor = colorPalette.text
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        BasicText(
+                            text = "Copy Token",
+                            style = typography.xxs.medium.color(colorPalette.text),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     OutlinedButton(
                         onClick = onLogout,
                         shape = expressiveShape,
@@ -336,6 +360,19 @@ fun AccountSettings(
                             modifier = Modifier.weight(1f)
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    SecondaryTextButton(
+                        text = "Copy Token",
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("YouTube Token", AccountPreferences.exportTokenBundle()))
+                            Toast.makeText(context, "Token copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        alternative = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     Spacer(modifier = Modifier.height(8.dp))
 

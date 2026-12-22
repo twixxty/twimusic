@@ -82,6 +82,32 @@ object AccountPreferences : GlobalPreferencesHolder() {
     }
 
     /**
+     * Exports stored YouTube Music credentials in the exact multi-line bundle format
+     * accepted by [applyTokenInput] so users can copy and paste tokens across devices.
+     */
+    fun exportTokenBundle(): String = buildString {
+        append("***INNERTUBE COOKIE*** =").append(sanitizeHeaderValue(innerTubeCookie))
+        if (visitorData.isNotBlank()) {
+            append('\n').append("***VISITOR DATA*** =").append(sanitizeHeaderValue(visitorData))
+        }
+        if (dataSyncId.isNotBlank()) {
+            append('\n').append("***DATASYNC ID*** =").append(sanitizeHeaderValue(dataSyncId))
+        }
+        if (innerTubeAuthUser.isNotBlank()) {
+            append('\n').append("***AUTH USER*** =").append(sanitizeHeaderValue(innerTubeAuthUser))
+        }
+        if (accountName.isNotBlank()) {
+            append('\n').append("***ACCOUNT NAME*** =").append(sanitizeHeaderValue(accountName))
+        }
+        if (accountEmail.isNotBlank()) {
+            append('\n').append("***ACCOUNT EMAIL*** =").append(sanitizeHeaderValue(accountEmail))
+        }
+        if (accountChannelHandle.isNotBlank()) {
+            append('\n').append("***ACCOUNT CHANNEL HANDLE*** =").append(sanitizeHeaderValue(accountChannelHandle))
+        }
+    }
+
+    /**
      * Repairs previously saved multi-line or newline-contaminated credentials in-place
      * so OkHttp never throws IllegalArgumentException on HTTP headers.
      */
