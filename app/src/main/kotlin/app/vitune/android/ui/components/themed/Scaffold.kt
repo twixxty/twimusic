@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -140,6 +141,7 @@ fun Scaffold(
     modifier: Modifier = Modifier,
     tabsEditingTitle: String = stringResource(R.string.tabs),
     focusRailOnBack: Boolean = false,
+    overlayContent: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable AnimatedVisibilityScope.(Int) -> Unit
 ) {
     val (colorPalette) = LocalAppearance.current
@@ -169,40 +171,44 @@ fun Scaffold(
                 content = tabColumnContent
             )
 
-            AnimatedContent(
-                modifier = Modifier
-                    .weight(1f)
-                    // Up from the top of any page goes straight to the TV mini player instead of
-                    // needing a second press.
-                    .focusProperties {
-                        exit = { direction ->
-                            if (
-                                isTelevision &&
-                                tvMini != null &&
-                                TvMiniPlayerState.attached &&
-                                direction == FocusDirection.Up
-                            ) tvMini else FocusRequester.Default
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                AnimatedContent(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // Up from the top of any page goes straight to the TV mini player instead of
+                        // needing a second press.
+                        .focusProperties {
+                            exit = { direction ->
+                                if (
+                                    isTelevision &&
+                                    tvMini != null &&
+                                    TvMiniPlayerState.attached &&
+                                    direction == FocusDirection.Up
+                                ) tvMini else FocusRequester.Default
+                            }
                         }
-                    }
-                    .focusGroup(),
-                targetState = tabIndex,
-                transitionSpec = {
-                    val slideDirection = if (targetState > initialState) Up else Down
-                    val animationSpec = spring(
-                        dampingRatio = 0.9f,
-                        stiffness = Spring.StiffnessLow,
-                        visibilityThreshold = IntOffset.VisibilityThreshold
-                    )
+                        .focusGroup(),
+                    targetState = tabIndex,
+                    transitionSpec = {
+                        val slideDirection = if (targetState > initialState) Up else Down
+                        val animationSpec = spring(
+                            dampingRatio = 0.9f,
+                            stiffness = Spring.StiffnessLow,
+                            visibilityThreshold = IntOffset.VisibilityThreshold
+                        )
 
-                    ContentTransform(
-                        targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
-                        initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
-                        sizeTransform = null
-                    )
-                },
-                content = content,
-                label = ""
-            )
+                        ContentTransform(
+                            targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
+                            initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
+                            sizeTransform = null
+                        )
+                    },
+                    content = content,
+                    label = ""
+                )
+
+                overlayContent?.invoke(this)
+            }
 
             if (railOnRight) NavigationRail(
                 topIconButtonId = topIconButtonId,
@@ -369,7 +375,9 @@ fun Scaffold(
                     NavigationRail(
                         topIconButtonId = topIconButtonId,
                         onTopIconButtonClick = {
-                            closeDrawer()
+                            if (topIconButtonId != R.drawable.settings) {
+                                closeDrawer()
+                            }
                             onTopIconButtonClick()
                         },
                         tabIndex = tabIndex,
@@ -425,6 +433,8 @@ fun Scaffold(
                     content = content,
                     label = ""
                 )
+
+                overlayContent?.invoke(this)
 
                 // Subtle dim overlay + tap-to-close while the drawer is open.
                 if (rawProgress > 0.01f) {

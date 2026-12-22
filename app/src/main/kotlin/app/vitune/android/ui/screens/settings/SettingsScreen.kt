@@ -114,75 +114,58 @@ fun SettingsScreen() {
                     }
                 )
             } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Scaffold(
-                        key = "settings",
-                        topIconButtonId = R.drawable.chevron_back,
-                        onTopIconButtonClick = pop,
-                        tabIndex = tabIndex,
-                        onTabChange = onTabChanged,
-                        tabColumnContent = {
-                            tab(0, R.string.appearance, R.drawable.color_palette, canHide = false)
-                            tab(1, R.string.player, R.drawable.play, canHide = false)
-                            tab(2, R.string.playback, R.drawable.equalizer, canHide = false)
-                            tab(3, R.string.lyrics, R.drawable.lyrics, canHide = false)
-                            tab(4, R.string.library_and_search, R.drawable.library, canHide = false)
-                            tab(5, R.string.storage_and_backup, R.drawable.server, canHide = false)
-                            tab(6, R.string.privacy, R.drawable.ms_incognito, canHide = false)
-                            tab(7, R.string.accounts_and_sync, R.drawable.sync, canHide = false)
-                            tab(8, R.string.listen_together, R.drawable.group, canHide = false)
-                            tab(9, R.string.discord_rich_presence, R.drawable.discord, canHide = false)
-                            tab(10, R.string.system, R.drawable.settings, canHide = false)
-                            tab(11, R.string.about, R.drawable.information, canHide = false)
-                        }
-                    ) { currentTabIndex ->
-                        saveableStateHolder.SaveableStateProvider(currentTabIndex) {
-                            CompositionLocalProvider(
-                                LocalSettingsScrollState provides scrollStates[currentTabIndex.coerceIn(0, 11)]
-                            ) {
-                            when (currentTabIndex) {
-                                0 -> AppearanceSettings()
-                                1 -> PlayerSettings()
-                                2 -> PlaybackSettings()
-                                3 -> LyricsSettings()
-                                4 -> LibrarySearchSettings()
-                                5 -> StorageBackupSettings()
-                                6 -> PrivacySettings()
-                                7 -> SyncSettings()
-                                8 -> app.vitune.android.ui.screens.listentogether.ListenTogetherScreen(
-                                    onBack = pop,
-                                    showBackButton = false
-                                )
-                                9 -> RichPresenceSettings()
-                                10 -> SystemSettings()
-                                11 -> About()
-                            }
-                            }
-                        }
+                Scaffold(
+                    key = "settings",
+                    topIconButtonId = R.drawable.chevron_back,
+                    onTopIconButtonClick = pop,
+                    tabIndex = tabIndex,
+                    onTabChange = onTabChanged,
+                    tabColumnContent = {
+                        tab(0, R.string.appearance, R.drawable.color_palette, canHide = false)
+                        tab(1, R.string.player, R.drawable.play, canHide = false)
+                        tab(2, R.string.playback, R.drawable.equalizer, canHide = false)
+                        tab(3, R.string.lyrics, R.drawable.lyrics, canHide = false)
+                        tab(4, R.string.library_and_search, R.drawable.library, canHide = false)
+                        tab(5, R.string.storage_and_backup, R.drawable.server, canHide = false)
+                        tab(6, R.string.privacy, R.drawable.ms_incognito, canHide = false)
+                        tab(7, R.string.accounts_and_sync, R.drawable.sync, canHide = false)
+                        tab(8, R.string.listen_together, R.drawable.group, canHide = false)
+                        tab(9, R.string.discord_rich_presence, R.drawable.discord, canHide = false)
+                        tab(10, R.string.system, R.drawable.settings, canHide = false)
+                        tab(11, R.string.about, R.drawable.information, canHide = false)
+                    },
+                    overlayContent = {
+                        // Same floating buttons as the home page: the search button shrinks while scrolling
+                        // down and a "back to top" button appears. Hosted inside Scaffold's content card so
+                        // it always moves, scales, clips, and dims with the page rather than over the drawer.
+                        FloatingActionsContainerWithScrollToTop(
+                            scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
+                            icon = R.drawable.search,
+                            onClick = { isSearchPageOpen = true }
+                        )
                     }
-
-                    // Same floating buttons as the home page: the search button shrinks while scrolling
-                    // down and a "back to top" button appears. They stay put at the very bottom; the
-                    // page has bottom padding (FabBottomClearance) so the last item stays reachable.
-                    val settingsDrawerProgress = app.vitune.android.ui.components.themed.DrawerOverlayState.currentProgress()
-                    if (settingsDrawerProgress < 0.99f) {
-                        androidx.compose.foundation.layout.Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val p = app.vitune.android.ui.components.themed.DrawerOverlayState.currentProgress()
-                                    translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.currentTranslationX()
-                                    val s = app.vitune.android.ui.components.themed.DrawerOverlayState.currentScale()
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = (1f - p * 2.5f).coerceIn(0f, 1f)
-                                }
+                ) { currentTabIndex ->
+                    saveableStateHolder.SaveableStateProvider(currentTabIndex) {
+                        CompositionLocalProvider(
+                            LocalSettingsScrollState provides scrollStates[currentTabIndex.coerceIn(0, 11)]
                         ) {
-                            FloatingActionsContainerWithScrollToTop(
-                                scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
-                                icon = R.drawable.search,
-                                onClick = { isSearchPageOpen = true }
+                        when (currentTabIndex) {
+                            0 -> AppearanceSettings()
+                            1 -> PlayerSettings()
+                            2 -> PlaybackSettings()
+                            3 -> LyricsSettings()
+                            4 -> LibrarySearchSettings()
+                            5 -> StorageBackupSettings()
+                            6 -> PrivacySettings()
+                            7 -> SyncSettings()
+                            8 -> app.vitune.android.ui.screens.listentogether.ListenTogetherScreen(
+                                onBack = pop,
+                                showBackButton = false
                             )
+                            9 -> RichPresenceSettings()
+                            10 -> SystemSettings()
+                            11 -> About()
+                        }
                         }
                     }
                 }
