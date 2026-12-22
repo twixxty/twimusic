@@ -335,31 +335,41 @@ enum class MaterialYouColorStyle(val displayName: String) {
 private fun applyColorStyle(hsl: Hsl, style: MaterialYouColorStyle): Hsl = when (style) {
     MaterialYouColorStyle.TonalSpot -> hsl
     MaterialYouColorStyle.Neutral -> Hsl(
-        hue = hsl.hue,
-        saturation = (hsl.saturation * 0.25f).coerceIn(0f, 0.22f),
-        lightness = hsl.lightness
+        floatArrayOf(
+            hsl.hue,
+            (hsl.saturation * 0.25f).coerceIn(0f, 0.22f),
+            hsl.lightness
+        )
     )
     MaterialYouColorStyle.Vibrant -> Hsl(
-        hue = hsl.hue,
-        saturation = (hsl.saturation * 1.35f).coerceIn(0.45f, 0.95f),
-        lightness = hsl.lightness.coerceIn(0.45f, 0.65f)
+        floatArrayOf(
+            hsl.hue,
+            (hsl.saturation * 1.35f).coerceIn(0.45f, 0.95f),
+            hsl.lightness.coerceIn(0.45f, 0.65f)
+        )
     )
     MaterialYouColorStyle.Expressive -> Hsl(
-        hue = (hsl.hue + 40f) % 360f,
-        saturation = (hsl.saturation * 1.15f).coerceIn(0.35f, 0.85f),
-        lightness = hsl.lightness
+        floatArrayOf(
+            (hsl.hue + 40f) % 360f,
+            (hsl.saturation * 1.15f).coerceIn(0.35f, 0.85f),
+            hsl.lightness
+        )
     )
     MaterialYouColorStyle.Rainbow -> Hsl(
-        hue = (hsl.hue + 90f) % 360f,
-        saturation = (hsl.saturation * 1.25f).coerceIn(0.40f, 0.90f),
-        lightness = hsl.lightness
+        floatArrayOf(
+            (hsl.hue + 90f) % 360f,
+            (hsl.saturation * 1.25f).coerceIn(0.40f, 0.90f),
+            hsl.lightness
+        )
     )
     MaterialYouColorStyle.FruitSalad -> Hsl(
-        hue = (hsl.hue + 310f) % 360f,
-        saturation = (hsl.saturation * 1.2f).coerceIn(0.40f, 0.88f),
-        lightness = hsl.lightness
+        floatArrayOf(
+            (hsl.hue + 310f) % 360f,
+            (hsl.saturation * 1.2f).coerceIn(0.40f, 0.88f),
+            hsl.lightness
+        )
     )
-    MaterialYouColorStyle.Monochrome -> Hsl(0f, 0f, hsl.lightness)
+    MaterialYouColorStyle.Monochrome -> Hsl(floatArrayOf(0f, 0f, hsl.lightness))
 }
 
 fun colorPaletteOf(

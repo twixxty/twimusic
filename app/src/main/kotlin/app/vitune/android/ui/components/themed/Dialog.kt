@@ -79,13 +79,85 @@ fun TextFieldDialog(
     modifier = modifier
 ) {
     val focusRequester = remember { FocusRequester() }
-    val [_, typography] = LocalAppearance.current
+    val [colorPalette, typography] = LocalAppearance.current
 
     var value by rememberSaveable(initialTextInput) { mutableStateOf(initialTextInput) }
 
     LaunchedEffect(Unit) {
         delay(300.milliseconds)
         focusRequester.requestFocus()
+    }
+
+    if (app.vitune.android.ui.theme.LocalIsExpressiveCards.current) {
+        androidx.compose.material3.OutlinedTextField(
+            value = value,
+            onValueChange = { value = it },
+            singleLine = singleLine,
+            maxLines = maxLines,
+            placeholder = {
+                BasicText(
+                    text = hintText,
+                    style = typography.xs.copy(color = colorPalette.textSecondary)
+                )
+            },
+            textStyle = typography.xs.semiBold.copy(color = colorPalette.text),
+            shape = RoundedCornerShape(16.dp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colorPalette.accent,
+                unfocusedBorderColor = colorPalette.textSecondary.copy(alpha = 0.4f),
+                cursorColor = colorPalette.accent,
+                focusedTextColor = colorPalette.text,
+                unfocusedTextColor = colorPalette.text
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    if (isTextInputValid(value)) {
+                        onDismiss()
+                        onAccept(value)
+                    }
+                }
+            ),
+            keyboardOptions = keyboardOptions,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp)
+                .focusRequester(focusRequester)
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            androidx.compose.material3.TextButton(onClick = onCancel) {
+                BasicText(
+                    text = cancelText,
+                    style = typography.xs.semiBold.copy(color = colorPalette.text)
+                )
+            }
+
+            androidx.compose.material3.Button(
+                onClick = {
+                    if (isTextInputValid(value)) {
+                        onDismiss()
+                        onAccept(value)
+                    }
+                },
+                enabled = isTextInputValid(value),
+                shape = RoundedCornerShape(50),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = colorPalette.accent,
+                    contentColor = colorPalette.onAccent
+                )
+            ) {
+                BasicText(
+                    text = doneText,
+                    style = typography.xs.semiBold.copy(color = colorPalette.onAccent)
+                )
+            }
+        }
+        return@DefaultDialog
     }
 
     TextField(
