@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -223,7 +225,7 @@ inline fun NavigationRail(
         else -> Dimensions.navigationRail.width
     }
 
-    val paddingValues = LocalPlayerAwareWindowInsets.current
+    val paddingValues = (if (forceHorizontalLayout) WindowInsets.systemBars else LocalPlayerAwareWindowInsets.current)
         .only(
             WindowInsetsSides.Vertical +
                 if (!forceHorizontalLayout && app.vitune.android.preferences.AppearancePreferences.navRailOnRight) {
