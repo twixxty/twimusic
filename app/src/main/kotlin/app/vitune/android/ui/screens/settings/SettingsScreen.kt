@@ -164,23 +164,26 @@ fun SettingsScreen() {
                     // Same floating buttons as the home page: the search button shrinks while scrolling
                     // down and a "back to top" button appears. They stay put at the very bottom; the
                     // page has bottom padding (FabBottomClearance) so the last item stays reachable.
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val p = app.vitune.android.ui.components.themed.DrawerOverlayState.currentProgress()
-                                translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.currentTranslationX()
-                                val s = app.vitune.android.ui.components.themed.DrawerOverlayState.currentScale()
-                                scaleX = s
-                                scaleY = s
-                                alpha = (1f - p * 2.5f).coerceIn(0f, 1f)
-                            }
-                    ) {
-                        FloatingActionsContainerWithScrollToTop(
-                            scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
-                            icon = R.drawable.search,
-                            onClick = { isSearchPageOpen = true }
-                        )
+                    val settingsDrawerProgress = app.vitune.android.ui.components.themed.DrawerOverlayState.currentProgress()
+                    if (settingsDrawerProgress < 0.99f) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = app.vitune.android.ui.components.themed.DrawerOverlayState.currentProgress()
+                                    translationX = app.vitune.android.ui.components.themed.DrawerOverlayState.currentTranslationX()
+                                    val s = app.vitune.android.ui.components.themed.DrawerOverlayState.currentScale()
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = (1f - p * 2.5f).coerceIn(0f, 1f)
+                                }
+                        ) {
+                            FloatingActionsContainerWithScrollToTop(
+                                scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
+                                icon = R.drawable.search,
+                                onClick = { isSearchPageOpen = true }
+                            )
+                        }
                     }
                 }
             }

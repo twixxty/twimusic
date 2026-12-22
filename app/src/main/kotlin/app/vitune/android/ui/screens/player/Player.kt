@@ -2315,6 +2315,10 @@ fun Player(
                                 coverRadius = heroCoverRadius,
                                 headerRadius = heroHeaderRadius
                             )
+                            val targetCoverScale = if (shouldShrinkStaticCover) 0.9f else 1f
+                            val coverMul = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
+                            scaleX *= coverMul
+                            scaleY *= coverMul
                         }
                 ) {
                     AsyncImage(
@@ -2323,12 +2327,6 @@ fun Player(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                val targetCoverScale = if (shouldShrinkStaticCover) 0.9f else 1f
-                                val s = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
-                                scaleX = s
-                                scaleY = s
-                            }
                             .clip(RoundedCornerShape(thumbnailCornerSize))
                     )
                 }
