@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +121,11 @@ fun BuiltInPlaylistSongs(
 
     val [currentMediaId, playing] = playingSong(binder)
 
-    Box(modifier = modifier) {
+    val isSyncing by app.vitune.android.utils.YouTubeSync.isSyncing.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val supportsSync = builtInPlaylist == BuiltInPlaylist.History || builtInPlaylist == BuiltInPlaylist.Favorites
+
+    val bodyContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         LazyColumn(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current
@@ -257,5 +262,20 @@ fun BuiltInPlaylistSongs(
                 }
             }
         )
+    }
+
+    if (supportsSync) {
+        app.vitune.android.ui.components.themed.PullToRefreshContainer(
+            isRefreshing = isSyncing,
+            onRefresh = {
+                if (app.vitune.android.preferences.AccountPreferences.isLoggedIn) {
+                    app.vitune.android.utils.YouTubeSync.syncAllAsync(context, showToast = true)
+                }
+            },
+            modifier = modifier,
+            content = bodyContent
+        )
+    } else {
+        Box(modifier = modifier, content = bodyContent)
     }
 }

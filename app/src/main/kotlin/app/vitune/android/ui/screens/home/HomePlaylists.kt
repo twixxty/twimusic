@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -121,8 +122,17 @@ fun HomePlaylists(
     val lazyGridState = rememberLazyGridState()
 
     val builtInPlaylists by BuiltInPlaylistScreen.shownPlaylistsAsState()
+    val isSyncing by YouTubeSync.isSyncing.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
-    Box {
+    app.vitune.android.ui.components.themed.PullToRefreshContainer(
+        isRefreshing = isSyncing,
+        onRefresh = {
+            if (AccountPreferences.isLoggedIn) {
+                YouTubeSync.syncAllAsync(context, showToast = true)
+            }
+        }
+    ) {
         LazyVerticalGrid(
             state = lazyGridState,
             columns = if (UIStatePreferences.playlistsAsGrid)

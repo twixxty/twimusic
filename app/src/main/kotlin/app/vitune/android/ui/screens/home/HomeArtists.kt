@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -71,7 +72,17 @@ fun HomeArtistList(
 
     val lazyGridState = rememberLazyGridState()
 
-    Box {
+    val isSyncing by app.vitune.android.utils.YouTubeSync.isSyncing.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    app.vitune.android.ui.components.themed.PullToRefreshContainer(
+        isRefreshing = isSyncing,
+        onRefresh = {
+            if (app.vitune.android.preferences.AccountPreferences.isLoggedIn) {
+                app.vitune.android.utils.YouTubeSync.syncAllAsync(context, showToast = true)
+            }
+        }
+    ) {
         LazyVerticalGrid(
             state = lazyGridState,
             columns = GridCells.Adaptive(Dimensions.thumbnails.song * 2 + Dimensions.items.verticalPadding * 2),
