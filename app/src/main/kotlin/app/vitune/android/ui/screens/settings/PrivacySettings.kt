@@ -14,7 +14,11 @@ import app.vitune.android.preferences.DataPreferences
 import app.vitune.android.query
 import app.vitune.android.transaction
 import app.vitune.android.ui.screens.Route
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 @Route
 @Composable
@@ -44,6 +48,110 @@ fun PrivacySettings() = with(DataPreferences) {
                 isChecked = showIncognitoQuickToggle,
                 onCheckedChange = { showIncognitoQuickToggle = it }
             )
+
+            AnimatedVisibility(visible = showIncognitoQuickToggle) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val customPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+                    contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+                ) { uri ->
+                    if (uri != null) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val bytes = runCatching {
+                                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            }.getOrNull()
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                val saved = saveIncognitoIconBytes(context, bytes, context.contentResolver.getType(uri))
+                                if (saved != null) {
+                                    incognitoCustomIconPath = saved
+                                    incognitoCustomIconSourceUrl = uri.toString()
+                                    incognitoButtonIcon = DataPreferences.IncognitoButtonIcon.Custom
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val pickFromRemote: (String, DataPreferences.IncognitoButtonIcon, String) -> Unit = { url, mode, emptyMsg ->
+                    if (url.isBlank()) {
+                        android.widget.Toast.makeText(context, emptyMsg, android.widget.Toast.LENGTH_SHORT).show()
+                    } else if (incognitoCustomIconSourceUrl == url &&
+                        incognitoCustomIconPath.isNotBlank() &&
+                        java.io.File(incognitoCustomIconPath).exists()
+                    ) {
+                        incognitoButtonIcon = mode
+                    } else {
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val bytes = runCatching {
+                                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                                conn.connectTimeout = 8000
+                                conn.readTimeout = 8000
+                                conn.inputStream.use { it.readBytes() }
+                            }.getOrNull()
+                            val saved = if (bytes != null && bytes.isNotEmpty()) {
+                                saveIncognitoIconBytes(context, bytes, if (url.contains(".gif", ignoreCase = true)) "image/gif" else null)
+                            } else null
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                if (saved != null) {
+                                    incognitoCustomIconPath = saved
+                                    incognitoCustomIconSourceUrl = url
+                                    incognitoButtonIcon = mode
+                                } else {
+                                    android.widget.Toast.makeText(context, "Could not load image", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                EnumValueSelectorSettingsEntry(
+                    title = "Button image (when off)",
+                    selectedValue = incognitoButtonIcon,
+                    onValueSelect = { mode ->
+                        when (mode) {
+                            DataPreferences.IncognitoButtonIcon.Default -> {
+                                incognitoButtonIcon = mode
+                                incognitoCustomIconPath = ""
+                                incognitoCustomIconSourceUrl = ""
+                            }
+                            DataPreferences.IncognitoButtonIcon.DiscordAvatar -> {
+                                pickFromRemote(
+                                    app.vitune.android.preferences.DiscordPreferences.avatar,
+                                    mode,
+                                    "Log in to Discord first to use your avatar"
+                                )
+                            }
+                            DataPreferences.IncognitoButtonIcon.YouTubeAvatar -> {
+                                pickFromRemote(
+                                    AccountPreferences.accountAvatarUrl,
+                                    mode,
+                                    "Log in to YouTube Music first to use your channel image"
+                                )
+                            }
+                            DataPreferences.IncognitoButtonIcon.Custom -> {
+                                customPicker.launch("image/*")
+                            }
+                        }
+                    },
+                    valueText = { it.displayName },
+                    trailingContent = if (
+                        incognitoButtonIcon != DataPreferences.IncognitoButtonIcon.Default &&
+                        incognitoCustomIconPath.isNotBlank() &&
+                        java.io.File(incognitoCustomIconPath).exists()
+                    ) {
+                        {
+                            coil3.compose.AsyncImage(
+                                model = java.io.File(incognitoCustomIconPath),
+                                contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = androidx.compose.ui.Modifier
+                                    .size(32.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                            )
+                        }
+                    } else null
+                )
+            }
 
             SwitchSettingsEntry(
                 title = stringResource(R.string.incognito_disable_rpc),
@@ -146,3 +254,39 @@ fun PrivacySettings() = with(DataPreferences) {
         }
     }
 }
+
+private fun saveIncognitoIconBytes(
+    context: android.content.Context,
+    bytes: ByteArray,
+    mimeType: String?
+): String? = runCatching {
+    val isGif = mimeType.equals("image/gif", ignoreCase = true) ||
+        (bytes.size >= 4 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte())
+    val dir = java.io.File(context.filesDir, "incognito_icon").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    if (isGif) {
+        val outFile = java.io.File(dir, "icon.gif")
+        outFile.writeBytes(bytes)
+        outFile.absolutePath
+    } else {
+        val decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val side = minOf(decoded.width, decoded.height)
+        val x = (decoded.width - side) / 2
+        val y = (decoded.height - side) / 2
+        val cropped = android.graphics.Bitmap.createBitmap(decoded, x, y, side, side)
+        val targetSize = 192
+        val scaled = if (side > targetSize) {
+            android.graphics.Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)
+        } else {
+            cropped
+        }
+        val outFile = java.io.File(dir, "icon.jpg")
+        outFile.outputStream().use { out ->
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+        }
+        if (scaled !== cropped) scaled.recycle()
+        if (cropped !== decoded) cropped.recycle()
+        decoded.recycle()
+        outFile.absolutePath
+    }
+}.getOrNull()
