@@ -275,7 +275,8 @@ fun PlayerSettings() = with(PlayerPreferences) {
                             onSlide = { radiusSlider = it },
                             onSlideComplete = { miniPlayerRevealBlurRadius = radiusSlider },
                             toDisplay = { "${it.toInt()} px" },
-                            range = 10f..80f
+                            range = 10f..80f,
+                            defaultValue = 36f
                         )
                     }
                 }
@@ -359,7 +360,8 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     toDisplay = { "${(it * 50).toInt()}%" },
                     range = 0.5f..4.0f,
                     steps = 6,
-                    showTicks = true
+                    showTicks = true,
+                    defaultValue = 2f
                 )
             }
 

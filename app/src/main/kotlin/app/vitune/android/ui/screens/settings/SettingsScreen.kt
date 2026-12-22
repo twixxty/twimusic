@@ -269,11 +269,28 @@ fun SliderSettingsEntry(
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
     showTicks: Boolean = steps != 0,
+    defaultValue: Float? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val isExpressive = LocalIsExpressiveCards.current
     val inSettingsGroup = LocalInSettingsGroup.current
     val (colorPalette, typography) = LocalAppearance.current
+
+    val effectiveTrailing: (@Composable () -> Unit)? = if (trailingContent != null) {
+        trailingContent
+    } else if (defaultValue != null && kotlin.math.abs(state - defaultValue) > 0.001f) {
+        {
+            app.vitune.android.ui.components.themed.IconButton(
+                icon = R.drawable.restart_alt,
+                color = colorPalette.text,
+                onClick = {
+                    onSlide(defaultValue)
+                    onSlideComplete()
+                },
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    } else null
 
     if (isExpressive) {
         val sliderModifier = if (inSettingsGroup) {
@@ -306,7 +323,7 @@ fun SliderSettingsEntry(
                         style = typography.xs.semiBold.secondary
                     )
                 }
-                trailingContent?.invoke()
+                effectiveTrailing?.invoke()
             }
             Spacer(Modifier.height(8.dp))
             Slider(
@@ -332,7 +349,7 @@ fun SliderSettingsEntry(
             onClick = {},
             isEnabled = isEnabled,
             usePadding = usePadding,
-            trailingContent = trailingContent
+            trailingContent = effectiveTrailing
         )
 
         Slider(

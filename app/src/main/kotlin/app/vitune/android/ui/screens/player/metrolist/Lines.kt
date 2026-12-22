@@ -321,6 +321,7 @@ internal fun InlineLyricsLine(
     alignment: TextAlign,
     hasMultipleSingers: Boolean = false,
     isSelected: Boolean = false,
+    selectionShape: RoundedCornerShape = RoundedCornerShape(12.dp),
     isSelectionMode: Boolean = false,
     textSizeMultiplier: Float = 1.0f,
     textColor: Color = Color.White,
@@ -568,8 +569,8 @@ internal fun InlineLyricsLine(
                         Modifier
                             .background(
                                 color = colorScheme.primary.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(12.dp),
-                            ).clip(RoundedCornerShape(12.dp))
+                                shape = selectionShape,
+                            ).clip(selectionShape)
                     } else {
                         Modifier
                     },

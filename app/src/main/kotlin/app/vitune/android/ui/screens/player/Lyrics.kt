@@ -925,9 +925,17 @@ fun Lyrics(
                         )
                     }
 
+                    val isExpressiveSync = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Expressive && !isLandscape
+                    val syncControlsLift by animateDpAsState(
+                        targetValue = if (isExpressiveSync && !isFullscreen) 112.dp else 0.dp,
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                        label = "syncControlsLift"
+                    )
+
                     LyricLoopBar(
                         selection = loopSelection,
                         binder = binder,
+                        modifier = Modifier.padding(bottom = syncControlsLift),
                         onShare = {
                             val shareOffset = lyrics?.startTime ?: 0L
                             val picked = baseEntries
@@ -955,12 +963,6 @@ fun Lyrics(
                         )
                     }
 
-                    val isExpressiveSync = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Expressive && !isLandscape
-                    val syncControlsLift by animateDpAsState(
-                        targetValue = if (isExpressiveSync && !isFullscreen) 112.dp else 0.dp,
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                        label = "syncControlsLift"
-                    )
                     androidx.compose.animation.AnimatedVisibility(
                         visible = lyricsHandle.isManualScrolling,
                         enter = fadeIn() + slideInVertically { it },

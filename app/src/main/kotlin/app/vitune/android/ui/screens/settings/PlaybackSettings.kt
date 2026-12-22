@@ -104,7 +104,8 @@ fun PlaybackSettings() = with(PlayerPreferences) {
                         changed = true
                     },
                     toDisplay = { stringResource(R.string.format_ms, it.toInt()) },
-                    range = 1f..2000f
+                    range = 1f..2000f,
+                    defaultValue = 2000f
                 )
             }
 
@@ -127,7 +128,8 @@ fun PlaybackSettings() = with(PlayerPreferences) {
                         toDisplay = { "${it.roundToInt()}s" },
                         range = 1f..15f,
                         steps = 13,
-                        showTicks = true
+                        showTicks = true,
+                        defaultValue = 5f
                     )
 
                     SwitchSettingsEntry(
@@ -183,7 +185,8 @@ fun PlaybackSettings() = with(PlayerPreferences) {
                     toDisplay = { stringResource(R.string.format_db, "%.1f".format(it)) },
                     range = -20f..20f,
                     steps = 79,
-                    showTicks = false
+                    showTicks = false,
+                    defaultValue = 5f
                 )
             }
 
@@ -208,7 +211,8 @@ fun PlaybackSettings() = with(PlayerPreferences) {
                         bassBoostLevel = (newStrength * 1000f).roundToInt().coerceIn(0, 1000)
                     },
                     toDisplay = { (it * 1000f).roundToInt().toString() },
-                    range = 0f..1f
+                    range = 0f..1f,
+                    defaultValue = 0.5f
                 )
             }
 

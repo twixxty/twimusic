@@ -286,6 +286,18 @@ internal fun MetroLyricsView(
                                     alignment = lineAlign,
                                     hasMultipleSingers = hasMultipleSingers,
                                     isSelected = isLineSelected(item.entry.time),
+                                    selectionShape = run {
+                                        val prevSelected = (items.getOrNull(row - 1) as? LyricsListItem.Line)
+                                            ?.let { isLineSelected(it.entry.time) } == true
+                                        val nextSelected = (items.getOrNull(row + 1) as? LyricsListItem.Line)
+                                            ?.let { isLineSelected(it.entry.time) } == true
+                                        androidx.compose.foundation.shape.RoundedCornerShape(
+                                            topStart = if (prevSelected) 0.dp else 12.dp,
+                                            topEnd = if (prevSelected) 0.dp else 12.dp,
+                                            bottomStart = if (nextSelected) 0.dp else 12.dp,
+                                            bottomEnd = if (nextSelected) 0.dp else 12.dp,
+                                        )
+                                    },
                                     isSelectionMode = false,
                                     textSizeMultiplier = multiplier,
                                     textColor = textColor,
