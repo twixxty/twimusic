@@ -34,16 +34,16 @@ fun SecondaryTextButton(
         FilledTonalButton(
             onClick = onClick,
             enabled = enabled,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(50),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = if (alternative) colorPalette.background0 else colorPalette.background2,
-                contentColor = colorPalette.text
+                containerColor = if (alternative) colorPalette.background1 else colorPalette.accent.copy(alpha = 0.18f),
+                contentColor = if (alternative) colorPalette.text else colorPalette.accent
             ),
             modifier = modifier
         ) {
             BasicText(
                 text = text,
-                style = typography.xxs.medium.center.color(colorPalette.text)
+                style = typography.xxs.medium.center.color(if (alternative) colorPalette.text else colorPalette.accent)
             )
         }
         return

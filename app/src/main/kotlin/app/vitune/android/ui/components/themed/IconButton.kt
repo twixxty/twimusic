@@ -30,6 +30,26 @@ fun HeaderIconButton(
     indication: Indication? = ripple(bounded = false)
 ) {
     val (colorPalette) = LocalAppearance.current
+    val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
+
+    if (isExpressive) {
+        androidx.compose.material3.FilledTonalIconButton(
+            onClick = onClick,
+            colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = if (enabled) colorPalette.accent.copy(alpha = 0.18f) else colorPalette.background1,
+                contentColor = if (enabled) colorPalette.accent else colorPalette.textSecondary
+            ),
+            modifier = modifier.size(34.dp)
+        ) {
+            Image(
+                painter = painterResource(getAppIcon(icon)),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(if (enabled) colorPalette.accent else colorPalette.textSecondary),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        return
+    }
 
     HeaderIconButton(
         onClick = onClick,
@@ -49,16 +69,41 @@ fun HeaderIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     indication: Indication? = ripple(bounded = false)
-) = IconButton(
-    icon = icon,
-    color = color,
-    onClick = onClick,
-    enabled = enabled,
-    indication = indication,
-    modifier = modifier
-        .padding(all = 4.dp)
-        .size(18.dp)
-)
+) {
+    val (colorPalette) = LocalAppearance.current
+    val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
+
+    if (isExpressive) {
+        androidx.compose.material3.FilledTonalIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = colorPalette.background1,
+                contentColor = color
+            ),
+            modifier = modifier.size(34.dp)
+        ) {
+            Image(
+                painter = painterResource(getAppIcon(icon)),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(color),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        return
+    }
+
+    IconButton(
+        icon = icon,
+        color = color,
+        onClick = onClick,
+        enabled = enabled,
+        indication = indication,
+        modifier = modifier
+            .padding(all = 4.dp)
+            .size(18.dp)
+    )
+}
 
 @Composable
 fun IconButton(
