@@ -872,7 +872,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         // Auto-sync library in background when logged in
         if (AccountPreferences.isLoggedIn) {
             YouTubeSync.schedulePeriodicSync(this)
-            YouTubeSync.syncPlaylistsIfNeeded(this)
+            YouTubeSync.syncAllAsync(this, showToast = false)
         }
     }
 

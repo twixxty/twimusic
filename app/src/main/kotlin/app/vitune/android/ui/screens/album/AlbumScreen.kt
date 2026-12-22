@@ -172,6 +172,10 @@ fun AlbumScreen(browseId: String) {
                                         ?.copy(bookmarkedAt = bookmarkedAt)
                                         ?.let(Database::update)
                                 }
+                                app.vitune.android.utils.YouTubeSync.pushAlbumBookmark(
+                                    albumBrowseId = browseId,
+                                    bookmarked = bookmarkedAt != null
+                                )
                             }
                         )
 

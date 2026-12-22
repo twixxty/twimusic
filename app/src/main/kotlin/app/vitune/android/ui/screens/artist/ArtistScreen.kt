@@ -168,6 +168,10 @@ fun ArtistScreen(browseId: String) {
                                             ?.copy(bookmarkedAt = bookmarkedAt)
                                             ?.let(Database::update)
                                     }
+                                    app.vitune.android.utils.YouTubeSync.pushArtistBookmark(
+                                        channelId = browseId,
+                                        bookmarked = bookmarkedAt != null
+                                    )
                                 }
                             )
 

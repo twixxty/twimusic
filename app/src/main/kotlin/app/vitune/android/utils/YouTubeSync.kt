@@ -140,6 +140,42 @@ object YouTubeSync {
     }
 
     /**
+     * Push an artist bookmark/unbookmark action to YouTube Music (subscribe / unsubscribe).
+     */
+    fun pushArtistBookmark(channelId: String, bookmarked: Boolean) {
+        if (!AccountPreferences.isLoggedIn) return
+        syncScope.launch {
+            ensureAuth()
+            val result = YouTube.subscribeChannel(channelId, bookmarked)
+            result.onFailure { e ->
+                android.util.Log.e("TwiSync", "subscribeChannel($channelId, $bookmarked) FAILED: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Push an album bookmark/unbookmark action to YouTube Music by liking/unliking its playlistId.
+     */
+    fun pushAlbumBookmark(albumBrowseId: String, bookmarked: Boolean) {
+        if (!AccountPreferences.isLoggedIn) return
+        syncScope.launch {
+            ensureAuth()
+            val playlistId = if (albumBrowseId.startsWith("OLAK5uy_")) {
+                albumBrowseId
+            } else {
+                YouTube.album(albumBrowseId).getOrNull()?.album?.playlistId
+            }
+            if (playlistId.isNullOrBlank()) {
+                android.util.Log.e("TwiSync", "pushAlbumBookmark: could not resolve playlistId for $albumBrowseId")
+                return@launch
+            }
+            YouTube.likePlaylist(playlistId, bookmarked).onFailure { e ->
+                android.util.Log.e("TwiSync", "likePlaylist($playlistId, $bookmarked) FAILED: ${e.message}")
+            }
+        }
+    }
+
+    /**
      * Non-suspending async full sync that launches on the persistent [syncScope].
      * Survives screen dismissals and navigation transitions safely.
      */
@@ -368,8 +404,23 @@ object YouTubeSync {
                     .getOrElse { emptyList() }
             } else emptyList()
 
-            val playlistItems = (likedPlaylists + userLibraryPlaylists + corpusPlaylists).distinctBy { it.id }
+            val playlistItems = (likedPlaylists + userLibraryPlaylists + corpusPlaylists)
+                .distinctBy { it.id }
+                .filterNot { it.id.removePrefix("VL").equals("LM", ignoreCase = true) }
             val existingPlaylists = Database.allPlaylists().first().toMutableList()
+            val duplicateLiked = existingPlaylists.filter {
+                it.browseId.equals("VLLM", ignoreCase = true) ||
+                    it.browseId.equals("LM", ignoreCase = true)
+            }
+            if (duplicateLiked.isNotEmpty()) {
+                inTransaction {
+                    duplicateLiked.forEach { dup ->
+                        Database.clearPlaylist(dup.id)
+                        Database.delete(dup)
+                    }
+                }
+                existingPlaylists.removeAll(duplicateLiked.toSet())
+            }
 
             playlistItems.forEachIndexed { index, playlistItem ->
                 try {
