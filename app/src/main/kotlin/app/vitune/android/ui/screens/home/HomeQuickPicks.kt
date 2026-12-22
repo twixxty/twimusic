@@ -556,7 +556,9 @@ fun QuickPicks(
         ) {
             item(key = "header", contentType = "header") {
                 Header(
-                    title = stringResource(R.string.quick_picks),
+                    title = app.vitune.android.ui.screens.settings.resolveQuickPicksTitle(
+                        stringResource(R.string.quick_picks)
+                    ),
                     modifier = Modifier.padding(endPaddingValues)
                 )
             }

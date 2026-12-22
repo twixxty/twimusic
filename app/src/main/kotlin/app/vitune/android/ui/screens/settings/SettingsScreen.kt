@@ -150,7 +150,7 @@ fun SettingsScreen() {
                             LocalSettingsScrollState provides scrollStates[currentTabIndex.coerceIn(0, 11)]
                         ) {
                         when (currentTabIndex) {
-                            0 -> AppearanceSettings()
+                            0 -> AppearanceSettings(onNavigateToTab = onTabChanged)
                             1 -> PlayerSettings()
                             2 -> PlaybackSettings()
                             3 -> LyricsSettings()

@@ -57,9 +57,28 @@ import app.vitune.core.ui.utils.isAtLeastAndroid13
 
 @Route
 @Composable
-fun AppearanceSettings() = with(AppearancePreferences) {
+fun AppearanceSettings(
+    onNavigateToTab: (Int) -> Unit = {}
+) = with(AppearancePreferences) {
     val (colorPalette) = LocalAppearance.current
     val context = LocalContext.current
+    var showQuickPicksTitleEditor by rememberSaveable { mutableStateOf(false) }
+
+    if (showQuickPicksTitleEditor) {
+        QuickPicksTitleEditorScreen(
+            defaultTitle = stringResource(R.string.quick_picks),
+            onDismiss = { showQuickPicksTitleEditor = false },
+            onOpenYouTubeSettings = {
+                showQuickPicksTitleEditor = false
+                onNavigateToTab(7)
+            },
+            onOpenDiscordSettings = {
+                showQuickPicksTitleEditor = false
+                onNavigateToTab(9)
+            }
+        )
+        return@with
+    }
     val isDark = isSystemInDarkTheme()
     var showExpressiveElementsDialog by rememberSaveable { mutableStateOf(false) }
     var showCornerCalibration by rememberSaveable { mutableStateOf(false) }
@@ -121,6 +140,49 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 isChecked = AppearancePreferences.navButtonsAtBottom,
                 onCheckedChange = { AppearancePreferences.navButtonsAtBottom = it }
             )
+            EnumValueSelectorSettingsEntry(
+                title = "Navigation alignment",
+                selectedValue = AppearancePreferences.navAlignment,
+                onValueSelect = { AppearancePreferences.navAlignment = it },
+                valueText = { it.displayName }
+            )
+            var titleScaleSlider by remember(AppearancePreferences.headerTitleScale) {
+                androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.headerTitleScale)
+            }
+            SliderSettingsEntry(
+                title = "Page title size",
+                text = "Adjust the size of the header title across all pages",
+                state = titleScaleSlider,
+                onSlide = { titleScaleSlider = it },
+                onSlideComplete = { AppearancePreferences.headerTitleScale = titleScaleSlider },
+                toDisplay = { "${(it * 100).toInt()}%" },
+                range = 0.7f..1.4f,
+                steps = 13,
+                showTicks = false,
+                defaultValue = 1f
+            )
+            EnumValueSelectorSettingsEntry(
+                title = "Quick Picks title",
+                selectedValue = AppearancePreferences.quickPicksTitleMode,
+                onValueSelect = { mode ->
+                    if (mode == AppearancePreferences.QuickPicksTitleMode.Custom) {
+                        showQuickPicksTitleEditor = true
+                    } else {
+                        AppearancePreferences.quickPicksTitleMode = mode
+                    }
+                },
+                valueText = { it.displayName }
+            )
+            AnimatedVisibility(visible = AppearancePreferences.quickPicksTitleMode == AppearancePreferences.QuickPicksTitleMode.Custom) {
+                SettingsEntry(
+                    title = "Edit custom title",
+                    text = resolveQuickPicksTemplate(
+                        AppearancePreferences.quickPicksCustomTitle,
+                        stringResource(R.string.quick_picks)
+                    ),
+                    onClick = { showQuickPicksTitleEditor = true }
+                )
+            }
             SwitchSettingsEntry(
                 title = stringResource(R.string.back_to_quick_picks),
                 text = stringResource(R.string.back_to_quick_picks_desc),
@@ -260,33 +322,14 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                                 }
                                 .padding(horizontal = 24.dp, vertical = 10.dp)
                         ) {
-                            androidx.compose.foundation.layout.Box(
-                                contentAlignment = androidx.compose.ui.Alignment.Center,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(if (selected) colorPalette.accent else androidx.compose.ui.graphics.Color.Transparent)
-                                    .padding(2.dp)
-                            ) {
-                                if (!selected) {
-                                    androidx.compose.foundation.layout.Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(colorPalette.textSecondary.copy(alpha = 0.4f))
-                                            .padding(2.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(colorPalette.background1)
-                                    )
-                                } else {
-                                    androidx.compose.foundation.layout.Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(colorPalette.onAccent)
-                                    )
-                                }
-                            }
+                            androidx.compose.material3.RadioButton(
+                                selected = selected,
+                                onClick = null,
+                                colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                                    selectedColor = colorPalette.accent,
+                                    unselectedColor = colorPalette.textSecondary
+                                )
+                            )
 
                             AppLogoPreview(
                                 logo = logo,
