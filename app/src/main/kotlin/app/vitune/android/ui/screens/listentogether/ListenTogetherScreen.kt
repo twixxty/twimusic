@@ -237,7 +237,6 @@ fun ListenTogetherScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(windowInsets.asPaddingValues())
-            .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(8.dp))
 
@@ -246,6 +245,11 @@ fun ListenTogetherScreen(
             onTitleClick = if (showBackButton) onBack else null
         )
 
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
         BasicText(
             text = stringResource(R.string.lt_header_subtitle),
             style = typography.s.secondary,
@@ -345,6 +349,7 @@ fun ListenTogetherScreen(
         }
 
         Spacer(Modifier.height(48.dp))
+        }
     }
 }
 

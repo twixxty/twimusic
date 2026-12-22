@@ -115,18 +115,93 @@ fun PrivacySettings() = with(DataPreferences) {
                                 incognitoCustomIconSourceUrl = ""
                             }
                             DataPreferences.IncognitoButtonIcon.DiscordAvatar -> {
-                                pickFromRemote(
-                                    app.vitune.android.preferences.DiscordPreferences.avatar,
-                                    mode,
-                                    "Log in to Discord first to use your avatar"
-                                )
+                                val cached = app.vitune.android.preferences.DiscordPreferences.avatar
+                                val token = app.vitune.android.preferences.DiscordPreferences.accessToken
+                                when {
+                                    cached.isNotBlank() -> pickFromRemote(
+                                        cached,
+                                        mode,
+                                        "Log in to Discord first to use your avatar"
+                                    )
+                                    token.isNotBlank() -> {
+                                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            val fetchedUrl = runCatching {
+                                                val conn = java.net.URL("https://discord.com/api/v10/users/@me").openConnection() as java.net.HttpURLConnection
+                                                conn.connectTimeout = 8000
+                                                conn.readTimeout = 8000
+                                                conn.setRequestProperty("Authorization", token)
+                                                val code = conn.responseCode
+                                                if (code !in 200..299) {
+                                                    val bearerConn = java.net.URL("https://discord.com/api/v10/users/@me").openConnection() as java.net.HttpURLConnection
+                                                    bearerConn.connectTimeout = 8000
+                                                    bearerConn.readTimeout = 8000
+                                                    bearerConn.setRequestProperty("Authorization", "Bearer $token")
+                                                    bearerConn.inputStream.bufferedReader().use { it.readText() }
+                                                } else {
+                                                    conn.inputStream.bufferedReader().use { it.readText() }
+                                                }
+                                            }.mapCatching { body ->
+                                                val obj = org.json.JSONObject(body)
+                                                val id = obj.optString("id")
+                                                val username = obj.optString("username")
+                                                val globalName = obj.optString("global_name").ifBlank { username }
+                                                val hash = obj.optString("avatar")
+                                                if (username.isNotBlank()) app.vitune.android.preferences.DiscordPreferences.username = username
+                                                if (globalName.isNotBlank()) app.vitune.android.preferences.DiscordPreferences.name = globalName
+                                                if (id.isNotBlank() && hash.isNotBlank() && hash != "null") {
+                                                    val ext = if (hash.startsWith("a_")) "gif" else "png"
+                                                    "https://cdn.discordapp.com/avatars/$id/$hash.$ext"
+                                                } else ""
+                                            }.getOrDefault("")
+                                            if (fetchedUrl.isNotBlank()) {
+                                                app.vitune.android.preferences.DiscordPreferences.avatar = fetchedUrl
+                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                    pickFromRemote(fetchedUrl, mode, "Could not load Discord avatar")
+                                                }
+                                            } else {
+                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                    android.widget.Toast.makeText(context, "Could not fetch Discord avatar", android.widget.Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    else -> android.widget.Toast.makeText(context, "Log in to Discord first to use your avatar", android.widget.Toast.LENGTH_SHORT).show()
+                                }
                             }
                             DataPreferences.IncognitoButtonIcon.YouTubeAvatar -> {
-                                pickFromRemote(
-                                    AccountPreferences.accountAvatarUrl,
-                                    mode,
-                                    "Log in to YouTube Music first to use your channel image"
-                                )
+                                val cached = AccountPreferences.accountAvatarUrl
+                                when {
+                                    cached.isNotBlank() -> pickFromRemote(
+                                        cached,
+                                        mode,
+                                        "Log in to YouTube Music first to use your channel image"
+                                    )
+                                    AccountPreferences.isLoggedIn -> {
+                                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            app.vitune.android.utils.YouTubeSync.ensureAuth()
+                                            val info = runCatching {
+                                                com.metrolist.innertube.YouTube.accountInfo().getOrNull()
+                                            }.getOrNull()
+                                            val fetchedUrl = info?.thumbnailUrl.orEmpty()
+                                            if (info != null) {
+                                                if (info.name.isNotBlank()) AccountPreferences.accountName = info.name
+                                                info.email?.takeIf { it.isNotBlank() }?.let { AccountPreferences.accountEmail = it }
+                                                info.channelHandle?.takeIf { it.isNotBlank() }?.let { AccountPreferences.accountChannelHandle = it }
+                                            }
+                                            if (fetchedUrl.isNotBlank()) {
+                                                AccountPreferences.accountAvatarUrl = fetchedUrl
+                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                    pickFromRemote(fetchedUrl, mode, "Could not load YouTube channel image")
+                                                }
+                                            } else {
+                                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                    android.widget.Toast.makeText(context, "Could not fetch YouTube channel image", android.widget.Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    else -> android.widget.Toast.makeText(context, "Log in to YouTube Music first to use your channel image", android.widget.Toast.LENGTH_SHORT).show()
+                                }
                             }
                             DataPreferences.IncognitoButtonIcon.Custom -> {
                                 customPicker.launch("image/*")

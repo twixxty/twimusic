@@ -419,11 +419,12 @@ object YouTubeSync {
 
                 if (libraryAlbums.isNotEmpty()) {
                     val syncTime = System.currentTimeMillis()
+                    val existingMap = libraryAlbums.associate { item ->
+                        item.browseId to runCatching { Database.album(item.browseId).first() }.getOrNull()
+                    }
                     inTransaction {
                         libraryAlbums.forEach { albumItem ->
-                            val existing = runCatching {
-                                kotlinx.coroutines.runBlocking { Database.album(albumItem.browseId).first() }
-                            }.getOrNull()
+                            val existing = existingMap[albumItem.browseId]
                             val album = Album(
                                 id = albumItem.browseId,
                                 title = albumItem.title.ifBlank { existing?.title },
@@ -455,22 +456,21 @@ object YouTubeSync {
                 }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_corpus_artists") }
                     .getOrElse { emptyList() }
 
-                val trackedArtists = if (corpusArtists.isEmpty()) {
-                    runCatching {
-                        YouTube.library("FEmusic_library_corpus_tracked_artists").completed().getOrThrow().items
-                            .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
-                    }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_corpus_tracked_artists") }
-                        .getOrElse { emptyList() }
-                } else emptyList()
+                val trackedArtists = runCatching {
+                    YouTube.library("FEmusic_library_corpus_tracked_artists").completed().getOrThrow().items
+                        .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
+                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_corpus_tracked_artists") }
+                    .getOrElse { emptyList() }
 
                 val libraryArtists = (corpusArtists + trackedArtists).distinctBy { it.id }
                 if (libraryArtists.isNotEmpty()) {
                     val syncTime = System.currentTimeMillis()
+                    val existingMap = libraryArtists.associate { item ->
+                        item.id to runCatching { Database.artist(item.id).first() }.getOrNull()
+                    }
                     inTransaction {
                         libraryArtists.forEach { artistItem ->
-                            val existing = runCatching {
-                                kotlinx.coroutines.runBlocking { Database.artist(artistItem.id).first() }
-                            }.getOrNull()
+                            val existing = existingMap[artistItem.id]
                             val artist = Artist(
                                 id = artistItem.id,
                                 name = artistItem.title.ifBlank { existing?.name },

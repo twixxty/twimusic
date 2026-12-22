@@ -217,22 +217,27 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsMiniPlayer = it }
             )
 
-            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    SwitchSettingsEntry(
-                        title = stringResource(R.string.lyrics_player_line_blur),
-                        text = stringResource(R.string.lyrics_player_line_blur_description),
-                        isChecked = lyricsPlayerLineBlur,
-                        onCheckedChange = { lyricsPlayerLineBlur = it }
-                    )
+            SwitchSettingsEntry(
+                title = stringResource(R.string.lyrics_player_line_blur),
+                text = stringResource(R.string.lyrics_player_line_blur_description),
+                isChecked = lyricsPlayerLineBlur,
+                onCheckedChange = { lyricsPlayerLineBlur = it }
+            )
 
-                    SwitchSettingsEntry(
-                        title = stringResource(R.string.lyrics_bounce),
-                        text = stringResource(R.string.lyrics_bounce_description),
-                        isChecked = lyricsBounce,
-                        onCheckedChange = { lyricsBounce = it }
-                    )
-                }
+            SwitchSettingsEntry(
+                title = "Zoom out animation",
+                text = "Subtly zoom out the active lyric line while it plays",
+                isChecked = lyricsPlayerLineZoomOut,
+                onCheckedChange = { lyricsPlayerLineZoomOut = it }
+            )
+
+            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_bounce),
+                    text = stringResource(R.string.lyrics_bounce_description),
+                    isChecked = lyricsBounce,
+                    onCheckedChange = { lyricsBounce = it }
+                )
             }
 
             SwitchSettingsEntry(

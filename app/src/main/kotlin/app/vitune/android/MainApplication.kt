@@ -294,7 +294,13 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             mode = colorMode,
             darkness = darkness,
             fontFamily = fontFamily,
-            materialAccentColor = Color(monet.getAccentColor(this@MainActivity)),
+            materialAccentColor = Color(
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    getColor(android.R.color.system_accent1_500)
+                } else {
+                    monet.getAccentColor(this@MainActivity)
+                }
+            ),
             sampleBitmap = sampleBitmap,
             applyFontPadding = applyFontPadding,
             thumbnailRoundness = thumbnailRoundness.dp,

@@ -53,6 +53,10 @@
 -dontwarn org.slf4j.impl.StaticLoggerBinder
 
 -keep class ch.qos.logback.classic.android.** { *; }
+-keep class ch.qos.logback.classic.encoder.** { *; }
+-keep class ch.qos.logback.classic.PatternLayout { *; }
+-keep class ch.qos.logback.core.pattern.** { *; }
+-dontwarn ch.qos.logback.**
 
 -keep class org.brotli.dec.DictionaryData
 -keepnames class org.brotli.dec.Dictionary

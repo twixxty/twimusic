@@ -806,7 +806,9 @@ private fun LyricsLane(
     var widthPx by remember { mutableIntStateOf(0) }
 
     val offsetX = remember { Animatable(0f) }
-    val activeScale = remember { Animatable(1.04f) }
+    val zoomOutEnabled = PlayerPreferences.lyricsPlayerLineZoomOut
+    val activeScale = remember { Animatable(if (zoomOutEnabled) 1.04f else 1f) }
+    val lineEnterFade = remember { Animatable(1f) }
     val reveal = remember { Animatable(1f) }
     val ghostProgress = remember { Animatable(1f) }
     val ghostFade = remember { Animatable(1f) }
@@ -820,6 +822,8 @@ private fun LyricsLane(
     var glowOldWord by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var glowOldTick by remember(mediaId, lines) { mutableIntStateOf(0) }
     val dots = remember { Animatable(0f) }
+    var exitingGap by remember(mediaId, lines) { mutableStateOf<LongArray?>(null) }
+    val dotsExit = remember { Animatable(1f) }
     val layerPaint = remember { Paint() }
     var animId by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var positionedKey by remember(mediaId, lines) { mutableIntStateOf(-1) }
@@ -924,8 +928,12 @@ private fun LyricsLane(
     val currentLayout = remember(shown?.key, style) { shown?.let(measureChunk) }
     val ghostLayout = ghost?.layout
 
-    LaunchedEffect(shown?.key, isPlaying) {
+    LaunchedEffect(shown?.key, isPlaying, zoomOutEnabled) {
         val chunk = shown ?: return@LaunchedEffect
+        if (!zoomOutEnabled) {
+            activeScale.snapTo(1f)
+            return@LaunchedEffect
+        }
         val startMs = chunk.wordTimeMs[0]
         val endMs = chunk.endMs
         val totalMs = (endMs - startMs).coerceAtLeast(300L)
@@ -937,6 +945,16 @@ private fun LyricsLane(
         if (isPlaying) {
             val remainingMs = ((1f - progress) * totalMs).toInt().coerceAtLeast(1)
             activeScale.animateTo(0.98f, tween(remainingMs, easing = LinearEasing))
+        }
+    }
+
+    LaunchedEffect(shown?.key) {
+        if (shown == null) return@LaunchedEffect
+        if (instantLines) {
+            lineEnterFade.snapTo(1f)
+        } else {
+            lineEnterFade.snapTo(0f)
+            lineEnterFade.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
     }
 
@@ -1119,9 +1137,17 @@ private fun LyricsLane(
     LaunchedEffect(gap, isPlaying) {
         val g = gap
         if (g == null) {
-            dots.snapTo(0f)
+            if (exitingGap != null) {
+                dotsExit.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
+                exitingGap = null
+                dots.snapTo(0f)
+            } else {
+                dots.snapTo(0f)
+            }
             return@LaunchedEffect
         }
+        exitingGap = g
+        dotsExit.snapTo(1f)
         if (ghost != null) {
             ghostFade.animateTo(0f, tween(350, easing = LinearEasing))
             ghost = null
@@ -1231,6 +1257,7 @@ private fun LyricsLane(
                     val s = activeScale.value
                     scaleX = s
                     scaleY = s
+                    alpha = lineEnterFade.value
                 }
         ) {
             val chunk = shown ?: return@Canvas
@@ -1359,8 +1386,9 @@ private fun LyricsLane(
         }
 
         // Interlude loader: matches the full lyrics KaraokeBreathingDots breathing style and animation.
-        if (gap != null) Canvas(modifier = Modifier.matchParentSize()) {
-            val g = gap ?: return@Canvas
+        val renderGap = gap ?: exitingGap
+        if (renderGap != null) Canvas(modifier = Modifier.matchParentSize()) {
+            val g = renderGap
             val startMs = g[0].toInt()
             val endMs = g[1].toInt()
             val defaults = com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults(
@@ -1373,10 +1401,14 @@ private fun LyricsLane(
                 endMs = endMs,
                 defaults = defaults
             )
+            val isExiting = gap == null
             val time = (dots.value * timeline.duration).coerceIn(0f, timeline.duration)
-            val scale = timeline.scale(time)
-            val alpha = timeline.alpha(time)
-            if (scale > 0f && alpha > 0f) {
+            val exitFactor = dotsExit.value
+            val rawScale = if (isExiting) 0.9f else timeline.scale(time)
+            val rawAlpha = if (isExiting) 1f else timeline.alpha(time)
+            val scale = rawScale * exitFactor
+            val alpha = rawAlpha * exitFactor
+            if (scale > 0.01f && alpha > 0.01f) {
                 val diameterPx = defaults.size.toPx()
                 val marginPx = defaults.margin.toPx()
                 val totalWidth = diameterPx * timeline.number + marginPx * (timeline.number - 1)
@@ -1396,7 +1428,7 @@ private fun LyricsLane(
                         color = dotColor,
                         radius = radius,
                         center = Offset(center + (baseX - center) * scale, size.height * 0.5f),
-                        alpha = dotColor.alpha * alpha * timeline.dotAlpha(i, time)
+                        alpha = dotColor.alpha * alpha * if (isExiting) 1f else timeline.dotAlpha(i, time)
                     )
                 }
             }

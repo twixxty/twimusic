@@ -75,6 +75,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsBounce by boolean(true)
     var lyricsPlayerLine by boolean(true)
     var lyricsPlayerLineBlur by boolean(true)
+    var lyricsPlayerLineZoomOut by boolean(true)
     var lyricsPlayerLineRomanized by boolean(false)
     var lyricsMiniPlayer by boolean(false)
     var lyricsPlayerLineSync by enum(LyricsLineSync.Word)

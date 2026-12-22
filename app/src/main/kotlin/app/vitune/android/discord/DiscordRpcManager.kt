@@ -367,7 +367,10 @@ object DiscordRpcManager {
                 val username = json["username"]?.jsonPrimitive?.content ?: ""
                 val name = json["global_name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: username
                 val avatarHash = json["avatar"]?.jsonPrimitive?.contentOrNull
-                val avatar = if (!avatarHash.isNullOrEmpty()) "https://cdn.discordapp.com/avatars/$id/$avatarHash.png" else null
+                val avatar = if (!avatarHash.isNullOrEmpty()) {
+                    val ext = if (avatarHash.startsWith("a_")) "gif" else "png"
+                    "https://cdn.discordapp.com/avatars/$id/$avatarHash.$ext"
+                } else null
                 DiscordUser(id, username, name, avatar)
             } else {
                 null
@@ -814,7 +817,14 @@ object DiscordRpcManager {
                 profileJob =
                     scope.launch {
                         val user = fetchCurrentUser(token)
-                        if (accountGeneration.isCurrent(generation) && accessToken == token) _currentUser.value = user
+                        if (accountGeneration.isCurrent(generation) && accessToken == token) {
+                            _currentUser.value = user
+                            if (user != null) {
+                                DiscordPreferences.name = user.name
+                                DiscordPreferences.username = user.username
+                                DiscordPreferences.avatar = user.avatar.orEmpty()
+                            }
+                        }
                     }
             }
 

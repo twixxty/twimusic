@@ -171,7 +171,6 @@ fun QuickPicksTitleEditorScreen(
                     .asPaddingValues()
             )
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -180,6 +179,11 @@ fun QuickPicksTitleEditorScreen(
             onTitleClick = onDismiss
         )
 
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
         Spacer(modifier = Modifier.height(12.dp))
 
         BasicText(
@@ -309,5 +313,6 @@ fun QuickPicksTitleEditorScreen(
         }
 
         Spacer(modifier = Modifier.height(32.dp))
+        }
     }
 }
