@@ -447,6 +447,14 @@ inline fun NavigationRail(
         }
     }
 
+    val railScrollState = rememberScrollState()
+    val railButtonsPinned = buttonsAtBottom && !forceHorizontalLayout
+    val railAtTop = railScrollState.value <= 4
+    val pinnedButtonsAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (railAtTop) 1f else 0f,
+        label = "railPinnedButtonsAlpha"
+    )
+
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -457,8 +465,8 @@ inline fun NavigationRail(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = if (buttonsAtBottom) 84.dp else 0.dp)
+                .verticalScroll(railScrollState)
+                .padding(bottom = if (buttonsAtBottom && forceHorizontalLayout) 84.dp else 0.dp)
         ) {
 
         if (!buttonsAtBottom) {
@@ -694,13 +702,34 @@ inline fun NavigationRail(
                 }
             }
         }
+        if (railButtonsPinned) {
+            topButtonsBlock()
+        }
         }
 
         if (buttonsAtBottom) {
-            Box(
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
-                topButtonsBlock()
+            if (railButtonsPinned) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer { alpha = pinnedButtonsAlpha }
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to androidx.compose.ui.graphics.Color.Transparent,
+                                0.35f to colorPalette.background0,
+                                1f to colorPalette.background0
+                            )
+                        )
+                        .padding(top = 28.dp)
+                ) {
+                    topButtonsBlock()
+                }
+            } else {
+                Box(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    topButtonsBlock()
+                }
             }
         }
     }

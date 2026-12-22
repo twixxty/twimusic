@@ -97,14 +97,16 @@ fun AppearanceSettings() = with(AppearancePreferences) {
                 isChecked = AppearancePreferences.drawerMode,
                 onCheckedChange = { AppearancePreferences.drawerMode = it }
             )
-            AnimatedVisibility(visible = !AppearancePreferences.drawerMode) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.nav_rail_on_right),
-                    text = stringResource(R.string.nav_rail_on_right_desc),
-                    isChecked = AppearancePreferences.navRailOnRight,
-                    onCheckedChange = { AppearancePreferences.navRailOnRight = it }
-                )
-            }
+            SwitchSettingsEntry(
+                title = if (AppearancePreferences.drawerMode) "Drawer on right" else stringResource(R.string.nav_rail_on_right),
+                text = if (AppearancePreferences.drawerMode) {
+                    "Show the drawer on the right side. Caution: only psychopaths like using this option"
+                } else {
+                    "${stringResource(R.string.nav_rail_on_right_desc)}. Caution: only psychopaths like using this option"
+                },
+                isChecked = AppearancePreferences.navRailOnRight,
+                onCheckedChange = { AppearancePreferences.navRailOnRight = it }
+            )
             AnimatedVisibility(visible = AppearancePreferences.drawerMode) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.drawer_close_after_change),
