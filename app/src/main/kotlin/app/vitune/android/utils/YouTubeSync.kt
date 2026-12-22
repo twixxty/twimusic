@@ -407,14 +407,25 @@ object YouTubeSync {
                 }
             }
 
+            suspend fun fetchLibraryItems(browseId: String): List<com.metrolist.innertube.models.YTItem> {
+                val page = YouTube.library(browseId).getOrNull() ?: return emptyList()
+                val collected = page.items.toMutableList()
+                var continuation = page.continuation
+                val seen = mutableSetOf<String>()
+                var count = 0
+                while (continuation != null && count++ < 50 && seen.add(continuation)) {
+                    val next = YouTube.libraryContinuation(continuation, isUploaded = page.isUploaded).getOrNull() ?: break
+                    collected += next.items
+                    continuation = next.continuation
+                }
+                return collected
+            }
+
             // 1b. Fetch and bookmark saved albums from YouTube Music library
             try {
                 _syncStatus.value = "Syncing albums..."
-                val libraryAlbums = runCatching {
-                    YouTube.library("FEmusic_liked_albums").completed().getOrThrow().items
-                        .filterIsInstance<com.metrolist.innertube.models.AlbumItem>()
-                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_liked_albums") }
-                    .getOrElse { emptyList() }
+                val libraryAlbums = fetchLibraryItems("FEmusic_liked_albums")
+                    .filterIsInstance<com.metrolist.innertube.models.AlbumItem>()
                     .distinctBy { it.browseId }
 
                 if (libraryAlbums.isNotEmpty()) {
@@ -450,17 +461,10 @@ object YouTubeSync {
             // 1c. Fetch and bookmark subscribed/library artists from YouTube Music library
             try {
                 _syncStatus.value = "Syncing artists..."
-                val corpusArtists = runCatching {
-                    YouTube.library("FEmusic_library_corpus_artists").completed().getOrThrow().items
-                        .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
-                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_corpus_artists") }
-                    .getOrElse { emptyList() }
-
-                val trackedArtists = runCatching {
-                    YouTube.library("FEmusic_library_corpus_tracked_artists").completed().getOrThrow().items
-                        .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
-                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_corpus_tracked_artists") }
-                    .getOrElse { emptyList() }
+                val corpusArtists = fetchLibraryItems("FEmusic_library_corpus_artists")
+                    .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
+                val trackedArtists = fetchLibraryItems("FEmusic_library_corpus_tracked_artists")
+                    .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
 
                 val libraryArtists = (corpusArtists + trackedArtists).distinctBy { it.id }
                 if (libraryArtists.isNotEmpty()) {
