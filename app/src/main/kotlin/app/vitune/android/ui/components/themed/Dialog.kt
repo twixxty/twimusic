@@ -91,7 +91,7 @@ fun TextFieldDialog(
     TextField(
         value = value,
         onValueChange = { value = it },
-        textStyle = typography.xs.semiBold.center,
+        textStyle = typography.xs.semiBold,
         singleLine = singleLine,
         maxLines = maxLines,
         hintText = hintText,
@@ -105,8 +105,8 @@ fun TextFieldDialog(
         ),
         keyboardOptions = keyboardOptions,
         modifier = Modifier
-            .padding(all = 16.dp)
-            .weight(weight = 1f, fill = false)
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
             .focusRequester(focusRequester)
     )
 

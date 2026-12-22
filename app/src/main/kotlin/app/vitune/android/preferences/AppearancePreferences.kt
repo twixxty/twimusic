@@ -96,11 +96,17 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var navButtonsAtBottom by boolean(false)
     var navAlignment by enum(NavAlignment.Left)
     var headerTitleScale by float(1f)
+    var headerTitleAlignment by enum(HeaderTitleAlignment.Right)
     var quickPicksTitleMode by enum(QuickPicksTitleMode.Default)
     var quickPicksCustomTitle by string("Good {time_of_day}")
     var backToQuickPicks by boolean(true)
     var expressiveColorPalette by boolean(true)
     var expressiveCardBackgrounds by boolean(true)
+
+    enum class HeaderTitleAlignment(val displayName: String) {
+        Left("Left"),
+        Right("Right")
+    }
 
     enum class NavAlignment(val displayName: String) {
         Left("Left"),

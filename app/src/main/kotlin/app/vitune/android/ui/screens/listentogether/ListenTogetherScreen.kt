@@ -241,62 +241,16 @@ fun ListenTogetherScreen(
     ) {
         Spacer(Modifier.height(8.dp))
 
-        // Top app bar back button
-        if (showBackButton) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    icon = R.drawable.chevron_back,
-                    color = colorPalette.text
-                )
-            }
-        }
+        app.vitune.android.ui.components.themed.Header(
+            title = stringResource(R.string.listen_together),
+            onTitleClick = if (showBackButton) onBack else null
+        )
 
-        // Header matching Screenshots 2 & 3
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                BasicText(
-                    text = "Listen\nTogether",
-                    style = typography.xxl.bold.copy(
-                        color = colorPalette.text,
-                        fontSize = 32.sp,
-                        lineHeight = 36.sp
-                    )
-                )
-                Spacer(Modifier.height(8.dp))
-                BasicText(
-                    text = stringResource(R.string.lt_header_subtitle),
-                    style = typography.s.secondary
-                )
-            }
-
-            // Decorative wavy badge icon on top right
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(colorPalette.accent.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(getAppIcon(R.drawable.group)),
-                    contentDescription = null,
-                    tint = colorPalette.accent,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-        }
+        BasicText(
+            text = stringResource(R.string.lt_header_subtitle),
+            style = typography.s.secondary,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
 
         Spacer(Modifier.height(16.dp))
 

@@ -162,6 +162,12 @@ fun AppearanceSettings(
                 defaultValue = 1f
             )
             EnumValueSelectorSettingsEntry(
+                title = "Page title alignment",
+                selectedValue = AppearancePreferences.headerTitleAlignment,
+                onValueSelect = { AppearancePreferences.headerTitleAlignment = it },
+                valueText = { it.displayName }
+            )
+            EnumValueSelectorSettingsEntry(
                 title = "Quick Picks title",
                 selectedValue = AppearancePreferences.quickPicksTitleMode,
                 onValueSelect = { mode ->

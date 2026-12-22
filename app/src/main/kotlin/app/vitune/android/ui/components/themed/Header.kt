@@ -74,9 +74,13 @@ fun Header(
     val openDrawer = LocalOpenDrawer.current
     val backAction = LocalDrawerBackAction.current
     val (colorPalette) = LocalAppearance.current
+    val titleAlign = if (
+        app.vitune.android.preferences.AppearancePreferences.headerTitleAlignment ==
+        app.vitune.android.preferences.AppearancePreferences.HeaderTitleAlignment.Left
+    ) Alignment.CenterStart else Alignment.CenterEnd
 
     Box(
-        contentAlignment = Alignment.CenterEnd,
+        contentAlignment = titleAlign,
         modifier = modifier
             .padding(
                 start = if (backAction != null || openDrawer == null) 16.dp else 0.dp,
@@ -102,7 +106,7 @@ fun Header(
                 )
 
                 Box(
-                    contentAlignment = Alignment.CenterEnd,
+                    contentAlignment = titleAlign,
                     modifier = Modifier.weight(1f)
                 ) {
                     titleContent()
