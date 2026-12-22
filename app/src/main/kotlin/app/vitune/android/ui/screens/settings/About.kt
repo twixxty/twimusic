@@ -165,11 +165,27 @@ fun About() = SettingsCategoryScreen(
                     uriHandler = uriHandler
                 )
                 LicenseItem(
+                    name = "Metrolist",
+                    author = "mostafaalagamy & MetrolistGroup",
+                    license = "GPL-3.0",
+                    url = "https://github.com/MetrolistGroup/Metrolist",
+                    description = "Listen Together, Discord RPC, InnerTube streaming, library sync, lrc.red /api/v1, color styles, Color Spec 2025 & UI references",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Mochy Music",
+                    author = "realidkroo",
+                    license = "GPL-3.0",
+                    url = "https://github.com/realidkroo/Mochy-Music",
+                    description = "Player lyrics engine & transition references",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
                     name = "Vivi-Music",
                     author = "vivizzz007",
                     license = "GPL-3.0",
                     url = "https://github.com/vivizzz007/vivi-music",
-                    description = "Apple Music, Tidal & ViviMusic motion artwork canvas providers",
+                    description = "Apple Music, Tidal & ViviMusic motion artwork canvas providers and upgraded TTML parser",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -185,7 +201,7 @@ fun About() = SettingsCategoryScreen(
                     author = "6xingyv",
                     license = "Apache-2.0",
                     url = "https://github.com/6xingyv/accompanist-lyrics-ui",
-                    description = "Karaoke lyrics UI & timing models",
+                    description = "Karaoke lyrics UI, breathing dots & timing models",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -193,7 +209,7 @@ fun About() = SettingsCategoryScreen(
                     author = "lrc.red community",
                     license = "Community API",
                     url = "https://lrc.red",
-                    description = "Synced lyrics & translation provider",
+                    description = "Synced lyrics & translation provider (/api/v1)",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -250,14 +266,6 @@ fun About() = SettingsCategoryScreen(
                     license = "GPL-3.0",
                     url = "https://github.com/z-huang/InnerTune",
                     description = "Dynamic colors, equalizer & replaygain",
-                    uriHandler = uriHandler
-                )
-                LicenseItem(
-                    name = "Metrolist",
-                    author = "MetrolistGroup",
-                    license = "GPL-3.0",
-                    url = "https://github.com/MetrolistGroup/Metrolist",
-                    description = "Listen Together, Discord Rich Presence, Canvas & Color Spec 2025",
                     uriHandler = uriHandler
                 )
                 LicenseItem(

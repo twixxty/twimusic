@@ -70,14 +70,15 @@ align="center">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/ht
 i mostly glued other people's work together, so:
 
 - [**ViTune**](https://github.com/25huizengek1/ViTune): the codebase i forked
-- [**Metrolist**](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0): Listen Together protocol & UI, Discord RPC preview & integration, lyrics animation styles (Apple Music, Braccato, Expressive, Simple), and Color Spec 2025
+- [**Metrolist**](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0): Listen Together protocol & UI, Discord RPC preview & integration, InnerTube streaming, library sync, lrc.red `/api/v1` provider, lyrics animation styles (Apple Music, Braccato, Expressive, Simple), color styles & Color Spec 2025
+- [**Mochy Music**](https://github.com/realidkroo/Mochy-Music) (GPL-3.0): player lyrics engine & transition references
 - [**ViMusic**](https://github.com/vfsfitvnm/ViMusic): where all of this started (and headphones icon)
 - [**BetterLyrics**](https://github.com/better-lyrics/better-lyrics) by [Boidushya](https://github.com/boidushya) (`boidu.dev`, GPL-3.0): **Spotify Canvas** (`artwork.boidu.dev`) looping video endpoint and word-synced TTML lyrics (`lyrics-api.boidu.dev`)
 - [**Unison**](https://unison.boidu.dev) ([better-lyrics/unison](https://github.com/better-lyrics/unison), ODbL-1.0): lyrics from Unison (`https://unison.boidu.dev`)
-- [**Vivi-Music**](https://github.com/vivizzz007/vivi-music) (GPL-3.0) & [**vivimusicanvas**](https://github.com/ViviMusicGroup/vivimusicanvas): Apple Music, Tidal & ViviMusic motion artwork canvas providers
+- [**Vivi-Music**](https://github.com/vivizzz007/vivi-music) (GPL-3.0) & [**vivimusicanvas**](https://github.com/ViviMusicGroup/vivimusicanvas): Apple Music, Tidal & ViviMusic motion artwork canvas providers and upgraded TTML parser
 - [**Accord**](https://github.com/FoedusProgramme/AccordLegacy) (GPL-3.0): `BlendView` lava lamp background
-- [**accompanist-lyrics**](https://github.com/6xingyv/accompanist-lyrics-ui) by [6xingyv](https://github.com/6xingyv) (Apache-2.0): fluid karaoke lyrics UI and syllable timing models
-- [**lrc.red**](https://lrc.red): community-driven synchronized lyrics and translation provider
+- [**accompanist-lyrics**](https://github.com/6xingyv/accompanist-lyrics-ui) by [6xingyv](https://github.com/6xingyv) (Apache-2.0): fluid karaoke lyrics UI, breathing dots & syllable timing models
+- [**lrc.red**](https://lrc.red): community-driven synchronized lyrics & translation provider (`/api/v1`)
 - [**YouLyPlus**](https://github.com/ibratabian17/YouLyPlus) by [ibratabian17](https://github.com/ibratabian17) (Apache-2.0): multi-server KPoe / LyricsPlus word-synced lyrics
 - [**BiniLyrics**](https://github.com/binimum/am-lyrics) by [binimum](https://github.com/binimum): TTML & LyricsPlus API (`lyrics-api.binimum.org`)
 - [**Paxsenix**](https://github.com/Paxsenix0): synced & Apple Music lyrics API (`lyrics.paxsenix.org`)
