@@ -146,6 +146,20 @@ fun AppearanceSettings(
                 onValueSelect = { AppearancePreferences.navAlignment = it },
                 valueText = { it.displayName }
             )
+            SwitchSettingsEntry(
+                title = "Buttons follow tab alignment",
+                text = "Align the drawer menu buttons to match the navigation tabs",
+                isChecked = AppearancePreferences.navButtonsFollowAlignment,
+                onCheckedChange = { AppearancePreferences.navButtonsFollowAlignment = it }
+            )
+            AnimatedVisibility(visible = !AppearancePreferences.navButtonsFollowAlignment) {
+                EnumValueSelectorSettingsEntry(
+                    title = "Menu buttons alignment",
+                    selectedValue = AppearancePreferences.navButtonsAlignment,
+                    onValueSelect = { AppearancePreferences.navButtonsAlignment = it },
+                    valueText = { it.displayName }
+                )
+            }
             var titleScaleSlider by remember(AppearancePreferences.headerTitleScale) {
                 androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.headerTitleScale)
             }

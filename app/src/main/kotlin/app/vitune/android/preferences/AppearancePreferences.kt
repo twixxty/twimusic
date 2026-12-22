@@ -96,6 +96,8 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var drawerCloseAfterChange by boolean(true)
     var navButtonsAtBottom by boolean(false)
     var navAlignment by enum(NavAlignment.Left)
+    var navButtonsFollowAlignment by boolean(true)
+    var navButtonsAlignment by enum(NavAlignment.Left)
     var headerTitleScale by float(1f)
     var headerTitleAlignment by enum(HeaderTitleAlignment.Right)
     var quickPicksTitleMode by enum(QuickPicksTitleMode.Default)

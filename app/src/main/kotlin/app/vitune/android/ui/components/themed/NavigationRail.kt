@@ -444,11 +444,16 @@ inline fun NavigationRail(
     }
 
     val navAlignment = app.vitune.android.preferences.AppearancePreferences.navAlignment
+    val buttonsAlignment = if (app.vitune.android.preferences.AppearancePreferences.navButtonsFollowAlignment) {
+        navAlignment
+    } else {
+        app.vitune.android.preferences.AppearancePreferences.navButtonsAlignment
+    }
     val topButtonsBlock: @Composable () -> Unit = {
         if (forceHorizontalLayout) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = when (navAlignment) {
+                horizontalArrangement = when (buttonsAlignment) {
                     app.vitune.android.preferences.AppearancePreferences.NavAlignment.Left ->
                         Arrangement.spacedBy(8.dp, Alignment.Start)
                     app.vitune.android.preferences.AppearancePreferences.NavAlignment.Center ->
