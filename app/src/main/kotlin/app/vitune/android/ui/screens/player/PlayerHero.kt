@@ -363,7 +363,8 @@ class CoverHeroState {
         canvasWeight: Float,
         headerBounds: Rect?
     ): Boolean =
-        canvasWeight <= 0.0005f || (headerBounds != null && (canvasIsSeparateVideo || lyrics >= 0.5f))
+        // A Spotify canvas is a separate video, the still cover is always there to fly away.
+        canvasWeight <= 0.0005f || canvasIsSeparateVideo || (headerBounds != null && lyrics >= 0.5f)
 
     /** Alpha of a canvas video that lives *inside* the cover (square canvas). It fades to the
      * static art while the cover flies to the header. Without a header the cover itself fades.
@@ -490,11 +491,16 @@ class CoverHeroState {
             }
         }
         val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.001f
-        val coverAlpha = when {
+        val baseCoverAlpha = when {
             handedOff -> 0f
             morph -> 1f
             else -> (1f - canvasWeight) * (1f - lyrics)
         }
+        // While the player closes over a playing canvas the still cover appears quickly (it is
+        // hidden behind the video at rest) and flies into the miniplayer.
+        val coverAlpha = if (miniTarget != null && !handedOff) {
+            maxOf(baseCoverAlpha, (mini * 6f).coerceIn(0f, 1f))
+        } else baseCoverAlpha
         return Frame(
             window = window,
             radius = radius,
