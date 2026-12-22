@@ -2152,7 +2152,7 @@ fun Player(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                        } else if (!isBleedVisible || (isBleedHero && !staticUsesCanvasStyle)) {
+                        } else if (!isBleedVisible) {
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 32.dp, vertical = 8.dp)
@@ -2168,18 +2168,6 @@ fun Player(
                                                 coverRadius = heroCoverRadius,
                                                 headerRadius = heroHeaderRadius
                                             )
-                                            if (hero.isZoomMorphing(lyricsProgress.value, canvasProgress.value)) {
-                                                compositingStrategy = CompositingStrategy.Offscreen
-                                            }
-                                        }
-                                        .drawWithContent {
-                                            drawContent()
-                                            hero.zoomFadeBrush(
-                                                size = size,
-                                                lyricsProgress = lyricsProgress.value,
-                                                canvasProgress = canvasProgress.value,
-                                                forCover = true,
-                                            )?.let { drawRect(brush = it, blendMode = BlendMode.DstIn) }
                                         }
                                 ) {
                                     thumbnailContent(Modifier)

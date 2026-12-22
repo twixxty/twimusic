@@ -439,25 +439,6 @@ class CoverHeroState {
         val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
         val handedOff = lyricsHandedOff && mini <= 0.001f
 
-        val coverToCanvasOnly = canvasBounds != null && lyrics <= 0.0005f && mini <= 0.0005f &&
-            canvasProgress > 0.002f && canvasProgress < 0.998f
-        if (coverToCanvasOnly) {
-            val p = canvasProgress.coerceIn(0f, 1f)
-            val eased = p * p * (3f - 2f * p)
-            return Frame(
-                zoom = false,
-                window = coverBounds,
-                radius = coverRadius,
-                coverAlpha = (1f - eased).coerceIn(0f, 1f),
-                canvasAlpha = eased.coerceIn(0f, 1f),
-                atRest = false,
-                cover = coverBounds,
-                canvas = canvasBounds,
-                canvasWindow = canvasBounds,
-                canvasRadius = 0f
-            )
-        }
-
         return Frame(
             zoom = false,
             window = window,
@@ -630,43 +611,7 @@ class CoverHeroState {
         lyricsProgress: Float,
         canvasProgress: Float,
         forCover: Boolean
-    ): Brush? {
-        if (!morphEnabled || canvasIsSeparateVideo) return null
-        // Cover stays solid and opaque underneath while zooming into the bleed canvas container;
-        // only the canvas layer is wiped in from top to bottom.
-        if (forCover) return null
-        if (canvasProgress <= 0.002f || canvasProgress >= 0.998f) return null
-        if (lyricsProgress > 0.001f || safeMini() > 0.001f) return null
-        if (size.width <= 0f || size.height <= 0f) return null
-        val frame = frameOf(lyricsProgress, canvasProgress, 0f, 0f, true) ?: return null
-        if (!frame.zoom) return null
-        val natural = frame.canvas ?: return null
-        if (natural.width <= 0f || natural.height <= 0f) return null
-        val window = frame.window
-        if (window.height <= 0f) return null
-        val (scale, dy) = zoomScaleDy(window, natural, false)
-        if (scale <= 0f) return null
-        val cy = size.height / 2f
-        val top = cy + (window.top - (natural.center.y + dy)) / scale
-        val h = window.height / scale
-        val band = 0.18f
-        val p = canvasProgress.coerceIn(0f, 1f)
-        val front = p * (1f + band)
-        fun alphaAt(yFrac: Float): Float {
-            val t = (yFrac * size.height - top) / h
-            return ((front - t) / band).coerceIn(0f, 1f)
-        }
-        val s1 = ((top + (front - band) * h) / size.height).coerceIn(0f, 1f)
-        val s2 = ((top + front * h) / size.height).coerceIn(s1, 1f)
-        return Brush.verticalGradient(
-            colorStops = arrayOf(
-                0f to Color.Black.copy(alpha = alphaAt(0f)),
-                s1 to Color.Black.copy(alpha = alphaAt(s1)),
-                s2 to Color.Black.copy(alpha = alphaAt(s2)),
-                1f to Color.Black.copy(alpha = alphaAt(1f))
-            )
-        )
-    }
+    ): Brush? = null
 
     /** Graphics layer block for the wide canvas video. */
     fun applyCanvasLayer(

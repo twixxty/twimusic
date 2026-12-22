@@ -253,12 +253,6 @@ internal fun FullscreenThumbnailBackground(
                     .fillMaxSize()
                     .graphicsLayer {
                         translationY = contentOffsetY()
-                        if (coverToCanvasScale != 1f) {
-                            val scale = 1f + (coverToCanvasScale - 1f) * videoVisible
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = TransformOrigin(0.5f, 0f)
-                        }
                     },
             ) {
                 Crossfade(
@@ -315,12 +309,20 @@ internal fun FullscreenThumbnailBackground(
 
         if (hasVideo) {
             // Single stitched GPU video (canvas top + progressive bleed below) always fills the
-            // full viewport and crossfades cleanly via backdrop alpha when fake cover morph runs.
+            // full viewport with a light GPU zoom-in as it fades in (no heavy offscreen morph).
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { this.alpha = videoVisible },
+                        .graphicsLayer {
+                            val v = videoVisible.coerceIn(0f, 1f)
+                            val eased = v * v * (3f - 2f * v)
+                            val s = 0.94f + 0.06f * eased
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(0.5f, 0.28f)
+                            this.alpha = v
+                        },
             ) {
                 if (!isBlurredBackgroundStyle) {
                     fallbackBackground()
@@ -367,19 +369,8 @@ internal fun FullscreenThumbnailBackground(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                compositingStrategy =
-                                    if (lyricsProgress() > 0.001f) CompositingStrategy.Offscreen
-                                    else CompositingStrategy.Auto
-                            }
-                            .drawWithContent {
-                                drawContent()
-                                val progress = lyricsProgress()
-                                if (progress > 0.001f) {
-                                    drawRect(
-                                        brush = heroLandingMask(progress),
-                                        blendMode = BlendMode.DstIn,
-                                    )
-                                }
+                                val progress = lyricsProgress().coerceIn(0f, 1f)
+                                alpha = (1f - progress * 0.15f).coerceIn(0f, 1f)
                             },
                     ) {
                         // Static cover / fake-cover stand-in for canvas-to-lyrics header flight:
