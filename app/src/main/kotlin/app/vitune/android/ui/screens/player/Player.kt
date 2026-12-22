@@ -73,10 +73,6 @@ import app.vitune.android.canvas.SpotifyCanvasProvider
 import app.vitune.android.canvas.validateMotionartworkMatch
 import app.vitune.android.lyrics.LyricsUtils
 import app.vitune.android.spotify.Spotify
-import app.vitune.android.ui.screens.player.video.SongVideoToggle
-import app.vitune.android.ui.screens.player.video.TwiVideoController
-import app.vitune.android.ui.screens.player.video.TwiVideoState
-import app.vitune.android.ui.screens.player.video.TwiVideoSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -2121,15 +2117,6 @@ fun Player(
                         label = "LyricsAlpha"
                     )
 
-                    TwiVideoController(
-                        mediaId = mediaItem?.mediaId,
-                        positionMs = { binder?.player?.currentPosition ?: 0L },
-                        isPlaying = isPlayingState,
-                        playbackSpeed = binder?.player?.playbackParameters?.speed ?: 1f,
-                    )
-                    val isVideoModeActive = TwiVideoState.isShowingVideoNow && !isShowingLyrics
-                    val activeVideoSession = TwiVideoState.activeSession
-
                     // Cover slot sits in its resting area above the controls.
                     Box(
                         contentAlignment = Alignment.Center,
@@ -2137,22 +2124,7 @@ fun Player(
                             .fillMaxSize()
                             .padding(bottom = restingControlsHeight)
                     ) {
-                        if (isVideoModeActive && activeVideoSession != null) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 8.dp)
-                                    .clip(RoundedCornerShape(heroCoverRadius))
-                            ) {
-                                TwiVideoSurface(
-                                    session = activeVideoSession,
-                                    cropToFill = false,
-                                    showLoader = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        } else if (!isBleedVisible) {
+                        if (!isBleedVisible) {
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 32.dp, vertical = 8.dp)
@@ -2175,7 +2147,7 @@ fun Player(
                             }
                         }
 
-                        if (!isVideoModeActive && (isBleedVisible || isWideReady) && !isShowingLyrics) {
+                        if ((isBleedVisible || isWideReady) && !isShowingLyrics) {
                             FullscreenArtworkOverlay(
                                 binder = binder,
                                 isShowingLyrics = isShowingLyrics,
@@ -2189,17 +2161,6 @@ fun Player(
                                 onShowLyricsDialog = { isShowingLyricsDialog = true },
                                 onEnterPip = { pipHandler.enterPictureInPictureMode() },
                                 modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        if (TwiVideoState.isVideoAvailable && !isShowingLyrics) {
-                            SongVideoToggle(
-                                showVideo = TwiVideoState.showVideo,
-                                onSelectVideo = { TwiVideoState.showVideo = it },
-                                useLightInk = useWhiteFullscreenControls || isVideoModeActive,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 12.dp)
                             )
                         }
                     }
