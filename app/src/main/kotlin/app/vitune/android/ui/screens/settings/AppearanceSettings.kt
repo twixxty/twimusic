@@ -224,6 +224,14 @@ fun AppearanceSettings(
                 onValueSelect = { colorSource = it },
                 valueText = { it.nameLocalized }
             )
+            AnimatedVisibility(visible = colorSource != ColorSource.Default) {
+                EnumValueSelectorSettingsEntry(
+                    title = "Color style",
+                    selectedValue = materialYouColorStyle,
+                    onValueSelect = { materialYouColorStyle = it },
+                    valueText = { it.displayName }
+                )
+            }
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.color_mode),
                 selectedValue = colorMode,

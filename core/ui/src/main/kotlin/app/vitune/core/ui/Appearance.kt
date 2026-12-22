@@ -58,7 +58,8 @@ fun appearance(
     applyFontPadding: Boolean,
     thumbnailRoundness: Dp,
     isSystemInDarkTheme: Boolean = isSystemInDarkTheme(),
-    monochrome: Boolean = false
+    monochrome: Boolean = false,
+    colorStyle: MaterialYouColorStyle = MaterialYouColorStyle.TonalSpot
 ): Appearance {
     val isDark = remember(mode, isSystemInDarkTheme) {
         mode == ColorMode.Dark || (mode == ColorMode.System && isSystemInDarkTheme)
@@ -70,7 +71,8 @@ fun appearance(
         isDark,
         materialAccentColor,
         sampleBitmap,
-        monochrome
+        monochrome,
+        colorStyle
     ) {
         colorPaletteOf(
             source = source,
@@ -78,7 +80,8 @@ fun appearance(
             isDark = isDark,
             materialAccentColor = materialAccentColor,
             sampleBitmap = sampleBitmap,
-            monochrome = monochrome
+            monochrome = monochrome,
+            colorStyle = colorStyle
         )
     }
 

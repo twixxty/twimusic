@@ -301,7 +301,8 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             monochrome = app.vitune.android.preferences.DataPreferences.incognitoMode &&
                 app.vitune.android.preferences.DataPreferences.incognitoMonochromePalette &&
                 !app.vitune.android.preferences.DataPreferences.incognitoAutoActivated &&
-                !hasActiveMedia
+                !hasActiveMedia,
+            colorStyle = AppearancePreferences.materialYouColorStyle
         )
 
         SystemBarAppearance(palette = appearance.colorPalette)

@@ -76,6 +76,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
             ColorPaletteName.AMOLED -> Darkness.AMOLED
         }
     )
+    var materialYouColorStyle by enum(app.vitune.core.ui.MaterialYouColorStyle.TonalSpot)
     var thumbnailRoundness by enum(ThumbnailRoundness.Medium)
     var fontFamily by enum(BuiltInFontFamily.GoogleSansFlex)
     var applyFontPadding by boolean(false)

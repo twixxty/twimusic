@@ -322,27 +322,72 @@ private fun isMonochromeBitmap(bitmap: Bitmap): Boolean {
     }
 }
 
+enum class MaterialYouColorStyle(val displayName: String) {
+    TonalSpot("Tonal Spot"),
+    Neutral("Neutral"),
+    Vibrant("Vibrant"),
+    Expressive("Expressive"),
+    Rainbow("Rainbow"),
+    FruitSalad("Fruit Salad"),
+    Monochrome("Monochrome")
+}
+
+private fun applyColorStyle(hsl: Hsl, style: MaterialYouColorStyle): Hsl = when (style) {
+    MaterialYouColorStyle.TonalSpot -> hsl
+    MaterialYouColorStyle.Neutral -> Hsl(
+        hue = hsl.hue,
+        saturation = (hsl.saturation * 0.25f).coerceIn(0f, 0.22f),
+        lightness = hsl.lightness
+    )
+    MaterialYouColorStyle.Vibrant -> Hsl(
+        hue = hsl.hue,
+        saturation = (hsl.saturation * 1.35f).coerceIn(0.45f, 0.95f),
+        lightness = hsl.lightness.coerceIn(0.45f, 0.65f)
+    )
+    MaterialYouColorStyle.Expressive -> Hsl(
+        hue = (hsl.hue + 40f) % 360f,
+        saturation = (hsl.saturation * 1.15f).coerceIn(0.35f, 0.85f),
+        lightness = hsl.lightness
+    )
+    MaterialYouColorStyle.Rainbow -> Hsl(
+        hue = (hsl.hue + 90f) % 360f,
+        saturation = (hsl.saturation * 1.25f).coerceIn(0.40f, 0.90f),
+        lightness = hsl.lightness
+    )
+    MaterialYouColorStyle.FruitSalad -> Hsl(
+        hue = (hsl.hue + 310f) % 360f,
+        saturation = (hsl.saturation * 1.2f).coerceIn(0.40f, 0.88f),
+        lightness = hsl.lightness
+    )
+    MaterialYouColorStyle.Monochrome -> Hsl(0f, 0f, hsl.lightness)
+}
+
 fun colorPaletteOf(
     source: ColorSource,
     darkness: Darkness,
     isDark: Boolean,
     materialAccentColor: Color?,
     sampleBitmap: Bitmap?,
-    monochrome: Boolean = false
+    monochrome: Boolean = false,
+    colorStyle: MaterialYouColorStyle = MaterialYouColorStyle.TonalSpot
 ): ColorPalette {
-    if (monochrome || (source == ColorSource.Dynamic && sampleBitmap != null && isMonochromeBitmap(sampleBitmap))) {
+    if (monochrome ||
+        colorStyle == MaterialYouColorStyle.Monochrome ||
+        (source == ColorSource.Dynamic && sampleBitmap != null && isMonochromeBitmap(sampleBitmap))
+    ) {
         return monochromeColorPalette(isDark = isDark, darkness = darkness)
     }
 
-    val accentColor = accentColorOf(
+    val rawAccent = accentColorOf(
         source = source,
         isDark = isDark,
         materialAccentColor = materialAccentColor,
         sampleBitmap = sampleBitmap
     )
+    val accentColor = if (source == ColorSource.Default) rawAccent else applyColorStyle(rawAccent, colorStyle)
 
     return (if (isDark) darkColorPalette(accentColor, darkness) else lightColorPalette(accentColor))
-        .copy(isDefault = accentColor == defaultAccentColor)
+        .copy(isDefault = rawAccent == defaultAccentColor && colorStyle == MaterialYouColorStyle.TonalSpot)
 }
 
 inline val ColorPalette.isPureBlack get() = background0 == Color.Black
