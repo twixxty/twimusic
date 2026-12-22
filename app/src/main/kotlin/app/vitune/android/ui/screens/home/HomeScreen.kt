@@ -79,14 +79,6 @@ fun HomeScreen() {
             } else {
                 UIStatePreferences.homeScreenTabIndex
             }
-            androidx.activity.compose.BackHandler(
-                enabled = app.vitune.android.preferences.AppearancePreferences.backToQuickPicks &&
-                    child == null &&
-                    !isTelevision &&
-                    activeTabIndex != 0
-            ) {
-                UIStatePreferences.homeScreenTabIndex = 0
-            }
             val railTabIndex = if (isTelevision) {
                 if (activeTabIndex == 7) 0 else activeTabIndex + 1
             } else {

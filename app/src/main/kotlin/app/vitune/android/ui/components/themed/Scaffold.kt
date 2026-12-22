@@ -142,9 +142,18 @@ fun Scaffold(
     tabsEditingTitle: String = stringResource(R.string.tabs),
     focusRailOnBack: Boolean = false,
     overlayContent: (@Composable BoxScope.() -> Unit)? = null,
+    backToFirstTab: Boolean = true,
     content: @Composable AnimatedVisibilityScope.(Int) -> Unit
 ) {
     val (colorPalette) = LocalAppearance.current
+    // Universal back behaviour for every page with tabs: any tab but the first goes back to the
+    // first one, the first tab then does the usual back. (Content only composes for the top route.)
+    BackHandler(
+        enabled = backToFirstTab && AppearancePreferences.backToQuickPicks &&
+            !LocalIsTelevision.current && tabIndex != 0
+    ) {
+        onTabChange(0)
+    }
     var hiddenTabs by UIStatePreferences.mutableTabStateOf(key)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val drawerMode = AppearancePreferences.drawerMode && !isLandscape

@@ -106,6 +106,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
             }
 
             Scaffold(
+                backToFirstTab = !openAllOnSearch,
                 key = "searchresult",
                 topIconButtonId = R.drawable.chevron_back,
                 onTopIconButtonClick = {
