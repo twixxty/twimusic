@@ -289,7 +289,21 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
         } else {
             colorSource
         }
-        val resolvedMaterialAccent = remember(colorSource, colorMode, darkness) {
+        val currentConfig = LocalConfiguration.current
+        val isSystemMonochrome = remember(currentConfig) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                runCatching {
+                    val overlayJson = android.provider.Settings.Secure.getString(
+                        contentResolver,
+                        "theme_customization_overlay_packages"
+                    ).orEmpty()
+                    overlayJson.contains("MONOCHROMATIC", ignoreCase = true)
+                }.getOrDefault(false)
+            } else {
+                false
+            }
+        }
+        val resolvedMaterialAccent = remember(currentConfig, colorSource, colorMode, darkness) {
             val sysAccent500 = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 getColor(android.R.color.system_accent1_500)
             } else 0
@@ -302,7 +316,8 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             androidx.core.graphics.ColorUtils.colorToHSL(chosen, hsl)
             android.util.Log.e(
                 "TwiMonet",
-                "sdk=${android.os.Build.VERSION.SDK_INT} src=$colorSource style=$materialYouColorStyle " +
+                "sdk=${android.os.Build.VERSION.SDK_INT} src=$colorSource eff=$effectiveColorSource " +
+                    "style=$materialYouColorStyle sysMono=$isSystemMonochrome " +
                     "sysA500=${Integer.toHexString(sysAccent500)} sysN500=${Integer.toHexString(sysNeutral500)} " +
                     "monet=${Integer.toHexString(monetAccent)} chosenHsl=[${hsl[0]}, ${hsl[1]}, ${hsl[2]}]"
             )
@@ -317,10 +332,13 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             sampleBitmap = sampleBitmap,
             applyFontPadding = applyFontPadding,
             thumbnailRoundness = thumbnailRoundness.dp,
-            monochrome = app.vitune.android.preferences.DataPreferences.incognitoMode &&
-                app.vitune.android.preferences.DataPreferences.incognitoMonochromePalette &&
-                !app.vitune.android.preferences.DataPreferences.incognitoAutoActivated &&
-                !hasActiveMedia,
+            monochrome = (effectiveColorSource == app.vitune.core.ui.ColorSource.MaterialYou && isSystemMonochrome) ||
+                (
+                    app.vitune.android.preferences.DataPreferences.incognitoMode &&
+                        app.vitune.android.preferences.DataPreferences.incognitoMonochromePalette &&
+                        !app.vitune.android.preferences.DataPreferences.incognitoAutoActivated &&
+                        !hasActiveMedia
+                    ),
             colorStyle = AppearancePreferences.materialYouColorStyle
         )
 
