@@ -78,6 +78,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsPlayerLineRomanized by boolean(false)
     var lyricsMiniPlayer by boolean(false)
     var lyricsPlayerLineSync by enum(LyricsLineSync.Word)
+    var lyricsPlayerLineStyle by enum(LyricsLineStyle.Clean)
     var lyricsPlayerLineAlignment by enum(LyricsLineAlignment.Center)
     var floatingMiniPlayer by boolean(true)
     var miniPlayerCornerRadius by int(32)
@@ -376,6 +377,11 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     enum class LyricsLineSync(val displayName: @Composable () -> String) {
         Word(displayName = { stringResource(R.string.lyrics_line_sync_word) }),
         Line(displayName = { stringResource(R.string.lyrics_line_sync_line) })
+    }
+
+    enum class LyricsLineStyle(val displayName: @Composable () -> String) {
+        Clean(displayName = { "Clean" }),
+        Reveal(displayName = { "Reveal" })
     }
 
     enum class LyricsTextPosition {

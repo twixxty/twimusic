@@ -185,6 +185,13 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsPlayerLine = it }
             )
 
+            EnumValueSelectorSettingsEntry(
+                title = "Active line style",
+                selectedValue = lyricsPlayerLineStyle,
+                onValueSelect = { lyricsPlayerLineStyle = it },
+                valueText = { it.displayName() }
+            )
+
             AnimatedVisibility(visible = lyricsPlayerLine || lyricsMiniPlayer) {
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.lyrics_line_sync),
@@ -194,12 +201,14 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 )
             }
 
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.lyrics_line_alignment),
-                selectedValue = lyricsPlayerLineAlignment,
-                onValueSelect = { lyricsPlayerLineAlignment = it },
-                valueText = { it.displayName() }
-            )
+            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
+                EnumValueSelectorSettingsEntry(
+                    title = stringResource(R.string.lyrics_line_alignment),
+                    selectedValue = lyricsPlayerLineAlignment,
+                    onValueSelect = { lyricsPlayerLineAlignment = it },
+                    valueText = { it.displayName() }
+                )
+            }
 
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_mini_player),
@@ -208,19 +217,23 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsMiniPlayer = it }
             )
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_player_line_blur),
-                text = stringResource(R.string.lyrics_player_line_blur_description),
-                isChecked = lyricsPlayerLineBlur,
-                onCheckedChange = { lyricsPlayerLineBlur = it }
-            )
+            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SwitchSettingsEntry(
+                        title = stringResource(R.string.lyrics_player_line_blur),
+                        text = stringResource(R.string.lyrics_player_line_blur_description),
+                        isChecked = lyricsPlayerLineBlur,
+                        onCheckedChange = { lyricsPlayerLineBlur = it }
+                    )
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_bounce),
-                text = stringResource(R.string.lyrics_bounce_description),
-                isChecked = lyricsBounce,
-                onCheckedChange = { lyricsBounce = it }
-            )
+                    SwitchSettingsEntry(
+                        title = stringResource(R.string.lyrics_bounce),
+                        text = stringResource(R.string.lyrics_bounce_description),
+                        isChecked = lyricsBounce,
+                        onCheckedChange = { lyricsBounce = it }
+                    )
+                }
+            }
 
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_player_line_romanized),

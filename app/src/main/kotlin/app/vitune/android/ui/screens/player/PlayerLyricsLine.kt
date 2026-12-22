@@ -767,6 +767,7 @@ private fun LyricsLane(
     val measurer = rememberTextMeasurer()
     val textColor = colorPalette.text.copy(alpha = laneAlpha)
     val dotColor = colorPalette.text
+    val useCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
 
     val measureChunk = remember(style, measurer) {
         { chunk: LineChunk ->
@@ -828,7 +829,7 @@ private fun LyricsLane(
     // Where the line sits: by the chosen alignment while it fits, and with its newest word kept
     // in view once it is wider than the lane. `shownEdge` is the active frontier inside `layout`
     // (the right edge of the newest word in LTR, or its left edge in RTL).
-    val alignment = PlayerPreferences.lyricsPlayerLineAlignment
+    val alignment = if (useCleanStyle) PlayerPreferences.LyricsLineAlignment.Left else PlayerPreferences.lyricsPlayerLineAlignment
     fun alignedOffset(shownEdge: Float, fullWidth: Float, rtl: Boolean): Float {
         val usable = widthPx - 2 * edgePad
         if (rtl) {
@@ -1244,6 +1245,14 @@ private fun LyricsLane(
                 return@Canvas
             }
 
+            if (useCleanStyle) {
+                drawText(
+                    layout,
+                    color = textColor.copy(alpha = textColor.alpha * 0.35f),
+                    topLeft = Offset(x, top)
+                )
+            }
+
             val rtl = layout.isRtl()
             val count = revealed.coerceIn(1, chunk.wordCount)
             val newest = count - 1
@@ -1290,7 +1299,7 @@ private fun LyricsLane(
                 val edge = if (isGlowing) 4f else 0f
                 val soft = min(14.dp.toPx(), (newRight - newLeft) * 0.6f).coerceAtLeast(4f)
                 val bounds = Rect(newLeft - edge, 0f, newRight + edge, size.height)
-                val wordBounce = if (bounceEnabled && chunk.wordLong[newest]) {
+                val wordBounce = if (!useCleanStyle && bounceEnabled && chunk.wordLong[newest]) {
                     1f + 0.12f * (4f * p * (1f - p))
                 } else 1f
                 val wipeBrush = if (rtl) {
@@ -1349,26 +1358,47 @@ private fun LyricsLane(
             }
         }
 
-        // Interlude loader: three dots that fill one after another across a long pause.
+        // Interlude loader: matches the full lyrics KaraokeBreathingDots breathing style and animation.
         if (gap != null) Canvas(modifier = Modifier.matchParentSize()) {
             val g = gap ?: return@Canvas
-            val p = dots.value
-            val total = (g[1] - g[0]).coerceAtLeast(1L).toFloat()
-            // Shrink and fade over the last 400ms so the next line takes over cleanly.
-            val tail = ((1f - p) * total / 400f).coerceIn(0f, 1f)
-            val radius = 3.5.dp.toPx()
-            val spacing = 16.dp.toPx()
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            for (i in 0..2) {
-                val fill = (p * 3f - i).coerceIn(0f, 1f)
-                val alpha = (0.28f + 0.72f * fill) * tail
-                val scale = (0.85f + 0.15f * fill) * (0.6f + 0.4f * tail)
-                drawCircle(
-                    color = dotColor.copy(alpha = dotColor.alpha * alpha),
-                    radius = radius * scale,
-                    center = Offset(cx + (i - 1) * spacing, cy)
-                )
+            val startMs = g[0].toInt()
+            val endMs = g[1].toInt()
+            val defaults = com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults(
+                size = 9.dp,
+                margin = 7.dp,
+                breathingDotsColor = dotColor
+            )
+            val timeline = com.mocharealm.accompanist.lyrics.ui.internal.effects.PreparedBreathingDots(
+                startMs = startMs,
+                endMs = endMs,
+                defaults = defaults
+            )
+            val time = (dots.value * timeline.duration).coerceIn(0f, timeline.duration)
+            val scale = timeline.scale(time)
+            val alpha = timeline.alpha(time)
+            if (scale > 0f && alpha > 0f) {
+                val diameterPx = defaults.size.toPx()
+                val marginPx = defaults.margin.toPx()
+                val totalWidth = diameterPx * timeline.number + marginPx * (timeline.number - 1)
+                val origin = when {
+                    useCleanStyle -> 0f
+                    else -> when (PlayerPreferences.lyricsPlayerLineAlignment) {
+                        PlayerPreferences.LyricsLineAlignment.Left -> 0f
+                        PlayerPreferences.LyricsLineAlignment.Center -> (size.width - totalWidth) / 2f
+                        PlayerPreferences.LyricsLineAlignment.Right -> size.width - totalWidth
+                    }
+                }
+                val center = origin + totalWidth * 0.5f
+                val radius = diameterPx * 0.5f * scale
+                for (i in 0 until timeline.number) {
+                    val baseX = origin + diameterPx * 0.5f + (diameterPx + marginPx) * i
+                    drawCircle(
+                        color = dotColor,
+                        radius = radius,
+                        center = Offset(center + (baseX - center) * scale, size.height * 0.5f),
+                        alpha = dotColor.alpha * alpha * timeline.dotAlpha(i, time)
+                    )
+                }
             }
         }
     }

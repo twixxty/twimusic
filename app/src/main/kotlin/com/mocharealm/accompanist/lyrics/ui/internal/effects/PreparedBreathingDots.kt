@@ -21,7 +21,7 @@ private const val DOT_MIN_ALPHA = 0.4f
 private const val DOT_ALPHA_SPAN = 0.6f
 
 /** Precomputed interlude dots timeline matching the exact phase, pulse, rise, and exit curves. */
-internal class PreparedBreathingDots(
+class PreparedBreathingDots(
     startMs: Int,
     endMs: Int,
     defaults: KaraokeBreathingDotsDefaults,
@@ -74,8 +74,14 @@ internal class PreparedBreathingDots(
 
     fun dotAlpha(index: Int, time: Float): Float =
         when {
+            !valid || time < 0f -> DOT_MIN_ALPHA
             pulseDuration > 0f && time >= enterEnd && time < dipStart -> {
                 val p = ((time - (enterEnd + index * dotSpan)) / dotSpan).coerceIn(0f, 1f)
+                DOT_MIN_ALPHA + DOT_ALPHA_SPAN * p
+            }
+            pulseDuration <= 0f && time < exitStart -> {
+                val span = (duration / number).coerceAtLeast(1f)
+                val p = ((time - index * span) / span).coerceIn(0f, 1f)
                 DOT_MIN_ALPHA + DOT_ALPHA_SPAN * p
             }
             time >= dipStart -> 1f
