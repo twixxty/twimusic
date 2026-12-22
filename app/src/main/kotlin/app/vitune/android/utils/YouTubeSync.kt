@@ -408,13 +408,21 @@ object YouTubeSync {
             }
 
             suspend fun fetchLibraryItems(browseId: String): List<com.metrolist.innertube.models.YTItem> {
-                val page = YouTube.library(browseId).getOrNull() ?: return emptyList()
+                val pageResult = YouTube.library(browseId)
+                val page = pageResult.getOrElse { e ->
+                    android.util.Log.e("TwiSync", "library($browseId) FAILED: ${e.javaClass.simpleName}: ${e.message}")
+                    return emptyList()
+                }
+                android.util.Log.e("TwiSync", "library($browseId) page1=${page.items.size} types=${page.items.groupingBy { it.javaClass.simpleName }.eachCount()} hasCont=${page.continuation != null}")
                 val collected = page.items.toMutableList()
                 var continuation = page.continuation
                 val seen = mutableSetOf<String>()
                 var count = 0
                 while (continuation != null && count++ < 50 && seen.add(continuation)) {
-                    val next = YouTube.libraryContinuation(continuation, isUploaded = page.isUploaded).getOrNull() ?: break
+                    val next = YouTube.libraryContinuation(continuation, isUploaded = page.isUploaded).getOrElse { e ->
+                        android.util.Log.e("TwiSync", "libraryContinuation($browseId, p=${count + 1}) FAILED: ${e.message}")
+                        break
+                    }
                     collected += next.items
                     continuation = next.continuation
                 }
@@ -427,6 +435,7 @@ object YouTubeSync {
                 val libraryAlbums = fetchLibraryItems("FEmusic_liked_albums")
                     .filterIsInstance<com.metrolist.innertube.models.AlbumItem>()
                     .distinctBy { it.browseId }
+                android.util.Log.e("TwiSync", "albums matched=${libraryAlbums.size}")
 
                 if (libraryAlbums.isNotEmpty()) {
                     val syncTime = System.currentTimeMillis()
@@ -455,6 +464,7 @@ object YouTubeSync {
                     }
                 }
             } catch (e: Exception) {
+                android.util.Log.e("TwiSync", "album sync exception", e)
                 Timber.w(e, "Failed to sync albums")
             }
 
@@ -465,8 +475,8 @@ object YouTubeSync {
                     .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
                 val trackedArtists = fetchLibraryItems("FEmusic_library_corpus_tracked_artists")
                     .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
-
                 val libraryArtists = (corpusArtists + trackedArtists).distinctBy { it.id }
+                android.util.Log.e("TwiSync", "artists corpus=${corpusArtists.size} tracked=${trackedArtists.size} merged=${libraryArtists.size}")
                 if (libraryArtists.isNotEmpty()) {
                     val syncTime = System.currentTimeMillis()
                     val existingMap = libraryArtists.associate { item ->

@@ -289,18 +289,31 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
         } else {
             colorSource
         }
+        val resolvedMaterialAccent = remember(colorSource, colorMode, darkness) {
+            val sysAccent500 = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                getColor(android.R.color.system_accent1_500)
+            } else 0
+            val sysNeutral500 = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                getColor(android.R.color.system_neutral1_500)
+            } else 0
+            val monetAccent = monet.getAccentColor(this@MainActivity)
+            val chosen = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) sysAccent500 else monetAccent
+            val hsl = FloatArray(3)
+            androidx.core.graphics.ColorUtils.colorToHSL(chosen, hsl)
+            android.util.Log.e(
+                "TwiMonet",
+                "sdk=${android.os.Build.VERSION.SDK_INT} src=$colorSource style=$materialYouColorStyle " +
+                    "sysA500=${Integer.toHexString(sysAccent500)} sysN500=${Integer.toHexString(sysNeutral500)} " +
+                    "monet=${Integer.toHexString(monetAccent)} chosenHsl=[${hsl[0]}, ${hsl[1]}, ${hsl[2]}]"
+            )
+            Color(chosen)
+        }
         val appearance = appearance(
             source = effectiveColorSource,
             mode = colorMode,
             darkness = darkness,
             fontFamily = fontFamily,
-            materialAccentColor = Color(
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    getColor(android.R.color.system_accent1_500)
-                } else {
-                    monet.getAccentColor(this@MainActivity)
-                }
-            ),
+            materialAccentColor = resolvedMaterialAccent,
             sampleBitmap = sampleBitmap,
             applyFontPadding = applyFontPadding,
             thumbnailRoundness = thumbnailRoundness.dp,

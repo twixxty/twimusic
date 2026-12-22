@@ -426,7 +426,6 @@ fun Scaffold(
                 AnimatedContent(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = if (key == "settings" || key == "search" || key == "searchresult") 0.dp else 16.dp)
                         .focusProperties {
                             exit = { direction ->
                                 if (

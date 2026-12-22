@@ -758,7 +758,7 @@ private fun ExpressiveControls(
                                 .fillMaxSize()
                                 // While the player's cover is still flying in, it *is* this image.
                                 // Only show the real one once the flight has landed.
-                                .graphicsLayer { alpha = hero?.headerArtAlpha() ?: 1f }
+                                .graphicsLayer { alpha = if (isShowingLyrics) (hero?.headerArtAlpha() ?: 1f) else 1f }
                         )
                     }
                     Spacer(Modifier.width(14.dp))

@@ -82,10 +82,7 @@ fun Header(
     Box(
         contentAlignment = titleAlign,
         modifier = modifier
-            .padding(
-                start = if (backAction != null || openDrawer == null) 16.dp else 0.dp,
-                end = 16.dp
-            )
+            .padding(horizontal = 16.dp)
             .height(Dimensions.items.headerHeight)
             .fillMaxWidth()
     ) {

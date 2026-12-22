@@ -52,10 +52,12 @@ fun PrivacySettings() = with(DataPreferences) {
             AnimatedVisibility(visible = showIncognitoQuickToggle) {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
+                var isLoadingAvatar by remember { androidx.compose.runtime.mutableStateOf(false) }
                 val customPicker = androidx.activity.compose.rememberLauncherForActivityResult(
                     contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
                 ) { uri ->
                     if (uri != null) {
+                        isLoadingAvatar = true
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                             val bytes = runCatching {
                                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -68,19 +70,25 @@ fun PrivacySettings() = with(DataPreferences) {
                                     incognitoButtonIcon = DataPreferences.IncognitoButtonIcon.Custom
                                 }
                             }
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                isLoadingAvatar = false
+                            }
                         }
                     }
                 }
 
                 val pickFromRemote: (String, DataPreferences.IncognitoButtonIcon, String) -> Unit = { url, mode, emptyMsg ->
                     if (url.isBlank()) {
+                        isLoadingAvatar = false
                         android.widget.Toast.makeText(context, emptyMsg, android.widget.Toast.LENGTH_SHORT).show()
                     } else if (incognitoCustomIconSourceUrl == url &&
                         incognitoCustomIconPath.isNotBlank() &&
                         java.io.File(incognitoCustomIconPath).exists()
                     ) {
                         incognitoButtonIcon = mode
+                        isLoadingAvatar = false
                     } else {
+                        isLoadingAvatar = true
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                             val bytes = runCatching {
                                 val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
@@ -92,6 +100,7 @@ fun PrivacySettings() = with(DataPreferences) {
                                 saveIncognitoIconBytes(context, bytes, if (url.contains(".gif", ignoreCase = true)) "image/gif" else null)
                             } else null
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                isLoadingAvatar = false
                                 if (saved != null) {
                                     incognitoCustomIconPath = saved
                                     incognitoCustomIconSourceUrl = url
@@ -110,6 +119,7 @@ fun PrivacySettings() = with(DataPreferences) {
                     onValueSelect = { mode ->
                         when (mode) {
                             DataPreferences.IncognitoButtonIcon.Default -> {
+                                isLoadingAvatar = false
                                 incognitoButtonIcon = mode
                                 incognitoCustomIconPath = ""
                                 incognitoCustomIconSourceUrl = ""
@@ -124,6 +134,7 @@ fun PrivacySettings() = with(DataPreferences) {
                                         "Log in to Discord first to use your avatar"
                                     )
                                     token.isNotBlank() -> {
+                                        isLoadingAvatar = true
                                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                                             val fetchedUrl = runCatching {
                                                 val conn = java.net.URL("https://discord.com/api/v10/users/@me").openConnection() as java.net.HttpURLConnection
@@ -160,6 +171,7 @@ fun PrivacySettings() = with(DataPreferences) {
                                                 }
                                             } else {
                                                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                    isLoadingAvatar = false
                                                     android.widget.Toast.makeText(context, "Could not fetch Discord avatar", android.widget.Toast.LENGTH_SHORT).show()
                                                 }
                                             }
@@ -177,6 +189,7 @@ fun PrivacySettings() = with(DataPreferences) {
                                         "Log in to YouTube Music first to use your channel image"
                                     )
                                     AccountPreferences.isLoggedIn -> {
+                                        isLoadingAvatar = true
                                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                                             app.vitune.android.utils.YouTubeSync.ensureAuth()
                                             val info = runCatching {
@@ -195,6 +208,7 @@ fun PrivacySettings() = with(DataPreferences) {
                                                 }
                                             } else {
                                                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                    isLoadingAvatar = false
                                                     android.widget.Toast.makeText(context, "Could not fetch YouTube channel image", android.widget.Toast.LENGTH_SHORT).show()
                                                 }
                                             }
@@ -209,22 +223,30 @@ fun PrivacySettings() = with(DataPreferences) {
                         }
                     },
                     valueText = { it.displayName },
-                    trailingContent = if (
-                        incognitoButtonIcon != DataPreferences.IncognitoButtonIcon.Default &&
-                        incognitoCustomIconPath.isNotBlank() &&
-                        java.io.File(incognitoCustomIconPath).exists()
-                    ) {
-                        {
-                            coil3.compose.AsyncImage(
-                                model = java.io.File(incognitoCustomIconPath),
-                                contentDescription = null,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                modifier = androidx.compose.ui.Modifier
-                                    .size(32.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                            )
+                    trailingContent = when {
+                        isLoadingAvatar -> {
+                            {
+                                app.vitune.android.ui.components.themed.CircularProgressIndicator(
+                                    modifier = androidx.compose.ui.Modifier.size(22.dp)
+                                )
+                            }
                         }
-                    } else null
+                        incognitoButtonIcon != DataPreferences.IncognitoButtonIcon.Default &&
+                            incognitoCustomIconPath.isNotBlank() &&
+                            java.io.File(incognitoCustomIconPath).exists() -> {
+                            {
+                                coil3.compose.AsyncImage(
+                                    model = java.io.File(incognitoCustomIconPath),
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = androidx.compose.ui.Modifier
+                                        .size(32.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                )
+                            }
+                        }
+                        else -> null
+                    }
                 )
             }
 

@@ -81,6 +81,7 @@ import java.net.UnknownHostException
 import java.nio.channels.UnresolvedAddressException
 import java.util.Locale
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1344,10 +1345,25 @@ fun Player(
                 val onAccentFixed = if (lightControlsBackdrop && ratio(palette.onAccent.luminance()) < 3f) {
                     if (ratio(0f) >= ratio(1f)) Color(0xFF16171D) else Color.White
                 } else palette.onAccent
+                val useDarkModeColors = !lightControlsBackdrop && !palette.isDark
+                val effectiveAccent = if (useDarkModeColors) {
+                    val accentHsl = FloatArray(3)
+                    androidx.core.graphics.ColorUtils.colorToHSL(palette.accent.toArgb(), accentHsl)
+                    if (accentHsl[2] < 0.72f) {
+                        Color.hsl(
+                            hue = accentHsl[0],
+                            saturation = accentHsl[1].coerceIn(0.35f, 0.70f),
+                            lightness = 0.78f
+                        )
+                    } else palette.accent
+                } else palette.accent
+                val effectiveRed = if (useDarkModeColors) Color(0xffff6b6b) else palette.red
                 appearance.copy(
                     colorPalette = palette.copy(
                         background1 = lerpColor(palette.background1, controlsContainer1, t),
                         background2 = lerpColor(palette.background2, controlsContainer2, t),
+                        accent = lerpColor(palette.accent, effectiveAccent, t),
+                        red = lerpColor(palette.red, effectiveRed, t),
                         text = lerpColor(palette.text, controlsInk, t),
                         textSecondary = lerpColor(palette.textSecondary, controlsInkSecondary, t),
                         textDisabled = lerpColor(palette.textDisabled, controlsInkDisabled, t),
