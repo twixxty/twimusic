@@ -277,168 +277,202 @@ inline fun NavigationRail(
     val topButtonBg = if (forceHorizontalLayout) colorPalette.background2 else colorPalette.background1
     val showTopButtonBg = isExpressive || forceHorizontalLayout
 
-    val topButtons: @Composable () -> Unit = {
-        if (!(forceHorizontalLayout && topIconButtonId == R.drawable.chevron_back)) {
-            Image(
-                painter = painterResource(getAppIcon(topIconButtonId)),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(colorPalette.textSecondary),
-                modifier = applyTvFocusHighlight(
-                    modifier = Modifier,
-                    shape = CircleShape,
-                    scaleOnFocus = 1.08f
-                )
-                    .let {
-                        if (showTopButtonBg) it.background(topButtonBg, CircleShape)
-                        else it
-                    }
-                    .clip(CircleShape)
-                    .clickable(onClick = onTopIconButtonClick)
-                    .padding(all = 12.dp)
-                    .size(22.dp)
-            )
-        }
+    var editingButtons by remember { mutableStateOf(false) }
+    if (editingButtons) {
+        NavButtonsEditorDialog(onDismiss = { editingButtons = false })
+    }
 
-        if (topIconButtonId == R.drawable.settings) {
-            if (ListenTogetherPreferences.showQuickAccess) {
+    val buttonOrder = remember(app.vitune.android.preferences.AppearancePreferences.navButtonOrder) {
+        parseNavButtonOrder(app.vitune.android.preferences.AppearancePreferences.navButtonOrder)
+    }
+
+    val topButtons: @Composable () -> Unit = {
+        if (topIconButtonId != R.drawable.settings) {
+            if (!(forceHorizontalLayout && topIconButtonId == R.drawable.chevron_back)) {
                 Image(
-                    painter = painterResource(getAppIcon(R.drawable.group)),
-                    contentDescription = stringResource(R.string.listen_together),
+                    painter = painterResource(getAppIcon(topIconButtonId)),
+                    contentDescription = null,
                     colorFilter = ColorFilter.tint(colorPalette.textSecondary),
-                    modifier = Modifier
+                    modifier = applyTvFocusHighlight(
+                        modifier = Modifier,
+                        shape = CircleShape,
+                        scaleOnFocus = 1.08f
+                    )
                         .let {
                             if (showTopButtonBg) it.background(topButtonBg, CircleShape)
                             else it
                         }
                         .clip(CircleShape)
-                        .combinedClickable(
-                            onClick = { listenTogetherRoute.global() },
-                            onLongClick = {
-                                app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 8
-                                settingsRoute.global()
-                            }
-                        )
+                        .clickable(onClick = onTopIconButtonClick)
                         .padding(all = 12.dp)
                         .size(22.dp)
                 )
             }
-
-            if (app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle ||
-                app.vitune.android.preferences.DataPreferences.incognitoMode
-            ) {
-                val incognitoEnabled = app.vitune.android.preferences.DataPreferences.incognitoMode
-                val incognitoCorner by animateDpAsState(
-                    targetValue = if (incognitoEnabled) 12.dp else 23.dp,
-                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f),
-                    label = "incognitoShape"
-                )
-                val incognitoShape = RoundedCornerShape(incognitoCorner)
-
-                val customIconPath = app.vitune.android.preferences.DataPreferences.incognitoCustomIconPath
-                val useCustomIcon = !incognitoEnabled &&
-                    app.vitune.android.preferences.DataPreferences.incognitoButtonIcon != app.vitune.android.preferences.DataPreferences.IncognitoButtonIcon.Default &&
-                    customIconPath.isNotBlank() &&
-                    java.io.File(customIconPath).exists()
-
-                if (useCustomIcon) {
-                    coil3.compose.AsyncImage(
-                        model = java.io.File(customIconPath),
-                        contentDescription = stringResource(R.string.incognito_mode),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(incognitoShape)
-                            .combinedClickable(
-                                onClick = {
-                                    app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
-                                    app.vitune.android.preferences.DataPreferences.incognitoMode =
-                                        !app.vitune.android.preferences.DataPreferences.incognitoMode
-                                },
-                                onLongClick = {
-                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
-                                    settingsRoute.global()
-                                }
+        } else {
+            buttonOrder.forEach { key ->
+                when (key) {
+                    "settings" -> {
+                        Image(
+                            painter = painterResource(getAppIcon(topIconButtonId)),
+                            contentDescription = stringResource(R.string.settings),
+                            colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                            modifier = applyTvFocusHighlight(
+                                modifier = Modifier,
+                                shape = CircleShape,
+                                scaleOnFocus = 1.08f
                             )
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(R.drawable.ms_incognito),
-                        contentDescription = stringResource(R.string.incognito_mode),
-                        colorFilter = ColorFilter.tint(
-                            if (incognitoEnabled) colorPalette.accent
-                            else colorPalette.text.copy(alpha = 0.72f)
-                        ),
-                        modifier = Modifier
-                            .clip(incognitoShape)
-                            .let {
-                                if (showTopButtonBg) {
-                                    it.background(
-                                        if (incognitoEnabled) colorPalette.accent.copy(alpha = 0.2f)
-                                        else topButtonBg,
-                                        incognitoShape
-                                    )
-                                } else if (incognitoEnabled) {
-                                    it.background(colorPalette.accent.copy(alpha = 0.2f), incognitoShape)
-                                } else it
-                            }
-                            .combinedClickable(
-                                onClick = {
-                                    app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
-                                    app.vitune.android.preferences.DataPreferences.incognitoMode =
-                                        !app.vitune.android.preferences.DataPreferences.incognitoMode
-                                },
-                                onLongClick = {
-                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
-                                    settingsRoute.global()
+                                .let {
+                                    if (showTopButtonBg) it.background(topButtonBg, CircleShape)
+                                    else it
                                 }
-                            )
-                            .padding(all = 12.dp)
-                            .size(22.dp)
-                    )
-                }
-            }
-
-            if (DiscordPreferences.showQuickToggle) {
-                val discordEnabled = DiscordPreferences.enabled
-                val discordCorner by animateDpAsState(
-                    targetValue = if (discordEnabled) 12.dp else 23.dp,
-                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f),
-                    label = "discordShape"
-                )
-                val discordShape = RoundedCornerShape(discordCorner)
-
-                Image(
-                    painter = painterResource(R.drawable.discord),
-                    contentDescription = stringResource(R.string.discord_rich_presence),
-                    colorFilter = ColorFilter.tint(
-                        if (discordEnabled) colorPalette.accent
-                        else colorPalette.text.copy(alpha = 0.72f)
-                    ),
-                    modifier = Modifier
-                        .clip(discordShape)
-                        .let {
-                            if (showTopButtonBg) {
-                                it.background(
-                                    if (discordEnabled) colorPalette.accent.copy(alpha = 0.2f)
-                                    else topButtonBg,
-                                    discordShape
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = onTopIconButtonClick,
+                                    onLongClick = { editingButtons = true }
                                 )
-                            } else if (discordEnabled) {
-                                it.background(colorPalette.accent.copy(alpha = 0.2f), discordShape)
-                            } else it
-                        }
-                        .combinedClickable(
-                            onClick = {
-                                DiscordPreferences.enabled = !DiscordPreferences.enabled
-                            },
-                            onLongClick = {
-                                app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 9
-                                settingsRoute.global()
-                            }
+                                .padding(all = 12.dp)
+                                .size(22.dp)
                         )
-                        .padding(all = 12.dp)
-                        .size(22.dp)
-                )
+                    }
+                    "listen_together" -> if (ListenTogetherPreferences.showQuickAccess) {
+                        Image(
+                            painter = painterResource(getAppIcon(R.drawable.group)),
+                            contentDescription = stringResource(R.string.listen_together),
+                            colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                            modifier = Modifier
+                                .let {
+                                    if (showTopButtonBg) it.background(topButtonBg, CircleShape)
+                                    else it
+                                }
+                                .clip(CircleShape)
+                                .combinedClickable(
+                                    onClick = { listenTogetherRoute.global() },
+                                    onLongClick = {
+                                        app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 8
+                                        settingsRoute.global()
+                                    }
+                                )
+                                .padding(all = 12.dp)
+                                .size(22.dp)
+                        )
+                    }
+                    "incognito" -> if (app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle ||
+                        app.vitune.android.preferences.DataPreferences.incognitoMode
+                    ) {
+                        val incognitoEnabled = app.vitune.android.preferences.DataPreferences.incognitoMode
+                        val incognitoCorner by animateDpAsState(
+                            targetValue = if (incognitoEnabled) 12.dp else 23.dp,
+                            animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f),
+                            label = "incognitoShape"
+                        )
+                        val incognitoShape = RoundedCornerShape(incognitoCorner)
+
+                        val customIconPath = app.vitune.android.preferences.DataPreferences.incognitoCustomIconPath
+                        val useCustomIcon = !incognitoEnabled &&
+                            app.vitune.android.preferences.DataPreferences.incognitoButtonIcon != app.vitune.android.preferences.DataPreferences.IncognitoButtonIcon.Default &&
+                            customIconPath.isNotBlank() &&
+                            java.io.File(customIconPath).exists()
+
+                        if (useCustomIcon) {
+                            coil3.compose.AsyncImage(
+                                model = java.io.File(customIconPath),
+                                contentDescription = stringResource(R.string.incognito_mode),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(incognitoShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
+                                            app.vitune.android.preferences.DataPreferences.incognitoMode =
+                                                !app.vitune.android.preferences.DataPreferences.incognitoMode
+                                        },
+                                        onLongClick = {
+                                            app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
+                                            settingsRoute.global()
+                                        }
+                                    )
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(R.drawable.ms_incognito),
+                                contentDescription = stringResource(R.string.incognito_mode),
+                                colorFilter = ColorFilter.tint(
+                                    if (incognitoEnabled) colorPalette.accent
+                                    else colorPalette.text.copy(alpha = 0.72f)
+                                ),
+                                modifier = Modifier
+                                    .clip(incognitoShape)
+                                    .let {
+                                        if (showTopButtonBg) {
+                                            it.background(
+                                                if (incognitoEnabled) colorPalette.accent.copy(alpha = 0.2f)
+                                                else topButtonBg,
+                                                incognitoShape
+                                            )
+                                        } else if (incognitoEnabled) {
+                                            it.background(colorPalette.accent.copy(alpha = 0.2f), incognitoShape)
+                                        } else it
+                                    }
+                                    .combinedClickable(
+                                        onClick = {
+                                            app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
+                                            app.vitune.android.preferences.DataPreferences.incognitoMode =
+                                                !app.vitune.android.preferences.DataPreferences.incognitoMode
+                                        },
+                                        onLongClick = {
+                                            app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
+                                            settingsRoute.global()
+                                        }
+                                    )
+                                    .padding(all = 12.dp)
+                                    .size(22.dp)
+                            )
+                        }
+                    }
+                    "discord" -> if (DiscordPreferences.showQuickToggle) {
+                        val discordEnabled = DiscordPreferences.enabled
+                        val discordCorner by animateDpAsState(
+                            targetValue = if (discordEnabled) 12.dp else 23.dp,
+                            animationSpec = spring(dampingRatio = 0.75f, stiffness = 380f),
+                            label = "discordShape"
+                        )
+                        val discordShape = RoundedCornerShape(discordCorner)
+
+                        Image(
+                            painter = painterResource(R.drawable.discord),
+                            contentDescription = stringResource(R.string.discord_rich_presence),
+                            colorFilter = ColorFilter.tint(
+                                if (discordEnabled) colorPalette.accent
+                                else colorPalette.text.copy(alpha = 0.72f)
+                            ),
+                            modifier = Modifier
+                                .clip(discordShape)
+                                .let {
+                                    if (showTopButtonBg) {
+                                        it.background(
+                                            if (discordEnabled) colorPalette.accent.copy(alpha = 0.2f)
+                                            else topButtonBg,
+                                            discordShape
+                                        )
+                                    } else if (discordEnabled) {
+                                        it.background(colorPalette.accent.copy(alpha = 0.2f), discordShape)
+                                    } else it
+                                }
+                                .combinedClickable(
+                                    onClick = {
+                                        DiscordPreferences.enabled = !DiscordPreferences.enabled
+                                    },
+                                    onLongClick = {
+                                        app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 9
+                                        settingsRoute.global()
+                                    }
+                                )
+                                .padding(all = 12.dp)
+                                .size(22.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -869,3 +903,138 @@ fun Modifier.vertical(enabled: Boolean = true) =
                 )
             }
         } else this
+
+private val DefaultNavButtonKeys = listOf("settings", "listen_together", "incognito", "discord")
+
+fun parseNavButtonOrder(raw: String): List<String> {
+    val parsed = raw.split(",").map { it.trim() }.filter { it in DefaultNavButtonKeys }.distinct()
+    val missing = DefaultNavButtonKeys.filter { it !in parsed }
+    return parsed + missing
+}
+
+@Composable
+fun NavButtonsEditorDialog(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val (colorPalette, typography) = LocalAppearance.current
+    var order by remember {
+        mutableStateOf(parseNavButtonOrder(app.vitune.android.preferences.AppearancePreferences.navButtonOrder))
+    }
+
+    fun move(from: Int, to: Int) {
+        if (to !in order.indices) return
+        val next = order.toMutableList()
+        val item = next.removeAt(from)
+        next.add(to, item)
+        order = next
+        app.vitune.android.preferences.AppearancePreferences.navButtonOrder = next.joinToString(",")
+    }
+
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalPadding = 0.dp
+    ) {
+        BasicText(
+            text = "Quick access buttons",
+            style = typography.s.center.semiBold,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 24.dp)
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            order.forEachIndexed { index, key ->
+                val label = when (key) {
+                    "settings" -> stringResource(R.string.settings)
+                    "listen_together" -> stringResource(R.string.listen_together)
+                    "incognito" -> stringResource(R.string.incognito_mode)
+                    else -> stringResource(R.string.discord_rich_presence)
+                }
+                val iconRes = when (key) {
+                    "settings" -> R.drawable.settings
+                    "listen_together" -> R.drawable.group
+                    "incognito" -> R.drawable.ms_incognito
+                    else -> R.drawable.discord
+                }
+                val isChecked = when (key) {
+                    "settings" -> true
+                    "listen_together" -> ListenTogetherPreferences.showQuickAccess
+                    "incognito" -> app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle
+                    else -> DiscordPreferences.showQuickToggle
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colorPalette.background1)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Image(
+                        painter = painterResource(getAppIcon(iconRes)),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(colorPalette.text),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    BasicText(
+                        text = label,
+                        style = typography.xs.semiBold.color(colorPalette.text),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { move(index, index - 1) },
+                        icon = R.drawable.chevron_up,
+                        color = if (index > 0) colorPalette.text else colorPalette.textDisabled,
+                        enabled = index > 0,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    IconButton(
+                        onClick = { move(index, index + 1) },
+                        icon = R.drawable.chevron_down,
+                        color = if (index < order.lastIndex) colorPalette.text else colorPalette.textDisabled,
+                        enabled = index < order.lastIndex,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    androidx.compose.material3.Switch(
+                        checked = isChecked,
+                        onCheckedChange = { checked ->
+                            when (key) {
+                                "settings" -> {
+                                    android.widget.Toast.makeText(context, "no", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                                "listen_together" -> ListenTogetherPreferences.showQuickAccess = checked
+                                "incognito" -> app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle = checked
+                                "discord" -> DiscordPreferences.showQuickToggle = checked
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+        ) {
+            DialogTextButton(
+                text = stringResource(R.string.done),
+                primary = true,
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+        }
+    }
+}

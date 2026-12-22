@@ -98,6 +98,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var navAlignment by enum(NavAlignment.Left)
     var navButtonsFollowAlignment by boolean(true)
     var navButtonsAlignment by enum(NavAlignment.Left)
+    var navButtonOrder by string("settings,listen_together,incognito,discord")
     var headerTitleScale by float(1f)
     var headerTitleAlignment by enum(HeaderTitleAlignment.Right)
     var quickPicksTitleMode by enum(QuickPicksTitleMode.Default)
