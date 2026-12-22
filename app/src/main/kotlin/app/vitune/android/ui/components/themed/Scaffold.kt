@@ -226,6 +226,8 @@ fun Scaffold(
     }
 
     val density = LocalDensity.current
+    val drawerOnRight = AppearancePreferences.navRailOnRight
+    val directionSign = if (drawerOnRight) -1f else 1f
     val drawerWidthPx = with(density) { DrawerWidth.toPx() }
     val parallaxOffsetPx = with(density) { 28.dp.toPx() }
     val scope = rememberCoroutineScope()
@@ -239,16 +241,17 @@ fun Scaffold(
     }
 
     fun settleDrawer(velocityX: Float = 0f) {
+        val dirVelocity = velocityX * directionSign
         val open = when {
-            velocityX > 600f -> true
-            velocityX < -600f -> false
+            dirVelocity > 600f -> true
+            dirVelocity < -600f -> false
             else -> drawerProgress.value > 0.35f
         }
         scope.launch {
             drawerProgress.animateTo(
                 targetValue = if (open) 1f else 0f,
                 animationSpec = DrawerSpringSpec,
-                initialVelocity = velocityX / drawerWidthPx
+                initialVelocity = dirVelocity / drawerWidthPx
             )
         }
     }
@@ -265,14 +268,15 @@ fun Scaffold(
         }
     }
 
-    val nestedScrollConnection = remember(drawerWidthPx) {
+    val nestedScrollConnection = remember(drawerWidthPx, directionSign) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // While drawer is open, dragging left closes it before passing scroll to children.
-                if (source == NestedScrollSource.UserInput && available.x < 0f && drawerProgress.value > 0f) {
-                    val delta = available.x / drawerWidthPx
+                val signedX = available.x * directionSign
+                // While drawer is open, dragging toward the drawer edge closes it before passing scroll to children.
+                if (source == NestedScrollSource.UserInput && signedX < 0f && drawerProgress.value > 0f) {
+                    val delta = signedX / drawerWidthPx
                     val next = (drawerProgress.value + delta).coerceIn(0f, 1f)
-                    val consumed = (next - drawerProgress.value) * drawerWidthPx
+                    val consumed = (next - drawerProgress.value) * drawerWidthPx * directionSign
                     scope.launch { drawerProgress.snapTo(next) }
                     return Offset(consumed, 0f)
                 }
@@ -284,12 +288,13 @@ fun Scaffold(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                // Only open when the user swipes right and the content didn't consume the drag.
-                if (source == NestedScrollSource.UserInput && available.x > 0f) {
-                    val delta = available.x / drawerWidthPx
+                val signedX = available.x * directionSign
+                // Only open when the user swipes away from the drawer edge and the content didn't consume the drag.
+                if (source == NestedScrollSource.UserInput && signedX > 0f) {
+                    val delta = signedX / drawerWidthPx
                     val next = (drawerProgress.value + delta).coerceIn(0f, 1f)
-                    val used = (next - drawerProgress.value) * drawerWidthPx
-                    if (used > 0f) {
+                    val used = (next - drawerProgress.value) * drawerWidthPx * directionSign
+                    if (used != 0f) {
                         scope.launch { drawerProgress.snapTo(next) }
                         return Offset(used, 0f)
                     }
@@ -315,7 +320,7 @@ fun Scaffold(
     }
 
     val draggableState = rememberDraggableState { delta ->
-        val next = (drawerProgress.value + delta / drawerWidthPx).coerceIn(0f, 1f)
+        val next = (drawerProgress.value + (delta * directionSign) / drawerWidthPx).coerceIn(0f, 1f)
         scope.launch { drawerProgress.snapTo(next) }
     }
 
@@ -325,14 +330,14 @@ fun Scaffold(
 
     val rawProgress = drawerProgress.value.coerceIn(0f, 1f)
     val contentCornerDp = if (rawProgress > 0.001f) targetCornerRadiusDp.dp else 0.dp
-    val contentTranslationX = rawProgress * drawerWidthPx
+    val contentTranslationX = rawProgress * drawerWidthPx * directionSign
     val contentScale = 1f - 0.06f * rawProgress
 
     val drawerOwner = remember(key) { Any() }
     SideEffect {
         DrawerOverlayState.bind(
             owner = drawerOwner,
-            widthPx = drawerWidthPx,
+            widthPx = drawerWidthPx * directionSign,
             provider = { drawerProgress.value }
         )
     }
@@ -361,12 +366,19 @@ fun Scaffold(
             if (rawProgress > 0.001f) {
                 Box(
                     modifier = Modifier
+                        .align(
+                            if (drawerOnRight) androidx.compose.ui.Alignment.CenterEnd
+                            else androidx.compose.ui.Alignment.CenterStart
+                        )
                         .width(DrawerWidth)
                         .fillMaxHeight()
-                        .padding(start = 12.dp)
+                        .padding(
+                            start = if (drawerOnRight) 0.dp else 12.dp,
+                            end = if (drawerOnRight) 12.dp else 0.dp
+                        )
                         .graphicsLayer {
                             alpha = (rawProgress * 1.25f).coerceIn(0f, 1f)
-                            translationX = -parallaxOffsetPx * (1f - rawProgress)
+                            translationX = -parallaxOffsetPx * (1f - rawProgress) * directionSign
                             val s = 0.96f + 0.04f * rawProgress
                             scaleX = s
                             scaleY = s

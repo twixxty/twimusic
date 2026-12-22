@@ -334,40 +334,68 @@ inline fun NavigationRail(
                 )
                 val incognitoShape = RoundedCornerShape(incognitoCorner)
 
-                Image(
-                    painter = painterResource(R.drawable.ms_incognito),
-                    contentDescription = stringResource(R.string.incognito_mode),
-                    colorFilter = ColorFilter.tint(
-                        if (incognitoEnabled) colorPalette.accent
-                        else colorPalette.text.copy(alpha = 0.72f)
-                    ),
-                    modifier = Modifier
-                        .clip(incognitoShape)
-                        .let {
-                            if (showTopButtonBg) {
-                                it.background(
-                                    if (incognitoEnabled) colorPalette.accent.copy(alpha = 0.2f)
-                                    else topButtonBg,
-                                    incognitoShape
-                                )
-                            } else if (incognitoEnabled) {
-                                it.background(colorPalette.accent.copy(alpha = 0.2f), incognitoShape)
-                            } else it
-                        }
-                        .combinedClickable(
-                            onClick = {
-                                app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
-                                app.vitune.android.preferences.DataPreferences.incognitoMode =
-                                    !app.vitune.android.preferences.DataPreferences.incognitoMode
-                            },
-                            onLongClick = {
-                                app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
-                                settingsRoute.global()
+                val customIconPath = app.vitune.android.preferences.DataPreferences.incognitoCustomIconPath
+                val useCustomIcon = !incognitoEnabled &&
+                    app.vitune.android.preferences.DataPreferences.incognitoButtonIcon != app.vitune.android.preferences.DataPreferences.IncognitoButtonIcon.Default &&
+                    customIconPath.isNotBlank() &&
+                    java.io.File(customIconPath).exists()
+
+                if (useCustomIcon) {
+                    coil3.compose.AsyncImage(
+                        model = java.io.File(customIconPath),
+                        contentDescription = stringResource(R.string.incognito_mode),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(incognitoShape)
+                            .combinedClickable(
+                                onClick = {
+                                    app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
+                                    app.vitune.android.preferences.DataPreferences.incognitoMode =
+                                        !app.vitune.android.preferences.DataPreferences.incognitoMode
+                                },
+                                onLongClick = {
+                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
+                                    settingsRoute.global()
+                                }
+                            )
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(R.drawable.ms_incognito),
+                        contentDescription = stringResource(R.string.incognito_mode),
+                        colorFilter = ColorFilter.tint(
+                            if (incognitoEnabled) colorPalette.accent
+                            else colorPalette.text.copy(alpha = 0.72f)
+                        ),
+                        modifier = Modifier
+                            .clip(incognitoShape)
+                            .let {
+                                if (showTopButtonBg) {
+                                    it.background(
+                                        if (incognitoEnabled) colorPalette.accent.copy(alpha = 0.2f)
+                                        else topButtonBg,
+                                        incognitoShape
+                                    )
+                                } else if (incognitoEnabled) {
+                                    it.background(colorPalette.accent.copy(alpha = 0.2f), incognitoShape)
+                                } else it
                             }
-                        )
-                        .padding(all = 12.dp)
-                        .size(22.dp)
-                )
+                            .combinedClickable(
+                                onClick = {
+                                    app.vitune.android.preferences.DataPreferences.incognitoAutoActivated = false
+                                    app.vitune.android.preferences.DataPreferences.incognitoMode =
+                                        !app.vitune.android.preferences.DataPreferences.incognitoMode
+                                },
+                                onLongClick = {
+                                    app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 6
+                                    settingsRoute.global()
+                                }
+                            )
+                            .padding(all = 12.dp)
+                            .size(22.dp)
+                    )
+                }
             }
 
             if (DiscordPreferences.showQuickToggle) {
@@ -415,11 +443,19 @@ inline fun NavigationRail(
         }
     }
 
+    val navAlignment = app.vitune.android.preferences.AppearancePreferences.navAlignment
     val topButtonsBlock: @Composable () -> Unit = {
         if (forceHorizontalLayout) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = when (navAlignment) {
+                    app.vitune.android.preferences.AppearancePreferences.NavAlignment.Left ->
+                        Arrangement.spacedBy(8.dp, Alignment.Start)
+                    app.vitune.android.preferences.AppearancePreferences.NavAlignment.Center ->
+                        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    app.vitune.android.preferences.AppearancePreferences.NavAlignment.Right ->
+                        Arrangement.spacedBy(8.dp, Alignment.End)
+                },
                 modifier = Modifier
                     .width(railWidth)
                     .padding(
@@ -587,44 +623,126 @@ inline fun NavigationRail(
                     }
 
                     if (useHorizontalLayout) {
-                        Box(
-                            contentAlignment = Alignment.CenterStart,
-                            modifier = contentModifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .padding(start = 16.dp, end = 12.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(getAppIcon(tab.icon)),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(
-                                    if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
-                                ),
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .size(18.dp)
-                                    .graphicsLayer {
-                                        alpha = dothAlpha
-                                        val s = 0.7f + 0.3f * dothAlpha
-                                        scaleX = s
-                                        scaleY = s
+                        when (navAlignment) {
+                            app.vitune.android.preferences.AppearancePreferences.NavAlignment.Center -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = contentModifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .padding(horizontal = 12.dp)
+                                ) {
+                                    if (dothAlpha > 0.01f) {
+                                        Image(
+                                            painter = painterResource(getAppIcon(tab.icon)),
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(
+                                                if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
+                                            ),
+                                            modifier = Modifier
+                                                .size((18f * dothAlpha).dp)
+                                                .graphicsLayer {
+                                                    alpha = dothAlpha
+                                                    val s = 0.7f + 0.3f * dothAlpha
+                                                    scaleX = s
+                                                    scaleY = s
+                                                }
+                                        )
+                                        Spacer(modifier = Modifier.width((6f * dothAlpha).dp))
                                     }
-                            )
+                                    BasicText(
+                                        text = tab.title(),
+                                        style = typography.xs.semiBold.color(textColor).copy(
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        ),
+                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 2
+                                    )
+                                }
+                            }
+                            app.vitune.android.preferences.AppearancePreferences.NavAlignment.Right -> {
+                                Box(
+                                    contentAlignment = Alignment.CenterEnd,
+                                    modifier = contentModifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .padding(start = 12.dp, end = 16.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(getAppIcon(tab.icon)),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(
+                                            if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
+                                        ),
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .size(18.dp)
+                                            .graphicsLayer {
+                                                alpha = dothAlpha
+                                                val s = 0.7f + 0.3f * dothAlpha
+                                                scaleX = s
+                                                scaleY = s
+                                            }
+                                    )
 
-                            BasicText(
-                                text = tab.title(),
-                                style = typography.xs.semiBold.color(textColor).copy(
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(end = 24.dp)
-                                    .graphicsLayer {
-                                        translationX = 24.dp.toPx() * dothAlpha
-                                    },
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = 2
-                            )
+                                    BasicText(
+                                        text = tab.title(),
+                                        style = typography.xs.semiBold.color(textColor).copy(
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.End
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 24.dp)
+                                            .graphicsLayer {
+                                                translationX = -24.dp.toPx() * dothAlpha
+                                            },
+                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 2
+                                    )
+                                }
+                            }
+                            app.vitune.android.preferences.AppearancePreferences.NavAlignment.Left -> {
+                                Box(
+                                    contentAlignment = Alignment.CenterStart,
+                                    modifier = contentModifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .padding(start = 16.dp, end = 12.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(getAppIcon(tab.icon)),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(
+                                            if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
+                                        ),
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            .size(18.dp)
+                                            .graphicsLayer {
+                                                alpha = dothAlpha
+                                                val s = 0.7f + 0.3f * dothAlpha
+                                                scaleX = s
+                                                scaleY = s
+                                            }
+                                    )
+
+                                    BasicText(
+                                        text = tab.title(),
+                                        style = typography.xs.semiBold.color(textColor).copy(
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Start
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(end = 24.dp)
+                                            .graphicsLayer {
+                                                translationX = 24.dp.toPx() * dothAlpha
+                                            },
+                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 2
+                                    )
+                                }
+                            }
                         }
                     } else if (isExpressive) {
                         Box(

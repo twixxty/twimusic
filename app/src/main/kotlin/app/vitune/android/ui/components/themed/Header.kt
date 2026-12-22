@@ -52,9 +52,11 @@ fun Header(
                     Modifier
                 }
             ) {
+                val baseTitleStyle = LocalAppearance.current.typography.xxl.medium
+                val titleScale = app.vitune.android.preferences.AppearancePreferences.headerTitleScale.coerceIn(0.7f, 1.4f)
                 BasicText(
                     text = title,
-                    style = LocalAppearance.current.typography.xxl.medium,
+                    style = baseTitleStyle.copy(fontSize = baseTitleStyle.fontSize * titleScale),
                     maxLines = 1
                 )
             }
