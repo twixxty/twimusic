@@ -169,7 +169,8 @@ fun NonQueuedMediaItemMenu(
     modifier: Modifier = Modifier,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onHideFromDatabase: (() -> Unit)? = null,
-    onRemoveFromQuickPicks: (() -> Unit)? = null
+    onRemoveFromQuickPicks: (() -> Unit)? = null,
+    onRemoveFromHistory: (() -> Unit)? = null
 ) {
     val binder = LocalPlayerServiceBinder.current
 
@@ -193,6 +194,7 @@ fun NonQueuedMediaItemMenu(
         onRemoveFromPlaylist = onRemoveFromPlaylist,
         onHideFromDatabase = onHideFromDatabase,
         onRemoveFromQuickPicks = onRemoveFromQuickPicks,
+        onRemoveFromHistory = onRemoveFromHistory,
         modifier = modifier
     )
 }
@@ -228,6 +230,7 @@ fun BaseMediaItemMenu(
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onHideFromDatabase: (() -> Unit)? = null,
     onRemoveFromQuickPicks: (() -> Unit)? = null,
+    onRemoveFromHistory: (() -> Unit)? = null,
     onShowSpeedDialog: (() -> Unit)? = null,
     onShowNormalizationDialog: (() -> Unit)? = null
 ) {
@@ -271,6 +274,7 @@ fun BaseMediaItemMenu(
             context.startActivity(Intent.createChooser(sendIntent, null))
         },
         onRemoveFromQuickPicks = onRemoveFromQuickPicks,
+        onRemoveFromHistory = onRemoveFromHistory,
         onShowSpeedDialog = onShowSpeedDialog,
         onShowNormalizationDialog = onShowNormalizationDialog,
         modifier = modifier
@@ -295,6 +299,7 @@ fun MediaItemMenu(
     onGoToAlbum: ((String) -> Unit)? = null,
     onGoToArtist: ((String) -> Unit)? = null,
     onRemoveFromQuickPicks: (() -> Unit)? = null,
+    onRemoveFromHistory: (() -> Unit)? = null,
     onShowSpeedDialog: (() -> Unit)? = null,
     onShowNormalizationDialog: (() -> Unit)? = null
 ) {
@@ -866,6 +871,17 @@ fun MediaItemMenu(
                         onClick = {
                             onDismiss()
                             onRemoveFromQuickPicks()
+                        }
+                    )
+                }
+
+                onRemoveFromHistory?.let {
+                    entry(
+                        icon = R.drawable.trash,
+                        text = "Remove from history",
+                        onClick = {
+                            onDismiss()
+                            onRemoveFromHistory()
                         }
                     )
                 }

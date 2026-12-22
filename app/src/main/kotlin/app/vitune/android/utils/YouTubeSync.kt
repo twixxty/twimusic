@@ -31,7 +31,9 @@ import app.vitune.android.Database
 import app.vitune.android.inTransaction
 import app.vitune.android.models.Album
 import app.vitune.android.models.Artist
+import app.vitune.android.models.Event
 import app.vitune.android.models.Playlist
+import app.vitune.android.models.SearchQuery
 import app.vitune.android.models.SongPlaylistMap
 import app.vitune.android.preferences.AccountPreferences
 import app.vitune.core.ui.utils.SongBundleAccessor
@@ -51,6 +53,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 object YouTubeSync {
@@ -68,6 +71,10 @@ object YouTubeSync {
     // Cached home feed songs (account-personalized quick picks)
     private val _homeFeedSongs = MutableStateFlow<List<SongItem>>(emptyList())
     val homeFeedSongs: StateFlow<List<SongItem>> = _homeFeedSongs.asStateFlow()
+
+    // Cached YouTube feedback tokens for removing songs/queries from server history
+    private val historyRemoveTokens = ConcurrentHashMap<String, String>()
+    private val searchHistoryRemoveTokens = ConcurrentHashMap<String, String>()
 
     private val SongItem.asMediaItem: MediaItem
         get() = MediaItem.Builder()
@@ -538,7 +545,16 @@ object YouTubeSync {
                 Timber.w(e, "Failed to push local likes")
             }
 
-            // 4. Fetch personalized home feed for quick picks
+            // 4. Sync playback & search history
+            try {
+                _syncStatus.value = "Syncing history..."
+                syncHistory()
+                syncSearchHistory()
+            } catch (e: Exception) {
+                Timber.w(e, "Failed to sync history")
+            }
+
+            // 5. Fetch personalized home feed for quick picks
             try {
                 _syncStatus.value = "Fetching home feed..."
                 fetchHomeFeedSongs()
@@ -571,6 +587,134 @@ object YouTubeSync {
         } finally {
             _isSyncing.value = false
             _syncStatus.value = ""
+        }
+    }
+
+    /**
+     * Pull YouTube Music watch history (FEmusic_history) into local Event history
+     * and cache feedback tokens so items can be deleted from YouTube servers too.
+     */
+    suspend fun syncHistory(): Int = withContext(Dispatchers.IO) {
+        if (!AccountPreferences.isLoggedIn) return@withContext 0
+        ensureAuth()
+        val historyPage = YouTube.musicHistory().getOrElse { e ->
+            android.util.Log.e("TwiSync", "musicHistory() FAILED: ${e.message}")
+            return@withContext 0
+        }
+        val remoteSongs = historyPage.sections.orEmpty().flatMap { it.songs }
+        android.util.Log.e("TwiSync", "musicHistory fetched=${remoteSongs.size} sections=${historyPage.sections?.size ?: 0}")
+        if (remoteSongs.isEmpty()) return@withContext 0
+
+        val existingIds = runCatching {
+            Database.history(200).first().map { it.id }.toSet()
+        }.getOrElse { emptySet() }
+
+        var inserted = 0
+        val baseTime = System.currentTimeMillis()
+        // Reverse order so the most recent song gets the newest timestamp
+        inTransaction {
+            remoteSongs.forEachIndexed { index, songItem ->
+                songItem.historyRemoveToken?.takeIf { it.isNotBlank() }?.let { token ->
+                    historyRemoveTokens[songItem.id] = token
+                }
+                Database.insert(songItem.asMediaItem)
+                if (songItem.id !in existingIds) {
+                    Database.insert(
+                        Event(
+                            songId = songItem.id,
+                            timestamp = baseTime - (index * 1000L),
+                            playTime = 0L
+                        )
+                    )
+                    inserted++
+                }
+            }
+        }
+        inserted
+    }
+
+    /**
+     * Remove a song from both local TwiMusic history and YouTube Music server history.
+     */
+    fun removeFromHistory(songId: String, onDone: ((Boolean) -> Unit)? = null) {
+        syncScope.launch {
+            runCatching { Database.clearEventsFor(songId) }
+            var remoteRemoved = false
+            if (AccountPreferences.isLoggedIn) {
+                ensureAuth()
+                var token = historyRemoveTokens[songId]
+                if (token.isNullOrBlank()) {
+                    // Refresh history once to grab the latest feedback token
+                    syncHistory()
+                    token = historyRemoveTokens[songId]
+                }
+                if (!token.isNullOrBlank()) {
+                    remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
+                    if (remoteRemoved) historyRemoveTokens.remove(songId)
+                }
+            }
+            onDone?.let { cb ->
+                withContext(Dispatchers.Main) { cb(remoteRemoved) }
+            }
+        }
+    }
+
+    /**
+     * Pull YouTube Music account search history into local SearchQuery table
+     * and cache feedback tokens so queries can be removed from YouTube servers too.
+     */
+    suspend fun syncSearchHistory(): Int = withContext(Dispatchers.IO) {
+        if (!AccountPreferences.isLoggedIn) return@withContext 0
+        ensureAuth()
+        val remoteQueries = YouTube.searchHistory().getOrElse { e ->
+            android.util.Log.e("TwiSync", "searchHistory() FAILED: ${e.message}")
+            return@withContext 0
+        }
+        android.util.Log.e("TwiSync", "searchHistory fetched=${remoteQueries.size}")
+        if (remoteQueries.isEmpty()) return@withContext 0
+
+        val existing = runCatching {
+            Database.queries("%").first().map { it.query.lowercase() }.toSet()
+        }.getOrElse { emptySet() }
+
+        var inserted = 0
+        inTransaction {
+            remoteQueries.asReversed().forEach { (queryText, removeToken) ->
+                removeToken?.takeIf { it.isNotBlank() }?.let { token ->
+                    searchHistoryRemoveTokens[queryText.lowercase()] = token
+                }
+                if (queryText.lowercase() !in existing) {
+                    runCatching { Database.insert(SearchQuery(query = queryText)) }
+                    inserted++
+                }
+            }
+        }
+        inserted
+    }
+
+    /**
+     * Remove a search query from both local TwiMusic DB and YouTube Music server history.
+     */
+    fun removeFromSearchHistory(searchQuery: SearchQuery, onDone: ((Boolean) -> Unit)? = null) {
+        syncScope.launch {
+            runCatching { Database.delete(searchQuery) }
+            var remoteRemoved = false
+            if (AccountPreferences.isLoggedIn) {
+                ensureAuth()
+                val key = searchQuery.query.lowercase()
+                var token = searchHistoryRemoveTokens[key]
+                if (token.isNullOrBlank()) {
+                    syncSearchHistory()
+                    token = searchHistoryRemoveTokens[key]
+                }
+                if (!token.isNullOrBlank()) {
+                    remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
+                    if (remoteRemoved) searchHistoryRemoveTokens.remove(key)
+                }
+            }
+            onDone?.let { cb ->
+                withContext(Dispatchers.Main) { cb(remoteRemoved) }
+            }
         }
     }
 

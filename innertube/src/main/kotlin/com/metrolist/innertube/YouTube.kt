@@ -161,6 +161,23 @@ object YouTube {
             )
         }
 
+    suspend fun searchHistory(): Result<List<Pair<String, String?>>> =
+        runCatching {
+            val response = innerTube.getSearchSuggestions(WEB_REMIX, "").body<GetSearchSuggestionsResponse>()
+            response.contents
+                ?.firstOrNull()
+                ?.searchSuggestionsSectionRenderer
+                ?.contents
+                ?.mapNotNull { content ->
+                    val history = content.historySuggestionRenderer
+                    if (history != null) {
+                        val text = history.suggestion.runs?.joinToString(separator = "") { it.text }?.trim()
+                        if (text.isNullOrEmpty()) null else text to history.serviceEndpoint?.feedbackEndpoint?.feedbackToken
+                    } else null
+                }
+                .orEmpty()
+        }
+
     // Background metadata resolution must never write to account search history.
     suspend fun searchSummary(
         query: String,

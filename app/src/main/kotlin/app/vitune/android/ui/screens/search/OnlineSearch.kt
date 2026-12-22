@@ -86,6 +86,12 @@ fun OnlineSearch(
     var history by persistList<SearchQuery>("search/online/history")
     var suggestionsResult by persist<Result<List<String>?>?>("search/online/suggestionsResult")
 
+    LaunchedEffect(DataPreferences.pauseSearchHistory, DataPreferences.incognitoMode) {
+        if (!DataPreferences.pauseSearchHistory && !DataPreferences.incognitoMode) {
+            app.vitune.android.utils.YouTubeSync.syncSearchHistory()
+        }
+    }
+
     LaunchedEffect(textFieldValue.text, DataPreferences.incognitoMode) {
         if (DataPreferences.pauseSearchHistory || DataPreferences.incognitoMode) {
             history = kotlinx.collections.immutable.persistentListOf()
@@ -225,9 +231,7 @@ fun OnlineSearch(
                             indication = ripple(bounded = false),
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = {
-                                query {
-                                    Database.delete(searchQuery)
-                                }
+                                app.vitune.android.utils.YouTubeSync.removeFromSearchHistory(searchQuery)
                             }
                         )
                         .padding(horizontal = 8.dp)

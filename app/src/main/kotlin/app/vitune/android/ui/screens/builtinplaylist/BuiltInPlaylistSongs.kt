@@ -109,7 +109,10 @@ fun BuiltInPlaylistSongs(
                     .cancellable()
             }
 
-            BuiltInPlaylist.History -> Database.history()
+            BuiltInPlaylist.History -> {
+                app.vitune.android.utils.YouTubeSync.syncHistory()
+                Database.history()
+            }
         }.collect { songs = it.toImmutableList() }
     }
 
@@ -206,9 +209,16 @@ fun BuiltInPlaylistSongs(
                                             onDismiss = menuState::hide
                                         )
 
-                                        BuiltInPlaylist.Favorites,
-                                        BuiltInPlaylist.Top,
                                         BuiltInPlaylist.History -> NonQueuedMediaItemMenu(
+                                            mediaItem = song.asMediaItem,
+                                            onDismiss = menuState::hide,
+                                            onRemoveFromHistory = {
+                                                app.vitune.android.utils.YouTubeSync.removeFromHistory(song.id)
+                                            }
+                                        )
+
+                                        BuiltInPlaylist.Favorites,
+                                        BuiltInPlaylist.Top -> NonQueuedMediaItemMenu(
                                             mediaItem = song.asMediaItem,
                                             onDismiss = menuState::hide
                                         )
