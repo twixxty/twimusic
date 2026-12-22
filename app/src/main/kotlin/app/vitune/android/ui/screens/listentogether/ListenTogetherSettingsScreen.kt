@@ -156,7 +156,7 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
             title = stringResource(R.string.listen_together)
         ) {
             SettingsGroup(
-                title = stringResource(R.string.general)
+                title = "General"
             ) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.listen_together),

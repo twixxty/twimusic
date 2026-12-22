@@ -370,7 +370,7 @@ internal fun FullscreenThumbnailBackground(
                             .fillMaxSize()
                             .graphicsLayer {
                                 val progress = lyricsProgress().coerceIn(0f, 1f)
-                                alpha = (1f - progress * 0.15f).coerceIn(0f, 1f)
+                                this.alpha = (1f - progress * 0.15f).coerceIn(0f, 1f)
                             },
                     ) {
                         // Static cover / fake-cover stand-in for canvas-to-lyrics header flight:
