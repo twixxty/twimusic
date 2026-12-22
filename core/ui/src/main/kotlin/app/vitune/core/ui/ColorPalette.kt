@@ -371,8 +371,13 @@ fun colorPaletteOf(
     monochrome: Boolean = false,
     colorStyle: MaterialYouColorStyle = MaterialYouColorStyle.TonalSpot
 ): ColorPalette {
+    val isMaterialYouMonochrome = source == ColorSource.MaterialYou &&
+        materialAccentColor != null &&
+        materialAccentColor.hsl.saturation < 0.08f
+
     if (monochrome ||
         colorStyle == MaterialYouColorStyle.Monochrome ||
+        isMaterialYouMonochrome ||
         (source == ColorSource.Dynamic && sampleBitmap != null && isMonochromeBitmap(sampleBitmap))
     ) {
         return monochromeColorPalette(isDark = isDark, darkness = darkness)
