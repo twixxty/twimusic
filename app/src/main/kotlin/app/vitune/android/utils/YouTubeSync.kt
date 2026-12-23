@@ -123,6 +123,27 @@ object YouTubeSync {
 
     private val syncScope = CoroutineScope(Dispatchers.IO)
 
+    private val ALL_SECTIONS = setOf("playlists", "albums", "artists", "liked", "history", "home")
+    private val lastSectionSync = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Syncs only one part of the library (e.g. "albums") - used by tab open and pull-to-refresh
+     * so refreshing one tab doesn't re-download everything. Sections: playlists, albums,
+     * artists, liked, history, home.
+     */
+    fun syncSectionAsync(
+        context: Context? = null,
+        section: String,
+        showToast: Boolean = false,
+        force: Boolean = false
+    ) {
+        if (!AccountPreferences.isLoggedIn) return
+        val now = System.currentTimeMillis()
+        if (!force && now - (lastSectionSync[section] ?: 0L) < 30_000L) return
+        lastSectionSync[section] = now
+        syncScope.launch { syncAll(context, showToast = showToast, sections = setOf(section)) }
+    }
+
     /**
      * Push a like/unlike action to YouTube Music immediately in background.
      * Called when the user taps the heart button in player, menu, or notifications.
@@ -260,6 +281,8 @@ object YouTubeSync {
     /** Syncs now (if online) and again every time connectivity returns. */
     fun registerNetworkCallback(context: Context) {
         val app = context.applicationContext
+        // history reporting / requests need the cookie even when the first sync is offline
+        runCatching { ensureAuth() }
         runCatching {
             val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
             cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
@@ -466,7 +489,8 @@ object YouTubeSync {
      */
     suspend fun syncAll(
         context: Context? = null,
-        showToast: Boolean = false
+        showToast: Boolean = false,
+        sections: Set<String> = ALL_SECTIONS
     ): Result<String> = withContext(Dispatchers.IO) {
         if (!AccountPreferences.isLoggedIn) {
             return@withContext Result.failure(IllegalStateException("Not logged in to YouTube Music"))
@@ -487,6 +511,7 @@ object YouTubeSync {
             var songCount = 0
 
             // 1. Fetch user's YouTube Music playlists (both liked and created/library playlists)
+            if ("playlists" in sections) {
             val likedPlaylists = runCatching {
                 YouTube.library("FEmusic_liked_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
             }.onFailure { Timber.w(it, "Failed to fetch FEmusic_liked_playlists") }
@@ -567,6 +592,8 @@ object YouTubeSync {
                 }
             }
 
+            }
+
             var libraryFetchFailed = false
             suspend fun fetchLibraryItems(browseId: String): List<com.metrolist.innertube.models.YTItem> {
                 val pageResult = YouTube.library(browseId)
@@ -590,7 +617,7 @@ object YouTubeSync {
             }
 
             // 1b. Fetch and bookmark saved albums from YouTube Music library
-            try {
+            if ("albums" in sections) try {
                 _syncStatus.value = "Syncing albums..."
                 libraryFetchFailed = false
                 val libraryAlbums = fetchLibraryItems("FEmusic_liked_albums")
@@ -640,7 +667,7 @@ object YouTubeSync {
             }
 
             // 1c. Fetch and bookmark subscribed/library artists from YouTube Music library
-            try {
+            if ("artists" in sections) try {
                 _syncStatus.value = "Syncing artists..."
                 libraryFetchFailed = false
                 val corpusArtists = fetchLibraryItems("FEmusic_library_corpus_artists")
@@ -687,7 +714,7 @@ object YouTubeSync {
             flushPending()
 
             // 2. Pull liked songs from YTM account → mark them liked locally
-            try {
+            if ("liked" in sections) try {
                 _syncStatus.value = "Syncing liked songs..."
                 val likedResult = YouTube.playlist("LM").completed().recoverCatching {
                     YouTube.playlist("VLLM").completed().getOrThrow()
@@ -708,7 +735,7 @@ object YouTubeSync {
             }
 
             // 3. Push any locally-liked songs back to YTM that aren't yet on the account
-            try {
+            if ("liked" in sections) try {
                 _syncStatus.value = "Pushing local likes..."
                 val localLiked = Database.favoritesByLikedAtDesc().first()
                 val remoteIds = runCatching {
@@ -724,7 +751,7 @@ object YouTubeSync {
             }
 
             // 4. Sync playback & search history
-            try {
+            if ("history" in sections) try {
                 _syncStatus.value = "Syncing history..."
                 syncHistory()
                 syncSearchHistory()
@@ -733,7 +760,7 @@ object YouTubeSync {
             }
 
             // 5. Fetch personalized home feed for quick picks
-            try {
+            if ("home" in sections) try {
                 _syncStatus.value = "Fetching home feed..."
                 fetchHomeFeedSongs()
             } catch (e: Exception) {
@@ -741,8 +768,10 @@ object YouTubeSync {
             }
 
             val now = System.currentTimeMillis()
-            _lastSyncTime.value = now
-            AccountPreferences.lastSyncTimestamp = now
+            if ("playlists" in sections) {
+                _lastSyncTime.value = now
+                AccountPreferences.lastSyncTimestamp = now
+            }
             val summary = "Synced $playlistCount playlists, $albumCount albums, $artistCount artists ($songCount songs)"
             if (showToast) {
                 context?.let { ctx ->

@@ -468,9 +468,18 @@ fun QuickPicks(
                         } else emptyList()
                         (existing + fetchedBase).distinctBy { it.id }
                     }
-                    val baseTitles = baseSections.map { it.title.lowercase() }.toSet()
-                    val extraSections = homeSections.filterNot { it.title.lowercase() in baseTitles }
-                    dynamicSectionsResult = Result.success((baseSections + extraSections).distinctBy { it.id })
+                    // Quick picks come from YouTube Music itself, not from the local database
+                    val ytQuick = homeSections.firstOrNull { sec ->
+                        sec.items.isNotEmpty() && sec.items.all { it is DynamicHomeItem.Song }
+                    }
+                    val quickSection = ytQuick?.copy(id = "related_songs", title = quickPicksTitle)
+                    val mergedBase = if (quickSection != null) {
+                        trending = null
+                        listOf(quickSection) + baseSections.filterNot { it.id == "related_songs" }
+                    } else baseSections
+                    val baseTitles = mergedBase.map { it.title.lowercase() }.toSet()
+                    val extraSections = homeSections.filterNot { it === ytQuick || it.title.lowercase() in baseTitles }
+                    dynamicSectionsResult = Result.success((mergedBase + extraSections).distinctBy { it.id })
                     return@LaunchedEffect
                 }
             }

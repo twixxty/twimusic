@@ -124,6 +124,11 @@ fun BuiltInPlaylistSongs(
     val isSyncing by app.vitune.android.utils.YouTubeSync.isSyncing.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val supportsSync = builtInPlaylist == BuiltInPlaylist.History || builtInPlaylist == BuiltInPlaylist.Favorites
+    LaunchedEffect(builtInPlaylist) {
+        if (builtInPlaylist == BuiltInPlaylist.Favorites) {
+            app.vitune.android.utils.YouTubeSync.syncSectionAsync(null, "liked")
+        }
+    }
 
     val bodyContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         LazyColumn(
@@ -269,7 +274,12 @@ fun BuiltInPlaylistSongs(
             isRefreshing = isSyncing,
             onRefresh = {
                 if (app.vitune.android.preferences.AccountPreferences.isLoggedIn) {
-                    app.vitune.android.utils.YouTubeSync.syncAllAsync(context, showToast = true)
+                    app.vitune.android.utils.YouTubeSync.syncSectionAsync(
+                        context,
+                        if (builtInPlaylist == BuiltInPlaylist.History) "history" else "liked",
+                        showToast = true,
+                        force = true
+                    )
                 }
             },
             modifier = modifier,

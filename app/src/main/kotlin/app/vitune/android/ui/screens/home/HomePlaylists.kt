@@ -109,7 +109,7 @@ fun HomePlaylists(
 
     LaunchedEffect(AccountPreferences.isLoggedIn) {
         if (AccountPreferences.isLoggedIn) {
-            YouTubeSync.syncPlaylistsIfNeeded()
+            YouTubeSync.syncSectionAsync(null, "playlists")
         }
     }
 
@@ -129,7 +129,7 @@ fun HomePlaylists(
         isRefreshing = isSyncing,
         onRefresh = {
             if (AccountPreferences.isLoggedIn) {
-                YouTubeSync.syncAllAsync(context, showToast = true)
+                YouTubeSync.syncSectionAsync(context, "playlists", showToast = true, force = true)
             }
         }
     ) {

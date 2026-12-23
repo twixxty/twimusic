@@ -64,13 +64,16 @@ fun HomeAlbums(
     val lazyListState = rememberLazyListState()
 
     val isSyncing by app.vitune.android.utils.YouTubeSync.isSyncing.collectAsState()
+    LaunchedEffect(Unit) {
+        app.vitune.android.utils.YouTubeSync.syncSectionAsync(null, "albums")
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     app.vitune.android.ui.components.themed.PullToRefreshContainer(
         isRefreshing = isSyncing,
         onRefresh = {
             if (app.vitune.android.preferences.AccountPreferences.isLoggedIn) {
-                app.vitune.android.utils.YouTubeSync.syncAllAsync(context, showToast = true)
+                app.vitune.android.utils.YouTubeSync.syncSectionAsync(context, "albums", showToast = true, force = true)
             }
         }
     ) {
