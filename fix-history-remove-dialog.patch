@@ -1,0 +1,312 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/themed/Dialog.kt b/app/src/main/kotlin/app/vitune/android/ui/components/themed/Dialog.kt
+index 538adc9..824d758 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/themed/Dialog.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/themed/Dialog.kt
+@@ -53,4 +53,7 @@ import app.vitune.android.utils.semiBold
+ import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Checkbox
++import androidx.compose.material3.CheckboxDefaults
+ import androidx.compose.material3.RadioButton
+ import androidx.compose.material3.RadioButtonDefaults
++import androidx.compose.ui.draw.clip
+ import app.vitune.android.ui.theme.LocalIsExpressiveCards
+@@ -539,2 +542,84 @@ fun SliderDialog(
+ 
++@Composable
++fun RemoveFromHistoryDialog(
++    title: String,
++    message: String,
++    showYouTubeOption: Boolean,
++    youtubeSubtitle: String,
++    onDismiss: () -> Unit,
++    onConfirm: (removeFromYouTube: Boolean) -> Unit,
++    modifier: Modifier = Modifier,
++    cancelText: String = stringResource(R.string.cancel),
++    confirmText: String = "Remove"
++) = DefaultDialog(
++    onDismiss = onDismiss,
++    modifier = modifier
++) {
++    val (colorPalette, typography) = LocalAppearance.current
++    var removeFromYouTube by remember { mutableStateOf(false) }
++
++    BasicText(
++        text = title,
++        style = typography.s.semiBold,
++        modifier = Modifier.padding(bottom = 8.dp)
++    )
++
++    BasicText(
++        text = message,
++        style = typography.xs.medium.copy(color = colorPalette.textSecondary),
++        modifier = Modifier.padding(bottom = if (showYouTubeOption) 12.dp else 24.dp)
++    )
++
++    if (showYouTubeOption) {
++        Row(
++            verticalAlignment = Alignment.CenterVertically,
++            modifier = Modifier
++                .fillMaxWidth()
++                .clip(RoundedCornerShape(12.dp))
++                .clickable { removeFromYouTube = !removeFromYouTube }
++                .padding(vertical = 4.dp)
++        ) {
++            Checkbox(
++                checked = removeFromYouTube,
++                onCheckedChange = { removeFromYouTube = it },
++                colors = CheckboxDefaults.colors(
++                    checkedColor = colorPalette.accent,
++                    checkmarkColor = colorPalette.onAccent,
++                    uncheckedColor = colorPalette.textSecondary
++                )
++            )
++            Column(modifier = Modifier.padding(start = 4.dp)) {
++                BasicText(
++                    text = "Also remove from YouTube Music",
++                    style = typography.xs.medium
++                )
++                BasicText(
++                    text = youtubeSubtitle,
++                    style = typography.xxs.medium.copy(color = colorPalette.textSecondary)
++                )
++            }
++        }
++        Spacer(modifier = Modifier.height(16.dp))
++    }
++
++    Row(
++        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
++        modifier = Modifier.fillMaxWidth()
++    ) {
++        DialogTextButton(
++            text = cancelText,
++            onClick = onDismiss
++        )
++
++        DialogTextButton(
++            text = confirmText,
++            primary = true,
++            onClick = {
++                onConfirm(removeFromYouTube && showYouTubeOption)
++                onDismiss()
++            }
++        )
++    }
++}
++
+ /** Expressive dialogs pop in: a springy scale from 88% together with a fade. */
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
+index 7dd5ed2..af5f6ff 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
+@@ -19,2 +19,3 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
+ import androidx.compose.runtime.saveable.rememberSaveable
+@@ -37,2 +38,3 @@ import app.vitune.android.ui.components.themed.InHistoryMediaItemMenu
+ import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
++import app.vitune.android.ui.components.themed.RemoveFromHistoryDialog
+ import app.vitune.android.ui.components.themed.SecondaryTextButton
+@@ -79,2 +81,3 @@ fun BuiltInPlaylistSongs(
+     var sortOrder by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(SortOrder.Descending) }
++    var songPendingHistoryRemoval by remember { mutableStateOf<Song?>(null) }
+ 
+@@ -228,3 +231,3 @@ fun BuiltInPlaylistSongs(
+                                             onRemoveFromHistory = {
+-                                                app.vitune.android.utils.YouTubeSync.removeFromHistory(song.id)
++                                                songPendingHistoryRemoval = song
+                                             }
+@@ -293,2 +296,27 @@ fun BuiltInPlaylistSongs(
+     }
++
++    songPendingHistoryRemoval?.let { pending ->
++        RemoveFromHistoryDialog(
++            title = "Remove from history?",
++            message = "\"${pending.title}\" will be removed from your local playback history.",
++            showYouTubeOption = app.vitune.android.preferences.AccountPreferences.isLoggedIn && !incognitoMode,
++            youtubeSubtitle = "Deletes this song from your YouTube Music watch history too",
++            onDismiss = { songPendingHistoryRemoval = null },
++            onConfirm = { removeFromYouTube ->
++                app.vitune.android.utils.YouTubeSync.removeFromHistory(
++                    songId = pending.id,
++                    removeFromYouTube = removeFromYouTube,
++                    onDone = { remoteRemoved ->
++                        if (removeFromYouTube && !remoteRemoved) {
++                            android.widget.Toast.makeText(
++                                context,
++                                "Removed locally (couldn't remove from YouTube Music)",
++                                android.widget.Toast.LENGTH_SHORT
++                            ).show()
++                        }
++                    }
++                )
++            }
++        )
++    }
+ }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/search/OnlineSearch.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/search/OnlineSearch.kt
+index 6b1a599..885d914 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/search/OnlineSearch.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/search/OnlineSearch.kt
+@@ -27,2 +27,3 @@ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+@@ -55,2 +56,3 @@ import app.vitune.android.ui.components.themed.withFabClearance
+ import app.vitune.android.ui.components.themed.Header
++import app.vitune.android.ui.components.themed.RemoveFromHistoryDialog
+ import app.vitune.android.ui.components.themed.SecondaryTextButton
+@@ -87,2 +89,4 @@ fun OnlineSearch(
+     var suggestionsResult by persist<Result<List<String>?>?>("search/online/suggestionsResult")
++    var queryPendingRemoval by remember { mutableStateOf<SearchQuery?>(null) }
++    val context = androidx.compose.ui.platform.LocalContext.current
+ 
+@@ -233,3 +237,3 @@ fun OnlineSearch(
+                             onClick = {
+-                                app.vitune.android.utils.YouTubeSync.removeFromSearchHistory(searchQuery)
++                                queryPendingRemoval = searchQuery
+                             }
+@@ -328,2 +332,27 @@ fun OnlineSearch(
+     FloatingActionsContainerWithScrollToTop(lazyListState = lazyListState)
++
++    queryPendingRemoval?.let { pending ->
++        RemoveFromHistoryDialog(
++            title = "Remove from search history?",
++            message = "\"${pending.query}\" will be removed from your local search history.",
++            showYouTubeOption = app.vitune.android.preferences.AccountPreferences.isLoggedIn && !DataPreferences.incognitoMode,
++            youtubeSubtitle = "Deletes this search from your YouTube Music history too",
++            onDismiss = { queryPendingRemoval = null },
++            onConfirm = { removeFromYouTube ->
++                app.vitune.android.utils.YouTubeSync.removeFromSearchHistory(
++                    searchQuery = pending,
++                    removeFromYouTube = removeFromYouTube,
++                    onDone = { remoteRemoved ->
++                        if (removeFromYouTube && !remoteRemoved) {
++                            android.widget.Toast.makeText(
++                                context,
++                                "Removed locally (couldn't remove from YouTube Music)",
++                                android.widget.Toast.LENGTH_SHORT
++                            ).show()
++                        }
++                    }
++                )
++            }
++        )
++    }
+ }
+diff --git a/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt b/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
+index 59407cd..28f3d93 100644
+--- a/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
++++ b/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
+@@ -84,2 +84,3 @@ object YouTubeSync {
+     private var lastRemoteHistoryIds: List<String> = emptyList()
++    private val removedRemoteHistoryIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
+     private val searchHistoryRemoveTokens = ConcurrentHashMap<String, String>()
+@@ -1256,6 +1257,10 @@ object YouTubeSync {
+ 
++        val remoteIds = remoteUnique.map { it.id }.toSet()
++        removedRemoteHistoryIds.retainAll(remoteIds)
++        removedRemoteHistoryIds.removeAll(localIds)
++
+         val prevRemote = lastRemoteHistoryIds
+         val idsToPromote = buildSet {
+-            // Always insert songs missing from local history.
+-            remoteUnique.forEach { if (it.id !in localIds) add(it.id) }
++            // Always insert songs missing from local history unless locally dismissed.
++            remoteUnique.forEach { if (it.id !in localIds && it.id !in removedRemoteHistoryIds) add(it.id) }
+             if (prevRemote.isEmpty()) {
+@@ -1265,2 +1270,3 @@ object YouTubeSync {
+                     val id = remoteUnique[i].id
++                    if (id in removedRemoteHistoryIds) continue
+                     val li = localPos[id]
+@@ -1273,2 +1279,3 @@ object YouTubeSync {
+                     val id = remoteUnique[i].id
++                    if (id in removedRemoteHistoryIds) continue
+                     val pi = prevPos[id]
+@@ -1304,5 +1311,9 @@ object YouTubeSync {
+     /**
+-     * Remove a song from both local TwiMusic history and YouTube Music server history.
++     * Remove a song from local TwiMusic history and optionally from YouTube Music server history.
+      */
+-    fun removeFromHistory(songId: String, onDone: ((Boolean) -> Unit)? = null) {
++    fun removeFromHistory(
++        songId: String,
++        removeFromYouTube: Boolean = false,
++        onDone: ((Boolean) -> Unit)? = null
++    ) {
+         syncScope.launch {
+@@ -1311,12 +1322,20 @@ object YouTubeSync {
+             if (syncAllowed) {
+-                ensureAuth()
+-                var token = historyRemoveTokens[songId]
+-                if (token.isNullOrBlank()) {
+-                    // Refresh history once to grab the latest feedback token
+-                    syncHistory()
+-                    token = historyRemoveTokens[songId]
+-                }
+-                if (!token.isNullOrBlank()) {
+-                    remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
+-                    if (remoteRemoved) historyRemoveTokens.remove(songId)
++                if (removeFromYouTube) {
++                    ensureAuth()
++                    var token = historyRemoveTokens[songId]
++                    if (token.isNullOrBlank()) {
++                        // Refresh history once to grab the latest feedback token
++                        syncHistory()
++                        token = historyRemoveTokens[songId]
++                    }
++                    if (!token.isNullOrBlank()) {
++                        remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
++                        if (remoteRemoved) {
++                            historyRemoveTokens.remove(songId)
++                            removedRemoteHistoryIds.remove(songId)
++                        }
++                    }
++                    if (!remoteRemoved) removedRemoteHistoryIds.add(songId)
++                } else {
++                    removedRemoteHistoryIds.add(songId)
+                 }
+@@ -1377,5 +1396,9 @@ object YouTubeSync {
+     /**
+-     * Remove a search query from both local TwiMusic DB and YouTube Music server history.
++     * Remove a search query from local TwiMusic DB and optionally from YouTube Music server history.
+      */
+-    fun removeFromSearchHistory(searchQuery: SearchQuery, onDone: ((Boolean) -> Unit)? = null) {
++    fun removeFromSearchHistory(
++        searchQuery: SearchQuery,
++        removeFromYouTube: Boolean = false,
++        onDone: ((Boolean) -> Unit)? = null
++    ) {
+         syncScope.launch {
+@@ -1384,14 +1407,21 @@ object YouTubeSync {
+             if (syncAllowed) {
+-                ensureAuth()
+                 val key = searchQuery.query.lowercase()
+-                var token = searchHistoryRemoveTokens[key]
+-                if (token.isNullOrBlank()) {
+-                    syncSearchHistory()
+-                    token = searchHistoryRemoveTokens[key]
+-                }
+-                if (!token.isNullOrBlank()) {
+-                    remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
+-                    if (remoteRemoved) searchHistoryRemoveTokens.remove(key)
++                if (removeFromYouTube) {
++                    ensureAuth()
++                    var token = searchHistoryRemoveTokens[key]
++                    if (token.isNullOrBlank()) {
++                        syncSearchHistory()
++                        token = searchHistoryRemoveTokens[key]
++                    }
++                    if (!token.isNullOrBlank()) {
++                        remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
++                        if (remoteRemoved) {
++                            searchHistoryRemoveTokens.remove(key)
++                            removedRemoteSearchQueries.remove(key)
++                        }
++                    }
++                    if (!remoteRemoved) removedRemoteSearchQueries.add(key)
++                } else {
++                    removedRemoteSearchQueries.add(key)
+                 }
+-                if (!remoteRemoved) removedRemoteSearchQueries.add(key)
+             }

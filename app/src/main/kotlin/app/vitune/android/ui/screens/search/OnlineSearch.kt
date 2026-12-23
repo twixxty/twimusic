@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import app.vitune.android.query
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
+import app.vitune.android.ui.components.themed.RemoveFromHistoryDialog
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.utils.align
 import app.vitune.android.utils.center
@@ -85,6 +87,8 @@ fun OnlineSearch(
 
     var history by persistList<SearchQuery>("search/online/history")
     var suggestionsResult by persist<Result<List<String>?>?>("search/online/suggestionsResult")
+    var queryPendingRemoval by remember { mutableStateOf<SearchQuery?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     LaunchedEffect(DataPreferences.pauseSearchHistory, DataPreferences.incognitoMode) {
         if (!DataPreferences.pauseSearchHistory && !DataPreferences.incognitoMode) {
@@ -231,7 +235,7 @@ fun OnlineSearch(
                             indication = ripple(bounded = false),
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = {
-                                app.vitune.android.utils.YouTubeSync.removeFromSearchHistory(searchQuery)
+                                queryPendingRemoval = searchQuery
                             }
                         )
                         .padding(horizontal = 8.dp)
@@ -326,4 +330,29 @@ fun OnlineSearch(
     }
 
     FloatingActionsContainerWithScrollToTop(lazyListState = lazyListState)
+
+    queryPendingRemoval?.let { pending ->
+        RemoveFromHistoryDialog(
+            title = "Remove from search history?",
+            message = "\"${pending.query}\" will be removed from your local search history.",
+            showYouTubeOption = app.vitune.android.preferences.AccountPreferences.isLoggedIn && !DataPreferences.incognitoMode,
+            youtubeSubtitle = "Deletes this search from your YouTube Music history too",
+            onDismiss = { queryPendingRemoval = null },
+            onConfirm = { removeFromYouTube ->
+                app.vitune.android.utils.YouTubeSync.removeFromSearchHistory(
+                    searchQuery = pending,
+                    removeFromYouTube = removeFromYouTube,
+                    onDone = { remoteRemoved ->
+                        if (removeFromYouTube && !remoteRemoved) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Removed locally (couldn't remove from YouTube Music)",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                )
+            }
+        )
+    }
 }

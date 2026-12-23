@@ -82,6 +82,7 @@ object YouTubeSync {
     private val historyRemoveTokens = ConcurrentHashMap<String, String>()
     @Volatile
     private var lastRemoteHistoryIds: List<String> = emptyList()
+    private val removedRemoteHistoryIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val searchHistoryRemoveTokens = ConcurrentHashMap<String, String>()
     private val removedRemoteSearchQueries: MutableSet<String> = ConcurrentHashMap.newKeySet()
     // Cached playlist metadata from Metrolist playlist sync for remote remove/move operations
@@ -1254,15 +1255,20 @@ object YouTubeSync {
             Database.events().first().maxOfOrNull { it.event.timestamp } ?: 0L
         }.getOrElse { 0L }
 
+        val remoteIds = remoteUnique.map { it.id }.toSet()
+        removedRemoteHistoryIds.retainAll(remoteIds)
+        removedRemoteHistoryIds.removeAll(localIds)
+
         val prevRemote = lastRemoteHistoryIds
         val idsToPromote = buildSet {
-            // Always insert songs missing from local history.
-            remoteUnique.forEach { if (it.id !in localIds) add(it.id) }
+            // Always insert songs missing from local history unless locally dismissed.
+            remoteUnique.forEach { if (it.id !in localIds && it.id !in removedRemoteHistoryIds) add(it.id) }
             if (prevRemote.isEmpty()) {
                 // First sync after launch: promote remote entries that moved ahead of local order.
                 val localPos = localOrdered.withIndex().associate { (i, song) -> song.id to i }
                 for (i in 0 until minOf(remoteUnique.size, 25)) {
                     val id = remoteUnique[i].id
+                    if (id in removedRemoteHistoryIds) continue
                     val li = localPos[id]
                     if (li == null || li > i) add(id) else break
                 }
@@ -1271,6 +1277,7 @@ object YouTubeSync {
                 val prevPos = prevRemote.withIndex().associate { (i, id) -> id to i }
                 for (i in 0 until minOf(remoteUnique.size, 25)) {
                     val id = remoteUnique[i].id
+                    if (id in removedRemoteHistoryIds) continue
                     val pi = prevPos[id]
                     if (pi == null || (i < pi && i < 10)) add(id)
                 }
@@ -1302,23 +1309,35 @@ object YouTubeSync {
     }
 
     /**
-     * Remove a song from both local TwiMusic history and YouTube Music server history.
+     * Remove a song from local TwiMusic history and optionally from YouTube Music server history.
      */
-    fun removeFromHistory(songId: String, onDone: ((Boolean) -> Unit)? = null) {
+    fun removeFromHistory(
+        songId: String,
+        removeFromYouTube: Boolean = false,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
         syncScope.launch {
             runCatching { Database.clearEventsFor(songId) }
             var remoteRemoved = false
             if (syncAllowed) {
-                ensureAuth()
-                var token = historyRemoveTokens[songId]
-                if (token.isNullOrBlank()) {
-                    // Refresh history once to grab the latest feedback token
-                    syncHistory()
-                    token = historyRemoveTokens[songId]
-                }
-                if (!token.isNullOrBlank()) {
-                    remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
-                    if (remoteRemoved) historyRemoveTokens.remove(songId)
+                if (removeFromYouTube) {
+                    ensureAuth()
+                    var token = historyRemoveTokens[songId]
+                    if (token.isNullOrBlank()) {
+                        // Refresh history once to grab the latest feedback token
+                        syncHistory()
+                        token = historyRemoveTokens[songId]
+                    }
+                    if (!token.isNullOrBlank()) {
+                        remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
+                        if (remoteRemoved) {
+                            historyRemoveTokens.remove(songId)
+                            removedRemoteHistoryIds.remove(songId)
+                        }
+                    }
+                    if (!remoteRemoved) removedRemoteHistoryIds.add(songId)
+                } else {
+                    removedRemoteHistoryIds.add(songId)
                 }
             }
             onDone?.let { cb ->
@@ -1375,25 +1394,36 @@ object YouTubeSync {
     }
 
     /**
-     * Remove a search query from both local TwiMusic DB and YouTube Music server history.
+     * Remove a search query from local TwiMusic DB and optionally from YouTube Music server history.
      */
-    fun removeFromSearchHistory(searchQuery: SearchQuery, onDone: ((Boolean) -> Unit)? = null) {
+    fun removeFromSearchHistory(
+        searchQuery: SearchQuery,
+        removeFromYouTube: Boolean = false,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
         syncScope.launch {
             runCatching { Database.delete(searchQuery) }
             var remoteRemoved = false
             if (syncAllowed) {
-                ensureAuth()
                 val key = searchQuery.query.lowercase()
-                var token = searchHistoryRemoveTokens[key]
-                if (token.isNullOrBlank()) {
-                    syncSearchHistory()
-                    token = searchHistoryRemoveTokens[key]
+                if (removeFromYouTube) {
+                    ensureAuth()
+                    var token = searchHistoryRemoveTokens[key]
+                    if (token.isNullOrBlank()) {
+                        syncSearchHistory()
+                        token = searchHistoryRemoveTokens[key]
+                    }
+                    if (!token.isNullOrBlank()) {
+                        remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
+                        if (remoteRemoved) {
+                            searchHistoryRemoveTokens.remove(key)
+                            removedRemoteSearchQueries.remove(key)
+                        }
+                    }
+                    if (!remoteRemoved) removedRemoteSearchQueries.add(key)
+                } else {
+                    removedRemoteSearchQueries.add(key)
                 }
-                if (!token.isNullOrBlank()) {
-                    remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
-                    if (remoteRemoved) searchHistoryRemoveTokens.remove(key)
-                }
-                if (!remoteRemoved) removedRemoteSearchQueries.add(key)
             }
             onDone?.let { cb ->
                 withContext(Dispatchers.Main) { cb(remoteRemoved) }

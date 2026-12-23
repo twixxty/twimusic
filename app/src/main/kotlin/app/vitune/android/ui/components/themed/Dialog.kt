@@ -51,8 +51,11 @@ import app.vitune.android.utils.drawCircle
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.semiBold
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.ui.draw.clip
 import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.utils.roundedShape
@@ -536,6 +539,88 @@ fun SliderDialog(
     }
 }
 
+
+@Composable
+fun RemoveFromHistoryDialog(
+    title: String,
+    message: String,
+    showYouTubeOption: Boolean,
+    youtubeSubtitle: String,
+    onDismiss: () -> Unit,
+    onConfirm: (removeFromYouTube: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    cancelText: String = stringResource(R.string.cancel),
+    confirmText: String = "Remove"
+) = DefaultDialog(
+    onDismiss = onDismiss,
+    modifier = modifier
+) {
+    val (colorPalette, typography) = LocalAppearance.current
+    var removeFromYouTube by remember { mutableStateOf(false) }
+
+    BasicText(
+        text = title,
+        style = typography.s.semiBold,
+        modifier = Modifier.padding(bottom = 8.dp)
+    )
+
+    BasicText(
+        text = message,
+        style = typography.xs.medium.copy(color = colorPalette.textSecondary),
+        modifier = Modifier.padding(bottom = if (showYouTubeOption) 12.dp else 24.dp)
+    )
+
+    if (showYouTubeOption) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { removeFromYouTube = !removeFromYouTube }
+                .padding(vertical = 4.dp)
+        ) {
+            Checkbox(
+                checked = removeFromYouTube,
+                onCheckedChange = { removeFromYouTube = it },
+                colors = CheckboxDefaults.colors(
+                    checkedColor = colorPalette.accent,
+                    checkmarkColor = colorPalette.onAccent,
+                    uncheckedColor = colorPalette.textSecondary
+                )
+            )
+            Column(modifier = Modifier.padding(start = 4.dp)) {
+                BasicText(
+                    text = "Also remove from YouTube Music",
+                    style = typography.xs.medium
+                )
+                BasicText(
+                    text = youtubeSubtitle,
+                    style = typography.xxs.medium.copy(color = colorPalette.textSecondary)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        DialogTextButton(
+            text = cancelText,
+            onClick = onDismiss
+        )
+
+        DialogTextButton(
+            text = confirmText,
+            primary = true,
+            onClick = {
+                onConfirm(removeFromYouTube && showYouTubeOption)
+                onDismiss()
+            }
+        )
+    }
+}
 
 /** Expressive dialogs pop in: a springy scale from 88% together with a fade. */
 @Composable

@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.InHistoryMediaItemMenu
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
+import app.vitune.android.ui.components.themed.RemoveFromHistoryDialog
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.components.themed.ValueSelectorDialog
 import app.vitune.android.ui.items.SongItem
@@ -77,6 +79,7 @@ fun BuiltInPlaylistSongs(
 
     var sortBy by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(SongSortBy.DateAdded) }
     var sortOrder by rememberSaveable(stateSaver = enumSaver()) { mutableStateOf(SortOrder.Descending) }
+    var songPendingHistoryRemoval by remember { mutableStateOf<Song?>(null) }
 
     LaunchedEffect(binder, sortBy, sortOrder) {
         when (builtInPlaylist) {
@@ -226,7 +229,7 @@ fun BuiltInPlaylistSongs(
                                             mediaItem = song.asMediaItem,
                                             onDismiss = menuState::hide,
                                             onRemoveFromHistory = {
-                                                app.vitune.android.utils.YouTubeSync.removeFromHistory(song.id)
+                                                songPendingHistoryRemoval = song
                                             }
                                         )
 
@@ -290,5 +293,30 @@ fun BuiltInPlaylistSongs(
         )
     } else {
         Box(modifier = modifier, content = bodyContent)
+    }
+
+    songPendingHistoryRemoval?.let { pending ->
+        RemoveFromHistoryDialog(
+            title = "Remove from history?",
+            message = "\"${pending.title}\" will be removed from your local playback history.",
+            showYouTubeOption = app.vitune.android.preferences.AccountPreferences.isLoggedIn && !incognitoMode,
+            youtubeSubtitle = "Deletes this song from your YouTube Music watch history too",
+            onDismiss = { songPendingHistoryRemoval = null },
+            onConfirm = { removeFromYouTube ->
+                app.vitune.android.utils.YouTubeSync.removeFromHistory(
+                    songId = pending.id,
+                    removeFromYouTube = removeFromYouTube,
+                    onDone = { remoteRemoved ->
+                        if (removeFromYouTube && !remoteRemoved) {
+                            android.widget.Toast.makeText(
+                                context,
+                                "Removed locally (couldn't remove from YouTube Music)",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                )
+            }
+        )
     }
 }
