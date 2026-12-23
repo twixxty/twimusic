@@ -124,7 +124,7 @@ object YouTubeSync {
     private val syncScope = CoroutineScope(Dispatchers.IO)
 
     /** Logged in and not incognito: incognito cuts every kind of YouTube syncing. */
-    private val syncAllowed get() =
+    internal val syncAllowed get() =
         AccountPreferences.isLoggedIn && !app.vitune.android.preferences.DataPreferences.incognitoMode
     private val syncMutex = kotlinx.coroutines.sync.Mutex()
 
@@ -1129,7 +1129,7 @@ class YTMSyncWorker(
     }
 
     override suspend fun doWork(): Result {
-        if (!syncAllowed) return Result.success()
+        if (!YouTubeSync.syncAllowed) return Result.success()
         return YouTubeSync.syncAll(applicationContext, showToast = false)
             .fold(
                 onSuccess = { Result.success() },
