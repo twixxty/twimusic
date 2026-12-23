@@ -321,10 +321,86 @@ object YouTubeSync {
             val ok = when (p[0]) {
                 "artist" -> runCatching { pushArtist(p[1], on) }.getOrDefault(false)
                 "album" -> runCatching { pushAlbum(p[1], on) }.getOrDefault(false)
+                "pcreate", "padd" -> runCatching { flushPlaylistOp(p[0], p[1]) }.getOrDefault(false)
                 else -> true // searches are handled by syncSearchHistory
             }
             if (ok && p[0] != "search") removePending(op)
         }
+    }
+
+    // ---- Local playlists -> YouTube Music ----
+    private val localOnlyNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The playlist about to be created with this name stays on this device only. */
+    fun markNextPlaylistLocalOnly(name: String) {
+        localOnlyNames += name
+    }
+
+    fun isPlaylistLocalOnly(id: Long) =
+        AccountPreferences.localOnlyPlaylists.split(',').contains(id.toString())
+
+    private fun setPlaylistLocalOnly(id: Long, on: Boolean) = synchronized(pendingLock) {
+        val ids = AccountPreferences.localOnlyPlaylists.split(',').filter { it.isNotBlank() }.toMutableSet()
+        if (on) ids += id.toString() else ids -= id.toString()
+        AccountPreferences.localOnlyPlaylists = ids.joinToString(",")
+    }
+
+    /** Call after songs were added to a local playlist (or after creating one, with no songs). */
+    fun onPlaylistSongsAdded(playlistId: Long, videoIds: List<String>) {
+        if (!syncAllowed) return
+        syncScope.launch { runCatching { pushPlaylistSongs(playlistId, videoIds) } }
+    }
+
+    /** Turns syncing on for a playlist that was kept local: creates it on YouTube Music and uploads it. */
+    fun syncPlaylistToYouTube(playlistId: Long) {
+        setPlaylistLocalOnly(playlistId, false)
+        onPlaylistSongsAdded(playlistId, emptyList())
+    }
+
+    private suspend fun pushPlaylistSongs(playlistId: Long, videoIds: List<String>) {
+        ensureAuth()
+        val playlist = Database.allPlaylists().first().firstOrNull { it.id == playlistId } ?: return
+        if (localOnlyNames.remove(playlist.name)) setPlaylistLocalOnly(playlistId, true)
+        if (isPlaylistLocalOnly(playlistId)) return
+
+        val browseId = playlist.browseId
+        if (browseId == null) {
+            val remoteId = runCatching { YouTube.createPlaylist(playlist.name) }.getOrNull()
+            if (remoteId.isNullOrBlank()) {
+                addPending("pcreate\t$playlistId\t1")
+                videoIds.forEach { addPending("padd\t$playlistId|$it\t1") }
+                return
+            }
+            Database.update(playlist.copy(browseId = "VL$remoteId"))
+            // upload everything that is already in it (includes videoIds)
+            Database.playlistSongs(playlistId).first().forEach { song ->
+                if (!runCatching { YouTube.addToPlaylist(remoteId, song.id).isSuccess }.getOrDefault(false)) {
+                    addPending("padd\t$playlistId|${song.id}\t1")
+                }
+            }
+            return
+        }
+
+        val rawId = browseId.removePrefix("VL")
+        videoIds.forEach { id ->
+            if (!runCatching { YouTube.addToPlaylist(rawId, id).isSuccess }.getOrDefault(false)) {
+                addPending("padd\t$playlistId|$id\t1")
+            }
+        }
+    }
+
+    private suspend fun flushPlaylistOp(kind: String, target: String): Boolean {
+        val playlistId = target.substringBefore('|').toLongOrNull() ?: return true
+        val playlist = Database.allPlaylists().first().firstOrNull { it.id == playlistId } ?: return true
+        if (isPlaylistLocalOnly(playlistId)) return true
+        if (kind == "pcreate" || playlist.browseId == null) {
+            pushPlaylistSongs(playlistId, emptyList())
+            return Database.allPlaylists().first().firstOrNull { it.id == playlistId }?.browseId != null
+        }
+        val videoId = target.substringAfter('|', "")
+        if (videoId.isBlank()) return true
+        return runCatching { YouTube.addToPlaylist(playlist.browseId.removePrefix("VL"), videoId).isSuccess }
+            .getOrDefault(false)
     }
 
     /** Subscribe/unsubscribe on YouTube Music; queued for later when offline. */

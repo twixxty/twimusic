@@ -79,12 +79,15 @@ fun HomePlaylists(
 
     var isCreatingANewPlaylist by rememberSaveable { mutableStateOf(false) }
 
-    if (isCreatingANewPlaylist) TextFieldDialog(
+    if (isCreatingANewPlaylist) app.vitune.android.ui.components.themed.NewPlaylistDialog(
         hintText = stringResource(R.string.enter_playlist_name_prompt),
         onDismiss = { isCreatingANewPlaylist = false },
-        onAccept = { text ->
+        onAccept = { text, localOnly ->
+            isCreatingANewPlaylist = false
+            if (localOnly) YouTubeSync.markNextPlaylistLocalOnly(text)
             query {
-                Database.insert(Playlist(name = text))
+                val id = Database.insert(Playlist(name = text))
+                if (id > 0) YouTubeSync.onPlaylistSongsAdded(id, emptyList())
             }
         }
     )

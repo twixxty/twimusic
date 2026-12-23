@@ -33,6 +33,7 @@ import app.vitune.android.models.PlaylistPreview
 import app.vitune.android.ui.components.themed.TextPlaceholder
 import app.vitune.android.utils.center
 import app.vitune.android.utils.color
+import app.vitune.android.R
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
@@ -86,6 +87,28 @@ fun PlaylistItem(
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
     alternative: Boolean = false
+) = Box(modifier = modifier) {
+    PlaylistItemBody(playlist, thumbnailSize, Modifier, alternative)
+    // Only exists on this device (kept local, or not uploaded yet)
+    if (playlist.playlist.browseId == null) Image(
+        painter = painterResource(R.drawable.local_only),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(Color.White),
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(6.dp)
+            .background(Color.Black.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
+            .padding(4.dp)
+            .size(14.dp)
+    )
+}
+
+@Composable
+private fun PlaylistItemBody(
+    playlist: PlaylistPreview,
+    thumbnailSize: Dp,
+    modifier: Modifier,
+    alternative: Boolean
 ) {
     val thumbnailSizePx = thumbnailSize.px
     val thumbnails by remember {

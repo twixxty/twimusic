@@ -245,16 +245,19 @@ fun BaseMediaItemMenu(
         onPlayNext = onPlayNext,
         onEnqueue = onEnqueue,
         onAddToPlaylist = { playlist, position ->
+            var targetId = playlist.id
             transaction {
                 Database.insert(mediaItem)
+                targetId = Database.insert(playlist).takeIf { it != -1L } ?: playlist.id
                 Database.insert(
                     SongPlaylistMap(
                         songId = mediaItem.mediaId,
-                        playlistId = Database.insert(playlist).takeIf { it != -1L } ?: playlist.id,
+                        playlistId = targetId,
                         position = position
                     )
                 )
             }
+            app.vitune.android.utils.YouTubeSync.onPlaylistSongsAdded(targetId, listOf(mediaItem.mediaId))
         },
         onHideFromDatabase = onHideFromDatabase,
         onRemoveFromPlaylist = onRemoveFromPlaylist,
@@ -375,11 +378,12 @@ fun MediaItemMenu(
 
             var isCreatingNewPlaylist by rememberSaveable { mutableStateOf(false) }
 
-            if (isCreatingNewPlaylist && onAddToPlaylist != null) TextFieldDialog(
+            if (isCreatingNewPlaylist && onAddToPlaylist != null) NewPlaylistDialog(
                 hintText = stringResource(R.string.enter_playlist_name_prompt),
                 onDismiss = { isCreatingNewPlaylist = false },
-                onAccept = { text ->
+                onAccept = { text, localOnly ->
                     onDismiss()
+                    if (localOnly) app.vitune.android.utils.YouTubeSync.markNextPlaylistLocalOnly(text)
                     onAddToPlaylist(Playlist(name = text), 0)
                 }
             )

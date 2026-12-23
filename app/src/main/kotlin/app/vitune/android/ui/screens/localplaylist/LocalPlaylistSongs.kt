@@ -260,6 +260,20 @@ fun LocalPlaylistSongs(
                                                 }
                                             }
 
+                                            if (playlist.browseId == null && app.vitune.android.preferences.AccountPreferences.isLoggedIn) {
+                                                MenuSection {
+                                                    entry(
+                                                        icon = R.drawable.sync,
+                                                        text = "Sync to YouTube Music",
+                                                        onClick = {
+                                                            menuState.hide()
+                                                            YouTubeSync.syncPlaylistToYouTube(playlist.id)
+                                                            context.toast("Uploading playlist to YouTube Music")
+                                                        }
+                                                    )
+                                                }
+                                            }
+
                                             MenuSection {
                                                 entry(
                                                     icon = R.drawable.pencil,

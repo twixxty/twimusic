@@ -662,23 +662,30 @@ fun Queue(
                     modifier = Modifier
                         .clip(if (isExpressive) CircleShape else 16.dp.roundedShape)
                         .clickable {
-                            fun addToPlaylist(playlist: Playlist, index: Int) = transaction {
-                                val playlistId = Database
-                                    .insert(playlist)
-                                    .takeIf { it != -1L } ?: playlist.id
+                            fun addToPlaylist(playlist: Playlist, index: Int) {
+                                var playlistId = playlist.id
+                                transaction {
+                                    playlistId = Database
+                                        .insert(playlist)
+                                        .takeIf { it != -1L } ?: playlist.id
 
-                                windows.forEachIndexed { i, window ->
-                                    val mediaItem = window.mediaItem
+                                    windows.forEachIndexed { i, window ->
+                                        val mediaItem = window.mediaItem
 
-                                    Database.insert(mediaItem)
-                                    Database.insert(
-                                        SongPlaylistMap(
-                                            songId = mediaItem.mediaId,
-                                            playlistId = playlistId,
-                                            position = index + i
+                                        Database.insert(mediaItem)
+                                        Database.insert(
+                                            SongPlaylistMap(
+                                                songId = mediaItem.mediaId,
+                                                playlistId = playlistId,
+                                                position = index + i
+                                            )
                                         )
-                                    )
+                                    }
                                 }
+                                app.vitune.android.utils.YouTubeSync.onPlaylistSongsAdded(
+                                    playlistId,
+                                    windows.map { it.mediaItem.mediaId }
+                                )
                             }
 
                             menuState.display {
@@ -693,11 +700,12 @@ fun Queue(
                                         .onFirst { isCreatingNewPlaylist = it.isEmpty() }
                                 }.collectAsState(initial = null, context = Dispatchers.IO)
 
-                                if (isCreatingNewPlaylist) TextFieldDialog(
+                                if (isCreatingNewPlaylist) app.vitune.android.ui.components.themed.NewPlaylistDialog(
                                     hintText = stringResource(R.string.enter_playlist_name_prompt),
                                     onDismiss = { isCreatingNewPlaylist = false },
-                                    onAccept = { text ->
+                                    onAccept = { text, localOnly ->
                                         menuState.hide()
+                                        if (localOnly) app.vitune.android.utils.YouTubeSync.markNextPlaylistLocalOnly(text)
                                         addToPlaylist(Playlist(name = text), 0)
                                     }
                                 )
