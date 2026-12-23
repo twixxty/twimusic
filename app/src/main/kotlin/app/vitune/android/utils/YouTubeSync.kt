@@ -122,6 +122,7 @@ object YouTubeSync {
     }
 
     private val syncScope = CoroutineScope(Dispatchers.IO)
+    private val syncMutex = kotlinx.coroutines.sync.Mutex()
 
     /** Something in the local library that YouTube Music doesn't have. */
     data class LocalOnlyItem(val kind: String, val id: String, val title: String) {
@@ -564,16 +565,15 @@ object YouTubeSync {
         if (!AccountPreferences.isLoggedIn) {
             return@withContext Result.failure(IllegalStateException("Not logged in to YouTube Music"))
         }
-        if (_isSyncing.value) {
-            return@withContext Result.success("Sync already in progress")
-        }
+        // Wait for a running sync instead of dropping this one (a tab's playlist sync used to
+        // swallow the startup sync, so albums/artists never refreshed).
+        syncMutex.lock()
         _isSyncing.value = true
         _syncStatus.value = "Fetching library..."
 
-        ensureAuth()
-        flushPending()
-
         try {
+            runCatching { ensureAuth() }
+            runCatching { flushPending() }
             var playlistCount = 0
             var albumCount = 0
             var artistCount = 0
@@ -869,6 +869,7 @@ object YouTubeSync {
         } finally {
             _isSyncing.value = false
             _syncStatus.value = ""
+            syncMutex.unlock()
         }
     }
 
