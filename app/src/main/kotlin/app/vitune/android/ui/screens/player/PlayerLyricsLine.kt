@@ -1057,6 +1057,7 @@ private fun LyricsLane(
         }
         val lag = (now - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
         val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.9f)
+        val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(25)
         val sweepEasing = CubicBezierEasing(0.22f, 0f, 0.18f, 1f)
 
         coroutineScope {
