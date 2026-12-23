@@ -350,27 +350,29 @@ fun TaperedWaveSlider(
                 val progressScale = (totalProgressPx / 24.dp.toPx()).coerceIn(0f, 1f)
                 val smoothScale = progressScale * progressScale * (3f - 2f * progressScale)
 
-                val step = (wavelengthPx / 20f).coerceIn(4f, 10f)
-                val k = (2f * Math.PI.toFloat()) / wavelengthPx
+                val step = (wavelengthPx / 16f).coerceIn(6f, 12f)
+                val pi = Math.PI.toFloat()
+                val k = (2f * pi) / wavelengthPx
                 val minEnvelope = 0.08f
+                val envSpan = 1f - minEnvelope
+                val baseAmp = maxAmpPx * smoothScale * heightFraction
+                val phase = phaseOffset.value
+                val invWaveReach = 1f / waveReach
 
-                fun waveY(xPos: Float): Float {
-                    val distanceFromScrubber = (totalProgressPx - xPos).coerceAtLeast(0f)
-                    val taperFraction = (distanceFromScrubber / waveReach).coerceIn(0f, 1f)
-                    val decay = 0.5f * (1f + kotlin.math.cos(taperFraction * Math.PI.toFloat()))
-                    val envelope = minEnvelope + (1f - minEnvelope) * decay
-                    val angle = ((xPos - totalProgressPx) * k) - phaseOffset.value
-                    val amp = maxAmpPx * envelope * smoothScale * heightFraction
-                    return centerY + kotlin.math.sin(angle) * amp
-                }
+                val t0 = (totalProgressPx * invWaveReach).coerceIn(0f, 1f)
+                val env0 = minEnvelope + envSpan * (0.5f * (1f + kotlin.math.cos(t0 * pi)))
+                cachedPath.moveTo(0f, centerY + kotlin.math.sin((-totalProgressPx * k) - phase) * (baseAmp * env0))
 
-                cachedPath.moveTo(0f, waveY(0f))
                 var x = step
                 while (x < totalProgressPx) {
-                    cachedPath.lineTo(x, waveY(x))
+                    val dist = totalProgressPx - x
+                    val taper = (dist * invWaveReach).coerceIn(0f, 1f)
+                    val env = minEnvelope + envSpan * (0.5f * (1f + kotlin.math.cos(taper * pi)))
+                    val angle = ((x - totalProgressPx) * k) - phase
+                    cachedPath.lineTo(x, centerY + kotlin.math.sin(angle) * (baseAmp * env))
                     x += step
                 }
-                cachedPath.lineTo(totalProgressPx, waveY(totalProgressPx))
+                cachedPath.lineTo(totalProgressPx, centerY + kotlin.math.sin(-phase) * baseAmp)
 
                 drawPath(
                     path = cachedPath,

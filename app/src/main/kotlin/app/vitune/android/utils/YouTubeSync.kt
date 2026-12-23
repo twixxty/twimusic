@@ -80,6 +80,8 @@ object YouTubeSync {
 
     // Cached YouTube feedback tokens for removing songs/queries from server history
     private val historyRemoveTokens = ConcurrentHashMap<String, String>()
+    @Volatile
+    private var lastRemoteHistoryIds: List<String> = emptyList()
     private val searchHistoryRemoveTokens = ConcurrentHashMap<String, String>()
     private val removedRemoteSearchQueries: MutableSet<String> = ConcurrentHashMap.newKeySet()
     // Cached playlist metadata from Metrolist playlist sync for remote remove/move operations
@@ -868,12 +870,7 @@ object YouTubeSync {
                 }.onFailure { Timber.w(it, "Failed to fetch FEmusic_liked_playlists") }
                 val likedPlaylists = likedRes.getOrElse { emptyList() }
 
-                val userLibraryRes = runCatching {
-                    YouTube.library("FEmusic_library_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
-                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_playlists") }
-                val userLibraryPlaylists = userLibraryRes.getOrElse { emptyList() }
-
-                val fallbackRes = if (likedPlaylists.isEmpty() && userLibraryPlaylists.isEmpty()) {
+                val fallbackRes = if (likedPlaylists.isEmpty()) {
                     runCatching {
                         YouTube.library("FEmusic_library_corpus_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
                     }.recoverCatching {
@@ -882,12 +879,12 @@ object YouTubeSync {
                 } else null
                 val corpusPlaylists = fallbackRes?.getOrElse { emptyList() }.orEmpty()
 
-                playlistsFetchOk = likedRes.isSuccess || userLibraryRes.isSuccess || (fallbackRes?.isSuccess == true)
+                playlistsFetchOk = likedRes.isSuccess || (fallbackRes?.isSuccess == true)
                 if (!playlistsFetchOk) {
-                    val cause = likedRes.exceptionOrNull() ?: userLibraryRes.exceptionOrNull() ?: fallbackRes?.exceptionOrNull()
+                    val cause = likedRes.exceptionOrNull() ?: fallbackRes?.exceptionOrNull()
                     sectionErrors += "playlists (${formatSyncError(cause)})"
                 } else {
-                    val playlistItems = (likedPlaylists + userLibraryPlaylists + corpusPlaylists)
+                    val playlistItems = (likedPlaylists + corpusPlaylists)
                         .distinctBy { normalizePlaylistId(it.id) }
                         .filterNot { normalizePlaylistId(it.id).equals("LM", ignoreCase = true) }
                     val existingPlaylists = Database.allPlaylists().first().toMutableList()
@@ -1247,21 +1244,48 @@ object YouTubeSync {
         }
         val remoteSongs = historyPage.sections.orEmpty().flatMap { it.songs }
         if (remoteSongs.isEmpty()) return@withContext 0
+        val remoteUnique = remoteSongs.distinctBy { it.id }
 
-        val existingIds = runCatching {
-            Database.history(200).first().map { it.id }.toSet()
-        }.getOrElse { emptySet() }
+        val localOrdered = runCatching {
+            Database.history(200).first()
+        }.getOrElse { emptyList() }
+        val localIds = localOrdered.map { it.id }.toSet()
+        val latestLocalTs = runCatching {
+            Database.events().first().maxOfOrNull { it.event.timestamp } ?: 0L
+        }.getOrElse { 0L }
+
+        val prevRemote = lastRemoteHistoryIds
+        val idsToPromote = buildSet {
+            // Always insert songs missing from local history.
+            remoteUnique.forEach { if (it.id !in localIds) add(it.id) }
+            if (prevRemote.isEmpty()) {
+                // First sync after launch: promote remote entries that moved ahead of local order.
+                val localPos = localOrdered.withIndex().associate { (i, song) -> song.id to i }
+                for (i in 0 until minOf(remoteUnique.size, 25)) {
+                    val id = remoteUnique[i].id
+                    val li = localPos[id]
+                    if (li == null || li > i) add(id) else break
+                }
+            } else {
+                // Subsequent syncs: promote any track that jumped closer to the top of remote history.
+                val prevPos = prevRemote.withIndex().associate { (i, id) -> id to i }
+                for (i in 0 until minOf(remoteUnique.size, 25)) {
+                    val id = remoteUnique[i].id
+                    val pi = prevPos[id]
+                    if (pi == null || (i < pi && i < 10)) add(id)
+                }
+            }
+        }
 
         var inserted = 0
-        val baseTime = System.currentTimeMillis()
-        // Reverse order so the most recent song gets the newest timestamp
+        val baseTime = maxOf(System.currentTimeMillis(), latestLocalTs + remoteUnique.size * 1000L)
         inTransaction {
-            remoteSongs.forEachIndexed { index, songItem ->
+            remoteUnique.forEachIndexed { index, songItem ->
                 songItem.historyRemoveToken?.takeIf { it.isNotBlank() }?.let { token ->
                     historyRemoveTokens[songItem.id] = token
                 }
                 Database.insert(songItem.asMediaItem)
-                if (songItem.id !in existingIds) {
+                if (songItem.id in idsToPromote) {
                     Database.insert(
                         Event(
                             songId = songItem.id,
@@ -1273,6 +1297,7 @@ object YouTubeSync {
                 }
             }
         }
+        lastRemoteHistoryIds = remoteUnique.map { it.id }
         inserted
     }
 

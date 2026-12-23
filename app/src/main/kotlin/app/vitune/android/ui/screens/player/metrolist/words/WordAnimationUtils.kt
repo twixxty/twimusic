@@ -663,22 +663,49 @@ internal fun buildCharXMap(
     textLayoutResult: TextLayoutResult,
     lineIsRtl: BooleanArray,
     lineStarts: FloatArray,
-): FloatArray =
-    FloatArray(mainText.length + 1) { i ->
-        val maxIdx = maxOf(0, mainText.length - 1)
-        if (mainText.isNotEmpty() && (i == mainText.length || mainText[i] == '\n')) {
-            val prevIdx = maxOf(0, i - 1).coerceAtMost(maxIdx)
-            val li = textLayoutResult.getLineForOffset(prevIdx)
-            val lineW = maxOf(1f, textLayoutResult.getLineRight(li) - textLayoutResult.getLineLeft(li))
-            lineStarts[li] + lineW
+): FloatArray {
+    val len = mainText.length
+    val out = FloatArray(len + 1)
+    if (len == 0) return out
+    val lineCount = textLayoutResult.lineCount
+    if (lineCount <= 0) return out
+    var li = 0
+    var lineEnd = textLayoutResult.getLineEnd(0, visibleEnd = false)
+    var lineLeft = textLayoutResult.getLineLeft(0)
+    var lineRight = textLayoutResult.getLineRight(0)
+    var lineW = maxOf(1f, lineRight - lineLeft)
+    var lineRtl = lineIsRtl[0]
+    var lineStartX = lineStarts[0]
+    for (i in 0..len) {
+        if (i == len || mainText[i] == '\n') {
+            val prevIdx = if (i > 0) i - 1 else 0
+            while (li > 0 && prevIdx < textLayoutResult.getLineStart(li)) {
+                li--
+                lineEnd = textLayoutResult.getLineEnd(li, visibleEnd = false)
+                lineLeft = textLayoutResult.getLineLeft(li)
+                lineRight = textLayoutResult.getLineRight(li)
+                lineW = maxOf(1f, lineRight - lineLeft)
+                lineRtl = lineIsRtl[li]
+                lineStartX = lineStarts[li]
+            }
+            out[i] = lineStartX + lineW
         } else {
-            val idx = minOf(i, maxIdx)
-            val li = textLayoutResult.getLineForOffset(idx)
-            val h = textLayoutResult.getHorizontalPosition(minOf(i, mainText.length), true)
-            val local = if (lineIsRtl[li]) textLayoutResult.getLineRight(li) - h else h - textLayoutResult.getLineLeft(li)
-            lineStarts[li] + local
+            while (li + 1 < lineCount && i >= lineEnd) {
+                li++
+                lineEnd = textLayoutResult.getLineEnd(li, visibleEnd = false)
+                lineLeft = textLayoutResult.getLineLeft(li)
+                lineRight = textLayoutResult.getLineRight(li)
+                lineW = maxOf(1f, lineRight - lineLeft)
+                lineRtl = lineIsRtl[li]
+                lineStartX = lineStarts[li]
+            }
+            val h = textLayoutResult.getHorizontalPosition(i, true)
+            val local = if (lineRtl) lineRight - h else h - lineLeft
+            out[i] = lineStartX + local
         }
     }
+    return out
+}
 
 internal fun buildRomanStartShift(
     mainText: String,
@@ -1646,18 +1673,24 @@ internal fun buildVisualClusters(
     expressiveAccent: Color,
     textMeasurer: TextMeasurer,
 ): List<VisualCluster> {
-    fun measureRun(text: String): TextLayoutResult =
-        textMeasurer.measure(
-            text = text,
-            style =
-                lyricStyle.copy(
-                    textAlign = TextAlign.Start,
-                    color = expressiveAccent,
-                    letterSpacing = lyricStyle.letterSpacing,
-                ),
-            constraints = Constraints(),
-            skipCache = false,
+    val runStyle =
+        lyricStyle.copy(
+            textAlign = TextAlign.Start,
+            color = expressiveAccent,
+            letterSpacing = lyricStyle.letterSpacing,
         )
+    val runConstraints = Constraints()
+    val runCache = HashMap<String, TextLayoutResult>(32)
+
+    fun measureRun(text: String): TextLayoutResult =
+        runCache.getOrPut(text) {
+            textMeasurer.measure(
+                text = text,
+                style = runStyle,
+                constraints = runConstraints,
+                skipCache = false,
+            )
+        }
 
     var sylPointer = 0
 

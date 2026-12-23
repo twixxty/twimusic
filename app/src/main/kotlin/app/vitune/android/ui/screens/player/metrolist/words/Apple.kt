@@ -414,7 +414,7 @@ internal fun AppleWordAnimation(
             }
         }
 
-        val curGX by rememberWiperPosition(
+        val curGXState = rememberWiperPosition(
             animState = animState,
             isActiveLine = isActiveLine,
             alignedSyllables = alignedSyllables,
@@ -427,7 +427,7 @@ internal fun AppleWordAnimation(
             activeSylProgressState = activeSylProgressState,
         )
 
-        val finishing = { !isActiveLine && reachedLineEnd && lastSylIdx >= 0 && curGX in 1f..(lineEndX - 0.5f) }
+        val finishing = { !isActiveLine && reachedLineEnd && lastSylIdx >= 0 && curGXState.value in 1f..(lineEndX - 0.5f) }
 
         LaunchLineColorAnimations(
             animState = animState,
@@ -549,7 +549,7 @@ internal fun AppleWordAnimation(
                         val next =
                             if (pos < vc.wordStartMs) {
                                 false
-                            } else if (isActiveLine || (pos <= lineEndTime && curGX > 0f)) {
+                            } else if (isActiveLine || (pos <= lineEndTime && curGXState.value > 0f)) {
                                 true
                             } else {
                                 latched[0]
@@ -756,6 +756,7 @@ internal fun AppleWordAnimation(
             val startedWordTime = if (showActiveWipe || heavyGrowing) startedWordTimeState.value else Long.MIN_VALUE
             val activeInfo = if (isActiveLine) activeInfoState.value else null
             val wipeSylIdx = if (isFinishing) -2 else (activeInfo?.index ?: -1)
+            val curGX = curGXState.value
             val wipeLineIdx =
                 if (isFinishing) {
                     finishingLineIndex(curGX, lineStarts, lineWidths, lineCount, animState.finishStartLineIdx)

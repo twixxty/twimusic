@@ -1382,8 +1382,9 @@ fun Player(
                     val root = playerRootCoordinates
                     if (root != null && root.isAttached && coordinates.isAttached) {
                         val top = root.localPositionOf(coordinates, Offset.Zero).y
-                        songTitleTopPx = top
-                        artistBottomPx = top + coordinates.size.height
+                        val bottom = top + coordinates.size.height
+                        if (kotlin.math.abs(top - songTitleTopPx) >= 0.5f) songTitleTopPx = top
+                        if (kotlin.math.abs(bottom - artistBottomPx) >= 0.5f) artistBottomPx = bottom
                     }
                 }
             } else {

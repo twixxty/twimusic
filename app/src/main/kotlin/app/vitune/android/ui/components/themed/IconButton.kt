@@ -7,24 +7,37 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.vitune.android.utils.getAppIcon
 import app.vitune.core.ui.LocalAppearance
@@ -64,6 +77,75 @@ fun HeaderIconButtonGroup(
     )
 }
 
+private class MorphingRoundedShape(
+    private val topStartPx: State<Float>,
+    private val topEndPx: State<Float>,
+    private val bottomEndPx: State<Float>,
+    private val bottomStartPx: State<Float>
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val maxR = minOf(size.width, size.height) * 0.5f
+        val ts = topStartPx.value.coerceIn(0f, maxR)
+        val te = topEndPx.value.coerceIn(0f, maxR)
+        val be = bottomEndPx.value.coerceIn(0f, maxR)
+        val bs = bottomStartPx.value.coerceIn(0f, maxR)
+        val isRtl = layoutDirection == LayoutDirection.Rtl
+        return Outline.Rounded(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = size.width,
+                bottom = size.height,
+                topLeftCornerRadius = CornerRadius(if (isRtl) te else ts),
+                topRightCornerRadius = CornerRadius(if (isRtl) ts else te),
+                bottomRightCornerRadius = CornerRadius(if (isRtl) bs else be),
+                bottomLeftCornerRadius = CornerRadius(if (isRtl) be else bs)
+            )
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rememberExpressiveHeaderIconShape(
+    baseShape: Shape,
+    active: Boolean,
+    isPressed: Boolean
+): Shape {
+    val density = LocalDensity.current
+    val motion = remember { MotionScheme.expressive() }
+    val sizePx = with(density) { 34.dp.toPx() }
+    val halfPx = sizePx * 0.5f
+    val pressedFullPx = with(density) { 10.dp.toPx() }
+    val pressedInnerPx = with(density) { 4.dp.toPx() }
+    val boxSize = Size(sizePx, sizePx)
+
+    val cornerShape = baseShape as? CornerBasedShape
+    val baseTs = cornerShape?.topStart?.toPx(boxSize, density) ?: halfPx
+    val baseTe = cornerShape?.topEnd?.toPx(boxSize, density) ?: halfPx
+    val baseBe = cornerShape?.bottomEnd?.toPx(boxSize, density) ?: halfPx
+    val baseBs = cornerShape?.bottomStart?.toPx(boxSize, density) ?: halfPx
+
+    fun targetCorner(base: Float): Float = when {
+        active && isPressed -> pressedFullPx
+        active -> halfPx
+        isPressed -> if (base >= halfPx - 1f) pressedFullPx else pressedInnerPx
+        else -> base
+    }
+
+    val spec = remember(motion) { motion.fastSpatialSpec<Float>() }
+    val ts = animateFloatAsState(targetCorner(baseTs), animationSpec = spec, label = "headerBtnTs")
+    val te = animateFloatAsState(targetCorner(baseTe), animationSpec = spec, label = "headerBtnTe")
+    val be = animateFloatAsState(targetCorner(baseBe), animationSpec = spec, label = "headerBtnBe")
+    val bs = animateFloatAsState(targetCorner(baseBs), animationSpec = spec, label = "headerBtnBs")
+
+    return remember(ts, te, be, bs) { MorphingRoundedShape(ts, te, be, bs) }
+}
+
 @Composable
 fun HeaderIconButton(
     onClick: () -> Unit,
@@ -78,11 +160,19 @@ fun HeaderIconButton(
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
 
     if (isExpressive) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val animatedShape = rememberExpressiveHeaderIconShape(
+            baseShape = shape,
+            active = false,
+            isPressed = isPressed
+        )
         val containerColor = if (enabled) colorPalette.accent else colorPalette.background1
         val contentColor = if (enabled) colorPalette.onAccent else colorPalette.textSecondary
         androidx.compose.material3.FilledTonalIconButton(
             onClick = onClick,
-            shape = shape,
+            shape = animatedShape,
+            interactionSource = interactionSource,
             colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = containerColor,
                 contentColor = contentColor
@@ -129,12 +219,20 @@ fun HeaderIconButton(
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
 
     if (isExpressive) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val animatedShape = rememberExpressiveHeaderIconShape(
+            baseShape = shape,
+            active = active,
+            isPressed = isPressed
+        )
         val containerColor = if (active) colorPalette.accent else colorPalette.background1
         val contentColor = if (active) colorPalette.onAccent else color
         androidx.compose.material3.FilledTonalIconButton(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shape = animatedShape,
+            interactionSource = interactionSource,
             colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = containerColor,
                 contentColor = contentColor

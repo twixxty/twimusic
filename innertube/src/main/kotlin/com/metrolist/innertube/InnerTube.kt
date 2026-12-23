@@ -20,10 +20,14 @@ import io.ktor.client.request.header
 import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
+import com.metrolist.innertube.utils.sha1
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.jvm.javaio.toByteReadChannel
 import kotlinx.coroutines.Dispatchers
@@ -217,29 +221,112 @@ class InnerTube(
         val transport = innerTubeX
         val session = transport.sessionSnapshot()
         if (session.cookie.isNullOrBlank() || !isHistoryEnabled()) return false
-        // Streaming clients and cached downloads may not carry account-bound tracking URLs.
-        val response = transport.playerWithSessionBound(
-            client = YouTubeClient.WEB_REMIX,
+
+        // Try WEB_REMIX first (with visitorData when available), falling back to WEB when
+        // WEB_REMIX omits playbackTracking for a track.
+        var trackingClient = YouTubeClient.WEB_REMIX
+        var response = transport.playerWithSessionBound(
+            client = trackingClient,
             videoId = videoId,
             playlistId = null,
             signatureTimestamp = null,
             poToken = null,
-            requestVisitorData = null,
+            requestVisitorData = session.visitorData,
             requestSession = session,
         ).requireSuccess("playbackTracking").body<PlayerResponse>()
-        val trackingUrl = requireNotNull(response.playbackTracking?.videostatsPlaybackUrl?.baseUrl) {
+
+        if (response.playbackTracking?.videostatsPlaybackUrl?.baseUrl.isNullOrBlank()) {
+            if (transport !== innerTubeX || transport.sessionSnapshot() != session || !isHistoryEnabled()) return false
+            trackingClient = YouTubeClient.WEB
+            response = transport.playerWithSessionBound(
+                client = trackingClient,
+                videoId = videoId,
+                playlistId = null,
+                signatureTimestamp = null,
+                poToken = null,
+                requestVisitorData = session.visitorData,
+                requestSession = session,
+            ).requireSuccess("playbackTracking").body<PlayerResponse>()
+        }
+
+        val trackingUrl = requireNotNull(response.playbackTracking?.videostatsPlaybackUrl?.baseUrl?.takeIf { it.isNotBlank() }) {
             "No playback tracking URL returned"
         }
-        require(Url(trackingUrl).encodedPath == "/api/stats/playback") { "Invalid playback tracking URL" }
+        require(isTrustedTrackingUrl(trackingUrl, "/api/stats/playback")) { "Invalid playback tracking URL" }
         if (transport !== innerTubeX || transport.sessionSnapshot() != session || !isHistoryEnabled()) return false
+
         transport.registerPlaybackWithSession(
-            client = YouTubeClient.WEB_REMIX,
+            client = trackingClient,
             url = trackingUrl,
             cpn = cpn,
             playlistId = null,
             requestSession = session,
         ).requireSuccess("registerPlayback")
+
+        // When YouTube supplies a watchtime URL, send an authenticated watchtime ping so plays
+        // reliably appear in YouTube Music history across clients.
+        val watchtimeUrl = response.playbackTracking?.videostatsWatchtimeUrl?.baseUrl?.takeIf { it.isNotBlank() }
+        if (watchtimeUrl != null && isTrustedTrackingUrl(watchtimeUrl, "/api/stats/watchtime")) {
+            val cookieHeader = session.cookie.orEmpty()
+            val origin = "https://music.youtube.com"
+            val authHeader = buildSapisidHash(cookieHeader, origin)
+            val pageId = session.dataSyncId?.substringBefore("||")?.takeIf { it.isNotBlank() }
+            if (transport === innerTubeX && transport.sessionSnapshot() == session && isHistoryEnabled()) {
+                runCatching {
+                    httpClient.get {
+                        url(watchtimeUrl)
+                        url {
+                            if (!parameters.contains("cpn")) parameters.append("cpn", cpn)
+                            if (!parameters.contains("st")) parameters.append("st", "0")
+                            if (!parameters.contains("et")) parameters.append("et", "5")
+                            if (!parameters.contains("cmt")) parameters.append("cmt", "5")
+                            if (!parameters.contains("final")) parameters.append("final", "0")
+                            if (!parameters.contains("el")) parameters.append("el", "detailpage")
+                            if (!parameters.contains("ver")) parameters.append("ver", "2")
+                        }
+                        header(HttpHeaders.Cookie, cookieHeader)
+                        header(HttpHeaders.Origin, origin)
+                        header(HttpHeaders.Referrer, "$origin/")
+                        header(HttpHeaders.CacheControl, "no-cache, no-store")
+                        header(HttpHeaders.Pragma, "no-cache")
+                        header("X-Goog-AuthUser", session.authUser)
+                        if (pageId != null) header("X-Goog-PageId", pageId)
+                        if (authHeader != null) header(HttpHeaders.Authorization, authHeader)
+                    }.bodyAsChannel().cancel(null)
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                }
+            }
+        }
         return true
+    }
+
+    private fun isTrustedTrackingUrl(rawUrl: String, expectedPath: String): Boolean {
+        val parsed = runCatching { Url(rawUrl) }.getOrNull() ?: return false
+        val host = parsed.host.lowercase(Locale.ROOT)
+        val trustedHost = host == "s.youtube.com" || host == "music.youtube.com" || host.endsWith(".youtube.com")
+        return parsed.protocol == URLProtocol.HTTPS &&
+            trustedHost &&
+            parsed.user == null &&
+            parsed.password == null &&
+            parsed.port == parsed.protocol.defaultPort &&
+            parsed.encodedPath == expectedPath
+    }
+
+    private fun buildSapisidHash(cookie: String, origin: String): String? {
+        val cookies = cookie.split(';').mapNotNull { part ->
+            val trimmed = part.trim()
+            val eq = trimmed.indexOf('=')
+            if (eq <= 0) null else trimmed.substring(0, eq) to trimmed.substring(eq + 1)
+        }.toMap()
+        val sapisid = cookies["SAPISID"]
+            ?: cookies["__Secure-3PAPISID"]
+            ?: cookies["__Secure-1PAPISID"]
+            ?: return null
+        if (sapisid.isBlank()) return null
+        val timestamp = System.currentTimeMillis() / 1000L
+        val hash = sha1("$timestamp $sapisid $origin")
+        return "SAPISIDHASH ${timestamp}_$hash"
     }
 
     suspend fun browse(

@@ -55,6 +55,7 @@ import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.utils.enumSaver
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.cancellable
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -111,7 +112,7 @@ fun BuiltInPlaylistSongs(
             }
 
             BuiltInPlaylist.History -> {
-                app.vitune.android.utils.YouTubeSync.syncHistory()
+                launch { app.vitune.android.utils.YouTubeSync.syncHistory() }
                 Database.history()
             }
         }.collect { songs = it.toImmutableList() }

@@ -6,6 +6,7 @@
 package app.vitune.android.lyrics
 
 import android.text.format.DateUtils
+import android.util.LruCache
 import app.vitune.providers.translate.Translate
 import app.vitune.providers.translate.models.Language
 import app.vitune.providers.translate.requests.translate
@@ -456,8 +457,13 @@ object LyricsUtils {
         return sb.toString()
     }
 
+    private val parsedLyricsCache = LruCache<String, List<LyricsEntry>>(16)
+
     fun parseLyrics(lyrics: String): List<LyricsEntry> {
         if (lyrics.isBlank()) return emptyList()
+        synchronized(parsedLyricsCache) {
+            parsedLyricsCache.get(lyrics)?.let { return it }
+        }
 
         // Fast unescape for JSON-escaped or quoted LRC strings
         val unescapedLyrics = if (lyrics.contains('\\') || lyrics.startsWith("\"")) {
@@ -561,10 +567,14 @@ object LyricsUtils {
                 result.add(bgEntry)
             }
         }
-        return result.sortedWith(
+        val sorted = result.sortedWith(
             compareBy<LyricsEntry> { it.time }
                 .thenBy { it.words?.firstOrNull()?.startTime ?: Double.MAX_VALUE }
         )
+        synchronized(parsedLyricsCache) {
+            parsedLyricsCache.put(lyrics, sorted)
+        }
+        return sorted
     }
 
     private fun stripOuterParentheses(

@@ -28,7 +28,7 @@ sealed interface LyricsListItem {
 
 internal const val LYRICS_GAP_MIN_MS = 7000L
 internal const val LYRICS_GAP_START_LAG_MS = 310L
-internal const val LYRICS_GAP_END_LEAD_MS = 800L
+internal const val LYRICS_GAP_END_LEAD_MS = 0L
 
 private fun WordTimestamp.asBackground() = copy(isBackground = true)
 

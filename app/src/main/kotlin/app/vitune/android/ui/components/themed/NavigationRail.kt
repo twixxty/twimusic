@@ -592,6 +592,7 @@ inline fun NavigationRail(
             val transition = updateTransition(targetState = tabIndex, label = "tabTransition")
 
             tabs.fastForEachIndexed { index, tab ->
+                val tabPainter = painterResource(getAppIcon(tab.icon))
                 AnimatedVisibility(
                     visible = tabIndex == index || tab.key !in hiddenTabs,
                     label = ""
@@ -674,7 +675,7 @@ inline fun NavigationRail(
                                 ) {
                                     if (dothAlpha > 0.01f) {
                                         Image(
-                                            painter = painterResource(getAppIcon(tab.icon)),
+                                            painter = tabPainter,
                                             contentDescription = null,
                                             colorFilter = ColorFilter.tint(
                                                 if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
@@ -709,7 +710,7 @@ inline fun NavigationRail(
                                         .padding(start = 12.dp, end = 16.dp)
                                 ) {
                                     Image(
-                                        painter = painterResource(getAppIcon(tab.icon)),
+                                        painter = tabPainter,
                                         contentDescription = null,
                                         colorFilter = ColorFilter.tint(
                                             if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
@@ -750,7 +751,7 @@ inline fun NavigationRail(
                                         .padding(start = 16.dp, end = 12.dp)
                                 ) {
                                     Image(
-                                        painter = painterResource(getAppIcon(tab.icon)),
+                                        painter = tabPainter,
                                         contentDescription = null,
                                         colorFilter = ColorFilter.tint(
                                             if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
@@ -800,7 +801,7 @@ inline fun NavigationRail(
                                     .rotate(-90f)
                             ) {
                                 Image(
-                                    painter = painterResource(getAppIcon(tab.icon)),
+                                    painter = tabPainter,
                                     contentDescription = null,
                                     colorFilter = ColorFilter.tint(colorPalette.accent),
                                     modifier = Modifier
@@ -829,7 +830,7 @@ inline fun NavigationRail(
                             modifier = contentModifier.padding(horizontal = 8.dp)
                         ) {
                             Image(
-                                painter = painterResource(getAppIcon(tab.icon)),
+                                painter = tabPainter,
                                 contentDescription = null,
                                 colorFilter = ColorFilter.tint(
                                     if (tabIndex == index) colorPalette.text else colorPalette.textDisabled

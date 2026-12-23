@@ -626,11 +626,14 @@ private fun Duration(
     position: Long,
     duration: Long,
     show: Boolean
-) = AnimatedVisibility(
-    visible = show,
-    enter = fadeIn() + expandVertically { -it },
-    exit = fadeOut() + shrinkVertically { -it }
 ) {
+    val enterTransition = remember { fadeIn() + expandVertically { -it } }
+    val exitTransition = remember { fadeOut() + shrinkVertically { -it } }
+    AnimatedVisibility(
+        visible = show,
+        enter = enterTransition,
+        exit = exitTransition
+    ) {
     val typography = LocalAppearance.current.typography
 
     Column {
@@ -659,6 +662,7 @@ private fun Duration(
             )
         }
     }
+}
 }
 
 // Dark ink over a translucent dark tint (light-theme translucent player): a 35% copy of that faint

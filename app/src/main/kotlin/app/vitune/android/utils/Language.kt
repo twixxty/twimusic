@@ -16,17 +16,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.getSystemService
 import app.vitune.core.ui.utils.isCompositionLaunched
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
+
+@Volatile
+private var cachedLocaleResolved = false
+@Volatile
+private var cachedAppLocale: Locale? = null
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 fun currentLocale(): Locale? {
     val context = LocalContext.current
-    var locale: Locale? by remember { mutableStateOf(null) }
+    var locale: Locale? by remember { mutableStateOf(if (cachedLocaleResolved) cachedAppLocale else null) }
     LaunchedEffect(isCompositionLaunched()) {
-        locale = runCatching {
-            context.getSystemService<LocaleManager>()?.applicationLocales?.get(0)
-        }.getOrNull()
+        if (!cachedLocaleResolved) {
+            val resolved = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.getSystemService<LocaleManager>()?.applicationLocales?.get(0)
+                }.getOrNull()
+            }
+            cachedAppLocale = resolved
+            cachedLocaleResolved = true
+            locale = resolved
+        }
     }
     return locale
 }

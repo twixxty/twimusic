@@ -539,18 +539,39 @@ object MlxParser {
             parseLegacyWords(line.substring(1, line.lastIndex)).size == line.count { it == '|' } + 1
 
     private fun parseLegacyWords(content: String): List<MlxWordTimestamp> {
-        val segments = content.split('|')
-        return segments.mapIndexedNotNull { index, segment ->
-            val endSeparator = segment.lastIndexOf(':')
-            val startSeparator = segment.lastIndexOf(':', endSeparator - 1)
-            if (startSeparator < 0 || endSeparator <= startSeparator) return@mapIndexedNotNull null
-            val start = segment.substring(startSeparator + 1, endSeparator).toDoubleOrNull() ?: return@mapIndexedNotNull null
-            val end = segment.substring(endSeparator + 1).toDoubleOrNull() ?: return@mapIndexedNotNull null
-            if (!start.isFinite() || !end.isFinite() || start < 0 || end < start || end >= Long.MAX_VALUE / 1000.0) {
-                return@mapIndexedNotNull null
+        if (content.isEmpty()) return emptyList()
+        val result = ArrayList<MlxWordTimestamp>(12)
+        val len = content.length
+        var segStart = 0
+        while (segStart <= len) {
+            val pipeIdx = content.indexOf('|', segStart)
+            val segEnd = if (pipeIdx >= 0) pipeIdx else len
+            val endSeparator = content.lastIndexOf(':', segEnd - 1)
+            if (endSeparator > segStart) {
+                val startSeparator = content.lastIndexOf(':', endSeparator - 1)
+                if (startSeparator >= segStart && endSeparator > startSeparator) {
+                    val start = content.substring(startSeparator + 1, endSeparator).toDoubleOrNull()
+                    val end = content.substring(endSeparator + 1, segEnd).toDoubleOrNull()
+                    if (
+                        start != null && end != null &&
+                        start.isFinite() && end.isFinite() &&
+                        start >= 0 && end >= start && end < Long.MAX_VALUE / 1000.0
+                    ) {
+                        result.add(
+                            MlxWordTimestamp(
+                                content.substring(segStart, startSeparator),
+                                start,
+                                end,
+                                hasTrailingSpace = pipeIdx >= 0
+                            )
+                        )
+                    }
+                }
             }
-            MlxWordTimestamp(segment.substring(0, startSeparator), start, end, hasTrailingSpace = index < segments.lastIndex)
+            if (pipeIdx < 0) break
+            segStart = pipeIdx + 1
         }
+        return result
     }
 
     /** Preserves syllable spacing; only trailing spaces move into MlxWordTimestamp.hasTrailingSpace. */

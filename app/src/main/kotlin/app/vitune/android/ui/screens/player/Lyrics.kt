@@ -540,10 +540,15 @@ fun Lyrics(
             )
         }
 
-        val baseEntries = remember(lyrics?.synced) {
+        val baseEntries by androidx.compose.runtime.produceState<List<LyricsEntry>>(
+            initialValue = emptyList(),
+            key1 = lyrics?.synced
+        ) {
             val synced = lyrics?.synced
-            if (!synced.isNullOrBlank()) {
-                LyricsUtils.parseLyrics(synced)
+            value = if (!synced.isNullOrBlank()) {
+                withContext(Dispatchers.Default) {
+                    LyricsUtils.parseLyrics(synced)
+                }
             } else {
                 emptyList()
             }

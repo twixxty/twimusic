@@ -257,6 +257,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var timerJob: TimerJob? by mutableStateOf(null)
     private var radio: YouTubeRadio? = null
     private var historyReporter: YouTubeHistoryReporter? = null
+    private var historyScope: CoroutineScope? = null
 
     private lateinit var bitmapProvider: BitmapProvider
 
@@ -561,9 +562,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 addListener(this@PlayerService)
             }
 
+        val historyScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        this.historyScope = historyScope
         val historyReporter = YouTubeHistoryReporter(
             player = player,
-            scope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
+            scope = historyScope,
             thresholdMs = { 5_000L },
             isEnabled = {
                 AccountPreferences.reportHistory &&
@@ -784,6 +787,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             player.stop()
             player.release()
             historyReporter?.close()
+            historyScope?.cancel()
+            historyScope = null
 
             unregisterReceiver(notificationActionReceiver)
 

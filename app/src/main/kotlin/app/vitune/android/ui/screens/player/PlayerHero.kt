@@ -165,9 +165,10 @@ class CoverHeroState {
     }
 
     private fun captureRestPosition() {
-        val y = rootWindowY() ?: return
         val shift = miniShift()
-        if (shift.isFinite() && shift <= 0.5f && safeMini() <= 0.0005f) restWindowY = y
+        if (!shift.isFinite() || shift > 0.5f || safeMini() > 0.0005f) return
+        val y = rootWindowY() ?: return
+        restWindowY = y
     }
 
     /** `true` when the sheet really sits where [shift] says it does (or when we can't tell). */

@@ -706,6 +706,7 @@ private fun ExpressiveControls(
             label = "expressiveControlsProgress"
         )
         var controlsBlockHeightPx by remember { mutableIntStateOf(0) }
+        val appLogoErrorPainter = painterResource(id = AppearancePreferences.appLogo.iconDrawableRes)
 
         // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with cover art thumbnail sliding in during lyrics
         Row(
@@ -750,7 +751,7 @@ private fun ExpressiveControls(
                             model = headerRequest,
                             // No placeholder: while this loads the flying cover stays on screen.
                             onSuccess = { hero?.headerReadyUri = artworkUri },
-                            error = painterResource(id = AppearancePreferences.appLogo.iconDrawableRes),
+                            error = appLogoErrorPainter,
                             onError = { hero?.headerReadyUri = artworkUri },
                             contentDescription = null,
                             contentScale = ContentScale.Crop,

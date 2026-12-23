@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -827,6 +828,29 @@ private fun LyricsLane(
     val lastDotScale = remember(mediaId, lines) { floatArrayOf(0f) }
     val lastDotAlpha = remember(mediaId, lines) { floatArrayOf(0f) }
     val layerPaint = remember { Paint() }
+    val wipeShaderMatrix = remember { android.graphics.Matrix() }
+    val ltrWipePaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+            shader = android.graphics.LinearGradient(
+                0f, 0f, 1f, 0f,
+                android.graphics.Color.BLACK,
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+    }
+    val rtlWipePaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+            shader = android.graphics.LinearGradient(
+                0f, 0f, 1f, 0f,
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.BLACK,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+    }
     var animId by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var positionedKey by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var retired by remember(mediaId, lines) { mutableIntStateOf(-1) }
@@ -1017,14 +1041,18 @@ private fun LyricsLane(
         }
 
         val isLongWord = glowEnabled && chunk.wordLong[count - 1]
-        // The wipe lasts as long as the word is sung. Starting it from the real position (not
-        // from when we noticed the word) keeps it in sync despite the polling delay.
-        // Keep the wipe flowing until the next word starts (gaps between sung words and short
-        // estimated word ends otherwise make it race ahead and then stop).
+        // Match the wipe strictly to the sung word duration, bridging only short breath gaps so
+        // medium-length words neither race ahead nor stall across long pauses.
+        val rawWordMs = chunk.wordDurMs[count - 1]
         val gapToNext = if (count < chunk.wordCount) {
-            (chunk.wordTimeMs[count] - chunk.wordTimeMs[count - 1]).coerceIn(0L, 1500L)
+            (chunk.wordTimeMs[count] - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
         } else 0L
-        val wordMs = maxOf(chunk.wordDurMs[count - 1], gapToNext).coerceAtLeast(40L)
+        val wordMs = when {
+            rawWordMs >= 120L && gapToNext > rawWordMs && gapToNext <= rawWordMs + 250L -> gapToNext
+            rawWordMs >= 120L -> rawWordMs
+            gapToNext in 40L..1200L -> gapToNext
+            else -> rawWordMs.coerceAtLeast(80L)
+        }
         val lag = now - chunk.wordTimeMs[count - 1]
         val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.95f)
         val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(25)
@@ -1047,9 +1075,15 @@ private fun LyricsLane(
                 }
             }
             launch {
-                reveal.snapTo(startProgress)
-                animId = chunk.key * 4096 + (count - 1)
-                if (isPlaying) reveal.animateTo(1f, tween(remaining, easing = LinearEasing))
+                val targetAnimId = chunk.key * 4096 + (count - 1)
+                if (animId != targetAnimId || kotlin.math.abs(reveal.value - startProgress) > 0.08f) {
+                    reveal.snapTo(startProgress)
+                    animId = targetAnimId
+                }
+                if (isPlaying && reveal.value < 0.999f) {
+                    val adjRemaining = ((1f - reveal.value) * wordMs).toInt().coerceAtLeast(16)
+                    reveal.animateTo(1f, tween(adjRemaining, easing = LinearEasing))
+                }
             }
             launch {
                 if (isNewLine) {
@@ -1331,83 +1365,69 @@ private fun LyricsLane(
             if (p > 0f && newRight > newLeft) {
                 val isGlowing = glowEnabled && chunk.wordLong[newest]
                 val edge = if (isGlowing) 4f else 0f
-                val soft = min(14.dp.toPx(), (newRight - newLeft) * 0.6f).coerceAtLeast(4f)
-                val bounds = Rect(newLeft - edge, 0f, newRight + edge, size.height)
+                val wordW = newRight - newLeft
+                val soft = min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
+                val boundsLeft = newLeft - edge
+                val boundsRight = newRight + edge
                 val wordBounce = if (!useCleanStyle && bounceEnabled && chunk.wordLong[newest]) {
                     1f + 0.12f * (4f * p * (1f - p))
                 } else 1f
-                val wipeBrush = if (rtl) {
-                    val startEdge = newLeft - soft
-                    val span = (newRight - startEdge).coerceAtLeast(1f)
-                    val wipe = newRight - span * p
-                    val stopTransparentEnd = ((wipe - startEdge) / span).coerceIn(0f, 1f)
-                    val stopOpaqueStart = ((wipe + soft - startEdge) / span).coerceIn(0f, 1f)
-                    Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        stopTransparentEnd to Color.Transparent,
-                        stopOpaqueStart to Color.Black,
-                        1f to Color.Black,
-                        startX = startEdge,
-                        endX = newRight
-                    )
+                // Keep the 50% feather edge locked to the exact word span [newLeft, newRight]
+                // and reuse a cached LinearGradient + Matrix so draw frames allocate zero objects.
+                val wipeStartX = if (rtl) {
+                    newRight - (wordW + soft) * p
                 } else {
-                    val span = newRight + soft - newLeft
-                    val wipe = newLeft + span * p
-                    val stopA = ((wipe - soft - newLeft) / span).coerceIn(0f, 1f)
-                    val stopB = ((wipe - newLeft) / span).coerceIn(0f, 1f)
-                    Brush.horizontalGradient(
-                        0f to Color.Black,
-                        stopA to Color.Black,
-                        stopB to Color.Transparent,
-                        1f to Color.Transparent,
-                        startX = newLeft,
-                        endX = newRight + soft
-                    )
+                    (newLeft - soft) + (wordW + soft) * p
                 }
+                val wipePaint = if (rtl) rtlWipePaint else ltrWipePaint
+                wipeShaderMatrix.setScale(soft, 1f)
+                wipeShaderMatrix.postTranslate(wipeStartX, 0f)
+                wipePaint.shader?.setLocalMatrix(wipeShaderMatrix)
 
                 scale(
                     scaleX = wordBounce,
                     scaleY = wordBounce,
-                    pivot = Offset((newLeft + newRight) / 2f, size.height / 2f)
+                    pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
                 ) {
-                    drawIntoCanvas { it.saveLayer(bounds, layerPaint) }
-                    clipRect(left = bounds.left, top = 0f, right = bounds.right, bottom = size.height) {
-                        drawText(
-                            layout,
-                            color = textColor,
-                            topLeft = Offset(x, top),
-                            shadow = if (isGlowing) {
-                                Shadow(textColor.copy(alpha = 0.55f * glow.value), Offset.Zero, 22f * glow.value)
-                            } else null
-                        )
+                    drawIntoCanvas { canvas ->
+                        canvas.saveLayer(Rect(boundsLeft, 0f, boundsRight, size.height), layerPaint)
+                        clipRect(left = boundsLeft, top = 0f, right = boundsRight, bottom = size.height) {
+                            drawText(
+                                layout,
+                                color = textColor,
+                                topLeft = Offset(x, top),
+                                shadow = if (isGlowing) {
+                                    Shadow(textColor.copy(alpha = 0.55f * glow.value), Offset.Zero, 22f * glow.value)
+                                } else null
+                            )
+                        }
+                        canvas.nativeCanvas.drawRect(boundsLeft, 0f, boundsRight, size.height, wipePaint)
+                        canvas.restore()
                     }
-                    drawRect(
-                        brush = wipeBrush,
-                        topLeft = Offset(bounds.left, 0f),
-                        size = androidx.compose.ui.geometry.Size(bounds.width, size.height),
-                        blendMode = BlendMode.DstIn
-                    )
-                    drawIntoCanvas { it.restore() }
                 }
             }
         }
 
         // Interlude loader: matches the full lyrics KaraokeBreathingDots breathing style and animation.
         val renderGap = gap ?: exitingGap
-        if (renderGap != null) Canvas(modifier = Modifier.matchParentSize()) {
-            val g = renderGap
-            val startMs = g[0].toInt()
-            val endMs = g[1].toInt()
-            val defaults = com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults(
-                size = 9.dp,
-                margin = 7.dp,
-                breathingDotsColor = dotColor
-            )
-            val timeline = com.mocharealm.accompanist.lyrics.ui.internal.effects.PreparedBreathingDots(
-                startMs = startMs,
-                endMs = endMs,
-                defaults = defaults
-            )
+        if (renderGap != null) {
+            val gStartMs = renderGap[0].toInt()
+            val gEndMs = renderGap[1].toInt()
+            val defaults = remember(dotColor) {
+                com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults(
+                    size = 9.dp,
+                    margin = 7.dp,
+                    breathingDotsColor = dotColor
+                )
+            }
+            val timeline = remember(gStartMs, gEndMs, defaults) {
+                com.mocharealm.accompanist.lyrics.ui.internal.effects.PreparedBreathingDots(
+                    startMs = gStartMs,
+                    endMs = gEndMs,
+                    defaults = defaults
+                )
+            }
+            Canvas(modifier = Modifier.matchParentSize()) {
             val isExiting = gap == null
             val time = (dots.value * timeline.duration).coerceIn(0f, timeline.duration)
             val exitFactor = dotsExit.value
@@ -1438,6 +1458,7 @@ private fun LyricsLane(
                         alpha = dotColor.alpha * alpha * if (isExiting) 1f else timeline.dotAlpha(i, time)
                     )
                 }
+            }
             }
         }
     }

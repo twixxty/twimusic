@@ -1,0 +1,1365 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt b/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt
+index 54520be..36658a2 100644
+--- a/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt
++++ b/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt
+@@ -6,6 +6,7 @@
+ package app.vitune.android.lyrics
+ 
+ import android.text.format.DateUtils
++import android.util.LruCache
+ import app.vitune.providers.translate.Translate
+ import app.vitune.providers.translate.models.Language
+ import app.vitune.providers.translate.requests.translate
+@@ -456,8 +457,13 @@ object LyricsUtils {
+         return sb.toString()
+     }
+ 
++    private val parsedLyricsCache = LruCache<String, List<LyricsEntry>>(16)
++
+     fun parseLyrics(lyrics: String): List<LyricsEntry> {
+         if (lyrics.isBlank()) return emptyList()
++        synchronized(parsedLyricsCache) {
++            parsedLyricsCache.get(lyrics)?.let { return it }
++        }
+ 
+         // Fast unescape for JSON-escaped or quoted LRC strings
+         val unescapedLyrics = if (lyrics.contains('\\') || lyrics.startsWith("\"")) {
+@@ -561,10 +567,14 @@ object LyricsUtils {
+                 result.add(bgEntry)
+             }
+         }
+-        return result.sortedWith(
++        val sorted = result.sortedWith(
+             compareBy<LyricsEntry> { it.time }
+                 .thenBy { it.words?.firstOrNull()?.startTime ?: Double.MAX_VALUE }
+         )
++        synchronized(parsedLyricsCache) {
++            parsedLyricsCache.put(lyrics, sorted)
++        }
++        return sorted
+     }
+ 
+     private fun stripOuterParentheses(
+diff --git a/app/src/main/kotlin/app/vitune/android/lyrics/MlxParser.kt b/app/src/main/kotlin/app/vitune/android/lyrics/MlxParser.kt
+index 42d97f9..99a29d1 100644
+--- a/app/src/main/kotlin/app/vitune/android/lyrics/MlxParser.kt
++++ b/app/src/main/kotlin/app/vitune/android/lyrics/MlxParser.kt
+@@ -539,18 +539,39 @@ object MlxParser {
+             parseLegacyWords(line.substring(1, line.lastIndex)).size == line.count { it == '|' } + 1
+ 
+     private fun parseLegacyWords(content: String): List<MlxWordTimestamp> {
+-        val segments = content.split('|')
+-        return segments.mapIndexedNotNull { index, segment ->
+-            val endSeparator = segment.lastIndexOf(':')
+-            val startSeparator = segment.lastIndexOf(':', endSeparator - 1)
+-            if (startSeparator < 0 || endSeparator <= startSeparator) return@mapIndexedNotNull null
+-            val start = segment.substring(startSeparator + 1, endSeparator).toDoubleOrNull() ?: return@mapIndexedNotNull null
+-            val end = segment.substring(endSeparator + 1).toDoubleOrNull() ?: return@mapIndexedNotNull null
+-            if (!start.isFinite() || !end.isFinite() || start < 0 || end < start || end >= Long.MAX_VALUE / 1000.0) {
+-                return@mapIndexedNotNull null
++        if (content.isEmpty()) return emptyList()
++        val result = ArrayList<MlxWordTimestamp>(12)
++        val len = content.length
++        var segStart = 0
++        while (segStart <= len) {
++            val pipeIdx = content.indexOf('|', segStart)
++            val segEnd = if (pipeIdx >= 0) pipeIdx else len
++            val endSeparator = content.lastIndexOf(':', segEnd - 1)
++            if (endSeparator > segStart) {
++                val startSeparator = content.lastIndexOf(':', endSeparator - 1)
++                if (startSeparator >= segStart && endSeparator > startSeparator) {
++                    val start = content.substring(startSeparator + 1, endSeparator).toDoubleOrNull()
++                    val end = content.substring(endSeparator + 1, segEnd).toDoubleOrNull()
++                    if (
++                        start != null && end != null &&
++                        start.isFinite() && end.isFinite() &&
++                        start >= 0 && end >= start && end < Long.MAX_VALUE / 1000.0
++                    ) {
++                        result.add(
++                            MlxWordTimestamp(
++                                content.substring(segStart, startSeparator),
++                                start,
++                                end,
++                                hasTrailingSpace = pipeIdx >= 0
++                            )
++                        )
++                    }
++                }
+             }
+-            MlxWordTimestamp(segment.substring(0, startSeparator), start, end, hasTrailingSpace = index < segments.lastIndex)
++            if (pipeIdx < 0) break
++            segStart = pipeIdx + 1
+         }
++        return result
+     }
+ 
+     /** Preserves syllable spacing; only trailing spaces move into MlxWordTimestamp.hasTrailingSpace. */
+diff --git a/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt b/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt
+index acb1a47..955e9f2 100644
+--- a/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt
++++ b/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt
+@@ -257,6 +257,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
+     private var timerJob: TimerJob? by mutableStateOf(null)
+     private var radio: YouTubeRadio? = null
+     private var historyReporter: YouTubeHistoryReporter? = null
++    private var historyScope: CoroutineScope? = null
+ 
+     private lateinit var bitmapProvider: BitmapProvider
+ 
+@@ -561,9 +562,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
+                 addListener(this@PlayerService)
+             }
+ 
++        val historyScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
++        this.historyScope = historyScope
+         val historyReporter = YouTubeHistoryReporter(
+             player = player,
+-            scope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
++            scope = historyScope,
+             thresholdMs = { 5_000L },
+             isEnabled = {
+                 AccountPreferences.reportHistory &&
+@@ -784,6 +787,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
+             player.stop()
+             player.release()
+             historyReporter?.close()
++            historyScope?.cancel()
++            historyScope = null
+ 
+             unregisterReceiver(notificationActionReceiver)
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/SeekBar.kt b/app/src/main/kotlin/app/vitune/android/ui/components/SeekBar.kt
+index fd86f62..706d9cc 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/SeekBar.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/SeekBar.kt
+@@ -626,11 +626,14 @@ private fun Duration(
+     position: Long,
+     duration: Long,
+     show: Boolean
+-) = AnimatedVisibility(
+-    visible = show,
+-    enter = fadeIn() + expandVertically { -it },
+-    exit = fadeOut() + shrinkVertically { -it }
+ ) {
++    val enterTransition = remember { fadeIn() + expandVertically { -it } }
++    val exitTransition = remember { fadeOut() + shrinkVertically { -it } }
++    AnimatedVisibility(
++        visible = show,
++        enter = enterTransition,
++        exit = exitTransition
++    ) {
+     val typography = LocalAppearance.current.typography
+ 
+     Column {
+@@ -660,6 +663,7 @@ private fun Duration(
+         }
+     }
+ }
++}
+ 
+ // Dark ink over a translucent dark tint (light-theme translucent player): a 35% copy of that faint
+ // tint would vanish, so fall back to a soft copy of the ink. Every other case is unchanged.
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/SquigglySlider.kt b/app/src/main/kotlin/app/vitune/android/ui/components/SquigglySlider.kt
+index 0afe041..171a390 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/SquigglySlider.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/SquigglySlider.kt
+@@ -350,27 +350,29 @@ fun TaperedWaveSlider(
+                 val progressScale = (totalProgressPx / 24.dp.toPx()).coerceIn(0f, 1f)
+                 val smoothScale = progressScale * progressScale * (3f - 2f * progressScale)
+ 
+-                val step = (wavelengthPx / 20f).coerceIn(4f, 10f)
+-                val k = (2f * Math.PI.toFloat()) / wavelengthPx
++                val step = (wavelengthPx / 16f).coerceIn(6f, 12f)
++                val pi = Math.PI.toFloat()
++                val k = (2f * pi) / wavelengthPx
+                 val minEnvelope = 0.08f
++                val envSpan = 1f - minEnvelope
++                val baseAmp = maxAmpPx * smoothScale * heightFraction
++                val phase = phaseOffset.value
++                val invWaveReach = 1f / waveReach
+ 
+-                fun waveY(xPos: Float): Float {
+-                    val distanceFromScrubber = (totalProgressPx - xPos).coerceAtLeast(0f)
+-                    val taperFraction = (distanceFromScrubber / waveReach).coerceIn(0f, 1f)
+-                    val decay = 0.5f * (1f + kotlin.math.cos(taperFraction * Math.PI.toFloat()))
+-                    val envelope = minEnvelope + (1f - minEnvelope) * decay
+-                    val angle = ((xPos - totalProgressPx) * k) - phaseOffset.value
+-                    val amp = maxAmpPx * envelope * smoothScale * heightFraction
+-                    return centerY + kotlin.math.sin(angle) * amp
+-                }
++                val t0 = (totalProgressPx * invWaveReach).coerceIn(0f, 1f)
++                val env0 = minEnvelope + envSpan * (0.5f * (1f + kotlin.math.cos(t0 * pi)))
++                cachedPath.moveTo(0f, centerY + kotlin.math.sin((-totalProgressPx * k) - phase) * (baseAmp * env0))
+ 
+-                cachedPath.moveTo(0f, waveY(0f))
+                 var x = step
+                 while (x < totalProgressPx) {
+-                    cachedPath.lineTo(x, waveY(x))
++                    val dist = totalProgressPx - x
++                    val taper = (dist * invWaveReach).coerceIn(0f, 1f)
++                    val env = minEnvelope + envSpan * (0.5f * (1f + kotlin.math.cos(taper * pi)))
++                    val angle = ((x - totalProgressPx) * k) - phase
++                    cachedPath.lineTo(x, centerY + kotlin.math.sin(angle) * (baseAmp * env))
+                     x += step
+                 }
+-                cachedPath.lineTo(totalProgressPx, waveY(totalProgressPx))
++                cachedPath.lineTo(totalProgressPx, centerY + kotlin.math.sin(-phase) * baseAmp)
+ 
+                 drawPath(
+                     path = cachedPath,
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt b/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
+index 2bdac66..ad1610d 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
+@@ -7,24 +7,37 @@ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.Image
+ import androidx.compose.foundation.Indication
+ import androidx.compose.foundation.combinedClickable
++import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.RowScope
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.CornerBasedShape
+ import androidx.compose.material3.ButtonGroupDefaults
+ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
++import androidx.compose.material3.MotionScheme
+ import androidx.compose.material3.ripple
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.State
++import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.Outline
+ import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import app.vitune.android.utils.getAppIcon
+ import app.vitune.core.ui.LocalAppearance
+@@ -64,6 +77,75 @@ fun HeaderIconButtonGroup(
+     )
+ }
+ 
++private class MorphingRoundedShape(
++    private val topStartPx: State<Float>,
++    private val topEndPx: State<Float>,
++    private val bottomEndPx: State<Float>,
++    private val bottomStartPx: State<Float>
++) : Shape {
++    override fun createOutline(
++        size: Size,
++        layoutDirection: LayoutDirection,
++        density: Density
++    ): Outline {
++        val maxR = minOf(size.width, size.height) * 0.5f
++        val ts = topStartPx.value.coerceIn(0f, maxR)
++        val te = topEndPx.value.coerceIn(0f, maxR)
++        val be = bottomEndPx.value.coerceIn(0f, maxR)
++        val bs = bottomStartPx.value.coerceIn(0f, maxR)
++        val isRtl = layoutDirection == LayoutDirection.Rtl
++        return Outline.Rounded(
++            RoundRect(
++                left = 0f,
++                top = 0f,
++                right = size.width,
++                bottom = size.height,
++                topLeftCornerRadius = CornerRadius(if (isRtl) te else ts),
++                topRightCornerRadius = CornerRadius(if (isRtl) ts else te),
++                bottomRightCornerRadius = CornerRadius(if (isRtl) bs else be),
++                bottomLeftCornerRadius = CornerRadius(if (isRtl) be else bs)
++            )
++        )
++    }
++}
++
++@OptIn(ExperimentalMaterial3ExpressiveApi::class)
++@Composable
++private fun rememberExpressiveHeaderIconShape(
++    baseShape: Shape,
++    active: Boolean,
++    isPressed: Boolean
++): Shape {
++    val density = LocalDensity.current
++    val motion = remember { MotionScheme.expressive() }
++    val sizePx = with(density) { 34.dp.toPx() }
++    val halfPx = sizePx * 0.5f
++    val pressedFullPx = with(density) { 10.dp.toPx() }
++    val pressedInnerPx = with(density) { 4.dp.toPx() }
++    val boxSize = Size(sizePx, sizePx)
++
++    val cornerShape = baseShape as? CornerBasedShape
++    val baseTs = cornerShape?.topStart?.toPx(boxSize, density) ?: halfPx
++    val baseTe = cornerShape?.topEnd?.toPx(boxSize, density) ?: halfPx
++    val baseBe = cornerShape?.bottomEnd?.toPx(boxSize, density) ?: halfPx
++    val baseBs = cornerShape?.bottomStart?.toPx(boxSize, density) ?: halfPx
++
++    fun targetCorner(base: Float): Float = when {
++        active && isPressed -> pressedFullPx
++        active -> halfPx
++        isPressed -> if (base >= halfPx - 1f) pressedFullPx else pressedInnerPx
++        else -> base
++    }
++
++    val spec = remember(motion) { motion.fastSpatialSpec<Float>() }
++    val ts = animateFloatAsState(targetCorner(baseTs), animationSpec = spec, label = "headerBtnTs")
++    val te = animateFloatAsState(targetCorner(baseTe), animationSpec = spec, label = "headerBtnTe")
++    val be = animateFloatAsState(targetCorner(baseBe), animationSpec = spec, label = "headerBtnBe")
++    val bs = animateFloatAsState(targetCorner(baseBs), animationSpec = spec, label = "headerBtnBs")
++
++    return remember(ts, te, be, bs) { MorphingRoundedShape(ts, te, be, bs) }
++}
++
+ @Composable
+ fun HeaderIconButton(
+     onClick: () -> Unit,
+@@ -78,11 +160,19 @@ fun HeaderIconButton(
+     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
+ 
+     if (isExpressive) {
++        val interactionSource = remember { MutableInteractionSource() }
++        val isPressed by interactionSource.collectIsPressedAsState()
++        val animatedShape = rememberExpressiveHeaderIconShape(
++            baseShape = shape,
++            active = false,
++            isPressed = isPressed
++        )
+         val containerColor = if (enabled) colorPalette.accent else colorPalette.background1
+         val contentColor = if (enabled) colorPalette.onAccent else colorPalette.textSecondary
+         androidx.compose.material3.FilledTonalIconButton(
+             onClick = onClick,
+-            shape = shape,
++            shape = animatedShape,
++            interactionSource = interactionSource,
+             colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                 containerColor = containerColor,
+                 contentColor = contentColor
+@@ -129,12 +219,20 @@ fun HeaderIconButton(
+     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
+ 
+     if (isExpressive) {
++        val interactionSource = remember { MutableInteractionSource() }
++        val isPressed by interactionSource.collectIsPressedAsState()
++        val animatedShape = rememberExpressiveHeaderIconShape(
++            baseShape = shape,
++            active = active,
++            isPressed = isPressed
++        )
+         val containerColor = if (active) colorPalette.accent else colorPalette.background1
+         val contentColor = if (active) colorPalette.onAccent else color
+         androidx.compose.material3.FilledTonalIconButton(
+             onClick = onClick,
+             enabled = enabled,
+-            shape = shape,
++            shape = animatedShape,
++            interactionSource = interactionSource,
+             colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                 containerColor = containerColor,
+                 contentColor = contentColor
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/themed/NavigationRail.kt b/app/src/main/kotlin/app/vitune/android/ui/components/themed/NavigationRail.kt
+index 4108b83..1c7380d 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/themed/NavigationRail.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/themed/NavigationRail.kt
+@@ -592,6 +592,7 @@ inline fun NavigationRail(
+             val transition = updateTransition(targetState = tabIndex, label = "tabTransition")
+ 
+             tabs.fastForEachIndexed { index, tab ->
++                val tabPainter = painterResource(getAppIcon(tab.icon))
+                 AnimatedVisibility(
+                     visible = tabIndex == index || tab.key !in hiddenTabs,
+                     label = ""
+@@ -674,7 +675,7 @@ inline fun NavigationRail(
+                                 ) {
+                                     if (dothAlpha > 0.01f) {
+                                         Image(
+-                                            painter = painterResource(getAppIcon(tab.icon)),
++                                            painter = tabPainter,
+                                             contentDescription = null,
+                                             colorFilter = ColorFilter.tint(
+                                                 if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
+@@ -709,7 +710,7 @@ inline fun NavigationRail(
+                                         .padding(start = 12.dp, end = 16.dp)
+                                 ) {
+                                     Image(
+-                                        painter = painterResource(getAppIcon(tab.icon)),
++                                        painter = tabPainter,
+                                         contentDescription = null,
+                                         colorFilter = ColorFilter.tint(
+                                             if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
+@@ -750,7 +751,7 @@ inline fun NavigationRail(
+                                         .padding(start = 16.dp, end = 12.dp)
+                                 ) {
+                                     Image(
+-                                        painter = painterResource(getAppIcon(tab.icon)),
++                                        painter = tabPainter,
+                                         contentDescription = null,
+                                         colorFilter = ColorFilter.tint(
+                                             if (isExpressive) colorPalette.accent else (if (isSelected) colorPalette.accent else colorPalette.text)
+@@ -800,7 +801,7 @@ inline fun NavigationRail(
+                                     .rotate(-90f)
+                             ) {
+                                 Image(
+-                                    painter = painterResource(getAppIcon(tab.icon)),
++                                    painter = tabPainter,
+                                     contentDescription = null,
+                                     colorFilter = ColorFilter.tint(colorPalette.accent),
+                                     modifier = Modifier
+@@ -829,7 +830,7 @@ inline fun NavigationRail(
+                             modifier = contentModifier.padding(horizontal = 8.dp)
+                         ) {
+                             Image(
+-                                painter = painterResource(getAppIcon(tab.icon)),
++                                painter = tabPainter,
+                                 contentDescription = null,
+                                 colorFilter = ColorFilter.tint(
+                                     if (tabIndex == index) colorPalette.text else colorPalette.textDisabled
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
+index 1790b67..9bcada3 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
+@@ -55,6 +55,7 @@ import app.vitune.core.ui.LocalAppearance
+ import app.vitune.core.ui.utils.enumSaver
+ import kotlinx.collections.immutable.toImmutableList
+ import kotlinx.coroutines.ExperimentalCoroutinesApi
++import kotlinx.coroutines.launch
+ import kotlinx.coroutines.flow.cancellable
+ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.flow.distinctUntilChanged
+@@ -111,7 +112,7 @@ fun BuiltInPlaylistSongs(
+             }
+ 
+             BuiltInPlaylist.History -> {
+-                app.vitune.android.utils.YouTubeSync.syncHistory()
++                launch { app.vitune.android.utils.YouTubeSync.syncHistory() }
+                 Database.history()
+             }
+         }.collect { songs = it.toImmutableList() }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
+index 4878173..18506ae 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
+@@ -706,6 +706,7 @@ private fun ExpressiveControls(
+             label = "expressiveControlsProgress"
+         )
+         var controlsBlockHeightPx by remember { mutableIntStateOf(0) }
++        val appLogoErrorPainter = painterResource(id = AppearancePreferences.appLogo.iconDrawableRes)
+ 
+         // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with cover art thumbnail sliding in during lyrics
+         Row(
+@@ -750,7 +751,7 @@ private fun ExpressiveControls(
+                             model = headerRequest,
+                             // No placeholder: while this loads the flying cover stays on screen.
+                             onSuccess = { hero?.headerReadyUri = artworkUri },
+-                            error = painterResource(id = AppearancePreferences.appLogo.iconDrawableRes),
++                            error = appLogoErrorPainter,
+                             onError = { hero?.headerReadyUri = artworkUri },
+                             contentDescription = null,
+                             contentScale = ContentScale.Crop,
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt
+index e91a345..1ebacce 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt
+@@ -540,10 +540,15 @@ fun Lyrics(
+             )
+         }
+ 
+-        val baseEntries = remember(lyrics?.synced) {
++        val baseEntries by androidx.compose.runtime.produceState<List<LyricsEntry>>(
++            initialValue = emptyList(),
++            key1 = lyrics?.synced
++        ) {
+             val synced = lyrics?.synced
+-            if (!synced.isNullOrBlank()) {
+-                LyricsUtils.parseLyrics(synced)
++            value = if (!synced.isNullOrBlank()) {
++                withContext(Dispatchers.Default) {
++                    LyricsUtils.parseLyrics(synced)
++                }
+             } else {
+                 emptyList()
+             }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index 00f2346..02803bb 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -1382,8 +1382,9 @@ fun Player(
+                     val root = playerRootCoordinates
+                     if (root != null && root.isAttached && coordinates.isAttached) {
+                         val top = root.localPositionOf(coordinates, Offset.Zero).y
+-                        songTitleTopPx = top
+-                        artistBottomPx = top + coordinates.size.height
++                        val bottom = top + coordinates.size.height
++                        if (kotlin.math.abs(top - songTitleTopPx) >= 0.5f) songTitleTopPx = top
++                        if (kotlin.math.abs(bottom - artistBottomPx) >= 0.5f) artistBottomPx = bottom
+                     }
+                 }
+             } else {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+index 75596dd..2e74907 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+@@ -165,9 +165,10 @@ class CoverHeroState {
+     }
+ 
+     private fun captureRestPosition() {
+-        val y = rootWindowY() ?: return
+         val shift = miniShift()
+-        if (shift.isFinite() && shift <= 0.5f && safeMini() <= 0.0005f) restWindowY = y
++        if (!shift.isFinite() || shift > 0.5f || safeMini() > 0.0005f) return
++        val y = rootWindowY() ?: return
++        restWindowY = y
+     }
+ 
+     /** `true` when the sheet really sits where [shift] says it does (or when we can't tell). */
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+index a1c0459..155f7cb 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
+ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+ import androidx.compose.ui.graphics.drawscope.scale
+ import androidx.compose.ui.graphics.drawscope.translate
++import androidx.compose.ui.graphics.nativeCanvas
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.platform.LocalDensity
+@@ -827,6 +828,29 @@ private fun LyricsLane(
+     val lastDotScale = remember(mediaId, lines) { floatArrayOf(0f) }
+     val lastDotAlpha = remember(mediaId, lines) { floatArrayOf(0f) }
+     val layerPaint = remember { Paint() }
++    val wipeShaderMatrix = remember { android.graphics.Matrix() }
++    val ltrWipePaint = remember {
++        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
++            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
++            shader = android.graphics.LinearGradient(
++                0f, 0f, 1f, 0f,
++                android.graphics.Color.BLACK,
++                android.graphics.Color.TRANSPARENT,
++                android.graphics.Shader.TileMode.CLAMP
++            )
++        }
++    }
++    val rtlWipePaint = remember {
++        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
++            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
++            shader = android.graphics.LinearGradient(
++                0f, 0f, 1f, 0f,
++                android.graphics.Color.TRANSPARENT,
++                android.graphics.Color.BLACK,
++                android.graphics.Shader.TileMode.CLAMP
++            )
++        }
++    }
+     var animId by remember(mediaId, lines) { mutableIntStateOf(-1) }
+     var positionedKey by remember(mediaId, lines) { mutableIntStateOf(-1) }
+     var retired by remember(mediaId, lines) { mutableIntStateOf(-1) }
+@@ -1017,14 +1041,18 @@ private fun LyricsLane(
+         }
+ 
+         val isLongWord = glowEnabled && chunk.wordLong[count - 1]
+-        // The wipe lasts as long as the word is sung. Starting it from the real position (not
+-        // from when we noticed the word) keeps it in sync despite the polling delay.
+-        // Keep the wipe flowing until the next word starts (gaps between sung words and short
+-        // estimated word ends otherwise make it race ahead and then stop).
++        // Match the wipe strictly to the sung word duration, bridging only short breath gaps so
++        // medium-length words neither race ahead nor stall across long pauses.
++        val rawWordMs = chunk.wordDurMs[count - 1]
+         val gapToNext = if (count < chunk.wordCount) {
+-            (chunk.wordTimeMs[count] - chunk.wordTimeMs[count - 1]).coerceIn(0L, 1500L)
++            (chunk.wordTimeMs[count] - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
+         } else 0L
+-        val wordMs = maxOf(chunk.wordDurMs[count - 1], gapToNext).coerceAtLeast(40L)
++        val wordMs = when {
++            rawWordMs >= 120L && gapToNext > rawWordMs && gapToNext <= rawWordMs + 250L -> gapToNext
++            rawWordMs >= 120L -> rawWordMs
++            gapToNext in 40L..1200L -> gapToNext
++            else -> rawWordMs.coerceAtLeast(80L)
++        }
+         val lag = now - chunk.wordTimeMs[count - 1]
+         val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.95f)
+         val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(25)
+@@ -1047,9 +1075,15 @@ private fun LyricsLane(
+                 }
+             }
+             launch {
+-                reveal.snapTo(startProgress)
+-                animId = chunk.key * 4096 + (count - 1)
+-                if (isPlaying) reveal.animateTo(1f, tween(remaining, easing = LinearEasing))
++                val targetAnimId = chunk.key * 4096 + (count - 1)
++                if (animId != targetAnimId || kotlin.math.abs(reveal.value - startProgress) > 0.08f) {
++                    reveal.snapTo(startProgress)
++                    animId = targetAnimId
++                }
++                if (isPlaying && reveal.value < 0.999f) {
++                    val adjRemaining = ((1f - reveal.value) * wordMs).toInt().coerceAtLeast(16)
++                    reveal.animateTo(1f, tween(adjRemaining, easing = LinearEasing))
++                }
+             }
+             launch {
+                 if (isNewLine) {
+@@ -1331,83 +1365,69 @@ private fun LyricsLane(
+             if (p > 0f && newRight > newLeft) {
+                 val isGlowing = glowEnabled && chunk.wordLong[newest]
+                 val edge = if (isGlowing) 4f else 0f
+-                val soft = min(14.dp.toPx(), (newRight - newLeft) * 0.6f).coerceAtLeast(4f)
+-                val bounds = Rect(newLeft - edge, 0f, newRight + edge, size.height)
++                val wordW = newRight - newLeft
++                val soft = min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
++                val boundsLeft = newLeft - edge
++                val boundsRight = newRight + edge
+                 val wordBounce = if (!useCleanStyle && bounceEnabled && chunk.wordLong[newest]) {
+                     1f + 0.12f * (4f * p * (1f - p))
+                 } else 1f
+-                val wipeBrush = if (rtl) {
+-                    val startEdge = newLeft - soft
+-                    val span = (newRight - startEdge).coerceAtLeast(1f)
+-                    val wipe = newRight - span * p
+-                    val stopTransparentEnd = ((wipe - startEdge) / span).coerceIn(0f, 1f)
+-                    val stopOpaqueStart = ((wipe + soft - startEdge) / span).coerceIn(0f, 1f)
+-                    Brush.horizontalGradient(
+-                        0f to Color.Transparent,
+-                        stopTransparentEnd to Color.Transparent,
+-                        stopOpaqueStart to Color.Black,
+-                        1f to Color.Black,
+-                        startX = startEdge,
+-                        endX = newRight
+-                    )
++                // Keep the 50% feather edge locked to the exact word span [newLeft, newRight]
++                // and reuse a cached LinearGradient + Matrix so draw frames allocate zero objects.
++                val wipeStartX = if (rtl) {
++                    newRight - (wordW + soft) * p
+                 } else {
+-                    val span = newRight + soft - newLeft
+-                    val wipe = newLeft + span * p
+-                    val stopA = ((wipe - soft - newLeft) / span).coerceIn(0f, 1f)
+-                    val stopB = ((wipe - newLeft) / span).coerceIn(0f, 1f)
+-                    Brush.horizontalGradient(
+-                        0f to Color.Black,
+-                        stopA to Color.Black,
+-                        stopB to Color.Transparent,
+-                        1f to Color.Transparent,
+-                        startX = newLeft,
+-                        endX = newRight + soft
+-                    )
++                    (newLeft - soft) + (wordW + soft) * p
+                 }
++                val wipePaint = if (rtl) rtlWipePaint else ltrWipePaint
++                wipeShaderMatrix.setScale(soft, 1f)
++                wipeShaderMatrix.postTranslate(wipeStartX, 0f)
++                wipePaint.shader?.setLocalMatrix(wipeShaderMatrix)
+ 
+                 scale(
+                     scaleX = wordBounce,
+                     scaleY = wordBounce,
+-                    pivot = Offset((newLeft + newRight) / 2f, size.height / 2f)
++                    pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
+                 ) {
+-                    drawIntoCanvas { it.saveLayer(bounds, layerPaint) }
+-                    clipRect(left = bounds.left, top = 0f, right = bounds.right, bottom = size.height) {
+-                        drawText(
+-                            layout,
+-                            color = textColor,
+-                            topLeft = Offset(x, top),
+-                            shadow = if (isGlowing) {
+-                                Shadow(textColor.copy(alpha = 0.55f * glow.value), Offset.Zero, 22f * glow.value)
+-                            } else null
+-                        )
++                    drawIntoCanvas { canvas ->
++                        canvas.saveLayer(Rect(boundsLeft, 0f, boundsRight, size.height), layerPaint)
++                        clipRect(left = boundsLeft, top = 0f, right = boundsRight, bottom = size.height) {
++                            drawText(
++                                layout,
++                                color = textColor,
++                                topLeft = Offset(x, top),
++                                shadow = if (isGlowing) {
++                                    Shadow(textColor.copy(alpha = 0.55f * glow.value), Offset.Zero, 22f * glow.value)
++                                } else null
++                            )
++                        }
++                        canvas.nativeCanvas.drawRect(boundsLeft, 0f, boundsRight, size.height, wipePaint)
++                        canvas.restore()
+                     }
+-                    drawRect(
+-                        brush = wipeBrush,
+-                        topLeft = Offset(bounds.left, 0f),
+-                        size = androidx.compose.ui.geometry.Size(bounds.width, size.height),
+-                        blendMode = BlendMode.DstIn
+-                    )
+-                    drawIntoCanvas { it.restore() }
+                 }
+             }
+         }
+ 
+         // Interlude loader: matches the full lyrics KaraokeBreathingDots breathing style and animation.
+         val renderGap = gap ?: exitingGap
+-        if (renderGap != null) Canvas(modifier = Modifier.matchParentSize()) {
+-            val g = renderGap
+-            val startMs = g[0].toInt()
+-            val endMs = g[1].toInt()
+-            val defaults = com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults(
+-                size = 9.dp,
+-                margin = 7.dp,
+-                breathingDotsColor = dotColor
+-            )
+-            val timeline = com.mocharealm.accompanist.lyrics.ui.internal.effects.PreparedBreathingDots(
+-                startMs = startMs,
+-                endMs = endMs,
+-                defaults = defaults
+-            )
++        if (renderGap != null) {
++            val gStartMs = renderGap[0].toInt()
++            val gEndMs = renderGap[1].toInt()
++            val defaults = remember(dotColor) {
++                com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults(
++                    size = 9.dp,
++                    margin = 7.dp,
++                    breathingDotsColor = dotColor
++                )
++            }
++            val timeline = remember(gStartMs, gEndMs, defaults) {
++                com.mocharealm.accompanist.lyrics.ui.internal.effects.PreparedBreathingDots(
++                    startMs = gStartMs,
++                    endMs = gEndMs,
++                    defaults = defaults
++                )
++            }
++            Canvas(modifier = Modifier.matchParentSize()) {
+             val isExiting = gap == null
+             val time = (dots.value * timeline.duration).coerceIn(0f, timeline.duration)
+             val exitFactor = dotsExit.value
+@@ -1439,6 +1459,7 @@ private fun LyricsLane(
+                     )
+                 }
+             }
++            }
+         }
+     }
+ }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/LyricsListIndexing.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/LyricsListIndexing.kt
+index 0a3c99e..53809c2 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/LyricsListIndexing.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/LyricsListIndexing.kt
+@@ -28,7 +28,7 @@ sealed interface LyricsListItem {
+ 
+ internal const val LYRICS_GAP_MIN_MS = 7000L
+ internal const val LYRICS_GAP_START_LAG_MS = 310L
+-internal const val LYRICS_GAP_END_LEAD_MS = 800L
++internal const val LYRICS_GAP_END_LEAD_MS = 0L
+ 
+ private fun WordTimestamp.asBackground() = copy(isBackground = true)
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/Apple.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/Apple.kt
+index e5f70d5..c7b7d19 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/Apple.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/Apple.kt
+@@ -414,7 +414,7 @@ internal fun AppleWordAnimation(
+             }
+         }
+ 
+-        val curGX by rememberWiperPosition(
++        val curGXState = rememberWiperPosition(
+             animState = animState,
+             isActiveLine = isActiveLine,
+             alignedSyllables = alignedSyllables,
+@@ -427,7 +427,7 @@ internal fun AppleWordAnimation(
+             activeSylProgressState = activeSylProgressState,
+         )
+ 
+-        val finishing = { !isActiveLine && reachedLineEnd && lastSylIdx >= 0 && curGX in 1f..(lineEndX - 0.5f) }
++        val finishing = { !isActiveLine && reachedLineEnd && lastSylIdx >= 0 && curGXState.value in 1f..(lineEndX - 0.5f) }
+ 
+         LaunchLineColorAnimations(
+             animState = animState,
+@@ -549,7 +549,7 @@ internal fun AppleWordAnimation(
+                         val next =
+                             if (pos < vc.wordStartMs) {
+                                 false
+-                            } else if (isActiveLine || (pos <= lineEndTime && curGX > 0f)) {
++                            } else if (isActiveLine || (pos <= lineEndTime && curGXState.value > 0f)) {
+                                 true
+                             } else {
+                                 latched[0]
+@@ -756,6 +756,7 @@ internal fun AppleWordAnimation(
+             val startedWordTime = if (showActiveWipe || heavyGrowing) startedWordTimeState.value else Long.MIN_VALUE
+             val activeInfo = if (isActiveLine) activeInfoState.value else null
+             val wipeSylIdx = if (isFinishing) -2 else (activeInfo?.index ?: -1)
++            val curGX = curGXState.value
+             val wipeLineIdx =
+                 if (isFinishing) {
+                     finishingLineIndex(curGX, lineStarts, lineWidths, lineCount, animState.finishStartLineIdx)
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/LyricsGlyphMaskCache.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/LyricsGlyphMaskCache.kt
+index 4698420..540e646 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/LyricsGlyphMaskCache.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/LyricsGlyphMaskCache.kt
+@@ -145,30 +145,43 @@ internal class ClusterMaskCache(
+ 
+         val bmp = ImageBitmap(w, h, maskConfig)
+ 
+-        val fullW = ceil(lw).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
+-        val fullH = ceil(lh).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
+-        val full = ImageBitmap(fullW, fullH, maskConfig)
+-        rasterScope.draw(density, LayoutDirection.Ltr, Canvas(full), Size(fullW.toFloat(), fullH.toFloat())) {
+-            drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
+-            drawText(
+-                textLayoutResult = layout,
+-                topLeft = Offset(padPx, padPx),
+-                brush = glowFill,
+-                shadow = Shadow(color = Color.White, offset = Offset.Zero, blurRadius = blurRadius),
+-            )
+-        }
+-        rasterScope.draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
+-            drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
+-            withTransform({ scale(s, s, Offset.Zero) }) {
+-                drawImage(
+-                    image = full,
+-                    srcOffset = IntOffset.Zero,
+-                    srcSize = IntSize(fullW, fullH),
+-                    dstOffset = IntOffset.Zero,
+-                    dstSize = IntSize(fullW, fullH),
+-                    filterQuality = FilterQuality.Medium,
++        val glowShadow = Shadow(color = Color.White, offset = Offset.Zero, blurRadius = blurRadius)
++        if (s >= 0.999f) {
++            rasterScope.draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
++                drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
++                drawText(
++                    textLayoutResult = layout,
++                    topLeft = Offset(padPx, padPx),
++                    brush = glowFill,
++                    shadow = glowShadow,
++                )
++            }
++        } else {
++            val fullW = ceil(lw).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
++            val fullH = ceil(lh).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
++            val full = ImageBitmap(fullW, fullH, maskConfig)
++            rasterScope.draw(density, LayoutDirection.Ltr, Canvas(full), Size(fullW.toFloat(), fullH.toFloat())) {
++                drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
++                drawText(
++                    textLayoutResult = layout,
++                    topLeft = Offset(padPx, padPx),
++                    brush = glowFill,
++                    shadow = glowShadow,
+                 )
+             }
++            rasterScope.draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
++                drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
++                withTransform({ scale(s, s, Offset.Zero) }) {
++                    drawImage(
++                        image = full,
++                        srcOffset = IntOffset.Zero,
++                        srcSize = IntSize(fullW, fullH),
++                        dstOffset = IntOffset.Zero,
++                        dstSize = IntSize(fullW, fullH),
++                        filterQuality = FilterQuality.Medium,
++                    )
++                }
++            }
+         }
+         bmp.markPixelsImmutable()
+         glowBitmaps[idx] = bmp
+@@ -247,7 +260,7 @@ internal class ClusterMaskCache(
+ 
+ internal const val MASK_RASTER_SCALE = 1.25f
+ internal const val GLOW_RASTER_SCALE = 0.5f
+-internal val PREWARM_FRAME_BUDGET = 3.milliseconds
++internal val PREWARM_FRAME_BUDGET = 2.milliseconds
+ 
+ internal const val WIPE_PAST = 0
+ internal const val WIPE_UNLIT = 1
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/WordAnimationUtils.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/WordAnimationUtils.kt
+index ba35e6f..be0c12b 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/WordAnimationUtils.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/words/WordAnimationUtils.kt
+@@ -663,22 +663,49 @@ internal fun buildCharXMap(
+     textLayoutResult: TextLayoutResult,
+     lineIsRtl: BooleanArray,
+     lineStarts: FloatArray,
+-): FloatArray =
+-    FloatArray(mainText.length + 1) { i ->
+-        val maxIdx = maxOf(0, mainText.length - 1)
+-        if (mainText.isNotEmpty() && (i == mainText.length || mainText[i] == '\n')) {
+-            val prevIdx = maxOf(0, i - 1).coerceAtMost(maxIdx)
+-            val li = textLayoutResult.getLineForOffset(prevIdx)
+-            val lineW = maxOf(1f, textLayoutResult.getLineRight(li) - textLayoutResult.getLineLeft(li))
+-            lineStarts[li] + lineW
++): FloatArray {
++    val len = mainText.length
++    val out = FloatArray(len + 1)
++    if (len == 0) return out
++    val lineCount = textLayoutResult.lineCount
++    if (lineCount <= 0) return out
++    var li = 0
++    var lineEnd = textLayoutResult.getLineEnd(0, visibleEnd = false)
++    var lineLeft = textLayoutResult.getLineLeft(0)
++    var lineRight = textLayoutResult.getLineRight(0)
++    var lineW = maxOf(1f, lineRight - lineLeft)
++    var lineRtl = lineIsRtl[0]
++    var lineStartX = lineStarts[0]
++    for (i in 0..len) {
++        if (i == len || mainText[i] == '\n') {
++            val prevIdx = if (i > 0) i - 1 else 0
++            while (li > 0 && prevIdx < textLayoutResult.getLineStart(li)) {
++                li--
++                lineEnd = textLayoutResult.getLineEnd(li, visibleEnd = false)
++                lineLeft = textLayoutResult.getLineLeft(li)
++                lineRight = textLayoutResult.getLineRight(li)
++                lineW = maxOf(1f, lineRight - lineLeft)
++                lineRtl = lineIsRtl[li]
++                lineStartX = lineStarts[li]
++            }
++            out[i] = lineStartX + lineW
+         } else {
+-            val idx = minOf(i, maxIdx)
+-            val li = textLayoutResult.getLineForOffset(idx)
+-            val h = textLayoutResult.getHorizontalPosition(minOf(i, mainText.length), true)
+-            val local = if (lineIsRtl[li]) textLayoutResult.getLineRight(li) - h else h - textLayoutResult.getLineLeft(li)
+-            lineStarts[li] + local
++            while (li + 1 < lineCount && i >= lineEnd) {
++                li++
++                lineEnd = textLayoutResult.getLineEnd(li, visibleEnd = false)
++                lineLeft = textLayoutResult.getLineLeft(li)
++                lineRight = textLayoutResult.getLineRight(li)
++                lineW = maxOf(1f, lineRight - lineLeft)
++                lineRtl = lineIsRtl[li]
++                lineStartX = lineStarts[li]
++            }
++            val h = textLayoutResult.getHorizontalPosition(i, true)
++            val local = if (lineRtl) lineRight - h else h - lineLeft
++            out[i] = lineStartX + local
+         }
+     }
++    return out
++}
+ 
+ internal fun buildRomanStartShift(
+     mainText: String,
+@@ -1646,18 +1673,24 @@ internal fun buildVisualClusters(
+     expressiveAccent: Color,
+     textMeasurer: TextMeasurer,
+ ): List<VisualCluster> {
+-    fun measureRun(text: String): TextLayoutResult =
+-        textMeasurer.measure(
+-            text = text,
+-            style =
+-                lyricStyle.copy(
+-                    textAlign = TextAlign.Start,
+-                    color = expressiveAccent,
+-                    letterSpacing = lyricStyle.letterSpacing,
+-                ),
+-            constraints = Constraints(),
+-            skipCache = false,
++    val runStyle =
++        lyricStyle.copy(
++            textAlign = TextAlign.Start,
++            color = expressiveAccent,
++            letterSpacing = lyricStyle.letterSpacing,
+         )
++    val runConstraints = Constraints()
++    val runCache = HashMap<String, TextLayoutResult>(32)
++
++    fun measureRun(text: String): TextLayoutResult =
++        runCache.getOrPut(text) {
++            textMeasurer.measure(
++                text = text,
++                style = runStyle,
++                constraints = runConstraints,
++                skipCache = false,
++            )
++        }
+ 
+     var sylPointer = 0
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/utils/Language.kt b/app/src/main/kotlin/app/vitune/android/utils/Language.kt
+index 91db595..9cf5fb4 100644
+--- a/app/src/main/kotlin/app/vitune/android/utils/Language.kt
++++ b/app/src/main/kotlin/app/vitune/android/utils/Language.kt
+@@ -16,17 +16,31 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.core.content.getSystemService
+ import app.vitune.core.ui.utils.isCompositionLaunched
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
+ import java.util.Locale
+ 
++@Volatile
++private var cachedLocaleResolved = false
++@Volatile
++private var cachedAppLocale: Locale? = null
++
+ @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+ @Composable
+ fun currentLocale(): Locale? {
+     val context = LocalContext.current
+-    var locale: Locale? by remember { mutableStateOf(null) }
++    var locale: Locale? by remember { mutableStateOf(if (cachedLocaleResolved) cachedAppLocale else null) }
+     LaunchedEffect(isCompositionLaunched()) {
+-        locale = runCatching {
+-            context.getSystemService<LocaleManager>()?.applicationLocales?.get(0)
+-        }.getOrNull()
++        if (!cachedLocaleResolved) {
++            val resolved = withContext(Dispatchers.IO) {
++                runCatching {
++                    context.getSystemService<LocaleManager>()?.applicationLocales?.get(0)
++                }.getOrNull()
++            }
++            cachedAppLocale = resolved
++            cachedLocaleResolved = true
++            locale = resolved
++        }
+     }
+     return locale
+ }
+diff --git a/app/src/main/kotlin/app/vitune/android/utils/Utils.kt b/app/src/main/kotlin/app/vitune/android/utils/Utils.kt
+index c3628b2..5901386 100644
+--- a/app/src/main/kotlin/app/vitune/android/utils/Utils.kt
++++ b/app/src/main/kotlin/app/vitune/android/utils/Utils.kt
+@@ -6,6 +6,7 @@ import android.content.ContentUris
+ import android.net.Uri
+ import android.provider.MediaStore
+ import android.text.format.DateUtils
++import android.util.LruCache
+ import androidx.annotation.OptIn
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.res.stringResource
+@@ -149,11 +150,18 @@ private val GoogleArtworkSizeSuffix = Regex("=(?:s(\\d+)|w(\\d+)(?:-[^-?#=]+)*-h
+ private val YouTubeVideoArtworkPath =
+     Regex("(/vi(?:_webp)?/[^/?#]+/)(mqdefault|hqdefault|sddefault|hq720|maxresdefault)(\\.(?:jpg|webp))(?=[?#]|$)")
+ 
++private val thumbnailUrlCache = LruCache<String, String>(256)
++
+ fun String.thumbnail(
+     size: Int,
+     maxSize: Int = AppearancePreferences.maxThumbnailSize
+ ): String {
+     val actualSize = size.coerceIn(48, maxSize.coerceAtMost(1024))
++    val cacheKey = "$actualSize|$this"
++    synchronized(thumbnailUrlCache) {
++        thumbnailUrlCache.get(cacheKey)?.let { return it }
++    }
++
+     val host = substringAfter("://", missingDelimiterValue = "")
+         .substringBefore('/')
+         .substringBefore(':')
+@@ -162,33 +170,43 @@ fun String.thumbnail(
+     val isGoogleArtworkHost = host.endsWith(".googleusercontent.com") || host.endsWith(".ggpht.com")
+     val isYouTubeArtworkHost = host == "i.ytimg.com" || host.endsWith(".ytimg.com")
+ 
+-    if (isYouTubeArtworkHost) {
+-        val sourcePath = substringBefore('#').substringBefore('?')
+-        val videoPath = YouTubeVideoArtworkPath.find(sourcePath)
+-        if (videoPath != null) {
+-            val fragment = substringAfter('#', missingDelimiterValue = "")
+-            val source = sourcePath + fragment.takeIf { it.isNotEmpty() }?.let { "#$it" }.orEmpty()
+-            return if (videoPath.groupValues[2] == "mqdefault" && actualSize > 320) {
+-                source.replaceRange(videoPath.range, "${videoPath.groupValues[1]}maxresdefault${videoPath.groupValues[3]}")
++    val result = when {
++        isYouTubeArtworkHost -> {
++            val sourcePath = substringBefore('#').substringBefore('?')
++            val videoPath = YouTubeVideoArtworkPath.find(sourcePath)
++            if (videoPath != null) {
++                val fragment = substringAfter('#', missingDelimiterValue = "")
++                val source = sourcePath + fragment.takeIf { it.isNotEmpty() }?.let { "#$it" }.orEmpty()
++                if (videoPath.groupValues[2] == "mqdefault" && actualSize > 320) {
++                    source.replaceRange(videoPath.range, "${videoPath.groupValues[1]}maxresdefault${videoPath.groupValues[3]}")
++                } else {
++                    source
++                }
+             } else {
+-                source
++                this
+             }
+         }
+-    }
+ 
+-    if (isGoogleArtworkHost) {
+-        if (GoogleArtworkSizeSuffix.containsMatchIn(this)) {
+-            return replace(GoogleArtworkSizeSuffix) { match ->
++        isGoogleArtworkHost -> {
++            val match = GoogleArtworkSizeSuffix.find(this)
++            if (match != null) {
+                 val suffix = match.groupValues[3]
+-                val sizeStr = if ("s" in suffix.split('-')) "w$actualSize-h$actualSize" else "s$actualSize"
+-                "=$sizeStr$suffix"
++                val hasCropFlag = suffix.split('-').contains("s")
++                val sizeStr = if (hasCropFlag) "w$actualSize-h$actualSize" else "s$actualSize"
++                replaceRange(match.range, "=$sizeStr$suffix")
++            } else {
++                val suffixIndex = indexOfAny(charArrayOf('?', '#')).takeIf { it >= 0 } ?: length
++                substring(0, suffixIndex) + "=s$actualSize" + substring(suffixIndex)
+             }
+         }
+-        val suffixIndex = indexOfAny(charArrayOf('?', '#')).takeIf { it >= 0 } ?: length
+-        return substring(0, suffixIndex) + "=s$actualSize" + substring(suffixIndex)
++
++        else -> this
+     }
+ 
+-    return this
++    synchronized(thumbnailUrlCache) {
++        thumbnailUrlCache.put(cacheKey, result)
++    }
++    return result
+ }
+ 
+ fun Uri.thumbnail(size: Int) = toString().thumbnail(size).toUri()
+diff --git a/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt b/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
+index e308ef0..59407cd 100644
+--- a/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
++++ b/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
+@@ -80,6 +80,8 @@ object YouTubeSync {
+ 
+     // Cached YouTube feedback tokens for removing songs/queries from server history
+     private val historyRemoveTokens = ConcurrentHashMap<String, String>()
++    @Volatile
++    private var lastRemoteHistoryIds: List<String> = emptyList()
+     private val searchHistoryRemoveTokens = ConcurrentHashMap<String, String>()
+     private val removedRemoteSearchQueries: MutableSet<String> = ConcurrentHashMap.newKeySet()
+     // Cached playlist metadata from Metrolist playlist sync for remote remove/move operations
+@@ -868,12 +870,7 @@ object YouTubeSync {
+                 }.onFailure { Timber.w(it, "Failed to fetch FEmusic_liked_playlists") }
+                 val likedPlaylists = likedRes.getOrElse { emptyList() }
+ 
+-                val userLibraryRes = runCatching {
+-                    YouTube.library("FEmusic_library_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
+-                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_playlists") }
+-                val userLibraryPlaylists = userLibraryRes.getOrElse { emptyList() }
+-
+-                val fallbackRes = if (likedPlaylists.isEmpty() && userLibraryPlaylists.isEmpty()) {
++                val fallbackRes = if (likedPlaylists.isEmpty()) {
+                     runCatching {
+                         YouTube.library("FEmusic_library_corpus_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
+                     }.recoverCatching {
+@@ -882,12 +879,12 @@ object YouTubeSync {
+                 } else null
+                 val corpusPlaylists = fallbackRes?.getOrElse { emptyList() }.orEmpty()
+ 
+-                playlistsFetchOk = likedRes.isSuccess || userLibraryRes.isSuccess || (fallbackRes?.isSuccess == true)
++                playlistsFetchOk = likedRes.isSuccess || (fallbackRes?.isSuccess == true)
+                 if (!playlistsFetchOk) {
+-                    val cause = likedRes.exceptionOrNull() ?: userLibraryRes.exceptionOrNull() ?: fallbackRes?.exceptionOrNull()
++                    val cause = likedRes.exceptionOrNull() ?: fallbackRes?.exceptionOrNull()
+                     sectionErrors += "playlists (${formatSyncError(cause)})"
+                 } else {
+-                    val playlistItems = (likedPlaylists + userLibraryPlaylists + corpusPlaylists)
++                    val playlistItems = (likedPlaylists + corpusPlaylists)
+                         .distinctBy { normalizePlaylistId(it.id) }
+                         .filterNot { normalizePlaylistId(it.id).equals("LM", ignoreCase = true) }
+                     val existingPlaylists = Database.allPlaylists().first().toMutableList()
+@@ -1247,21 +1244,48 @@ object YouTubeSync {
+         }
+         val remoteSongs = historyPage.sections.orEmpty().flatMap { it.songs }
+         if (remoteSongs.isEmpty()) return@withContext 0
+-
+-        val existingIds = runCatching {
+-            Database.history(200).first().map { it.id }.toSet()
+-        }.getOrElse { emptySet() }
++        val remoteUnique = remoteSongs.distinctBy { it.id }
++
++        val localOrdered = runCatching {
++            Database.history(200).first()
++        }.getOrElse { emptyList() }
++        val localIds = localOrdered.map { it.id }.toSet()
++        val latestLocalTs = runCatching {
++            Database.events().first().maxOfOrNull { it.event.timestamp } ?: 0L
++        }.getOrElse { 0L }
++
++        val prevRemote = lastRemoteHistoryIds
++        val idsToPromote = buildSet {
++            // Always insert songs missing from local history.
++            remoteUnique.forEach { if (it.id !in localIds) add(it.id) }
++            if (prevRemote.isEmpty()) {
++                // First sync after launch: promote remote entries that moved ahead of local order.
++                val localPos = localOrdered.withIndex().associate { (i, song) -> song.id to i }
++                for (i in 0 until minOf(remoteUnique.size, 25)) {
++                    val id = remoteUnique[i].id
++                    val li = localPos[id]
++                    if (li == null || li > i) add(id) else break
++                }
++            } else {
++                // Subsequent syncs: promote any track that jumped closer to the top of remote history.
++                val prevPos = prevRemote.withIndex().associate { (i, id) -> id to i }
++                for (i in 0 until minOf(remoteUnique.size, 25)) {
++                    val id = remoteUnique[i].id
++                    val pi = prevPos[id]
++                    if (pi == null || (i < pi && i < 10)) add(id)
++                }
++            }
++        }
+ 
+         var inserted = 0
+-        val baseTime = System.currentTimeMillis()
+-        // Reverse order so the most recent song gets the newest timestamp
++        val baseTime = maxOf(System.currentTimeMillis(), latestLocalTs + remoteUnique.size * 1000L)
+         inTransaction {
+-            remoteSongs.forEachIndexed { index, songItem ->
++            remoteUnique.forEachIndexed { index, songItem ->
+                 songItem.historyRemoveToken?.takeIf { it.isNotBlank() }?.let { token ->
+                     historyRemoveTokens[songItem.id] = token
+                 }
+                 Database.insert(songItem.asMediaItem)
+-                if (songItem.id !in existingIds) {
++                if (songItem.id in idsToPromote) {
+                     Database.insert(
+                         Event(
+                             songId = songItem.id,
+@@ -1273,6 +1297,7 @@ object YouTubeSync {
+                 }
+             }
+         }
++        lastRemoteHistoryIds = remoteUnique.map { it.id }
+         inserted
+     }
+ 
+diff --git a/innertube/src/main/kotlin/com/metrolist/innertube/InnerTube.kt b/innertube/src/main/kotlin/com/metrolist/innertube/InnerTube.kt
+index 71e5783..d6d73a2 100644
+--- a/innertube/src/main/kotlin/com/metrolist/innertube/InnerTube.kt
++++ b/innertube/src/main/kotlin/com/metrolist/innertube/InnerTube.kt
+@@ -20,10 +20,14 @@ import io.ktor.client.request.header
+ import io.ktor.client.request.url
+ import io.ktor.client.statement.HttpResponse
+ import io.ktor.client.statement.bodyAsChannel
++import com.metrolist.innertube.utils.sha1
+ import io.ktor.http.ContentType
++import io.ktor.http.HttpHeaders
++import io.ktor.http.URLProtocol
+ import io.ktor.http.Url
+ import io.ktor.http.contentType
+ import io.ktor.http.isSuccess
++import kotlinx.coroutines.CancellationException
+ import io.ktor.serialization.kotlinx.json.json
+ import io.ktor.utils.io.jvm.javaio.toByteReadChannel
+ import kotlinx.coroutines.Dispatchers
+@@ -217,31 +221,114 @@ class InnerTube(
+         val transport = innerTubeX
+         val session = transport.sessionSnapshot()
+         if (session.cookie.isNullOrBlank() || !isHistoryEnabled()) return false
+-        // Streaming clients and cached downloads may not carry account-bound tracking URLs.
+-        val response = transport.playerWithSessionBound(
+-            client = YouTubeClient.WEB_REMIX,
++
++        // Try WEB_REMIX first (with visitorData when available), falling back to WEB when
++        // WEB_REMIX omits playbackTracking for a track.
++        var trackingClient = YouTubeClient.WEB_REMIX
++        var response = transport.playerWithSessionBound(
++            client = trackingClient,
+             videoId = videoId,
+             playlistId = null,
+             signatureTimestamp = null,
+             poToken = null,
+-            requestVisitorData = null,
++            requestVisitorData = session.visitorData,
+             requestSession = session,
+         ).requireSuccess("playbackTracking").body<PlayerResponse>()
+-        val trackingUrl = requireNotNull(response.playbackTracking?.videostatsPlaybackUrl?.baseUrl) {
++
++        if (response.playbackTracking?.videostatsPlaybackUrl?.baseUrl.isNullOrBlank()) {
++            if (transport !== innerTubeX || transport.sessionSnapshot() != session || !isHistoryEnabled()) return false
++            trackingClient = YouTubeClient.WEB
++            response = transport.playerWithSessionBound(
++                client = trackingClient,
++                videoId = videoId,
++                playlistId = null,
++                signatureTimestamp = null,
++                poToken = null,
++                requestVisitorData = session.visitorData,
++                requestSession = session,
++            ).requireSuccess("playbackTracking").body<PlayerResponse>()
++        }
++
++        val trackingUrl = requireNotNull(response.playbackTracking?.videostatsPlaybackUrl?.baseUrl?.takeIf { it.isNotBlank() }) {
+             "No playback tracking URL returned"
+         }
+-        require(Url(trackingUrl).encodedPath == "/api/stats/playback") { "Invalid playback tracking URL" }
++        require(isTrustedTrackingUrl(trackingUrl, "/api/stats/playback")) { "Invalid playback tracking URL" }
+         if (transport !== innerTubeX || transport.sessionSnapshot() != session || !isHistoryEnabled()) return false
++
+         transport.registerPlaybackWithSession(
+-            client = YouTubeClient.WEB_REMIX,
++            client = trackingClient,
+             url = trackingUrl,
+             cpn = cpn,
+             playlistId = null,
+             requestSession = session,
+         ).requireSuccess("registerPlayback")
++
++        // When YouTube supplies a watchtime URL, send an authenticated watchtime ping so plays
++        // reliably appear in YouTube Music history across clients.
++        val watchtimeUrl = response.playbackTracking?.videostatsWatchtimeUrl?.baseUrl?.takeIf { it.isNotBlank() }
++        if (watchtimeUrl != null && isTrustedTrackingUrl(watchtimeUrl, "/api/stats/watchtime")) {
++            val cookieHeader = session.cookie.orEmpty()
++            val origin = "https://music.youtube.com"
++            val authHeader = buildSapisidHash(cookieHeader, origin)
++            val pageId = session.dataSyncId?.substringBefore("||")?.takeIf { it.isNotBlank() }
++            if (transport === innerTubeX && transport.sessionSnapshot() == session && isHistoryEnabled()) {
++                runCatching {
++                    httpClient.get {
++                        url(watchtimeUrl)
++                        url {
++                            if (!parameters.contains("cpn")) parameters.append("cpn", cpn)
++                            if (!parameters.contains("st")) parameters.append("st", "0")
++                            if (!parameters.contains("et")) parameters.append("et", "5")
++                            if (!parameters.contains("cmt")) parameters.append("cmt", "5")
++                            if (!parameters.contains("final")) parameters.append("final", "0")
++                            if (!parameters.contains("el")) parameters.append("el", "detailpage")
++                            if (!parameters.contains("ver")) parameters.append("ver", "2")
++                        }
++                        header(HttpHeaders.Cookie, cookieHeader)
++                        header(HttpHeaders.Origin, origin)
++                        header(HttpHeaders.Referrer, "$origin/")
++                        header(HttpHeaders.CacheControl, "no-cache, no-store")
++                        header(HttpHeaders.Pragma, "no-cache")
++                        header("X-Goog-AuthUser", session.authUser)
++                        if (pageId != null) header("X-Goog-PageId", pageId)
++                        if (authHeader != null) header(HttpHeaders.Authorization, authHeader)
++                    }.bodyAsChannel().cancel(null)
++                }.onFailure { e ->
++                    if (e is CancellationException) throw e
++                }
++            }
++        }
+         return true
+     }
+ 
++    private fun isTrustedTrackingUrl(rawUrl: String, expectedPath: String): Boolean {
++        val parsed = runCatching { Url(rawUrl) }.getOrNull() ?: return false
++        val host = parsed.host.lowercase(Locale.ROOT)
++        val trustedHost = host == "s.youtube.com" || host == "music.youtube.com" || host.endsWith(".youtube.com")
++        return parsed.protocol == URLProtocol.HTTPS &&
++            trustedHost &&
++            parsed.user == null &&
++            parsed.password == null &&
++            parsed.port == parsed.protocol.defaultPort &&
++            parsed.encodedPath == expectedPath
++    }
++
++    private fun buildSapisidHash(cookie: String, origin: String): String? {
++        val cookies = cookie.split(';').mapNotNull { part ->
++            val trimmed = part.trim()
++            val eq = trimmed.indexOf('=')
++            if (eq <= 0) null else trimmed.substring(0, eq) to trimmed.substring(eq + 1)
++        }.toMap()
++        val sapisid = cookies["SAPISID"]
++            ?: cookies["__Secure-3PAPISID"]
++            ?: cookies["__Secure-1PAPISID"]
++            ?: return null
++        if (sapisid.isBlank()) return null
++        val timestamp = System.currentTimeMillis() / 1000L
++        val hash = sha1("$timestamp $sapisid $origin")
++        return "SAPISIDHASH ${timestamp}_$hash"
++    }
++
+     suspend fun browse(
+         client: YouTubeClient,
+         browseId: String? = null,

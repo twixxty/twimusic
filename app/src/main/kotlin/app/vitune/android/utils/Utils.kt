@@ -6,6 +6,7 @@ import android.content.ContentUris
 import android.net.Uri
 import android.provider.MediaStore
 import android.text.format.DateUtils
+import android.util.LruCache
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -149,11 +150,18 @@ private val GoogleArtworkSizeSuffix = Regex("=(?:s(\\d+)|w(\\d+)(?:-[^-?#=]+)*-h
 private val YouTubeVideoArtworkPath =
     Regex("(/vi(?:_webp)?/[^/?#]+/)(mqdefault|hqdefault|sddefault|hq720|maxresdefault)(\\.(?:jpg|webp))(?=[?#]|$)")
 
+private val thumbnailUrlCache = LruCache<String, String>(256)
+
 fun String.thumbnail(
     size: Int,
     maxSize: Int = AppearancePreferences.maxThumbnailSize
 ): String {
     val actualSize = size.coerceIn(48, maxSize.coerceAtMost(1024))
+    val cacheKey = "$actualSize|$this"
+    synchronized(thumbnailUrlCache) {
+        thumbnailUrlCache.get(cacheKey)?.let { return it }
+    }
+
     val host = substringAfter("://", missingDelimiterValue = "")
         .substringBefore('/')
         .substringBefore(':')
@@ -162,33 +170,43 @@ fun String.thumbnail(
     val isGoogleArtworkHost = host.endsWith(".googleusercontent.com") || host.endsWith(".ggpht.com")
     val isYouTubeArtworkHost = host == "i.ytimg.com" || host.endsWith(".ytimg.com")
 
-    if (isYouTubeArtworkHost) {
-        val sourcePath = substringBefore('#').substringBefore('?')
-        val videoPath = YouTubeVideoArtworkPath.find(sourcePath)
-        if (videoPath != null) {
-            val fragment = substringAfter('#', missingDelimiterValue = "")
-            val source = sourcePath + fragment.takeIf { it.isNotEmpty() }?.let { "#$it" }.orEmpty()
-            return if (videoPath.groupValues[2] == "mqdefault" && actualSize > 320) {
-                source.replaceRange(videoPath.range, "${videoPath.groupValues[1]}maxresdefault${videoPath.groupValues[3]}")
+    val result = when {
+        isYouTubeArtworkHost -> {
+            val sourcePath = substringBefore('#').substringBefore('?')
+            val videoPath = YouTubeVideoArtworkPath.find(sourcePath)
+            if (videoPath != null) {
+                val fragment = substringAfter('#', missingDelimiterValue = "")
+                val source = sourcePath + fragment.takeIf { it.isNotEmpty() }?.let { "#$it" }.orEmpty()
+                if (videoPath.groupValues[2] == "mqdefault" && actualSize > 320) {
+                    source.replaceRange(videoPath.range, "${videoPath.groupValues[1]}maxresdefault${videoPath.groupValues[3]}")
+                } else {
+                    source
+                }
             } else {
-                source
+                this
             }
         }
-    }
 
-    if (isGoogleArtworkHost) {
-        if (GoogleArtworkSizeSuffix.containsMatchIn(this)) {
-            return replace(GoogleArtworkSizeSuffix) { match ->
+        isGoogleArtworkHost -> {
+            val match = GoogleArtworkSizeSuffix.find(this)
+            if (match != null) {
                 val suffix = match.groupValues[3]
-                val sizeStr = if ("s" in suffix.split('-')) "w$actualSize-h$actualSize" else "s$actualSize"
-                "=$sizeStr$suffix"
+                val hasCropFlag = suffix.split('-').contains("s")
+                val sizeStr = if (hasCropFlag) "w$actualSize-h$actualSize" else "s$actualSize"
+                replaceRange(match.range, "=$sizeStr$suffix")
+            } else {
+                val suffixIndex = indexOfAny(charArrayOf('?', '#')).takeIf { it >= 0 } ?: length
+                substring(0, suffixIndex) + "=s$actualSize" + substring(suffixIndex)
             }
         }
-        val suffixIndex = indexOfAny(charArrayOf('?', '#')).takeIf { it >= 0 } ?: length
-        return substring(0, suffixIndex) + "=s$actualSize" + substring(suffixIndex)
+
+        else -> this
     }
 
-    return this
+    synchronized(thumbnailUrlCache) {
+        thumbnailUrlCache.put(cacheKey, result)
+    }
+    return result
 }
 
 fun Uri.thumbnail(size: Int) = toString().thumbnail(size).toUri()

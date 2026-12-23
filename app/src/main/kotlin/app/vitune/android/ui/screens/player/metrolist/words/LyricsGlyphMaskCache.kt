@@ -145,29 +145,42 @@ internal class ClusterMaskCache(
 
         val bmp = ImageBitmap(w, h, maskConfig)
 
-        val fullW = ceil(lw).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
-        val fullH = ceil(lh).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
-        val full = ImageBitmap(fullW, fullH, maskConfig)
-        rasterScope.draw(density, LayoutDirection.Ltr, Canvas(full), Size(fullW.toFloat(), fullH.toFloat())) {
-            drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
-            drawText(
-                textLayoutResult = layout,
-                topLeft = Offset(padPx, padPx),
-                brush = glowFill,
-                shadow = Shadow(color = Color.White, offset = Offset.Zero, blurRadius = blurRadius),
-            )
-        }
-        rasterScope.draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
-            drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
-            withTransform({ scale(s, s, Offset.Zero) }) {
-                drawImage(
-                    image = full,
-                    srcOffset = IntOffset.Zero,
-                    srcSize = IntSize(fullW, fullH),
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(fullW, fullH),
-                    filterQuality = FilterQuality.Medium,
+        val glowShadow = Shadow(color = Color.White, offset = Offset.Zero, blurRadius = blurRadius)
+        if (s >= 0.999f) {
+            rasterScope.draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
+                drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
+                drawText(
+                    textLayoutResult = layout,
+                    topLeft = Offset(padPx, padPx),
+                    brush = glowFill,
+                    shadow = glowShadow,
                 )
+            }
+        } else {
+            val fullW = ceil(lw).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
+            val fullH = ceil(lh).toInt().coerceIn(1, MAX_GLOW_FULL_SIDE)
+            val full = ImageBitmap(fullW, fullH, maskConfig)
+            rasterScope.draw(density, LayoutDirection.Ltr, Canvas(full), Size(fullW.toFloat(), fullH.toFloat())) {
+                drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
+                drawText(
+                    textLayoutResult = layout,
+                    topLeft = Offset(padPx, padPx),
+                    brush = glowFill,
+                    shadow = glowShadow,
+                )
+            }
+            rasterScope.draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
+                drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
+                withTransform({ scale(s, s, Offset.Zero) }) {
+                    drawImage(
+                        image = full,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(fullW, fullH),
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(fullW, fullH),
+                        filterQuality = FilterQuality.Medium,
+                    )
+                }
             }
         }
         bmp.markPixelsImmutable()
@@ -247,7 +260,7 @@ internal class ClusterMaskCache(
 
 internal const val MASK_RASTER_SCALE = 1.25f
 internal const val GLOW_RASTER_SCALE = 0.5f
-internal val PREWARM_FRAME_BUDGET = 3.milliseconds
+internal val PREWARM_FRAME_BUDGET = 2.milliseconds
 
 internal const val WIPE_PAST = 0
 internal const val WIPE_UNLIT = 1
