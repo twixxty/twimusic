@@ -16,7 +16,7 @@ suspend fun <T : Innertube.Item> Innertube.searchPage(
     fromMusicShelfRendererContent: (MusicShelfRenderer.Content) -> T?
 ) = runCatchingCancellable {
     val response = runCatching {
-        client.post(SEARCH) {
+        (if (incognito) unauthenticatedClient else client).post(SEARCH) {
             setBody(body)
             @Suppress("all")
             mask(
@@ -51,7 +51,7 @@ suspend fun <T : Innertube.Item> Innertube.searchPage(
     body: ContinuationBody,
     fromMusicShelfRendererContent: (MusicShelfRenderer.Content) -> T?
 ) = runCatchingCancellable {
-    val response = client.post(SEARCH) {
+    val response = (if (incognito) unauthenticatedClient else client).post(SEARCH) {
         setBody(body)
         @Suppress("all")
         mask(

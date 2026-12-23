@@ -122,6 +122,10 @@ object YouTubeSync {
     }
 
     private val syncScope = CoroutineScope(Dispatchers.IO)
+
+    /** Logged in and not incognito: incognito cuts every kind of YouTube syncing. */
+    private val syncAllowed get() =
+        AccountPreferences.isLoggedIn && !app.vitune.android.preferences.DataPreferences.incognitoMode
     private val syncMutex = kotlinx.coroutines.sync.Mutex()
 
     /** Something in the local library that YouTube Music doesn't have. */
@@ -191,7 +195,7 @@ object YouTubeSync {
         showToast: Boolean = false,
         force: Boolean = false
     ) {
-        if (!AccountPreferences.isLoggedIn) return
+        if (!syncAllowed) return
         val now = System.currentTimeMillis()
         if (!force && now - (lastSectionSync[section] ?: 0L) < 30_000L) return
         lastSectionSync[section] = now
@@ -209,7 +213,7 @@ object YouTubeSync {
      * [liked] = true means the song is now liked; false means unliked.
      */
     fun pushLikeToYouTube(videoId: String, liked: Boolean) {
-        if (!AccountPreferences.isLoggedIn) return
+        if (!syncAllowed) return
         syncScope.launch {
             ensureAuth()
             runCatching {
@@ -229,20 +233,25 @@ object YouTubeSync {
     private fun addPending(op: String) = synchronized(pendingLock) {
         val ops = pendingOps()
         // a newer op for the same target replaces the older one
-        val target = op.substringBeforeLast('\t')
-        ops.removeAll { it.substringBeforeLast('\t') == target }
-        ops += op
+        val target = op.split('\t').take(2)
+        ops.removeAll { it.split('\t').take(2) == target }
+        ops += op.split('\t').take(3).joinToString("\t") + "\t" + System.currentTimeMillis()
         AccountPreferences.pendingSync = ops.joinToString("\n")
     }
 
     private fun removePending(op: String) = synchronized(pendingLock) {
-        AccountPreferences.pendingSync = pendingOps().filter { it != op }.joinToString("\n")
+        val key = op.split('\t').take(3)
+        AccountPreferences.pendingSync =
+            pendingOps().filter { it.split('\t').take(3) != key }.joinToString("\n")
     }
 
+    /** Targets changed in the last few minutes and probably still on their way to YouTube. */
     private fun pendingTargets(kind: String): Set<String> = synchronized(pendingLock) {
+        val recent = System.currentTimeMillis() - 3 * 60 * 1000L
         pendingOps().mapNotNull {
             val p = it.split('\t')
-            if (p.size >= 3 && p[0] == kind) p[1] else null
+            val at = p.getOrNull(3)?.toLongOrNull() ?: 0L
+            if (p.size >= 3 && p[0] == kind && at >= recent) p[1] else null
         }.toSet()
     }
 
@@ -301,7 +310,7 @@ object YouTubeSync {
 
     /** Replays queued artist/album bookmark changes. Safe to call anytime. */
     suspend fun flushPending() = withContext(Dispatchers.IO) {
-        if (!AccountPreferences.isLoggedIn) return@withContext
+        if (!syncAllowed) return@withContext
         val ops = synchronized(pendingLock) { pendingOps() }
         if (ops.isEmpty()) return@withContext
         ensureAuth()
@@ -320,7 +329,7 @@ object YouTubeSync {
 
     /** Subscribe/unsubscribe on YouTube Music; queued for later when offline. */
     fun pushArtistBookmark(channelId: String, bookmarked: Boolean) {
-        if (!AccountPreferences.isLoggedIn) return
+        if (!syncAllowed) return
         val op = "artist\t$channelId\t${if (bookmarked) 1 else 0}"
         addPending(op)
         syncScope.launch {
@@ -331,7 +340,7 @@ object YouTubeSync {
 
     /** Save/unsave an album on YouTube Music; queued for later when offline. */
     fun pushAlbumBookmark(albumBrowseId: String, bookmarked: Boolean) {
-        if (!AccountPreferences.isLoggedIn) return
+        if (!syncAllowed) return
         val op = "album\t$albumBrowseId\t${if (bookmarked) 1 else 0}"
         addPending(op)
         syncScope.launch {
@@ -342,7 +351,7 @@ object YouTubeSync {
 
     /** Called when a search is made locally so it can reach YouTube even if made offline. */
     fun recordSearch(query: String) {
-        if (!AccountPreferences.isLoggedIn) return
+        if (!syncAllowed) return
         addPending("search\t${query.replace('\n', ' ').replace('\t', ' ')}\t1")
     }
 
@@ -358,7 +367,7 @@ object YouTubeSync {
             cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
                     val now = System.currentTimeMillis()
-                    if (!AccountPreferences.isLoggedIn || now - lastNetworkSync < 60_000L) return
+                    if (!syncAllowed || now - lastNetworkSync < 60_000L) return
                     lastNetworkSync = now
                     syncScope.launch {
                         flushPending()
@@ -374,7 +383,7 @@ object YouTubeSync {
      * Survives screen dismissals and navigation transitions safely.
      */
     fun syncAllAsync(context: Context? = null, showToast: Boolean = false) {
-        if (!AccountPreferences.isLoggedIn) return
+        if (!syncAllowed) return
         syncScope.launch {
             syncAll(context, showToast = showToast)
         }
@@ -384,7 +393,7 @@ object YouTubeSync {
      * Automatically triggers a sync if library is empty or last sync was > 15 minutes ago.
      */
     fun syncPlaylistsIfNeeded(context: Context? = null) {
-        if (!AccountPreferences.isLoggedIn) return
+        if (!syncAllowed) return
         syncScope.launch {
             val lastSync = _lastSyncTime.value ?: AccountPreferences.lastSyncTimestamp
             val existing = runCatching { Database.allPlaylists().first() }.getOrElse { emptyList() }
@@ -562,7 +571,7 @@ object YouTubeSync {
         showToast: Boolean = false,
         sections: Set<String> = ALL_SECTIONS
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (!AccountPreferences.isLoggedIn) {
+        if (!syncAllowed) {
             return@withContext Result.failure(IllegalStateException("Not logged in to YouTube Music"))
         }
         // Wait for a running sync instead of dropping this one (a tab's playlist sync used to
@@ -878,7 +887,7 @@ object YouTubeSync {
      * and cache feedback tokens so items can be deleted from YouTube servers too.
      */
     suspend fun syncHistory(): Int = withContext(Dispatchers.IO) {
-        if (!AccountPreferences.isLoggedIn) return@withContext 0
+        if (!syncAllowed) return@withContext 0
         ensureAuth()
         val historyPage = YouTube.musicHistory().getOrElse { e ->
             return@withContext 0
@@ -921,7 +930,7 @@ object YouTubeSync {
         syncScope.launch {
             runCatching { Database.clearEventsFor(songId) }
             var remoteRemoved = false
-            if (AccountPreferences.isLoggedIn) {
+            if (syncAllowed) {
                 ensureAuth()
                 var token = historyRemoveTokens[songId]
                 if (token.isNullOrBlank()) {
@@ -945,7 +954,7 @@ object YouTubeSync {
      * and cache feedback tokens so queries can be removed from YouTube servers too.
      */
     suspend fun syncSearchHistory(): Int = withContext(Dispatchers.IO) {
-        if (!AccountPreferences.isLoggedIn) return@withContext 0
+        if (!syncAllowed) return@withContext 0
         ensureAuth()
         // Offline / failed: keep whatever is cached locally
         val remote = YouTube.searchHistory().getOrElse { return@withContext 0 }
@@ -990,7 +999,7 @@ object YouTubeSync {
         syncScope.launch {
             runCatching { Database.delete(searchQuery) }
             var remoteRemoved = false
-            if (AccountPreferences.isLoggedIn) {
+            if (syncAllowed) {
                 ensureAuth()
                 val key = searchQuery.query.lowercase()
                 var token = searchHistoryRemoveTokens[key]
@@ -1044,7 +1053,7 @@ class YTMSyncWorker(
     }
 
     override suspend fun doWork(): Result {
-        if (!AccountPreferences.isLoggedIn) return Result.success()
+        if (!syncAllowed) return Result.success()
         return YouTubeSync.syncAll(applicationContext, showToast = false)
             .fold(
                 onSuccess = { Result.success() },

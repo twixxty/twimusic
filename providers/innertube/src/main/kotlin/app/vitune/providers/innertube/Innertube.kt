@@ -37,6 +37,10 @@ internal val json = Json {
 
 object Innertube {
     var cookie: String? = null
+
+    /** Incognito: search requests go out without the account so they never reach its history. */
+    @Volatile
+    var incognito: Boolean = false
     var visitorData: String? = null
     var dataSyncId: String? = null
     var authUser: String = "0"

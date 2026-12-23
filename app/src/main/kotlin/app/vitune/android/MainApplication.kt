@@ -407,6 +407,10 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             ).tapHaptics()
         ) {
             app.vitune.android.ui.components.themed.LocalOnlySyncDialog()
+            androidx.compose.runtime.LaunchedEffect(app.vitune.android.preferences.DataPreferences.incognitoMode) {
+                app.vitune.providers.innertube.Innertube.incognito =
+                    app.vitune.android.preferences.DataPreferences.incognitoMode
+            }
             val isTelevision = LocalIsTelevision.current
             val tvMiniPlayerFocusRequester = LocalTvMiniPlayerFocusRequester.current
             val density = LocalDensity.current

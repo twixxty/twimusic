@@ -163,7 +163,7 @@ object YouTube {
 
     suspend fun searchHistory(): Result<List<Pair<String, String?>>> =
         runCatching {
-            val response = innerTube.getSearchSuggestions(WEB_REMIX, "").body<GetSearchSuggestionsResponse>()
+            val response = innerTube.getSearchSuggestions(WEB_REMIX, "", setLogin = true).body<GetSearchSuggestionsResponse>()
             response.contents
                 ?.firstOrNull()
                 ?.searchSuggestionsSectionRenderer

@@ -151,7 +151,17 @@ fun LocalPlaylistSongs(
 
     val [currentMediaId, playing] = playingSong(binder)
 
-    Box {
+    app.vitune.android.ui.components.themed.PullToRefreshContainer(
+        isRefreshing = loading,
+        onRefresh = {
+            val browseId = playlist.browseId
+            if (browseId != null && !loading) coroutineScope.launch {
+                loading = true
+                sync(playlist, browseId)
+                loading = false
+            }
+        }
+    ) {
         LookaheadScope {
             LazyColumn(
                 state = reorderingState.lazyListState,

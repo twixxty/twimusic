@@ -268,7 +268,8 @@ class InnerTube(
     suspend fun getSearchSuggestions(
         client: YouTubeClient,
         input: String,
-    ) = innerTubeX.getSearchSuggestions(client, input, setLogin = false)
+        setLogin: Boolean = false,
+    ) = innerTubeX.getSearchSuggestions(client, input, setLogin = setLogin)
 
     suspend fun getQueue(
         client: YouTubeClient,
