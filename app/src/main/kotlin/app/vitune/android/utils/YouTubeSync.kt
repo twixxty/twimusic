@@ -194,6 +194,11 @@ object YouTubeSync {
         val now = System.currentTimeMillis()
         if (!force && now - (lastSectionSync[section] ?: 0L) < 30_000L) return
         lastSectionSync[section] = now
+        if (force) {
+            // an explicit refresh asks again about things the user postponed
+            snoozedLocalOnly.clear()
+            publishLocalOnly()
+        }
         syncScope.launch { syncAll(context, showToast = showToast, sections = setOf(section)) }
     }
 
@@ -262,7 +267,8 @@ object YouTubeSync {
         val previousPending = allPending.filter { it.startsWith(prefix) }.toSet()
         val current = remoteIds.map { prefix + it }.toSet()
         val absent = previousRemote - current
-        val confirmed = absent intersect previousPending
+        // gone from YouTube in a completed refresh (fetch errors never get here) -> remove now
+        val confirmed = absent
         local.keys.forEach { id ->
             if ((prefix + id) in confirmed && id !in remoteIds && id !in pendingChoices) unbookmark(id)
         }
@@ -714,7 +720,7 @@ object YouTubeSync {
                     }
                 }
 
-                if (!libraryFetchFailed && libraryAlbums.isNotEmpty()) {
+                if (!libraryFetchFailed) {
                     reconcileLibrary(
                         kind = "album",
                         remoteIds = libraryAlbums.map { it.browseId }.toSet(),
@@ -759,7 +765,7 @@ object YouTubeSync {
                     }
                 }
 
-                if (!libraryFetchFailed && libraryArtists.isNotEmpty()) {
+                if (!libraryFetchFailed) {
                     reconcileLibrary(
                         kind = "artist",
                         remoteIds = libraryArtists.map { it.id }.toSet(),
