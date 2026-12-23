@@ -843,7 +843,12 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                     Timber.DebugTree()
                 } else {
                     object : Timber.Tree() {
-                        override fun log(priority: Int, tag: String?, message: String, t: Throwable?) = Unit
+                        override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+                            if (priority >= android.util.Log.WARN) {
+                                val body = if (t != null) "$message\n${android.util.Log.getStackTraceString(t)}" else message
+                                android.util.Log.println(priority, tag ?: "TwiMusic", body)
+                            }
+                        }
                     }
                 }
             )

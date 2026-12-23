@@ -44,6 +44,7 @@ import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.PlaylistItem
 import com.metrolist.innertube.models.SongItem
 import com.metrolist.innertube.utils.completed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.net.ConnectException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.nio.channels.UnresolvedAddressException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -76,6 +82,11 @@ object YouTubeSync {
     private val historyRemoveTokens = ConcurrentHashMap<String, String>()
     private val searchHistoryRemoveTokens = ConcurrentHashMap<String, String>()
     private val removedRemoteSearchQueries: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    // Cached playlist metadata from Metrolist playlist sync for remote remove/move operations
+    private val playlistSetVideoIds = ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
+    private val playlistEditable = ConcurrentHashMap<String, Boolean>()
+
+    private fun normalizePlaylistId(id: String): String = id.removePrefix("VL")
 
     private val SongItem.asMediaItem: MediaItem
         get() = MediaItem.Builder()
@@ -214,13 +225,37 @@ object YouTubeSync {
      */
     fun pushLikeToYouTube(videoId: String, liked: Boolean) {
         if (!syncAllowed) return
+        val op = "like\t$videoId\t${if (liked) 1 else 0}"
+        addPending(op)
         syncScope.launch {
             ensureAuth()
             runCatching {
                 YouTube.likeVideo(videoId, liked)
+            }.onSuccess { result ->
+                if (result.isSuccess) removePending(op)
+                else Timber.w(result.exceptionOrNull(), "Failed to push like/unlike: $videoId liked=$liked")
             }.onFailure { e ->
+                if (e is CancellationException) throw e
                 Timber.w(e, "Failed to push like/unlike to YouTube: $videoId liked=$liked")
             }
+        }
+    }
+
+    internal fun formatSyncError(e: Throwable?): String {
+        if (e == null) return "unknown error"
+        val chain = generateSequence(e) { it.cause }.take(8).toList()
+        if (chain.any {
+                it is UnknownHostException || it is UnresolvedAddressException ||
+                    it is SocketTimeoutException || it is SocketException || it is ConnectException
+            }
+        ) return "Network/DNS unavailable"
+        val msg = chain.firstNotNullOfOrNull { it.message?.takeIf(String::isNotBlank) }.orEmpty()
+        return when {
+            "401" in msg || "UNAUTHENTICATED" in msg -> "Session expired (sign in again)"
+            "403" in msg -> "Access denied by YouTube (403)"
+            "429" in msg -> "Rate limited by YouTube (429)"
+            msg.isNotBlank() -> "${e.javaClass.simpleName}: $msg"
+            else -> e.javaClass.simpleName
         }
     }
 
@@ -234,6 +269,14 @@ object YouTubeSync {
         val ops = pendingOps()
         // a newer op for the same target replaces the older one
         val target = op.split('\t').take(2)
+        val kind = target.getOrNull(0)
+        val id = target.getOrNull(1)
+        if (kind == "padd" && id != null) {
+            ops.removeAll { it.startsWith("prem\t$id\t") }
+        } else if (kind == "prem" && id != null && ops.removeAll { it.startsWith("padd\t$id\t") }) {
+            AccountPreferences.pendingSync = ops.joinToString("\n")
+            return@synchronized
+        }
         ops.removeAll { it.split('\t').take(2) == target }
         ops += op.split('\t').take(3).joinToString("\t") + "\t" + System.currentTimeMillis()
         AccountPreferences.pendingSync = ops.joinToString("\n")
@@ -277,8 +320,8 @@ object YouTubeSync {
         val previousPending = allPending.filter { it.startsWith(prefix) }.toSet()
         val current = remoteIds.map { prefix + it }.toSet()
         val absent = previousRemote - current
-        // gone from YouTube in a completed refresh (fetch errors never get here) -> remove now
-        val confirmed = absent
+        // Metrolist rule: require two consecutive completed refreshes before unbookmarking locally
+        val confirmed = absent.intersect(previousPending)
         local.keys.forEach { id ->
             if ((prefix + id) in confirmed && id !in remoteIds && id !in pendingChoices) unbookmark(id)
         }
@@ -321,7 +364,12 @@ object YouTubeSync {
             val ok = when (p[0]) {
                 "artist" -> runCatching { pushArtist(p[1], on) }.getOrDefault(false)
                 "album" -> runCatching { pushAlbum(p[1], on) }.getOrDefault(false)
+                "like" -> runCatching { YouTube.likeVideo(p[1], on).isSuccess }.getOrDefault(false)
                 "pcreate", "padd" -> runCatching { flushPlaylistOp(p[0], p[1]) }.getOrDefault(false)
+                "prename" -> runCatching { flushPlaylistRename(p[1], p[2]) }.getOrDefault(false)
+                "pdel" -> runCatching { YouTube.deletePlaylist(normalizePlaylistId(p[1])).isSuccess }.getOrDefault(false)
+                "prem" -> runCatching { flushPlaylistRemove(p[1]) }.getOrDefault(false)
+                "pmove" -> runCatching { flushPlaylistMove(p[1], p[2].toIntOrNull() ?: -1) }.getOrDefault(false)
                 else -> true // searches are handled by syncSearchHistory
             }
             if (ok && p[0] != "search") removePending(op)
@@ -357,6 +405,112 @@ object YouTubeSync {
         onPlaylistSongsAdded(playlistId, emptyList())
     }
 
+    /** Sync playlist rename to YouTube Music; queued when offline. */
+    fun onPlaylistRenamed(playlistId: Long, browseId: String?, newName: String) {
+        if (!syncAllowed || isPlaylistLocalOnly(playlistId)) return
+        val cleanName = newName.replace('\t', ' ').replace('\n', ' ').trim()
+        if (cleanName.isBlank()) return
+        val op = "prename\t$playlistId\t$cleanName"
+        addPending(op)
+        syncScope.launch {
+            ensureAuth()
+            if (flushPlaylistRename(playlistId.toString(), cleanName, browseId)) removePending(op)
+        }
+    }
+
+    /** Sync playlist deletion to YouTube Music; queued when offline. */
+    fun onPlaylistDeleted(playlistId: Long, browseId: String?) {
+        if (!syncAllowed || isPlaylistLocalOnly(playlistId) || browseId.isNullOrBlank()) return
+        val cleanId = normalizePlaylistId(browseId)
+        playlistSetVideoIds.remove(cleanId)
+        playlistEditable.remove(cleanId)
+        val op = "pdel\t$cleanId\t1"
+        addPending(op)
+        syncScope.launch {
+            ensureAuth()
+            if (runCatching { YouTube.deletePlaylist(cleanId).isSuccess }.getOrDefault(false)) removePending(op)
+        }
+    }
+
+    /** Sync song removal from an editable YouTube Music playlist; queued when offline. */
+    fun onPlaylistSongRemoved(playlistId: Long, browseId: String?, videoId: String, position: Int) {
+        if (!syncAllowed || isPlaylistLocalOnly(playlistId)) return
+        val op = "prem\t$playlistId|$videoId\t$position"
+        addPending(op)
+        syncScope.launch {
+            ensureAuth()
+            if (flushPlaylistRemove("$playlistId|$videoId", browseId)) removePending(op)
+        }
+    }
+
+    /** Sync song reorder in an editable YouTube Music playlist; queued when offline. */
+    fun onPlaylistSongMoved(playlistId: Long, browseId: String?, fromPosition: Int, toPosition: Int) {
+        if (!syncAllowed || isPlaylistLocalOnly(playlistId) || fromPosition == toPosition) return
+        val target = "$playlistId|$fromPosition"
+        val op = "pmove\t$target\t$toPosition"
+        addPending(op)
+        syncScope.launch {
+            ensureAuth()
+            if (flushPlaylistMove(target, toPosition, browseId)) removePending(op)
+        }
+    }
+
+    private suspend fun flushPlaylistRename(
+        playlistIdStr: String,
+        newName: String,
+        knownBrowseId: String? = null
+    ): Boolean {
+        val playlistId = playlistIdStr.toLongOrNull() ?: return true
+        val playlist = Database.allPlaylists().first().firstOrNull { it.id == playlistId } ?: return true
+        val browseId = knownBrowseId ?: playlist.browseId ?: return false
+        return YouTube.renamePlaylist(normalizePlaylistId(browseId), newName).isSuccess
+    }
+
+    private suspend fun flushPlaylistRemove(target: String, knownBrowseId: String? = null): Boolean {
+        val playlistId = target.substringBefore('|').toLongOrNull() ?: return true
+        val videoId = target.substringAfter('|', "")
+        if (videoId.isBlank()) return true
+        val playlist = Database.allPlaylists().first().firstOrNull { it.id == playlistId } ?: return true
+        val browseId = knownBrowseId ?: playlist.browseId ?: return false
+        val cleanId = normalizePlaylistId(browseId)
+        if (playlistEditable[cleanId] == false) return true
+        var entries = playlistSetVideoIds[cleanId]
+        if (entries.isNullOrEmpty()) {
+            syncPlaylistInternal(playlistId, browseId).getOrElse { return false }
+            entries = playlistSetVideoIds[cleanId]
+        }
+        val match = entries?.firstOrNull { it.first == videoId } ?: return true
+        val ok = YouTube.removeFromPlaylist(cleanId, videoId, match.second).isSuccess
+        if (ok) entries.remove(match)
+        return ok
+    }
+
+    private suspend fun flushPlaylistMove(
+        target: String,
+        toPosition: Int,
+        knownBrowseId: String? = null
+    ): Boolean {
+        if (toPosition < 0) return true
+        val playlistId = target.substringBefore('|').toLongOrNull() ?: return true
+        val fromPosition = target.substringAfter('|', "").toIntOrNull() ?: return true
+        val playlist = Database.allPlaylists().first().firstOrNull { it.id == playlistId } ?: return true
+        val browseId = knownBrowseId ?: playlist.browseId ?: return false
+        val cleanId = normalizePlaylistId(browseId)
+        if (playlistEditable[cleanId] == false) return true
+        var entries = playlistSetVideoIds[cleanId]
+        if (entries.isNullOrEmpty()) {
+            syncPlaylistInternal(playlistId, browseId).getOrElse { return false }
+            entries = playlistSetVideoIds[cleanId] ?: return false
+        }
+        if (fromPosition !in entries.indices) return true
+        val moved = entries.removeAt(fromPosition)
+        val insertAt = toPosition.coerceIn(0, entries.size)
+        val successor = entries.getOrNull(insertAt)?.second
+        val ok = YouTube.moveSongPlaylist(cleanId, moved.second, successor).isSuccess
+        if (ok) entries.add(insertAt, moved) else entries.add(fromPosition, moved)
+        return ok
+    }
+
     private suspend fun pushPlaylistSongs(playlistId: Long, videoIds: List<String>) {
         ensureAuth()
         val playlist = Database.allPlaylists().first().firstOrNull { it.id == playlistId } ?: return
@@ -381,7 +535,7 @@ object YouTubeSync {
             return
         }
 
-        val rawId = browseId.removePrefix("VL")
+        val rawId = normalizePlaylistId(browseId)
         videoIds.forEach { id ->
             if (!runCatching { YouTube.addToPlaylist(rawId, id).isSuccess }.getOrDefault(false)) {
                 addPending("padd\t$playlistId|$id\t1")
@@ -399,7 +553,7 @@ object YouTubeSync {
         }
         val videoId = target.substringAfter('|', "")
         if (videoId.isBlank()) return true
-        return runCatching { YouTube.addToPlaylist(playlist.browseId.removePrefix("VL"), videoId).isSuccess }
+        return runCatching { YouTube.addToPlaylist(normalizePlaylistId(playlist.browseId), videoId).isSuccess }
             .getOrDefault(false)
     }
 
@@ -483,32 +637,73 @@ object YouTubeSync {
      * Sync a single playlist by ID and browseId (e.g. from LocalPlaylistSongs).
      * Works with both clean playlist ID ("PL...") and browseId ("VLPL...").
      */
-    suspend fun syncPlaylist(playlistId: Long, browseId: String): Boolean = withContext(Dispatchers.IO) {
-        ensureAuth()
-        val cleanId = browseId.removePrefix("VL")
-        val playlistPage = runCatching {
-            YouTube.playlist(cleanId).completed().getOrNull()
-        }.getOrNull()
+    suspend fun syncPlaylist(playlistId: Long, browseId: String): Boolean =
+        syncPlaylistDetailed(playlistId, browseId).isSuccess
 
-        val songs = playlistPage?.songs.orEmpty()
-        if (songs.isNotEmpty()) {
+    internal suspend fun syncPlaylistDetailed(playlistId: Long, browseId: String): Result<Int> =
+        withContext(Dispatchers.IO) {
+            ensureAuth()
+            syncPlaylistInternal(playlistId, browseId)
+        }
+
+    private suspend fun syncPlaylistInternal(
+        playlistId: Long,
+        browseId: String,
+        remoteMeta: PlaylistItem? = null
+    ): Result<Int> = runCatching {
+        ensureAuth()
+        val cleanId = normalizePlaylistId(browseId)
+        val playlistPage = YouTube.playlist(cleanId).completed().getOrThrow()
+        val songs = playlistPage.songs
+        playlistEditable[cleanId] = playlistPage.playlist.isEditable
+        playlistSetVideoIds[cleanId] = songs.mapNotNull { song ->
+            song.setVideoId?.takeIf(String::isNotBlank)?.let { song.id to it }
+        }.toMutableList()
+
+        // Keep local playlist name/thumbnail in sync unless a local rename is still queued
+        val hasPendingRename = playlistId.toString() in pendingTargets("prename")
+        val currentPlaylist = Database.allPlaylists().first().firstOrNull { it.id == playlistId }
+        if (currentPlaylist != null) {
+            val remoteTitle = (remoteMeta?.title ?: playlistPage.playlist.title).takeIf { it.isNotBlank() }
+            val remoteThumb = (remoteMeta?.thumbnail ?: playlistPage.playlist.thumbnail)?.takeIf { it.isNotBlank() }
+            val updatedName = if (!hasPendingRename && remoteTitle != null) remoteTitle else currentPlaylist.name
+            val updatedThumb = remoteThumb ?: currentPlaylist.thumbnail
+            val normalizedBrowseId = "VL$cleanId"
+            if (updatedName != currentPlaylist.name || updatedThumb != currentPlaylist.thumbnail || currentPlaylist.browseId != normalizedBrowseId) {
+                Database.update(
+                    currentPlaylist.copy(
+                        name = updatedName,
+                        thumbnail = updatedThumb,
+                        browseId = normalizedBrowseId
+                    )
+                )
+            }
+        }
+
+        val hasPendingAdds = synchronized(pendingLock) {
+            pendingOps().any { it.startsWith("padd\t$playlistId|") || it.startsWith("pcreate\t$playlistId\t") }
+        }
+        if (songs.isEmpty() && hasPendingAdds) {
+            return@runCatching 0
+        }
+        val existingIds = Database.playlistSongs(playlistId).first().map { it.id }
+        val remoteIds = songs.map { it.id }
+        if (existingIds != remoteIds) {
             inTransaction {
                 Database.clearPlaylist(playlistId)
                 val mediaItems = songs.map { it.asMediaItem }
                 mediaItems.forEach { Database.insert(it) }
-                val maps = mediaItems.mapIndexed { idx, item ->
-                    SongPlaylistMap(
-                        songId = item.mediaId,
-                        playlistId = playlistId,
-                        position = idx
-                    )
-                }
-                Database.insertSongPlaylistMaps(maps)
+                Database.insertSongPlaylistMaps(
+                    mediaItems.mapIndexed { idx, item ->
+                        SongPlaylistMap(songId = item.mediaId, playlistId = playlistId, position = idx)
+                    }
+                )
             }
-            true
-        } else {
-            false
         }
+        songs.size
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        Timber.w(e, "Failed to sync playlist $browseId")
     }
 
     /**
@@ -663,96 +858,129 @@ object YouTubeSync {
             var albumCount = 0
             var artistCount = 0
             var songCount = 0
+            val sectionErrors = mutableListOf<String>()
+            var playlistsFetchOk = false
 
             // 1. Fetch user's YouTube Music playlists (both liked and created/library playlists)
             if ("playlists" in sections) {
-            val likedPlaylists = runCatching {
-                YouTube.library("FEmusic_liked_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
-            }.onFailure { Timber.w(it, "Failed to fetch FEmusic_liked_playlists") }
-                .getOrElse { emptyList() }
+                val likedRes = runCatching {
+                    YouTube.library("FEmusic_liked_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
+                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_liked_playlists") }
+                val likedPlaylists = likedRes.getOrElse { emptyList() }
 
-            val userLibraryPlaylists = runCatching {
-                YouTube.library("FEmusic_library_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
-            }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_playlists") }
-                .getOrElse { emptyList() }
+                val userLibraryRes = runCatching {
+                    YouTube.library("FEmusic_library_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
+                }.onFailure { Timber.w(it, "Failed to fetch FEmusic_library_playlists") }
+                val userLibraryPlaylists = userLibraryRes.getOrElse { emptyList() }
 
-            val corpusPlaylists = if (likedPlaylists.isEmpty() && userLibraryPlaylists.isEmpty()) {
-                runCatching {
-                    YouTube.library("FEmusic_library_corpus_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
-                }.recoverCatching {
-                    YouTube.library("FEmusic_library_landing").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
-                }.onFailure { Timber.w(it, "Failed to fetch fallback library playlists") }
-                    .getOrElse { emptyList() }
-            } else emptyList()
+                val fallbackRes = if (likedPlaylists.isEmpty() && userLibraryPlaylists.isEmpty()) {
+                    runCatching {
+                        YouTube.library("FEmusic_library_corpus_playlists").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
+                    }.recoverCatching {
+                        YouTube.library("FEmusic_library_landing").completed().getOrThrow().items.filterIsInstance<PlaylistItem>()
+                    }.onFailure { Timber.w(it, "Failed to fetch fallback library playlists") }
+                } else null
+                val corpusPlaylists = fallbackRes?.getOrElse { emptyList() }.orEmpty()
 
-            val playlistItems = (likedPlaylists + userLibraryPlaylists + corpusPlaylists)
-                .distinctBy { it.id }
-                .filterNot { it.id.removePrefix("VL").equals("LM", ignoreCase = true) }
-            val existingPlaylists = Database.allPlaylists().first().toMutableList()
-            val duplicateLiked = existingPlaylists.filter {
-                it.browseId.equals("VLLM", ignoreCase = true) ||
-                    it.browseId.equals("LM", ignoreCase = true)
-            }
-            if (duplicateLiked.isNotEmpty()) {
-                inTransaction {
-                    duplicateLiked.forEach { dup ->
-                        Database.clearPlaylist(dup.id)
-                        Database.delete(dup)
+                playlistsFetchOk = likedRes.isSuccess || userLibraryRes.isSuccess || (fallbackRes?.isSuccess == true)
+                if (!playlistsFetchOk) {
+                    val cause = likedRes.exceptionOrNull() ?: userLibraryRes.exceptionOrNull() ?: fallbackRes?.exceptionOrNull()
+                    sectionErrors += "playlists (${formatSyncError(cause)})"
+                } else {
+                    val playlistItems = (likedPlaylists + userLibraryPlaylists + corpusPlaylists)
+                        .distinctBy { normalizePlaylistId(it.id) }
+                        .filterNot { normalizePlaylistId(it.id).equals("LM", ignoreCase = true) }
+                    val existingPlaylists = Database.allPlaylists().first().toMutableList()
+                    val duplicateLiked = existingPlaylists.filter {
+                        it.browseId.equals("VLLM", ignoreCase = true) ||
+                            it.browseId.equals("LM", ignoreCase = true)
                     }
-                }
-                existingPlaylists.removeAll(duplicateLiked.toSet())
-            }
-
-            playlistItems.forEachIndexed { index, playlistItem ->
-                try {
-                    _syncStatus.value = "Syncing playlist ${index + 1}/${playlistItems.size}..."
-                    val cleanId = playlistItem.id.removePrefix("VL")
-                    val browseId = if (playlistItem.id.startsWith("VL")) playlistItem.id else "VL${playlistItem.id}"
-                    val localPlaylist = existingPlaylists.find { it.browseId == browseId || it.name == playlistItem.title }
-                        ?: run {
-                            val newId = Database.insert(
-                                Playlist(
-                                    name = playlistItem.title,
-                                    browseId = browseId,
-                                    thumbnail = playlistItem.thumbnail
-                                )
-                            ).takeIf { it > 0 } ?: (Database.playlistByBrowseId(browseId).first()?.id ?: 0L)
-                            val created = Playlist(id = newId, name = playlistItem.title, browseId = browseId, thumbnail = playlistItem.thumbnail)
-                            existingPlaylists.add(created)
-                            created
-                        }
-
-                    val playlistPage = YouTube.playlist(cleanId).completed().getOrNull()
-                    val songs: List<SongItem> = playlistPage?.songs.orEmpty()
-                    if (songs.isNotEmpty()) {
+                    if (duplicateLiked.isNotEmpty()) {
                         inTransaction {
-                            Database.clearPlaylist(localPlaylist.id)
-                            val mediaItems = songs.map { it.asMediaItem }
-                            mediaItems.forEach { Database.insert(it) }
-                            val maps = mediaItems.mapIndexed { idx, item ->
-                                SongPlaylistMap(
-                                    songId = item.mediaId,
-                                    playlistId = localPlaylist.id,
-                                    position = idx
-                                )
+                            duplicateLiked.forEach { dup ->
+                                Database.clearPlaylist(dup.id)
+                                Database.delete(dup)
                             }
-                            Database.insertSongPlaylistMaps(maps)
                         }
-                        playlistCount++
-                        songCount += songs.size
+                        existingPlaylists.removeAll(duplicateLiked.toSet())
                     }
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to sync playlist: ${playlistItem.title}")
-                }
-            }
 
+                    val remoteCleanIds = mutableSetOf<String>()
+                    playlistItems.forEachIndexed { index, playlistItem ->
+                        try {
+                            _syncStatus.value = "Syncing playlist ${index + 1}/${playlistItems.size}..."
+                            val cleanId = normalizePlaylistId(playlistItem.id)
+                            val browseId = "VL$cleanId"
+                            remoteCleanIds += cleanId
+                            // Match strictly by normalized browseId first; only adopt an unlinked non-local-only playlist by title
+                            val localPlaylist = existingPlaylists.find {
+                                it.browseId?.let(::normalizePlaylistId) == cleanId
+                            } ?: existingPlaylists.find {
+                                it.browseId == null && !isPlaylistLocalOnly(it.id) && it.name == playlistItem.title
+                            } ?: run {
+                                val newId = Database.insert(
+                                    Playlist(
+                                        name = playlistItem.title,
+                                        browseId = browseId,
+                                        thumbnail = playlistItem.thumbnail
+                                    )
+                                ).takeIf { it > 0 } ?: (Database.playlistByBrowseId(browseId).first()?.id ?: 0L)
+                                val created = Playlist(id = newId, name = playlistItem.title, browseId = browseId, thumbnail = playlistItem.thumbnail)
+                                existingPlaylists.add(created)
+                                created
+                            }
+
+                            if (localPlaylist.id > 0L) {
+                                syncPlaylistInternal(localPlaylist.id, browseId, playlistItem)
+                                    .onSuccess { count ->
+                                        playlistCount++
+                                        songCount += count
+                                    }
+                                    .onFailure { e ->
+                                        Timber.w(e, "Failed to sync playlist: ${playlistItem.title}")
+                                    }
+                            }
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            Timber.w(e, "Failed to sync playlist: ${playlistItem.title}")
+                        }
+                    }
+
+                    // Two-strike reconcile deleted remote playlists (never removes local-only or pending-create playlists)
+                    val pendingCreateOrAdd = synchronized(pendingLock) {
+                        pendingOps().mapNotNull { op ->
+                            val p = op.split('\t')
+                            if (p.size >= 2 && (p[0] == "pcreate" || p[0] == "padd")) p[1].substringBefore('|').toLongOrNull()
+                            else null
+                        }.toSet()
+                    }
+                    val linkedLocal = existingPlaylists.filter {
+                        it.browseId != null && !isPlaylistLocalOnly(it.id) && it.id !in pendingCreateOrAdd
+                    }
+                    reconcileLibrary(
+                        kind = "playlist",
+                        remoteIds = remoteCleanIds,
+                        local = linkedLocal.associate { normalizePlaylistId(it.browseId!!) to it.name },
+                        pendingChoices = emptySet()
+                    ) { removedCleanId ->
+                        linkedLocal.firstOrNull { normalizePlaylistId(it.browseId!!) == removedCleanId }?.let { removed ->
+                            inTransaction {
+                                Database.clearPlaylist(removed.id)
+                                Database.delete(removed)
+                            }
+                        }
+                    }
+                }
             }
 
             var libraryFetchFailed = false
+            var lastLibraryError: Throwable? = null
             suspend fun fetchLibraryItems(browseId: String): List<com.metrolist.innertube.models.YTItem> {
                 val pageResult = YouTube.library(browseId)
                 val page = pageResult.getOrElse { e ->
+                    if (e is CancellationException) throw e
                     libraryFetchFailed = true
+                    lastLibraryError = e
                     return emptyList()
                 }
                 val collected = page.items.toMutableList()
@@ -761,7 +989,9 @@ object YouTubeSync {
                 var count = 0
                 while (continuation != null && count++ < 50 && seen.add(continuation)) {
                     val next = YouTube.libraryContinuation(continuation, isUploaded = page.isUploaded).getOrElse { e ->
+                        if (e is CancellationException) throw e
                         libraryFetchFailed = true
+                        lastLibraryError = e
                         break
                     }
                     collected += next.items
@@ -774,6 +1004,7 @@ object YouTubeSync {
             if ("albums" in sections) try {
                 _syncStatus.value = "Syncing albums..."
                 libraryFetchFailed = false
+                lastLibraryError = null
                 val libraryAlbums = fetchLibraryItems("FEmusic_liked_albums")
                     .filterIsInstance<com.metrolist.innertube.models.AlbumItem>()
                     .distinctBy { it.browseId }
@@ -815,15 +1046,20 @@ object YouTubeSync {
                         Database.albumsByRowIdAsc().first().firstOrNull { it.id == id }
                             ?.let { Database.upsert(it.copy(bookmarkedAt = null), emptyList()) }
                     }
+                } else {
+                    sectionErrors += "albums (${formatSyncError(lastLibraryError)})"
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Timber.w(e, "Failed to sync albums")
+                sectionErrors += "albums (${formatSyncError(e)})"
             }
 
             // 1c. Fetch and bookmark subscribed/library artists from YouTube Music library
             if ("artists" in sections) try {
                 _syncStatus.value = "Syncing artists..."
                 libraryFetchFailed = false
+                lastLibraryError = null
                 val corpusArtists = fetchLibraryItems("FEmusic_library_corpus_artists")
                     .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
                 val trackedArtists = fetchLibraryItems("FEmusic_library_corpus_tracked_artists")
@@ -860,97 +1096,112 @@ object YouTubeSync {
                         Database.artistsByRowIdAsc().first().firstOrNull { it.id == id }
                             ?.let { Database.upsert(it.copy(bookmarkedAt = null)) }
                     }
+                } else {
+                    sectionErrors += "artists (${formatSyncError(lastLibraryError)})"
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Timber.w(e, "Failed to sync artists")
+                sectionErrors += "artists (${formatSyncError(e)})"
             }
 
             flushPending()
 
-            // 2. Pull liked songs from YTM account → mark them liked locally
+            // 2. Single fetch of Liked Music ("LM"): pull, two-strike unlike, and offer local-only likes
             if ("liked" in sections) try {
                 _syncStatus.value = "Syncing liked songs..."
                 val likedResult = YouTube.playlist("LM").completed().recoverCatching {
                     YouTube.playlist("VLLM").completed().getOrThrow()
                 }
-                val likedSongs: List<SongItem> = likedResult.getOrNull()?.songs.orEmpty()
-                if (likedSongs.isNotEmpty()) {
-                    inTransaction {
-                        likedSongs.forEach { songItem ->
-                            val mediaItem = songItem.asMediaItem
-                            Database.insert(mediaItem)
-                            Database.like(songItem.id, System.currentTimeMillis())
+                likedResult.onSuccess { likedPage ->
+                    val likedSongs = likedPage.songs
+                    val pendingLikeIds = pendingTargets("like")
+                    val syncTime = System.currentTimeMillis()
+                    if (likedSongs.isNotEmpty()) {
+                        inTransaction {
+                            likedSongs.forEachIndexed { idx, songItem ->
+                                if (songItem.id !in pendingLikeIds) {
+                                    Database.insert(songItem.asMediaItem)
+                                    Database.like(songItem.id, syncTime - idx)
+                                }
+                            }
                         }
+                        songCount += likedSongs.size
                     }
-                    songCount += likedSongs.size
+                    val localLiked = Database.favoritesByLikedAtDesc().first()
+                    val remoteIds = likedSongs.map { it.id }.toSet()
+                    reconcileLibrary(
+                        kind = "song",
+                        remoteIds = remoteIds,
+                        local = localLiked.associate { it.id to it.title },
+                        pendingChoices = pendingLikeIds
+                    ) { id ->
+                        Database.like(id, null)
+                    }
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                    Timber.w(e, "Failed to sync liked songs")
+                    sectionErrors += "liked (${formatSyncError(e)})"
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Timber.w(e, "Failed to sync liked songs")
+                sectionErrors += "liked (${formatSyncError(e)})"
             }
 
-            // 3. Offer locally-liked songs that aren't on the account yet
-            if ("liked" in sections) try {
-                _syncStatus.value = "Pushing local likes..."
-                val localLiked = Database.favoritesByLikedAtDesc().first()
-                val remoteIds = runCatching {
-                    YouTube.playlist("LM").completed().getOrNull()?.songs.orEmpty()
-                        .map { it.id }.toSet()
-                }.getOrElse { emptySet() }
-                // Don't push silently: ask the user (see LocalOnlySyncDialog)
-                if (remoteIds.isNotEmpty()) {
-                    val recent = System.currentTimeMillis() - 10 * 60 * 1000L
-                    setLocalOnly(
-                        "song",
-                        localLiked
-                            .filter { it.id !in remoteIds && (it.likedAt ?: 0L) < recent }
-                            .map { LocalOnlyItem("song", it.id, it.title) }
-                    )
-                }
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to push local likes")
-            }
-
-            // 4. Sync playback & search history
+            // 3. Sync playback & search history
             if ("history" in sections) try {
                 _syncStatus.value = "Syncing history..."
                 syncHistory()
                 syncSearchHistory()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Timber.w(e, "Failed to sync history")
+                sectionErrors += "history (${formatSyncError(e)})"
             }
 
-            // 5. Fetch personalized home feed for quick picks
+            // 4. Fetch personalized home feed for quick picks
             if ("home" in sections) try {
                 _syncStatus.value = "Fetching home feed..."
                 fetchHomeFeedSongs()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Timber.w(e, "Failed to fetch home feed")
+                sectionErrors += "home (${formatSyncError(e)})"
             }
 
             val now = System.currentTimeMillis()
-            if ("playlists" in sections) {
+            if ("playlists" in sections && playlistsFetchOk) {
                 _lastSyncTime.value = now
                 AccountPreferences.lastSyncTimestamp = now
             }
-            val summary = "Synced $playlistCount playlists, $albumCount albums, $artistCount artists ($songCount songs)"
-            if (showToast) {
-                context?.let { ctx ->
-                    withContext(Dispatchers.Main) {
-                        ctx.toast(summary)
-                    }
-                }
+            val summary = buildString {
+                append("Synced $playlistCount playlists, $albumCount albums, $artistCount artists ($songCount songs)")
+                if (sectionErrors.isNotEmpty()) append(" • Failed: ${sectionErrors.joinToString(", ")}")
             }
-            Result.success(summary)
+            if (sectionErrors.size >= sections.size) {
+                if (showToast) {
+                    context?.let { ctx -> withContext(Dispatchers.Main) { ctx.toast("YouTube sync failed: ${sectionErrors.joinToString(", ")}") } }
+                }
+                Result.failure(IllegalStateException(sectionErrors.joinToString(", ")))
+            } else {
+                if (showToast) {
+                    context?.let { ctx -> withContext(Dispatchers.Main) { ctx.toast(summary) } }
+                }
+                Result.success(summary)
+            }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Timber.e(e, "YouTube sync failed")
+            val message = formatSyncError(e)
             if (showToast) {
                 context?.let { ctx ->
                     withContext(Dispatchers.Main) {
-                        ctx.toast("YouTube sync failed: ${e.message}")
+                        ctx.toast("YouTube sync failed: $message")
                     }
                 }
             }
-            Result.failure(e)
+            Result.failure(IllegalStateException(message, e))
         } finally {
             _isSyncing.value = false
             _syncStatus.value = ""
@@ -966,6 +1217,8 @@ object YouTubeSync {
         if (!syncAllowed) return@withContext 0
         ensureAuth()
         val historyPage = YouTube.musicHistory().getOrElse { e ->
+            if (e is CancellationException) throw e
+            Timber.w(e, "Failed to sync watch history")
             return@withContext 0
         }
         val remoteSongs = historyPage.sections.orEmpty().flatMap { it.songs }
@@ -1033,7 +1286,11 @@ object YouTubeSync {
         if (!syncAllowed) return@withContext 0
         ensureAuth()
         // Offline / failed: keep whatever is cached locally
-        val remote = YouTube.searchHistory().getOrElse { return@withContext 0 }
+        val remote = YouTube.searchHistory().getOrElse { e ->
+            if (e is CancellationException) throw e
+            Timber.w(e, "Failed to sync search history")
+            return@withContext 0
+        }
         val remoteKeys = remote.map { it.first.lowercase() }.toSet()
 
         remote.forEach { (queryText, token) ->

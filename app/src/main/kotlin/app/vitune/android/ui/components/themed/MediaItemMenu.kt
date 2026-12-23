@@ -149,7 +149,8 @@ fun InPlaylistMediaItemMenu(
     playlistId: Long,
     positionInPlaylist: Int,
     song: Song,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    browseId: String? = null
 ) = NonQueuedMediaItemMenu(
     mediaItem = song.asMediaItem,
     onDismiss = onDismiss,
@@ -158,6 +159,7 @@ fun InPlaylistMediaItemMenu(
             Database.move(playlistId, positionInPlaylist, Int.MAX_VALUE)
             Database.delete(SongPlaylistMap(song.id, playlistId, Int.MAX_VALUE))
         }
+        YouTubeSync.onPlaylistSongRemoved(playlistId, browseId, song.id, positionInPlaylist)
     },
     modifier = modifier
 )
@@ -245,10 +247,9 @@ fun BaseMediaItemMenu(
         onPlayNext = onPlayNext,
         onEnqueue = onEnqueue,
         onAddToPlaylist = { playlist, position ->
-            var targetId = playlist.id
             transaction {
                 Database.insert(mediaItem)
-                targetId = Database.insert(playlist).takeIf { it != -1L } ?: playlist.id
+                val targetId = Database.insert(playlist).takeIf { it != -1L } ?: playlist.id
                 Database.insert(
                     SongPlaylistMap(
                         songId = mediaItem.mediaId,
@@ -256,8 +257,8 @@ fun BaseMediaItemMenu(
                         position = position
                     )
                 )
+                app.vitune.android.utils.YouTubeSync.onPlaylistSongsAdded(targetId, listOf(mediaItem.mediaId))
             }
-            app.vitune.android.utils.YouTubeSync.onPlaylistSongsAdded(targetId, listOf(mediaItem.mediaId))
         },
         onHideFromDatabase = onHideFromDatabase,
         onRemoveFromPlaylist = onRemoveFromPlaylist,

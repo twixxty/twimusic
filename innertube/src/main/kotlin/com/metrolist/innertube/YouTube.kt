@@ -1938,15 +1938,23 @@ object YouTube {
                     )
                 }
 
-                else -> { // contents?.musicShelfContinuation != null
+                contents?.musicPlaylistShelfContinuation != null -> {
                     LibraryContinuationPage(
                         items =
-                            contents
-                                ?.musicShelfContinuation
-                                ?.contents!!
+                            contents.musicPlaylistShelfContinuation.contents
                                 .mapNotNull(MusicShelfRenderer.Content::musicResponsiveListItemRenderer)
                                 .mapNotNull { LibraryPage.fromMusicResponsiveListItemRenderer(it, isUploaded) },
-                        continuation = contents.musicShelfContinuation.continuations?.getContinuation(),
+                        continuation = contents.musicPlaylistShelfContinuation.continuations?.getContinuation(),
+                    )
+                }
+
+                else -> {
+                    val shelf = contents?.musicShelfContinuation
+                    LibraryContinuationPage(
+                        items = shelf?.contents.orEmpty()
+                            .mapNotNull(MusicShelfRenderer.Content::musicResponsiveListItemRenderer)
+                            .mapNotNull { LibraryPage.fromMusicResponsiveListItemRenderer(it, isUploaded) },
+                        continuation = shelf?.continuations?.getContinuation(),
                     )
                 }
             }

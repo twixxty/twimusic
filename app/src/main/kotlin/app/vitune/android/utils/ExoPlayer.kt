@@ -80,7 +80,9 @@ class CatchingDataSourceFactory(
 
             if (ex is PlaybackException) throw ex
             else throw PlaybackException(
-                /* message = */ "Unknown playback error",
+                /* message = */ generateSequence(ex) { it.cause }.take(8).lastOrNull()?.let { root ->
+                    "${root.javaClass.simpleName}: ${root.message ?: "no details"}"
+                } ?: "Unknown playback error",
                 /* cause = */ ex,
                 /* errorCode = */ PlaybackException.ERROR_CODE_UNSPECIFIED
             ).also { onError?.invoke(it) }

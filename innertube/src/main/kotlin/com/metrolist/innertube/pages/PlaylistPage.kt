@@ -86,7 +86,7 @@ data class PlaylistPage(
                         ?.musicPlayButtonRenderer
                         ?.playNavigationEndpoint
                         ?.watchEndpoint,
-                setVideoId = renderer.playlistSetVideoId ?: return null,
+                setVideoId = renderer.playlistSetVideoId,
                 libraryAddToken = libraryTokens.addToken,
                 libraryRemoveToken = libraryTokens.removeToken,
                 isEpisode = renderer.isEpisode,

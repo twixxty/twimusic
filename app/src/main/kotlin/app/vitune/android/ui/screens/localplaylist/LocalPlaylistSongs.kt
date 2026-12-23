@@ -119,6 +119,7 @@ fun LocalPlaylistSongs(
             transaction {
                 Database.move(playlist.id, fromIndex, toIndex)
             }
+            YouTubeSync.onPlaylistSongMoved(playlist.id, playlist.browseId, fromIndex, toIndex)
         },
         extraItemCount = 1
     )
@@ -133,6 +134,7 @@ fun LocalPlaylistSongs(
             query {
                 Database.update(playlist.copy(name = text))
             }
+            YouTubeSync.onPlaylistRenamed(playlist.id, playlist.browseId, text)
         }
     )
 
@@ -145,6 +147,7 @@ fun LocalPlaylistSongs(
             query {
                 Database.delete(playlist)
             }
+            YouTubeSync.onPlaylistDeleted(playlist.id, playlist.browseId)
             onDelete()
         }
     )
@@ -157,7 +160,7 @@ fun LocalPlaylistSongs(
             val browseId = playlist.browseId
             if (browseId != null && !loading) coroutineScope.launch {
                 loading = true
-                sync(playlist, browseId)
+                sync(playlist, browseId) { err -> context.toast("Playlist sync failed: $err") }
                 loading = false
             }
         }
@@ -215,7 +218,7 @@ fun LocalPlaylistSongs(
                                                             menuState.hide()
                                                             coroutineScope.launch {
                                                                 loading = true
-                                                                sync(playlist, browseId)
+                                                                sync(playlist, browseId) { err -> context.toast("Playlist sync failed: $err") }
                                                                 loading = false
                                                             }
                                                         }
@@ -317,7 +320,8 @@ fun LocalPlaylistSongs(
                                             playlistId = playlist.id,
                                             positionInPlaylist = index,
                                             song = song,
-                                            onDismiss = menuState::hide
+                                            onDismiss = menuState::hide,
+                                            browseId = playlist.browseId
                                         )
                                     }
                                 },
@@ -372,9 +376,11 @@ fun LocalPlaylistSongs(
 
 private suspend fun sync(
     playlist: Playlist,
-    browseId: String
+    browseId: String,
+    onError: ((String) -> Unit)? = null
 ) = runCatching {
-    if (YouTubeSync.syncPlaylist(playlist.id, browseId)) {
+    val primary = YouTubeSync.syncPlaylistDetailed(playlist.id, browseId)
+    if (primary.isSuccess) {
         return@runCatching
     }
     Innertube.playlistPage(
@@ -396,8 +402,11 @@ private suspend fun sync(
                 }
                 ?.let(Database::insertSongPlaylistMaps)
         }
+    } ?: primary.exceptionOrNull()?.let { err ->
+        onError?.invoke(YouTubeSync.formatSyncError(err))
     }
 }.onFailure {
     if (it is CancellationException) throw it
     it.printStackTrace()
+    onError?.invoke(YouTubeSync.formatSyncError(it))
 }
