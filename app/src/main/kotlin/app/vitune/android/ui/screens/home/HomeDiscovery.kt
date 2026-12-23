@@ -1,6 +1,7 @@
 package app.vitune.android.ui.screens.home
 
-import app.vitune.android.ui.components.themed.withFabClearance
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -146,12 +147,13 @@ fun HomeDiscovery(
             modifier = Modifier
                 .background(colorPalette.background0)
                 .fillMaxSize()
+                .navigationBarsPadding()
                 .verticalScroll(scrollState)
                 .padding(
                     windowInsets
                         .only(WindowInsetsSides.Vertical)
                         .asPaddingValues()
-                        .withFabClearance()
+                        .withFabClearanceClippedToNavBar()
                 )
         ) {
             Header(

@@ -290,6 +290,11 @@ internal class LineLookState(
 
     private fun current(): LineLook = LineLook(alpha, translationAlpha, focusedAlpha, visibility, scale)
 
+    fun snapTo(target: LineLook) {
+        if (segment.to == target && segment.from == target) return
+        segment = Segment(target, target, 1, 1, Animatable(1f))
+    }
+
     suspend fun animateTo(
         target: LineLook,
         alphaMs: Int,
@@ -328,6 +333,7 @@ internal fun InlineLyricsLine(
     textMeasurer: TextMeasurer,
     isInteractive: Boolean = true,
     isPlaying: Boolean = true,
+    isFrozen: Boolean = false,
     isPlusLighter: Boolean = false,
     translationShimmer: State<Float>? = null,
     backgroundTranslationShimmer: State<Float>? = null,
@@ -408,7 +414,7 @@ internal fun InlineLyricsLine(
         }
     val hasBg = rawBgWordsForText != null || !entry.backgroundText.isNullOrBlank()
     val hasRealWords = !mainWords.isNullOrEmpty() || !bgWords.isNullOrEmpty()
-    val isWordAnimEnabled = isLrcSynced && animStyle != LyricsAnimationStyle.NONE && hasRealWords
+    val isWordAnimEnabled = isLrcSynced && !isFrozen && animStyle != LyricsAnimationStyle.NONE && hasRealWords
 
     val colorScheme = MaterialTheme.colorScheme
     val alwaysShowBackgroundLines = Settings.shared.lyricsAlwaysShowBackgroundLines
@@ -453,8 +459,12 @@ internal fun InlineLyricsLine(
             scale = targetScale,
         )
     val lineLook = remember(entry) { LineLookState(lineLookTarget) }
-    LaunchedEffect(lineLook, lineLookTarget) {
-        lineLook.animateTo(lineLookTarget, staggerDurationMs, scaleStaggerDurationMs)
+    LaunchedEffect(lineLook, lineLookTarget, isFrozen) {
+        if (isFrozen) {
+            lineLook.snapTo(lineLookTarget)
+        } else {
+            lineLook.animateTo(lineLookTarget, staggerDurationMs, scaleStaggerDurationMs)
+        }
     }
     val lineColor = remember(textColor, lineLook) { ColorProducer { textColor.copy(alpha = lineLook.alpha) } }
     val isWordSynced = isWordAnimEnabled && !mainWords.isNullOrEmpty()

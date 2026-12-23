@@ -78,7 +78,7 @@ inline fun Menu(
             .verticalScroll(rememberScrollState())
             .background(LocalAppearance.current.colorPalette.background1)
             .padding(top = 2.dp)
-            .padding(vertical = 8.dp)
+            .padding(top = 8.dp, bottom = 20.dp)
             .navigationBarsPadding()
     ) {
         if (isExpressive) {

@@ -2111,7 +2111,7 @@ fun Player(
                     animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
                     label = "restingControlsHeight"
                 )
-                val lyricsBottomInset = if (isExpressive) 74.dp else 0.dp
+                val lyricsBottomInset = if (isExpressive) 82.dp else 0.dp
                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
                 val controlsAlpha by animateFloatAsState(
                     targetValue = if (controlsVisible) 1f else 0f,
@@ -2188,7 +2188,30 @@ fun Player(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(bottom = lyricsBottomInset)
-                                .graphicsLayer { alpha = lyricsAlpha }
+                                .clipToBounds()
+                                .graphicsLayer {
+                                    alpha = lyricsAlpha
+                                    if (isExpressive) compositingStrategy = CompositingStrategy.Offscreen
+                                }
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier.drawWithContent {
+                                            drawContent()
+                                            val fadeH = minOf(88.dp.toPx(), size.height * 0.28f)
+                                            drawRect(
+                                                brush = Brush.verticalGradient(
+                                                    0f to Color.Black,
+                                                    1f to Color.Transparent,
+                                                    startY = size.height - fadeH,
+                                                    endY = size.height
+                                                ),
+                                                topLeft = Offset(0f, size.height - fadeH),
+                                                size = androidx.compose.ui.geometry.Size(size.width, fadeH),
+                                                blendMode = BlendMode.DstIn
+                                            )
+                                        }
+                                    } else Modifier
+                                )
                         ) {
                             lyricsContent(Modifier.fillMaxSize().padding(horizontal = 16.dp))
                         }

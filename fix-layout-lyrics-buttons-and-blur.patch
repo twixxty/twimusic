@@ -1,0 +1,579 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt b/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt
+index 36658a2..4a75dfb 100644
+--- a/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt
++++ b/app/src/main/kotlin/app/vitune/android/lyrics/LyricsUtils.kt
+@@ -569,3 +569,14 @@ object LyricsUtils {
+         }
+-        val sorted = result.sortedWith(
++        val sorted = result.map { entry ->
++            val sanitizedWords = entry.words
++                ?.mapNotNull { w ->
++                    if (!w.startTime.isFinite() || !w.endTime.isFinite()) return@mapNotNull null
++                    val s = w.startTime.coerceAtLeast(0.0)
++                    val e = w.endTime.coerceAtLeast(s)
++                    if (s == w.startTime && e == w.endTime) w else w.copy(startTime = s, endTime = e)
++                }
++                ?.sortedBy { it.startTime }
++                ?.takeIf { it.isNotEmpty() }
++            if (sanitizedWords === entry.words) entry else entry.copy(words = sanitizedWords)
++        }.sortedWith(
+             compareBy<LyricsEntry> { it.time }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/themed/FloatingActionsContainer.kt b/app/src/main/kotlin/app/vitune/android/ui/components/themed/FloatingActionsContainer.kt
+index 3362f48..602d8af 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/themed/FloatingActionsContainer.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/themed/FloatingActionsContainer.kt
+@@ -34,2 +34,3 @@ import androidx.compose.foundation.layout.WindowInsets
+ import androidx.compose.foundation.layout.WindowInsetsSides
++import androidx.compose.foundation.layout.navigationBars
+ import androidx.compose.foundation.layout.asPaddingValues
+@@ -431 +432,20 @@ fun androidx.compose.foundation.layout.PaddingValues.withFabClearance(): android
+ }
++
++/**
++ * Same FAB clearance as [withFabClearance], but subtracts the navigation bar inset once for
++ * scrollable containers that apply `Modifier.navigationBarsPadding()` outside their viewport
++ * so items never render under the 3-button nav bar while scrolling.
++ */
++@androidx.compose.runtime.Composable
++fun androidx.compose.foundation.layout.PaddingValues.withFabClearanceClippedToNavBar(): androidx.compose.foundation.layout.PaddingValues {
++    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
++    val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
++        .asPaddingValues()
++        .calculateBottomPadding()
++    return androidx.compose.foundation.layout.PaddingValues(
++        start = calculateStartPadding(direction),
++        top = calculateTopPadding(),
++        end = calculateEndPadding(direction),
++        bottom = (calculateBottomPadding() - navBottom).coerceAtLeast(0.dp) + FabBottomClearance
++    )
++}
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt b/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
+index ad1610d..d3bc4e6 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
+@@ -21,3 +21,2 @@ import androidx.compose.material3.ButtonGroupDefaults
+ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+-import androidx.compose.material3.MotionScheme
+ import androidx.compose.material3.ripple
+@@ -43,2 +42,5 @@ import app.vitune.android.utils.getAppIcon
+ import app.vitune.core.ui.LocalAppearance
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.layout.requiredSize
+ 
+@@ -119,3 +121,2 @@ private fun rememberExpressiveHeaderIconShape(
+     val density = LocalDensity.current
+-    val motion = remember { MotionScheme.expressive() }
+     val sizePx = with(density) { 34.dp.toPx() }
+@@ -139,3 +140,3 @@ private fun rememberExpressiveHeaderIconShape(
+ 
+-    val spec = remember(motion) { motion.fastSpatialSpec<Float>() }
++    val spec = remember { spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
+     val ts = animateFloatAsState(targetCorner(baseTs), animationSpec = spec, label = "headerBtnTs")
+@@ -179,3 +180,3 @@ fun HeaderIconButton(
+             ),
+-            modifier = modifier.size(34.dp)
++            modifier = modifier.requiredSize(34.dp)
+         ) {
+@@ -239,3 +240,3 @@ fun HeaderIconButton(
+             ),
+-            modifier = modifier.size(34.dp)
++            modifier = modifier.requiredSize(34.dp)
+         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/themed/Menu.kt b/app/src/main/kotlin/app/vitune/android/ui/components/themed/Menu.kt
+index 3a8125f..0d46dd2 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/themed/Menu.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/themed/Menu.kt
+@@ -80,3 +80,3 @@ inline fun Menu(
+             .padding(top = 2.dp)
+-            .padding(vertical = 8.dp)
++            .padding(top = 8.dp, bottom = 20.dp)
+             .navigationBarsPadding()
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistLocalSongs.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistLocalSongs.kt
+index 034c679..9a1cd89 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistLocalSongs.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistLocalSongs.kt
+@@ -28,3 +28,4 @@ import app.vitune.android.ui.components.ShimmerHost
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.LayoutWithAdaptiveThumbnail
+@@ -75,3 +76,3 @@ fun ArtistLocalSongs(
+                 contentPadding = LocalPlayerAwareWindowInsets.current
+-                    .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues().withFabClearance(),
++                    .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues().withFabClearanceClippedToNavBar(),
+                 modifier = Modifier
+@@ -79,2 +80,3 @@ fun ArtistLocalSongs(
+                     .fillMaxSize()
++                    .navigationBarsPadding()
+             ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistOverview.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistOverview.kt
+index 43d1cdf..25408dd 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistOverview.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistOverview.kt
+@@ -2,3 +2,4 @@ package app.vitune.android.ui.screens.artist
+ 
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import androidx.compose.foundation.background
+@@ -89,2 +90,3 @@ fun ArtistOverview(
+                 .fillMaxSize()
++                .navigationBarsPadding()
+                 .verticalScroll(scrollState)
+@@ -94,3 +96,3 @@ fun ArtistOverview(
+                         .asPaddingValues()
+-                        .withFabClearance()
++                        .withFabClearanceClippedToNavBar()
+                 )
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
+index 9bcada3..7dd5ed2 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/builtinplaylist/BuiltInPlaylistSongs.kt
+@@ -32,3 +32,4 @@ import app.vitune.android.ui.components.LocalMenuState
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.Header
+@@ -138,3 +139,3 @@ fun BuiltInPlaylistSongs(
+                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+-                .asPaddingValues().withFabClearance(),
++                .asPaddingValues().withFabClearanceClippedToNavBar(),
+             modifier = Modifier
+@@ -142,2 +143,3 @@ fun BuiltInPlaylistSongs(
+                 .fillMaxSize()
++                .navigationBarsPadding()
+         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt
+index 72e6d10..9e9bce6 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt
+@@ -32,3 +32,4 @@ import app.vitune.android.preferences.OrderPreferences
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.Header
+@@ -84,3 +85,3 @@ fun HomeAlbums(
+             contentPadding = LocalPlayerAwareWindowInsets.current
+-                .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues().withFabClearance(),
++                .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues().withFabClearanceClippedToNavBar(),
+             modifier = Modifier
+@@ -88,2 +89,3 @@ fun HomeAlbums(
+                 .fillMaxSize()
++                .navigationBarsPadding()
+         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt
+index 133700a..7d862d0 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt
+@@ -35,3 +35,4 @@ import app.vitune.android.preferences.OrderPreferences
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.Header
+@@ -95,3 +96,3 @@ fun HomeArtistList(
+                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+-                .asPaddingValues().withFabClearance(),
++                .asPaddingValues().withFabClearanceClippedToNavBar(),
+             horizontalArrangement = Arrangement.Center,
+@@ -100,2 +101,3 @@ fun HomeArtistList(
+                 .fillMaxSize()
++                .navigationBarsPadding()
+         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeDiscovery.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeDiscovery.kt
+index 6626afa..e793b12 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeDiscovery.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeDiscovery.kt
+@@ -2,3 +2,4 @@ package app.vitune.android.ui.screens.home
+ 
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import androidx.compose.foundation.background
+@@ -148,2 +149,3 @@ fun HomeDiscovery(
+                 .fillMaxSize()
++                .navigationBarsPadding()
+                 .verticalScroll(scrollState)
+@@ -153,3 +155,3 @@ fun HomeDiscovery(
+                         .asPaddingValues()
+-                        .withFabClearance()
++                        .withFabClearanceClippedToNavBar()
+                 )
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt
+index 9bcaf95..572dea1 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt
+@@ -45,3 +45,4 @@ import app.vitune.android.utils.YouTubeSync
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.Header
+@@ -52,3 +53,2 @@ import app.vitune.android.ui.components.themed.SecondaryTextButton
+ import app.vitune.android.ui.components.themed.TextFieldDialog
+-import app.vitune.android.ui.components.themed.VerticalDivider
+ import app.vitune.android.ui.items.PlaylistItem
+@@ -147,3 +147,3 @@ fun HomePlaylists(
+                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+-                .asPaddingValues().withFabClearance(),
++                .asPaddingValues().withFabClearanceClippedToNavBar(),
+             horizontalArrangement = Arrangement.spacedBy(Dimensions.items.alternativePadding),
+@@ -155,2 +155,3 @@ fun HomePlaylists(
+                 .background(colorPalette.background0)
++                .navigationBarsPadding()
+         ) {
+@@ -172,3 +173,3 @@ fun HomePlaylists(
+ 
+-                    VerticalDivider(modifier = Modifier.height(8.dp))
++                    Spacer(modifier = Modifier.width(4.dp))
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt
+index 41774af..0b333b8 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt
+@@ -2,3 +2,4 @@ package app.vitune.android.ui.screens.home
+ 
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import android.text.format.DateUtils
+@@ -555,3 +556,6 @@ fun QuickPicks(
+             state = lazyListState,
+-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = app.vitune.android.ui.components.themed.FabBottomClearance),
++            contentPadding = windowInsets
++                .only(WindowInsetsSides.Vertical)
++                .asPaddingValues()
++                .withFabClearanceClippedToNavBar(),
+             modifier = Modifier
+@@ -559,7 +563,3 @@ fun QuickPicks(
+                 .fillMaxSize()
+-                .padding(
+-                    windowInsets
+-                        .only(WindowInsetsSides.Vertical)
+-                        .asPaddingValues()
+-                )
++                .navigationBarsPadding()
+         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt
+index f0ba1af..8e6bd8e 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt
+@@ -64,3 +64,4 @@ import app.vitune.android.ui.components.themed.ConfirmationDialog
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.Header
+@@ -164,3 +165,4 @@ fun HomeSongs(
+                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+-                .asPaddingValues().withFabClearance()
++                .asPaddingValues().withFabClearanceClippedToNavBar(),
++            modifier = Modifier.navigationBarsPadding()
+         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/localplaylist/LocalPlaylistSongs.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/localplaylist/LocalPlaylistSongs.kt
+index e354557..fced7f7 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/localplaylist/LocalPlaylistSongs.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/localplaylist/LocalPlaylistSongs.kt
+@@ -46,3 +46,4 @@ import app.vitune.android.ui.components.themed.ConfirmationDialog
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+-import app.vitune.android.ui.components.themed.withFabClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.Header
+@@ -172,3 +173,3 @@ fun LocalPlaylistSongs(
+                     .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+-                    .asPaddingValues().withFabClearance(),
++                    .asPaddingValues().withFabClearanceClippedToNavBar(),
+                 modifier = Modifier
+@@ -176,2 +177,3 @@ fun LocalPlaylistSongs(
+                     .fillMaxSize()
++                    .navigationBarsPadding()
+             ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
+index 18506ae..114ba28 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
+@@ -1348,3 +1348,4 @@ internal fun MediaInfo(
+                     style = typography.xl.bold,
+-                    maxLines = 1
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis
+                 )
+@@ -1387,2 +1388,4 @@ internal fun MediaInfo(
+                             style = typography.s.bold.secondary,
++                            maxLines = 1,
++                            overflow = TextOverflow.Ellipsis,
+                             modifier = Modifier.clickable {
+@@ -1419,2 +1422,3 @@ internal fun MediaInfo(
+                     maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
+                     modifier = Modifier.onGloballyPositioned {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt
+index 1ebacce..82d0868 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Lyrics.kt
+@@ -542,4 +542,4 @@ fun Lyrics(
+ 
+-        val baseEntries by androidx.compose.runtime.produceState<List<LyricsEntry>>(
+-            initialValue = emptyList(),
++        val parsedSyncState by androidx.compose.runtime.produceState<Pair<String?, List<LyricsEntry>>?>(
++            initialValue = null,
+             key1 = lyrics?.synced
+@@ -548,9 +548,13 @@ fun Lyrics(
+             value = if (!synced.isNullOrBlank()) {
+-                withContext(Dispatchers.Default) {
++                val parsed = withContext(Dispatchers.Default) {
+                     LyricsUtils.parseLyrics(synced)
+                 }
++                synced to parsed
+             } else {
+-                emptyList()
++                synced to emptyList()
+             }
+         }
++        val isParsingSynced = !lyrics?.synced.isNullOrBlank() &&
++            (parsedSyncState == null || parsedSyncState?.first != lyrics?.synced)
++        val baseEntries = parsedSyncState?.takeIf { it.first == lyrics?.synced }?.second.orEmpty()
+ 
+@@ -666,3 +670,3 @@ fun Lyrics(
+ 
+-        invalidLrc = showSynchronizedLyrics && !lyrics?.synced.isNullOrBlank() && parsedEntries.isEmpty()
++        invalidLrc = showSynchronizedLyrics && !lyrics?.synced.isNullOrBlank() && !isParsingSynced && parsedEntries.isEmpty()
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index 02803bb..e460ddf 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -2113,3 +2113,3 @@ fun Player(
+                 )
+-                val lyricsBottomInset = if (isExpressive) 74.dp else 0.dp
++                val lyricsBottomInset = if (isExpressive) 82.dp else 0.dp
+                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
+@@ -2190,3 +2190,26 @@ fun Player(
+                                 .padding(bottom = lyricsBottomInset)
+-                                .graphicsLayer { alpha = lyricsAlpha }
++                                .clipToBounds()
++                                .graphicsLayer {
++                                    alpha = lyricsAlpha
++                                    if (isExpressive) compositingStrategy = CompositingStrategy.Offscreen
++                                }
++                                .then(
++                                    if (isExpressive) {
++                                        Modifier.drawWithContent {
++                                            drawContent()
++                                            val fadeH = minOf(88.dp.toPx(), size.height * 0.28f)
++                                            drawRect(
++                                                brush = Brush.verticalGradient(
++                                                    0f to Color.Black,
++                                                    1f to Color.Transparent,
++                                                    startY = size.height - fadeH,
++                                                    endY = size.height
++                                                ),
++                                                topLeft = Offset(0f, size.height - fadeH),
++                                                size = androidx.compose.ui.geometry.Size(size.width, fadeH),
++                                                blendMode = BlendMode.DstIn
++                                            )
++                                        }
++                                    } else Modifier
++                                )
+                         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+index 155f7cb..e23de30 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+@@ -78,2 +78,3 @@ import kotlinx.coroutines.withContext
+ import kotlin.math.min
++import androidx.compose.animation.core.CubicBezierEasing
+ 
+@@ -1049,11 +1050,12 @@ private fun LyricsLane(
+         } else 0L
++        val minSweepMs = 140L
+         val wordMs = when {
+-            rawWordMs >= 120L && gapToNext > rawWordMs && gapToNext <= rawWordMs + 250L -> gapToNext
+-            rawWordMs >= 120L -> rawWordMs
+-            gapToNext in 40L..1200L -> gapToNext
+-            else -> rawWordMs.coerceAtLeast(80L)
++            rawWordMs >= minSweepMs && gapToNext > rawWordMs && gapToNext <= rawWordMs + 250L -> gapToNext
++            rawWordMs >= minSweepMs -> rawWordMs
++            gapToNext in minSweepMs..1200L -> gapToNext
++            else -> maxOf(rawWordMs, gapToNext.coerceAtMost(minSweepMs)).coerceAtLeast(minSweepMs)
+         }
+-        val lag = now - chunk.wordTimeMs[count - 1]
+-        val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.95f)
+-        val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(25)
++        val lag = (now - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
++        val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.9f)
++        val sweepEasing = CubicBezierEasing(0.22f, 0f, 0.18f, 1f)
+ 
+@@ -1078,3 +1080,3 @@ private fun LyricsLane(
+                 val targetAnimId = chunk.key * 4096 + (count - 1)
+-                if (animId != targetAnimId || kotlin.math.abs(reveal.value - startProgress) > 0.08f) {
++                if (animId != targetAnimId || kotlin.math.abs(reveal.value - startProgress) > 0.14f) {
+                     reveal.snapTo(startProgress)
+@@ -1083,4 +1085,5 @@ private fun LyricsLane(
+                 if (isPlaying && reveal.value < 0.999f) {
+-                    val adjRemaining = ((1f - reveal.value) * wordMs).toInt().coerceAtLeast(16)
+-                    reveal.animateTo(1f, tween(adjRemaining, easing = LinearEasing))
++                    val rawRemaining = ((1f - reveal.value) * wordMs).toInt()
++                    val adjRemaining = if (reveal.value < 0.85f) rawRemaining.coerceAtLeast(60) else rawRemaining.coerceAtLeast(24)
++                    reveal.animateTo(1f, tween(adjRemaining, easing = sweepEasing))
+                 }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
+index 47d0dd9..df2eeec 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
+@@ -199,6 +199,9 @@ internal fun MetroLyricsView(
+             val scrollDirectionCallback by rememberUpdatedState(onScrollDirection)
+-            val scrollDirectionConnection = remember {
++            val userScrollCallback by rememberUpdatedState(onUserScroll)
++            val scrollDirectionConnection = remember(scroller) {
+                 object : NestedScrollConnection {
+                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+-                        if (source == NestedScrollSource.UserInput) {
++                        if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 0.5f) {
++                            if (scroller.followPlayback) scroller.release()
++                            userScrollCallback()
+                             when {
+@@ -212,2 +215,10 @@ internal fun MetroLyricsView(
+             }
++            // Gate blur allocation and rendering strictly to visible rows (+1 overscan).
++            val visibleBlurRange by remember(listState) {
++                derivedStateOf {
++                    val info = listState.layoutInfo.visibleItemsInfo
++                    if (info.isEmpty()) IntRange.EMPTY
++                    else (info.first().index - 1)..(info.last().index + 1)
++                }
++            }
+ 
+@@ -235,5 +246,3 @@ internal fun MetroLyricsView(
+                         val st = active
+-                        val rowModifier = Modifier
+-                            .fillMaxWidth()
+-                            .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
++                        val isInBlurViewport = row in visibleBlurRange
+                         when (val item = items[row]) {
+@@ -245,3 +254,9 @@ internal fun MetroLyricsView(
+                                 val maxBlurDist = if (optimizedBlur) 2 else 4
+-                                val blurTarget = if (blurEnabled && !suppressBlur && scroller.followPlayback && !isActive) {
++                                val blurTarget = if (
++                                    blurEnabled &&
++                                    isInBlurViewport &&
++                                    !suppressBlur &&
++                                    scroller.followPlayback &&
++                                    !isActive
++                                ) {
+                                     with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
+@@ -252,4 +267,11 @@ internal fun MetroLyricsView(
+                                     val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
+-                                    animated
++                                    if (isInBlurViewport) animated else 0f
+                                 }
++                                val freezeStaticBlur = optimizedBlur && activeBlur > 0.5f && !isActive
++                                val frozenPosition = remember(item.entry.time) { { item.entry.time } }
++                                val rowModifier = Modifier
++                                    .fillMaxWidth()
++                                    .graphicsLayer {
++                                        translationY = if (freezeStaticBlur) 0f else scroller.stagger.lagOf(row)
++                                    }
+                                 val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, merged) {
+@@ -274,3 +296,3 @@ internal fun MetroLyricsView(
+                                     distance = distance,
+-                                    currentPosition = position,
++                                    currentPosition = if (freezeStaticBlur) frozenPosition else position,
+                                     adjustedEndTimeMs = t?.sourceEndTimeMs,
+@@ -305,6 +327,7 @@ internal fun MetroLyricsView(
+                                     isInteractive = true,
+-                                    isPlaying = isPlaying,
++                                    isPlaying = if (freezeStaticBlur) false else isPlaying,
++                                    isFrozen = freezeStaticBlur,
+                                     isPlusLighter = shine,
+                                     modifier = rowModifier.graphicsLayer {
+-                                        renderEffect = if (activeBlur > 0.5f) {
++                                        renderEffect = if (isInBlurViewport && activeBlur > 0.5f) {
+                                             val quantized = activeBlur.toInt().coerceAtLeast(1)
+@@ -318,2 +341,5 @@ internal fun MetroLyricsView(
+                             is LyricsListItem.Indicator -> {
++                                val rowModifier = Modifier
++                                    .fillMaxWidth()
++                                    .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
+                                 KaraokeBreathingDots(
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt
+index d357b99..6737a5a 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt
+@@ -27,2 +27,3 @@ import kotlin.math.exp
+ import kotlin.math.max
++import androidx.compose.foundation.interaction.DragInteraction
+ 
+@@ -133,2 +134,11 @@ internal fun rememberMochyScroller(
+ 
++    // User touch/drag immediately hands control to the user from frame 1 (even during startup auto-scroll).
++    LaunchedEffect(listState) {
++        listState.interactionSource.interactions.collect { interaction ->
++            if (interaction is DragInteraction.Start) {
++                if (scroller.followPlayback) scroller.release()
++                onUser()
++            }
++        }
++    }
+     // User drag / fling takes over; our own animated scrolls are reference counted and ignored.
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt
+index 58fa6e3..c8d2c8f 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt
+@@ -292,2 +292,7 @@ internal class LineLookState(
+ 
++    fun snapTo(target: LineLook) {
++        if (segment.to == target && segment.from == target) return
++        segment = Segment(target, target, 1, 1, Animatable(1f))
++    }
++
+     suspend fun animateTo(
+@@ -330,2 +335,3 @@ internal fun InlineLyricsLine(
+     isPlaying: Boolean = true,
++    isFrozen: Boolean = false,
+     isPlusLighter: Boolean = false,
+@@ -410,3 +416,3 @@ internal fun InlineLyricsLine(
+     val hasRealWords = !mainWords.isNullOrEmpty() || !bgWords.isNullOrEmpty()
+-    val isWordAnimEnabled = isLrcSynced && animStyle != LyricsAnimationStyle.NONE && hasRealWords
++    val isWordAnimEnabled = isLrcSynced && !isFrozen && animStyle != LyricsAnimationStyle.NONE && hasRealWords
+ 
+@@ -455,4 +461,8 @@ internal fun InlineLyricsLine(
+     val lineLook = remember(entry) { LineLookState(lineLookTarget) }
+-    LaunchedEffect(lineLook, lineLookTarget) {
+-        lineLook.animateTo(lineLookTarget, staggerDurationMs, scaleStaggerDurationMs)
++    LaunchedEffect(lineLook, lineLookTarget, isFrozen) {
++        if (isFrozen) {
++            lineLook.snapTo(lineLookTarget)
++        } else {
++            lineLook.animateTo(lineLookTarget, staggerDurationMs, scaleStaggerDurationMs)
++        }
+     }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/settings/SettingsScreen.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/settings/SettingsScreen.kt
+index 6833c53..a125b7b 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/settings/SettingsScreen.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/settings/SettingsScreen.kt
+@@ -61,3 +61,4 @@ import app.vitune.android.ui.components.themed.Header
+ import app.vitune.android.ui.components.themed.NumberFieldDialog
+-import app.vitune.android.ui.components.themed.FabBottomClearance
++import androidx.compose.foundation.layout.navigationBarsPadding
++import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
+ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
+@@ -546,3 +547,5 @@ fun SettingsCategoryScreen(
+             .fillMaxSize()
++            .navigationBarsPadding()
+             .let { if (scrollState != null) it.verticalScroll(state = scrollState) else it }
++            // Keep room for the shrunk floating button (without double-counting the nav bar inset).
+             .padding(
+@@ -551,6 +554,4 @@ fun SettingsCategoryScreen(
+                     .asPaddingValues()
++                    .withFabClearanceClippedToNavBar()
+             )
+-            // Room for the shrunk floating button (not the full-size one), so the last setting is
+-            // never covered once the page is scrolled to the bottom.
+-            .padding(bottom = FabBottomClearance)
+     ) {

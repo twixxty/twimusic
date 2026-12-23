@@ -59,7 +59,8 @@ import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.NumberFieldDialog
-import app.vitune.android.ui.components.themed.FabBottomClearance
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.vitune.android.ui.components.themed.Scaffold
 import app.vitune.android.ui.components.themed.Slider
@@ -544,15 +545,15 @@ fun SettingsCategoryScreen(
         modifier = modifier
             .background(colorPalette.background0)
             .fillMaxSize()
+            .navigationBarsPadding()
             .let { if (scrollState != null) it.verticalScroll(state = scrollState) else it }
+            // Keep room for the shrunk floating button (without double-counting the nav bar inset).
             .padding(
                 LocalPlayerAwareWindowInsets.current
                     .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                     .asPaddingValues()
+                    .withFabClearanceClippedToNavBar()
             )
-            // Room for the shrunk floating button (not the full-size one), so the last setting is
-            // never covered once the page is scrolled to the bottom.
-            .padding(bottom = FabBottomClearance)
     ) {
         Header(title = title)
 

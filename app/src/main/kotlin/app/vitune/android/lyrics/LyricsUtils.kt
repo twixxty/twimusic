@@ -567,7 +567,18 @@ object LyricsUtils {
                 result.add(bgEntry)
             }
         }
-        val sorted = result.sortedWith(
+        val sorted = result.map { entry ->
+            val sanitizedWords = entry.words
+                ?.mapNotNull { w ->
+                    if (!w.startTime.isFinite() || !w.endTime.isFinite()) return@mapNotNull null
+                    val s = w.startTime.coerceAtLeast(0.0)
+                    val e = w.endTime.coerceAtLeast(s)
+                    if (s == w.startTime && e == w.endTime) w else w.copy(startTime = s, endTime = e)
+                }
+                ?.sortedBy { it.startTime }
+                ?.takeIf { it.isNotEmpty() }
+            if (sanitizedWords === entry.words) entry else entry.copy(words = sanitizedWords)
+        }.sortedWith(
             compareBy<LyricsEntry> { it.time }
                 .thenBy { it.words?.firstOrNull()?.startTime ?: Double.MAX_VALUE }
         )

@@ -1,6 +1,7 @@
 package app.vitune.android.ui.screens.home
 
-import app.vitune.android.ui.components.themed.withFabClearance
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -553,15 +554,14 @@ fun QuickPicks(
 
         LazyColumn(
             state = lazyListState,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = app.vitune.android.ui.components.themed.FabBottomClearance),
+            contentPadding = windowInsets
+                .only(WindowInsetsSides.Vertical)
+                .asPaddingValues()
+                .withFabClearanceClippedToNavBar(),
             modifier = Modifier
                 .background(colorPalette.background0)
                 .fillMaxSize()
-                .padding(
-                    windowInsets
-                        .only(WindowInsetsSides.Vertical)
-                        .asPaddingValues()
-                )
+                .navigationBarsPadding()
         ) {
             item(key = "header", contentType = "header") {
                 Header(

@@ -26,7 +26,8 @@ import app.vitune.android.models.Song
 import app.vitune.android.ui.components.LocalMenuState
 import app.vitune.android.ui.components.ShimmerHost
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
-import app.vitune.android.ui.components.themed.withFabClearance
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.LayoutWithAdaptiveThumbnail
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
 import app.vitune.android.ui.components.themed.SecondaryTextButton
@@ -73,10 +74,11 @@ fun ArtistLocalSongs(
             LazyColumn(
                 state = lazyListState,
                 contentPadding = LocalPlayerAwareWindowInsets.current
-                    .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues().withFabClearance(),
+                    .only(WindowInsetsSides.Vertical + WindowInsetsSides.End).asPaddingValues().withFabClearanceClippedToNavBar(),
                 modifier = Modifier
                     .background(colorPalette.background0)
                     .fillMaxSize()
+                    .navigationBarsPadding()
             ) {
                 item(
                     key = "header",

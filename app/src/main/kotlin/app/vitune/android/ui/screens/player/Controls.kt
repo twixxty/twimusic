@@ -1346,7 +1346,8 @@ internal fun MediaInfo(
                 BasicText(
                     text = title,
                     style = typography.xl.bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 if (explicit && onTitle) {
@@ -1385,6 +1386,8 @@ internal fun MediaInfo(
                         BasicText(
                             text = artist.name.orEmpty(),
                             style = typography.s.bold.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable {
                                 artistRoute.global(artist.id)
                             }
@@ -1417,6 +1420,7 @@ internal fun MediaInfo(
                     text = media.artist,
                     style = typography.s.semiBold.secondary,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.onGloballyPositioned {
                         maxHeight = it.size.height
                     }

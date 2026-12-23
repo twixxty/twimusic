@@ -43,14 +43,14 @@ import app.vitune.android.preferences.UIStatePreferences
 import app.vitune.android.query
 import app.vitune.android.utils.YouTubeSync
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
-import app.vitune.android.ui.components.themed.withFabClearance
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
 import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
 import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.components.themed.TextFieldDialog
-import app.vitune.android.ui.components.themed.VerticalDivider
 import app.vitune.android.ui.items.PlaylistItem
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.ui.screens.builtinplaylist.BuiltInPlaylistScreen
@@ -145,7 +145,7 @@ fun HomePlaylists(
             else GridCells.Fixed(1),
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                .asPaddingValues().withFabClearance(),
+                .asPaddingValues().withFabClearanceClippedToNavBar(),
             horizontalArrangement = Arrangement.spacedBy(Dimensions.items.alternativePadding),
             verticalArrangement = if (UIStatePreferences.playlistsAsGrid)
                 Arrangement.spacedBy(Dimensions.items.alternativePadding)
@@ -153,6 +153,7 @@ fun HomePlaylists(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colorPalette.background0)
+                .navigationBarsPadding()
         ) {
             item(key = "header", contentType = 0, span = { GridItemSpan(maxLineSpan) }) {
                 Header(title = stringResource(R.string.playlists)) {
@@ -170,7 +171,7 @@ fun HomePlaylists(
                         }
                     )
 
-                    VerticalDivider(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
 
                     HeaderIconButtonGroup {
                         HeaderIconButton(

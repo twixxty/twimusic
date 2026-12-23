@@ -540,19 +540,23 @@ fun Lyrics(
             )
         }
 
-        val baseEntries by androidx.compose.runtime.produceState<List<LyricsEntry>>(
-            initialValue = emptyList(),
+        val parsedSyncState by androidx.compose.runtime.produceState<Pair<String?, List<LyricsEntry>>?>(
+            initialValue = null,
             key1 = lyrics?.synced
         ) {
             val synced = lyrics?.synced
             value = if (!synced.isNullOrBlank()) {
-                withContext(Dispatchers.Default) {
+                val parsed = withContext(Dispatchers.Default) {
                     LyricsUtils.parseLyrics(synced)
                 }
+                synced to parsed
             } else {
-                emptyList()
+                synced to emptyList()
             }
         }
+        val isParsingSynced = !lyrics?.synced.isNullOrBlank() &&
+            (parsedSyncState == null || parsedSyncState?.first != lyrics?.synced)
+        val baseEntries = parsedSyncState?.takeIf { it.first == lyrics?.synced }?.second.orEmpty()
 
         // While a favourite part loops (synced lyrics only) the page shows just the looped lines,
         // repeated as "ghost" copies after each other, so the lyrics keep moving forward with the
@@ -664,7 +668,7 @@ fun Lyrics(
             }
         }
 
-        invalidLrc = showSynchronizedLyrics && !lyrics?.synced.isNullOrBlank() && parsedEntries.isEmpty()
+        invalidLrc = showSynchronizedLyrics && !lyrics?.synced.isNullOrBlank() && !isParsingSynced && parsedEntries.isEmpty()
 
         var currentPositionMs by remember {
             mutableLongStateOf(

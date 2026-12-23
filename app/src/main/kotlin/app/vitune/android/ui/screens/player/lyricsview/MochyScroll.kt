@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
+import androidx.compose.foundation.interaction.DragInteraction
 
 internal const val RecenterDurationMs = 950
 internal const val IdleRecenterDelayMs = 3500L
@@ -131,6 +132,15 @@ internal fun rememberMochyScroller(
 
     LaunchedEffect(stagger) { stagger.run() }
 
+    // User touch/drag immediately hands control to the user from frame 1 (even during startup auto-scroll).
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                if (scroller.followPlayback) scroller.release()
+                onUser()
+            }
+        }
+    }
     // User drag / fling takes over; our own animated scrolls are reference counted and ignored.
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->

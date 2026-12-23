@@ -30,7 +30,8 @@ import app.vitune.android.models.Song
 import app.vitune.android.preferences.DataPreferences
 import app.vitune.android.ui.components.LocalMenuState
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
-import app.vitune.android.ui.components.themed.withFabClearance
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.InHistoryMediaItemMenu
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
@@ -136,10 +137,11 @@ fun BuiltInPlaylistSongs(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                .asPaddingValues().withFabClearance(),
+                .asPaddingValues().withFabClearanceClippedToNavBar(),
             modifier = Modifier
                 .background(colorPalette.background0)
                 .fillMaxSize()
+                .navigationBarsPadding()
         ) {
             item(
                 key = "header",

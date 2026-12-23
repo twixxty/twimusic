@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -427,5 +428,24 @@ fun androidx.compose.foundation.layout.PaddingValues.withFabClearance(): android
         top = calculateTopPadding(),
         end = calculateEndPadding(direction),
         bottom = calculateBottomPadding() + FabBottomClearance
+    )
+}
+
+/**
+ * Same FAB clearance as [withFabClearance], but subtracts the navigation bar inset once for
+ * scrollable containers that apply `Modifier.navigationBarsPadding()` outside their viewport
+ * so items never render under the 3-button nav bar while scrolling.
+ */
+@androidx.compose.runtime.Composable
+fun androidx.compose.foundation.layout.PaddingValues.withFabClearanceClippedToNavBar(): androidx.compose.foundation.layout.PaddingValues {
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val navBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    return androidx.compose.foundation.layout.PaddingValues(
+        start = calculateStartPadding(direction),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(direction),
+        bottom = (calculateBottomPadding() - navBottom).coerceAtLeast(0.dp) + FabBottomClearance
     )
 }

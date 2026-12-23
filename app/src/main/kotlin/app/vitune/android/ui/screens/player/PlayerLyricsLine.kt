@@ -76,6 +76,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
+import androidx.compose.animation.core.CubicBezierEasing
 
 /** A word that is sung for at least this long gets the glow treatment in the full lyrics view. */
 private const val LONG_WORD_MS = 1000L
@@ -1047,15 +1048,16 @@ private fun LyricsLane(
         val gapToNext = if (count < chunk.wordCount) {
             (chunk.wordTimeMs[count] - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
         } else 0L
+        val minSweepMs = 140L
         val wordMs = when {
-            rawWordMs >= 120L && gapToNext > rawWordMs && gapToNext <= rawWordMs + 250L -> gapToNext
-            rawWordMs >= 120L -> rawWordMs
-            gapToNext in 40L..1200L -> gapToNext
-            else -> rawWordMs.coerceAtLeast(80L)
+            rawWordMs >= minSweepMs && gapToNext > rawWordMs && gapToNext <= rawWordMs + 250L -> gapToNext
+            rawWordMs >= minSweepMs -> rawWordMs
+            gapToNext in minSweepMs..1200L -> gapToNext
+            else -> maxOf(rawWordMs, gapToNext.coerceAtMost(minSweepMs)).coerceAtLeast(minSweepMs)
         }
-        val lag = now - chunk.wordTimeMs[count - 1]
-        val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.95f)
-        val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(25)
+        val lag = (now - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
+        val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.9f)
+        val sweepEasing = CubicBezierEasing(0.22f, 0f, 0.18f, 1f)
 
         coroutineScope {
             launch {
@@ -1076,13 +1078,14 @@ private fun LyricsLane(
             }
             launch {
                 val targetAnimId = chunk.key * 4096 + (count - 1)
-                if (animId != targetAnimId || kotlin.math.abs(reveal.value - startProgress) > 0.08f) {
+                if (animId != targetAnimId || kotlin.math.abs(reveal.value - startProgress) > 0.14f) {
                     reveal.snapTo(startProgress)
                     animId = targetAnimId
                 }
                 if (isPlaying && reveal.value < 0.999f) {
-                    val adjRemaining = ((1f - reveal.value) * wordMs).toInt().coerceAtLeast(16)
-                    reveal.animateTo(1f, tween(adjRemaining, easing = LinearEasing))
+                    val rawRemaining = ((1f - reveal.value) * wordMs).toInt()
+                    val adjRemaining = if (reveal.value < 0.85f) rawRemaining.coerceAtLeast(60) else rawRemaining.coerceAtLeast(24)
+                    reveal.animateTo(1f, tween(adjRemaining, easing = sweepEasing))
                 }
             }
             launch {

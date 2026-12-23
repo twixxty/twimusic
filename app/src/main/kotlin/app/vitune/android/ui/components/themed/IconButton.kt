@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -41,6 +40,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.vitune.android.utils.getAppIcon
 import app.vitune.core.ui.LocalAppearance
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.requiredSize
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -117,7 +119,6 @@ private fun rememberExpressiveHeaderIconShape(
     isPressed: Boolean
 ): Shape {
     val density = LocalDensity.current
-    val motion = remember { MotionScheme.expressive() }
     val sizePx = with(density) { 34.dp.toPx() }
     val halfPx = sizePx * 0.5f
     val pressedFullPx = with(density) { 10.dp.toPx() }
@@ -137,7 +138,7 @@ private fun rememberExpressiveHeaderIconShape(
         else -> base
     }
 
-    val spec = remember(motion) { motion.fastSpatialSpec<Float>() }
+    val spec = remember { spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
     val ts = animateFloatAsState(targetCorner(baseTs), animationSpec = spec, label = "headerBtnTs")
     val te = animateFloatAsState(targetCorner(baseTe), animationSpec = spec, label = "headerBtnTe")
     val be = animateFloatAsState(targetCorner(baseBe), animationSpec = spec, label = "headerBtnBe")
@@ -177,7 +178,7 @@ fun HeaderIconButton(
                 containerColor = containerColor,
                 contentColor = contentColor
             ),
-            modifier = modifier.size(34.dp)
+            modifier = modifier.requiredSize(34.dp)
         ) {
             Image(
                 painter = painterResource(getAppIcon(icon)),
@@ -237,7 +238,7 @@ fun HeaderIconButton(
                 containerColor = containerColor,
                 contentColor = contentColor
             ),
-            modifier = modifier.size(34.dp)
+            modifier = modifier.requiredSize(34.dp)
         ) {
             Image(
                 painter = painterResource(getAppIcon(icon)),

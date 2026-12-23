@@ -197,10 +197,13 @@ internal fun MetroLyricsView(
             }
 
             val scrollDirectionCallback by rememberUpdatedState(onScrollDirection)
-            val scrollDirectionConnection = remember {
+            val userScrollCallback by rememberUpdatedState(onUserScroll)
+            val scrollDirectionConnection = remember(scroller) {
                 object : NestedScrollConnection {
                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        if (source == NestedScrollSource.UserInput) {
+                        if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 0.5f) {
+                            if (scroller.followPlayback) scroller.release()
+                            userScrollCallback()
                             when {
                                 available.y < -18f -> scrollDirectionCallback?.invoke(true)
                                 available.y > 18f -> scrollDirectionCallback?.invoke(false)
@@ -208,6 +211,14 @@ internal fun MetroLyricsView(
                         }
                         return Offset.Zero
                     }
+                }
+            }
+            // Gate blur allocation and rendering strictly to visible rows (+1 overscan).
+            val visibleBlurRange by remember(listState) {
+                derivedStateOf {
+                    val info = listState.layoutInfo.visibleItemsInfo
+                    if (info.isEmpty()) IntRange.EMPTY
+                    else (info.first().index - 1)..(info.last().index + 1)
                 }
             }
 
@@ -233,9 +244,7 @@ internal fun MetroLyricsView(
                             return@items
                         }
                         val st = active
-                        val rowModifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
+                        val isInBlurViewport = row in visibleBlurRange
                         when (val item = items[row]) {
                             is LyricsListItem.Line -> {
                                 val t = timeline.firstOrNull { it.listIndex == row }
@@ -243,15 +252,28 @@ internal fun MetroLyricsView(
                                 val signed = if (st.anchorRow < 0) row else row - st.anchorRow
                                 val distance = kotlin.math.abs(signed)
                                 val maxBlurDist = if (optimizedBlur) 2 else 4
-                                val blurTarget = if (blurEnabled && !suppressBlur && scroller.followPlayback && !isActive) {
+                                val blurTarget = if (
+                                    blurEnabled &&
+                                    isInBlurViewport &&
+                                    !suppressBlur &&
+                                    scroller.followPlayback &&
+                                    !isActive
+                                ) {
                                     with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
                                 } else 0f
                                 val activeBlur = if (optimizedBlur) {
                                     blurTarget
                                 } else {
                                     val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
-                                    animated
+                                    if (isInBlurViewport) animated else 0f
                                 }
+                                val freezeStaticBlur = optimizedBlur && activeBlur > 0.5f && !isActive
+                                val frozenPosition = remember(item.entry.time) { { item.entry.time } }
+                                val rowModifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        translationY = if (freezeStaticBlur) 0f else scroller.stagger.lagOf(row)
+                                    }
                                 val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, merged) {
                                     val normalized = item.entry.agent?.trim()?.lowercase()
                                     if (!hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
@@ -272,7 +294,7 @@ internal fun MetroLyricsView(
                                     isActive = isActive,
                                     signedDistance = signed,
                                     distance = distance,
-                                    currentPosition = position,
+                                    currentPosition = if (freezeStaticBlur) frozenPosition else position,
                                     adjustedEndTimeMs = t?.sourceEndTimeMs,
                                     isAutoScrollEnabled = scroller.followPlayback,
                                     isLrcSynced = true,
@@ -303,10 +325,11 @@ internal fun MetroLyricsView(
                                     textColor = textColor,
                                     textMeasurer = textMeasurer,
                                     isInteractive = true,
-                                    isPlaying = isPlaying,
+                                    isPlaying = if (freezeStaticBlur) false else isPlaying,
+                                    isFrozen = freezeStaticBlur,
                                     isPlusLighter = shine,
                                     modifier = rowModifier.graphicsLayer {
-                                        renderEffect = if (activeBlur > 0.5f) {
+                                        renderEffect = if (isInBlurViewport && activeBlur > 0.5f) {
                                             val quantized = activeBlur.toInt().coerceAtLeast(1)
                                             blurEffectCache.getOrPut(quantized) {
                                                 BlurEffect(quantized.toFloat(), quantized.toFloat(), TileMode.Decal)
@@ -316,6 +339,9 @@ internal fun MetroLyricsView(
                                 )
                             }
                             is LyricsListItem.Indicator -> {
+                                val rowModifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
                                 KaraokeBreathingDots(
                                     alignment = dotsAlign,
                                     startTimeMs = item.gapStartMs.toInt(),
