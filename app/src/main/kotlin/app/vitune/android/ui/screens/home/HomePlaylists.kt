@@ -177,31 +177,30 @@ fun HomePlaylists(
                             icon = R.drawable.medical,
                             enabled = playlistSortBy == PlaylistSortBy.SongCount,
                             onClick = { playlistSortBy = PlaylistSortBy.SongCount },
-                            shape = segmentedHeaderIconShape(0, 4)
+                            shape = segmentedHeaderIconShape(0, 3, checked = playlistSortBy == PlaylistSortBy.SongCount)
                         )
 
                         HeaderIconButton(
                             icon = R.drawable.text,
                             enabled = playlistSortBy == PlaylistSortBy.Name,
                             onClick = { playlistSortBy = PlaylistSortBy.Name },
-                            shape = segmentedHeaderIconShape(1, 4)
+                            shape = segmentedHeaderIconShape(1, 3, checked = playlistSortBy == PlaylistSortBy.Name)
                         )
 
                         HeaderIconButton(
                             icon = R.drawable.time,
                             enabled = playlistSortBy == PlaylistSortBy.DateAdded,
                             onClick = { playlistSortBy = PlaylistSortBy.DateAdded },
-                            shape = segmentedHeaderIconShape(2, 4)
-                        )
-
-                        HeaderIconButton(
-                            icon = R.drawable.arrow_up,
-                            color = colorPalette.text,
-                            onClick = { playlistSortOrder = !playlistSortOrder },
-                            shape = segmentedHeaderIconShape(3, 4),
-                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                            shape = segmentedHeaderIconShape(2, 3, checked = playlistSortBy == PlaylistSortBy.DateAdded)
                         )
                     }
+
+                    HeaderIconButton(
+                        icon = R.drawable.arrow_up,
+                        color = colorPalette.text,
+                        onClick = { playlistSortOrder = !playlistSortOrder },
+                        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                    )
                 }
             }
 

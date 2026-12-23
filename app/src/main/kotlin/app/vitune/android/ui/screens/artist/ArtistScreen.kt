@@ -65,35 +65,43 @@ import kotlinx.coroutines.withContext
 @Route
 @Composable
 fun ArtistScreen(browseId: String) {
+    val resolvedBrowseId = remember(browseId) { browseId.removePrefix("MPLA") }
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
 
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    PersistMapCleanup(prefix = "artist/$browseId/")
+    PersistMapCleanup(prefix = "artist/$resolvedBrowseId/")
 
-    var artist by persist<Artist?>("artist/$browseId/artist")
+    var artist by persist<Artist?>("artist/$resolvedBrowseId/artist")
 
-    var artistPage by persist<Innertube.ArtistPage?>("artist/$browseId/artistPage")
+    var artistPage by persist<Innertube.ArtistPage?>("artist/$resolvedBrowseId/artistPage")
     var refreshNonce by rememberSaveable { mutableStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(refreshNonce) {
-        if (refreshNonce <= 0) return@LaunchedEffect
+        if (refreshNonce <= 0 || resolvedBrowseId.isBlank()) {
+            isRefreshing = false
+            return@LaunchedEffect
+        }
         try {
             withContext(Dispatchers.IO) {
-                Innertube.artistPage(BrowseBody(browseId = browseId))
+                Innertube.artistPage(BrowseBody(browseId = resolvedBrowseId))
                     ?.onSuccess { currentArtistPage ->
-                        artistPage = currentArtistPage
-                        Database.upsert(
-                            Artist(
-                                id = browseId,
-                                name = currentArtistPage.name,
-                                thumbnailUrl = currentArtistPage.thumbnail?.url,
-                                timestamp = System.currentTimeMillis(),
-                                bookmarkedAt = artist?.bookmarkedAt
+                        val resolvedName = currentArtistPage.name?.takeIf { it.isNotBlank() }
+                        if (resolvedName != null) {
+                            artistPage = currentArtistPage
+                            Database.upsert(
+                                Artist(
+                                    id = resolvedBrowseId,
+                                    name = resolvedName,
+                                    thumbnailUrl = currentArtistPage.thumbnail?.url?.takeIf { it.isNotBlank() }
+                                        ?: artist?.thumbnailUrl,
+                                    timestamp = System.currentTimeMillis(),
+                                    bookmarkedAt = artist?.bookmarkedAt
+                                )
                             )
-                        )
+                        }
                     }
             }
         } finally {
@@ -101,9 +109,10 @@ fun ArtistScreen(browseId: String) {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(resolvedBrowseId) {
+        if (resolvedBrowseId.isBlank()) return@LaunchedEffect
         Database
-            .artist(browseId)
+            .artist(resolvedBrowseId)
             .combine(
                 flow = artistScreenTabIndexProperty.stateFlow.map { it != 4 },
                 transform = ::Pair
@@ -114,19 +123,22 @@ fun ArtistScreen(browseId: String) {
 
                 if (artistPage == null && (currentArtist?.timestamp == null || mustFetch))
                     withContext(Dispatchers.IO) {
-                        Innertube.artistPage(BrowseBody(browseId = browseId))
+                        Innertube.artistPage(BrowseBody(browseId = resolvedBrowseId))
                             ?.onSuccess { currentArtistPage ->
-                                artistPage = currentArtistPage
-
-                                Database.upsert(
-                                    Artist(
-                                        id = browseId,
-                                        name = currentArtistPage.name,
-                                        thumbnailUrl = currentArtistPage.thumbnail?.url,
-                                        timestamp = System.currentTimeMillis(),
-                                        bookmarkedAt = currentArtist?.bookmarkedAt
+                                val resolvedName = currentArtistPage.name?.takeIf { it.isNotBlank() }
+                                if (resolvedName != null) {
+                                    artistPage = currentArtistPage
+                                    Database.upsert(
+                                        Artist(
+                                            id = resolvedBrowseId,
+                                            name = resolvedName,
+                                            thumbnailUrl = currentArtistPage.thumbnail?.url?.takeIf { it.isNotBlank() }
+                                                ?: currentArtist?.thumbnailUrl,
+                                            timestamp = System.currentTimeMillis(),
+                                            bookmarkedAt = currentArtist?.bookmarkedAt
+                                        )
                                     )
-                                )
+                                }
                             }
                     }
             }
@@ -163,7 +175,7 @@ fun ArtistScreen(browseId: String) {
                                     else R.drawable.bookmark,
                                     color = colorPalette.accent,
                                     active = artist?.bookmarkedAt != null,
-                                    shape = segmentedHeaderIconShape(0, 2),
+                                    shape = segmentedHeaderIconShape(0, 2, checked = artist?.bookmarkedAt != null),
                                     onClick = {
                                         val bookmarkedAt = if (artist?.bookmarkedAt == null)
                                             System.currentTimeMillis() else null
@@ -174,7 +186,7 @@ fun ArtistScreen(browseId: String) {
                                                 ?.let(Database::update)
                                         }
                                         app.vitune.android.utils.YouTubeSync.pushArtistBookmark(
-                                            channelId = browseId,
+                                            channelId = resolvedBrowseId,
                                             bookmarked = bookmarkedAt != null
                                         )
                                     }
@@ -190,7 +202,7 @@ fun ArtistScreen(browseId: String) {
                                             type = "text/plain"
                                             putExtra(
                                                 Intent.EXTRA_TEXT,
-                                                "https://music.youtube.com/channel/$browseId"
+                                                "https://music.youtube.com/channel/$resolvedBrowseId"
                                             )
                                         }
 

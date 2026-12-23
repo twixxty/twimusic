@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -22,38 +23,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.vitune.android.utils.getAppIcon
 import app.vitune.core.ui.LocalAppearance
 
-fun segmentedHeaderIconShape(index: Int, count: Int): Shape = when {
-    count <= 1 -> CircleShape
-    index == 0 -> RoundedCornerShape(
-        topStartPercent = 50,
-        bottomStartPercent = 50,
-        topEndPercent = 0,
-        bottomEndPercent = 0
-    )
-    index == count - 1 -> RoundedCornerShape(
-        topStartPercent = 0,
-        bottomStartPercent = 0,
-        topEndPercent = 50,
-        bottomEndPercent = 50
-    )
-    else -> RectangleShape
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun segmentedHeaderIconShape(
+    index: Int,
+    count: Int,
+    checked: Boolean = false
+): Shape {
+    if (!app.vitune.android.ui.theme.LocalIsExpressiveCards.current || count <= 1) {
+        return CircleShape
+    }
+    val shapes = when (index) {
+        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+        count - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+    }
+    return if (checked) shapes.checkedShape else shapes.shape
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeaderIconButtonGroup(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
+    val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(
+            if (isExpressive) ButtonGroupDefaults.ConnectedSpaceBetween else 8.dp
+        ),
         modifier = modifier,
         content = content
     )
@@ -66,7 +71,8 @@ fun HeaderIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     indication: Indication? = ripple(bounded = false),
-    shape: Shape = CircleShape
+    shape: Shape = CircleShape,
+    iconModifier: Modifier = Modifier
 ) {
     val (colorPalette) = LocalAppearance.current
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
@@ -87,7 +93,9 @@ fun HeaderIconButton(
                 painter = painterResource(getAppIcon(icon)),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(contentColor),
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier
+                    .size(18.dp)
+                    .then(iconModifier)
             )
         }
         return
@@ -100,7 +108,8 @@ fun HeaderIconButton(
         indication = indication,
         enabled = true,
         color = if (enabled) colorPalette.text else colorPalette.textDisabled,
-        shape = shape
+        shape = shape,
+        iconModifier = iconModifier
     )
 }
 
@@ -113,7 +122,8 @@ fun HeaderIconButton(
     enabled: Boolean = true,
     indication: Indication? = ripple(bounded = false),
     shape: Shape = CircleShape,
-    active: Boolean = false
+    active: Boolean = false,
+    iconModifier: Modifier = Modifier
 ) {
     val (colorPalette) = LocalAppearance.current
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
@@ -135,7 +145,9 @@ fun HeaderIconButton(
                 painter = painterResource(getAppIcon(icon)),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(contentColor),
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier
+                    .size(18.dp)
+                    .then(iconModifier)
             )
         }
         return
@@ -150,6 +162,7 @@ fun HeaderIconButton(
         modifier = modifier
             .padding(all = 4.dp)
             .size(18.dp)
+            .then(iconModifier)
     )
 }
 

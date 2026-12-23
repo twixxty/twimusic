@@ -110,24 +110,23 @@ fun HomeArtistList(
                             icon = R.drawable.text,
                             enabled = artistSortBy == ArtistSortBy.Name,
                             onClick = { artistSortBy = ArtistSortBy.Name },
-                            shape = segmentedHeaderIconShape(0, 3)
+                            shape = segmentedHeaderIconShape(0, 2, checked = artistSortBy == ArtistSortBy.Name)
                         )
 
                         HeaderIconButton(
                             icon = R.drawable.time,
                             enabled = artistSortBy == ArtistSortBy.DateAdded,
                             onClick = { artistSortBy = ArtistSortBy.DateAdded },
-                            shape = segmentedHeaderIconShape(1, 3)
-                        )
-
-                        HeaderIconButton(
-                            icon = R.drawable.arrow_up,
-                            color = colorPalette.text,
-                            onClick = { artistSortOrder = !artistSortOrder },
-                            shape = segmentedHeaderIconShape(2, 3),
-                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                            shape = segmentedHeaderIconShape(1, 2, checked = artistSortBy == ArtistSortBy.DateAdded)
                         )
                     }
+
+                    HeaderIconButton(
+                        icon = R.drawable.arrow_up,
+                        color = colorPalette.text,
+                        onClick = { artistSortOrder = !artistSortOrder },
+                        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                    )
                 }
             }
 
@@ -137,7 +136,7 @@ fun HomeArtistList(
                     thumbnailSize = Dimensions.thumbnails.song * 2,
                     alternative = true,
                     modifier = Modifier
-                        .clickable(onClick = { onArtistClick(artist) })
+                        .clickable(enabled = artist.id.isNotBlank(), onClick = { onArtistClick(artist) })
                         .animateItem(fadeInSpec = null, fadeOutSpec = null)
                 )
             }

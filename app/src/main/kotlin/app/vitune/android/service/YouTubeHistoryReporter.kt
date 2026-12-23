@@ -34,12 +34,14 @@ internal class YouTubeHistoryReporter(
     private var current: Listen? = null
     private var closed = false
     val statsListener = PlaybackStatsListener(false) { eventTime, playbackStats ->
-        val videoId = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem.mediaId
-        if (playbackStats.totalPlayTimeMs > 0) {
-            val listen = listenFor(videoId, playbackStats)
-            listen.finished = true
-            submit(listen)
-            if (current === listen) current = null
+        if (!eventTime.timeline.isEmpty && eventTime.windowIndex in 0 until eventTime.timeline.windowCount) {
+            val videoId = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem.mediaId
+            if (playbackStats.totalPlayTimeMs > 0) {
+                val listen = listenFor(videoId, playbackStats)
+                listen.finished = true
+                submit(listen)
+                if (current === listen) current = null
+            }
         }
         onStatsReady.onPlaybackStatsReady(eventTime, playbackStats)
     }

@@ -1066,63 +1066,62 @@ object YouTubeSync {
                 sectionErrors += "albums (${formatSyncError(e)})"
             }
 
-            // 1c. Fetch and bookmark subscribed/library artists from YouTube Music library
+            // 1c. Fetch and bookmark only subscribed artists from YouTube Music library
             if ("artists" in sections) try {
                 _syncStatus.value = "Syncing artists..."
-                val artistEndpoints = listOf(
-                    "FEmusic_library_corpus_artists",
-                    "FEmusic_library_corpus_track_artists"
-                )
-                val collectedArtists = mutableListOf<com.metrolist.innertube.models.ArtistItem>()
-                var succeededEndpoints = 0
-                var lastArtistError: Throwable? = null
-                artistEndpoints.forEach { endpoint ->
-                    libraryFetchFailed = false
-                    lastLibraryError = null
-                    val items = fetchLibraryItems(endpoint)
-                        .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
-                    if (!libraryFetchFailed) {
-                        succeededEndpoints++
-                        collectedArtists += items
-                    } else {
-                        lastArtistError = lastLibraryError
-                        Timber.w(lastLibraryError, "Failed to fetch artists from $endpoint")
-                    }
-                }
-                val libraryArtists = collectedArtists.distinctBy { it.id }
-                if (libraryArtists.isNotEmpty()) {
-                    val syncTime = System.currentTimeMillis()
-                    val existingMap = libraryArtists.associate { item ->
-                        item.id to runCatching { Database.artist(item.id).first() }.getOrNull()
-                    }
-                    inTransaction {
-                        libraryArtists.forEach { artistItem ->
-                            val existing = existingMap[artistItem.id]
-                            val artist = Artist(
-                                id = artistItem.id,
-                                name = artistItem.title.ifBlank { existing?.name },
-                                thumbnailUrl = artistItem.thumbnail?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
-                                timestamp = existing?.timestamp ?: syncTime,
-                                bookmarkedAt = existing?.bookmarkedAt ?: syncTime
-                            )
-                            Database.upsert(artist)
-                            artistCount++
+                libraryFetchFailed = false
+                lastLibraryError = null
+                val rawArtists = fetchLibraryItems("FEmusic_library_corpus_artists")
+                    .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
+                val libraryArtists = rawArtists
+                    .map { item -> item.copy(id = item.id.removePrefix("MPLA")) }
+                    .filter { it.id.startsWith("UC") && it.title.isNotBlank() }
+                    .distinctBy { it.id }
+
+                if (!libraryFetchFailed) {
+                    if (libraryArtists.isNotEmpty()) {
+                        val syncTime = System.currentTimeMillis()
+                        val existingMap = libraryArtists.associate { item ->
+                            item.id to runCatching { Database.artist(item.id).first() }.getOrNull()
+                        }
+                        inTransaction {
+                            libraryArtists.forEach { artistItem ->
+                                val existing = existingMap[artistItem.id]
+                                val artist = Artist(
+                                    id = artistItem.id,
+                                    name = artistItem.title.ifBlank { existing?.name },
+                                    thumbnailUrl = artistItem.thumbnail?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
+                                    timestamp = existing?.timestamp ?: syncTime,
+                                    bookmarkedAt = existing?.bookmarkedAt ?: syncTime
+                                )
+                                Database.upsert(artist)
+                                artistCount++
+                            }
                         }
                     }
-                }
 
-                if (succeededEndpoints == artistEndpoints.size) {
+                    // Remove legacy library-track MPLA* entries that are not real artist channel IDs
+                    val localArtists = Database.artistsByRowIdAsc().first()
+                    val invalidLocal = localArtists.filter { it.id.startsWith("MPLA") || !it.id.startsWith("UC") }
+                    if (invalidLocal.isNotEmpty()) {
+                        inTransaction {
+                            invalidLocal.forEach { Database.upsert(it.copy(bookmarkedAt = null)) }
+                        }
+                    }
+
+                    val validLocal = localArtists.filter { it.id.startsWith("UC") }
                     reconcileLibrary(
                         kind = "artist",
                         remoteIds = libraryArtists.map { it.id }.toSet(),
-                        local = Database.artistsByRowIdAsc().first().associate { it.id to (it.name ?: it.id) },
+                        local = validLocal.associate { it.id to (it.name ?: it.id) },
                         pendingChoices = pendingTargets("artist")
                     ) { id ->
-                        Database.artistsByRowIdAsc().first().firstOrNull { it.id == id }
+                        validLocal.firstOrNull { it.id == id }
                             ?.let { Database.upsert(it.copy(bookmarkedAt = null)) }
                     }
-                } else if (succeededEndpoints == 0) {
-                    sectionErrors += "artists (${formatSyncError(lastArtistError)})"
+                } else {
+                    Timber.w(lastLibraryError, "Failed to fetch subscribed artists from FEmusic_library_corpus_artists")
+                    sectionErrors += "artists (${formatSyncError(lastLibraryError)})"
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

@@ -195,7 +195,9 @@ fun HomeScreen() {
                         )
 
                         4 -> HomeArtistList(
-                            onArtistClick = { artistRoute(it.id) },
+                            onArtistClick = { artist ->
+                                artist.id.removePrefix("MPLA").takeIf { it.isNotBlank() }?.let { artistRoute(it) }
+                            },
                             onSearchClick = onSearchClick
                         )
 

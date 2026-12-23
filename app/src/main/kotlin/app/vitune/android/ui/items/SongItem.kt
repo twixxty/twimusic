@@ -49,6 +49,7 @@ fun SongItem(
     showDuration: Boolean = true,
     clip: Boolean = true,
     isPlaying: Boolean = false,
+    alternative: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit
 ) = SongItem(
     modifier = modifier,
@@ -61,6 +62,7 @@ fun SongItem(
     showDuration = showDuration,
     clip = clip,
     isPlaying = isPlaying,
+    alternative = alternative,
     hideExplicit = hideExplicit
 )
 
@@ -139,6 +141,7 @@ private fun SongItem(
     showDuration: Boolean = true,
     clip: Boolean = true,
     isPlaying: Boolean = false,
+    alternative: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit
 ) {
     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
@@ -185,6 +188,7 @@ private fun SongItem(
         showDuration = showDuration,
         clip = clip,
         isPlaying = isPlaying,
+        alternative = alternative,
         hideExplicit = hideExplicit
     )
 }
@@ -202,6 +206,7 @@ private fun SongItem(
     showDuration: Boolean = true,
     clip: Boolean = true,
     isPlaying: Boolean = false,
+    alternative: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -212,7 +217,7 @@ private fun SongItem(
     )
 
     if (!(hideExplicit && explicit)) ItemContainer(
-        alternative = false,
+        alternative = alternative,
         thumbnailSize = thumbnailSize,
         modifier = modifier
             .background(backgroundColor)
@@ -288,7 +293,7 @@ private fun SongItem(
                     )
                 }
 
-                if (showDuration) duration?.let {
+                if (showDuration && !alternative) duration?.let {
                     BasicText(
                         text = duration,
                         style = typography.xxs.secondary.medium,

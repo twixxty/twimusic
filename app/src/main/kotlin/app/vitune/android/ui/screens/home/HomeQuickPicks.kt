@@ -741,7 +741,9 @@ fun QuickPicks(
                                         is DynamicHomeItem.Song -> {
                                             SongItem(
                                                 song = item.song,
-                                                thumbnailSize = Dimensions.thumbnails.song,
+                                                thumbnailSize = Dimensions.thumbnails.playlist,
+                                                alternative = true,
+                                                showDuration = false,
                                                 modifier = Modifier.clickable {
                                                     val mediaItem = item.song.asMediaItem
                                                     binder?.playOrSuggest(mediaItem) {

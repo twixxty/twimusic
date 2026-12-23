@@ -1,0 +1,734 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt b/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt
+index 8ac49d4..acb1a47 100644
+--- a/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt
++++ b/app/src/main/kotlin/app/vitune/android/service/PlayerService.kt
+@@ -564,17 +564,31 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
+         val historyReporter = YouTubeHistoryReporter(
+             player = player,
+             scope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
+-            thresholdMs = { 30_000L },
+-            isEnabled = { AccountPreferences.reportHistory && !YouTube.cookie.isNullOrBlank() },
++            thresholdMs = { 5_000L },
++            isEnabled = {
++                AccountPreferences.reportHistory &&
++                    !DataPreferences.incognitoMode &&
++                    AccountPreferences.isLoggedIn &&
++                    AccountPreferences.innerTubeCookie.isNotBlank()
++            },
+             createReport = { videoId ->
+-                val account = Triple(YouTube.cookie, YouTube.dataSyncId, YouTube.authUser)
+-                val nonce = com.metrolist.innertubex.extraction.generateClientPlaybackNonce()
+                 suspend {
+                     withContext(Dispatchers.IO) {
++                        if (videoId.isBlank() || videoId.startsWith("content://") || videoId.startsWith("/")) {
++                            return@withContext false
++                        }
++                        YouTubeSync.ensureAuth()
++                        val cookie = YouTube.cookie
++                        if (cookie.isNullOrBlank()) return@withContext false
++                        val account = Triple(cookie, YouTube.dataSyncId, YouTube.authUser)
++                        val nonce = com.metrolist.innertubex.extraction.generateClientPlaybackNonce()
+                         YouTube.registerPlayback(videoId, nonce) {
+                             AccountPreferences.reportHistory &&
+                                 !DataPreferences.incognitoMode &&
+                                 account == Triple(YouTube.cookie, YouTube.dataSyncId, YouTube.authUser)
++                        }.onFailure { e ->
++                            if (e is kotlinx.coroutines.CancellationException) throw e
++                            Timber.w(e, "Failed to register YouTube playback history for $videoId")
+                         }.getOrDefault(false)
+                     }
+                 }
+diff --git a/app/src/main/kotlin/app/vitune/android/service/YouTubeHistoryReporter.kt b/app/src/main/kotlin/app/vitune/android/service/YouTubeHistoryReporter.kt
+index cb1efb1..902a6c5 100644
+--- a/app/src/main/kotlin/app/vitune/android/service/YouTubeHistoryReporter.kt
++++ b/app/src/main/kotlin/app/vitune/android/service/YouTubeHistoryReporter.kt
+@@ -34,12 +34,14 @@ internal class YouTubeHistoryReporter(
+     private var current: Listen? = null
+     private var closed = false
+     val statsListener = PlaybackStatsListener(false) { eventTime, playbackStats ->
+-        val videoId = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem.mediaId
+-        if (playbackStats.totalPlayTimeMs > 0) {
+-            val listen = listenFor(videoId, playbackStats)
+-            listen.finished = true
+-            submit(listen)
+-            if (current === listen) current = null
++        if (!eventTime.timeline.isEmpty && eventTime.windowIndex in 0 until eventTime.timeline.windowCount) {
++            val videoId = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem.mediaId
++            if (playbackStats.totalPlayTimeMs > 0) {
++                val listen = listenFor(videoId, playbackStats)
++                listen.finished = true
++                submit(listen)
++                if (current === listen) current = null
++            }
+         }
+         onStatsReady.onPlaybackStatsReady(eventTime, playbackStats)
+     }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt b/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
+index 6e857cf..2bdac66 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/components/themed/IconButton.kt
+@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.RowScope
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.shape.CircleShape
+-import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.ButtonGroupDefaults
++import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+ import androidx.compose.material3.ripple
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+@@ -22,38 +23,42 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.ColorFilter
+-import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.unit.dp
+ import app.vitune.android.utils.getAppIcon
+ import app.vitune.core.ui.LocalAppearance
+ 
+-fun segmentedHeaderIconShape(index: Int, count: Int): Shape = when {
+-    count <= 1 -> CircleShape
+-    index == 0 -> RoundedCornerShape(
+-        topStartPercent = 50,
+-        bottomStartPercent = 50,
+-        topEndPercent = 0,
+-        bottomEndPercent = 0
+-    )
+-    index == count - 1 -> RoundedCornerShape(
+-        topStartPercent = 0,
+-        bottomStartPercent = 0,
+-        topEndPercent = 50,
+-        bottomEndPercent = 50
+-    )
+-    else -> RectangleShape
++@OptIn(ExperimentalMaterial3ExpressiveApi::class)
++@Composable
++fun segmentedHeaderIconShape(
++    index: Int,
++    count: Int,
++    checked: Boolean = false
++): Shape {
++    if (!app.vitune.android.ui.theme.LocalIsExpressiveCards.current || count <= 1) {
++        return CircleShape
++    }
++    val shapes = when (index) {
++        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
++        count - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
++        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
++    }
++    return if (checked) shapes.checkedShape else shapes.shape
+ }
+ 
++@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+ @Composable
+ fun HeaderIconButtonGroup(
+     modifier: Modifier = Modifier,
+     content: @Composable RowScope.() -> Unit
+ ) {
++    val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
+     Row(
+         verticalAlignment = Alignment.CenterVertically,
+-        horizontalArrangement = Arrangement.spacedBy(2.dp),
++        horizontalArrangement = Arrangement.spacedBy(
++            if (isExpressive) ButtonGroupDefaults.ConnectedSpaceBetween else 8.dp
++        ),
+         modifier = modifier,
+         content = content
+     )
+@@ -66,7 +71,8 @@ fun HeaderIconButton(
+     modifier: Modifier = Modifier,
+     enabled: Boolean = true,
+     indication: Indication? = ripple(bounded = false),
+-    shape: Shape = CircleShape
++    shape: Shape = CircleShape,
++    iconModifier: Modifier = Modifier
+ ) {
+     val (colorPalette) = LocalAppearance.current
+     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
+@@ -87,7 +93,9 @@ fun HeaderIconButton(
+                 painter = painterResource(getAppIcon(icon)),
+                 contentDescription = null,
+                 colorFilter = ColorFilter.tint(contentColor),
+-                modifier = Modifier.size(18.dp)
++                modifier = Modifier
++                    .size(18.dp)
++                    .then(iconModifier)
+             )
+         }
+         return
+@@ -100,7 +108,8 @@ fun HeaderIconButton(
+         indication = indication,
+         enabled = true,
+         color = if (enabled) colorPalette.text else colorPalette.textDisabled,
+-        shape = shape
++        shape = shape,
++        iconModifier = iconModifier
+     )
+ }
+ 
+@@ -113,7 +122,8 @@ fun HeaderIconButton(
+     enabled: Boolean = true,
+     indication: Indication? = ripple(bounded = false),
+     shape: Shape = CircleShape,
+-    active: Boolean = false
++    active: Boolean = false,
++    iconModifier: Modifier = Modifier
+ ) {
+     val (colorPalette) = LocalAppearance.current
+     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
+@@ -135,7 +145,9 @@ fun HeaderIconButton(
+                 painter = painterResource(getAppIcon(icon)),
+                 contentDescription = null,
+                 colorFilter = ColorFilter.tint(contentColor),
+-                modifier = Modifier.size(18.dp)
++                modifier = Modifier
++                    .size(18.dp)
++                    .then(iconModifier)
+             )
+         }
+         return
+@@ -150,6 +162,7 @@ fun HeaderIconButton(
+         modifier = modifier
+             .padding(all = 4.dp)
+             .size(18.dp)
++            .then(iconModifier)
+     )
+ }
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/items/SongItem.kt b/app/src/main/kotlin/app/vitune/android/ui/items/SongItem.kt
+index 5231557..a00fb48 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/items/SongItem.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/items/SongItem.kt
+@@ -49,6 +49,7 @@ fun SongItem(
+     showDuration: Boolean = true,
+     clip: Boolean = true,
+     isPlaying: Boolean = false,
++    alternative: Boolean = false,
+     hideExplicit: Boolean = AppearancePreferences.hideExplicit
+ ) = SongItem(
+     modifier = modifier,
+@@ -61,6 +62,7 @@ fun SongItem(
+     showDuration = showDuration,
+     clip = clip,
+     isPlaying = isPlaying,
++    alternative = alternative,
+     hideExplicit = hideExplicit
+ )
+ 
+@@ -139,6 +141,7 @@ private fun SongItem(
+     showDuration: Boolean = true,
+     clip: Boolean = true,
+     isPlaying: Boolean = false,
++    alternative: Boolean = false,
+     hideExplicit: Boolean = AppearancePreferences.hideExplicit
+ ) {
+     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
+@@ -185,6 +188,7 @@ private fun SongItem(
+         showDuration = showDuration,
+         clip = clip,
+         isPlaying = isPlaying,
++        alternative = alternative,
+         hideExplicit = hideExplicit
+     )
+ }
+@@ -202,6 +206,7 @@ private fun SongItem(
+     showDuration: Boolean = true,
+     clip: Boolean = true,
+     isPlaying: Boolean = false,
++    alternative: Boolean = false,
+     hideExplicit: Boolean = AppearancePreferences.hideExplicit
+ ) {
+     val (colorPalette, typography) = LocalAppearance.current
+@@ -212,7 +217,7 @@ private fun SongItem(
+     )
+ 
+     if (!(hideExplicit && explicit)) ItemContainer(
+-        alternative = false,
++        alternative = alternative,
+         thumbnailSize = thumbnailSize,
+         modifier = modifier
+             .background(backgroundColor)
+@@ -288,7 +293,7 @@ private fun SongItem(
+                     )
+                 }
+ 
+-                if (showDuration) duration?.let {
++                if (showDuration && !alternative) duration?.let {
+                     BasicText(
+                         text = duration,
+                         style = typography.xxs.secondary.medium,
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/album/AlbumScreen.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/album/AlbumScreen.kt
+index e345d97..c872a29 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/album/AlbumScreen.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/album/AlbumScreen.kt
+@@ -167,7 +167,7 @@ fun AlbumScreen(browseId: String) {
+                                 else R.drawable.bookmark,
+                                 color = colorPalette.accent,
+                                 active = album?.bookmarkedAt != null,
+-                                shape = segmentedHeaderIconShape(0, 2),
++                                shape = segmentedHeaderIconShape(0, 2, checked = album?.bookmarkedAt != null),
+                                 onClick = {
+                                     val bookmarkedAt =
+                                         if (album?.bookmarkedAt == null) System.currentTimeMillis() else null
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistScreen.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistScreen.kt
+index a030592..0e0d75e 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistScreen.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/artist/ArtistScreen.kt
+@@ -65,35 +65,43 @@ import kotlinx.coroutines.withContext
+ @Route
+ @Composable
+ fun ArtistScreen(browseId: String) {
++    val resolvedBrowseId = remember(browseId) { browseId.removePrefix("MPLA") }
+     val binder = LocalPlayerServiceBinder.current
+     val menuState = LocalMenuState.current
+ 
+     val saveableStateHolder = rememberSaveableStateHolder()
+ 
+-    PersistMapCleanup(prefix = "artist/$browseId/")
++    PersistMapCleanup(prefix = "artist/$resolvedBrowseId/")
+ 
+-    var artist by persist<Artist?>("artist/$browseId/artist")
++    var artist by persist<Artist?>("artist/$resolvedBrowseId/artist")
+ 
+-    var artistPage by persist<Innertube.ArtistPage?>("artist/$browseId/artistPage")
++    var artistPage by persist<Innertube.ArtistPage?>("artist/$resolvedBrowseId/artistPage")
+     var refreshNonce by rememberSaveable { mutableStateOf(0) }
+     var isRefreshing by remember { mutableStateOf(false) }
+ 
+     LaunchedEffect(refreshNonce) {
+-        if (refreshNonce <= 0) return@LaunchedEffect
++        if (refreshNonce <= 0 || resolvedBrowseId.isBlank()) {
++            isRefreshing = false
++            return@LaunchedEffect
++        }
+         try {
+             withContext(Dispatchers.IO) {
+-                Innertube.artistPage(BrowseBody(browseId = browseId))
++                Innertube.artistPage(BrowseBody(browseId = resolvedBrowseId))
+                     ?.onSuccess { currentArtistPage ->
+-                        artistPage = currentArtistPage
+-                        Database.upsert(
+-                            Artist(
+-                                id = browseId,
+-                                name = currentArtistPage.name,
+-                                thumbnailUrl = currentArtistPage.thumbnail?.url,
+-                                timestamp = System.currentTimeMillis(),
+-                                bookmarkedAt = artist?.bookmarkedAt
++                        val resolvedName = currentArtistPage.name?.takeIf { it.isNotBlank() }
++                        if (resolvedName != null) {
++                            artistPage = currentArtistPage
++                            Database.upsert(
++                                Artist(
++                                    id = resolvedBrowseId,
++                                    name = resolvedName,
++                                    thumbnailUrl = currentArtistPage.thumbnail?.url?.takeIf { it.isNotBlank() }
++                                        ?: artist?.thumbnailUrl,
++                                    timestamp = System.currentTimeMillis(),
++                                    bookmarkedAt = artist?.bookmarkedAt
++                                )
+                             )
+-                        )
++                        }
+                     }
+             }
+         } finally {
+@@ -101,9 +109,10 @@ fun ArtistScreen(browseId: String) {
+         }
+     }
+ 
+-    LaunchedEffect(Unit) {
++    LaunchedEffect(resolvedBrowseId) {
++        if (resolvedBrowseId.isBlank()) return@LaunchedEffect
+         Database
+-            .artist(browseId)
++            .artist(resolvedBrowseId)
+             .combine(
+                 flow = artistScreenTabIndexProperty.stateFlow.map { it != 4 },
+                 transform = ::Pair
+@@ -114,19 +123,22 @@ fun ArtistScreen(browseId: String) {
+ 
+                 if (artistPage == null && (currentArtist?.timestamp == null || mustFetch))
+                     withContext(Dispatchers.IO) {
+-                        Innertube.artistPage(BrowseBody(browseId = browseId))
++                        Innertube.artistPage(BrowseBody(browseId = resolvedBrowseId))
+                             ?.onSuccess { currentArtistPage ->
+-                                artistPage = currentArtistPage
+-
+-                                Database.upsert(
+-                                    Artist(
+-                                        id = browseId,
+-                                        name = currentArtistPage.name,
+-                                        thumbnailUrl = currentArtistPage.thumbnail?.url,
+-                                        timestamp = System.currentTimeMillis(),
+-                                        bookmarkedAt = currentArtist?.bookmarkedAt
++                                val resolvedName = currentArtistPage.name?.takeIf { it.isNotBlank() }
++                                if (resolvedName != null) {
++                                    artistPage = currentArtistPage
++                                    Database.upsert(
++                                        Artist(
++                                            id = resolvedBrowseId,
++                                            name = resolvedName,
++                                            thumbnailUrl = currentArtistPage.thumbnail?.url?.takeIf { it.isNotBlank() }
++                                                ?: currentArtist?.thumbnailUrl,
++                                            timestamp = System.currentTimeMillis(),
++                                            bookmarkedAt = currentArtist?.bookmarkedAt
++                                        )
+                                     )
+-                                )
++                                }
+                             }
+                     }
+             }
+@@ -163,7 +175,7 @@ fun ArtistScreen(browseId: String) {
+                                     else R.drawable.bookmark,
+                                     color = colorPalette.accent,
+                                     active = artist?.bookmarkedAt != null,
+-                                    shape = segmentedHeaderIconShape(0, 2),
++                                    shape = segmentedHeaderIconShape(0, 2, checked = artist?.bookmarkedAt != null),
+                                     onClick = {
+                                         val bookmarkedAt = if (artist?.bookmarkedAt == null)
+                                             System.currentTimeMillis() else null
+@@ -174,7 +186,7 @@ fun ArtistScreen(browseId: String) {
+                                                 ?.let(Database::update)
+                                         }
+                                         app.vitune.android.utils.YouTubeSync.pushArtistBookmark(
+-                                            channelId = browseId,
++                                            channelId = resolvedBrowseId,
+                                             bookmarked = bookmarkedAt != null
+                                         )
+                                     }
+@@ -190,7 +202,7 @@ fun ArtistScreen(browseId: String) {
+                                             type = "text/plain"
+                                             putExtra(
+                                                 Intent.EXTRA_TEXT,
+-                                                "https://music.youtube.com/channel/$browseId"
++                                                "https://music.youtube.com/channel/$resolvedBrowseId"
+                                             )
+                                         }
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt
+index 052bd39..72e6d10 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeAlbums.kt
+@@ -97,31 +97,30 @@ fun HomeAlbums(
+                             icon = R.drawable.calendar,
+                             enabled = albumSortBy == AlbumSortBy.Year,
+                             onClick = { albumSortBy = AlbumSortBy.Year },
+-                            shape = segmentedHeaderIconShape(0, 4)
++                            shape = segmentedHeaderIconShape(0, 3, checked = albumSortBy == AlbumSortBy.Year)
+                         )
+ 
+                         HeaderIconButton(
+                             icon = R.drawable.text,
+                             enabled = albumSortBy == AlbumSortBy.Title,
+                             onClick = { albumSortBy = AlbumSortBy.Title },
+-                            shape = segmentedHeaderIconShape(1, 4)
++                            shape = segmentedHeaderIconShape(1, 3, checked = albumSortBy == AlbumSortBy.Title)
+                         )
+ 
+                         HeaderIconButton(
+                             icon = R.drawable.time,
+                             enabled = albumSortBy == AlbumSortBy.DateAdded,
+                             onClick = { albumSortBy = AlbumSortBy.DateAdded },
+-                            shape = segmentedHeaderIconShape(2, 4)
+-                        )
+-
+-                        HeaderIconButton(
+-                            icon = R.drawable.arrow_up,
+-                            color = colorPalette.text,
+-                            onClick = { albumSortOrder = !albumSortOrder },
+-                            shape = segmentedHeaderIconShape(3, 4),
+-                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++                            shape = segmentedHeaderIconShape(2, 3, checked = albumSortBy == AlbumSortBy.DateAdded)
+                         )
+                     }
++
++                    HeaderIconButton(
++                        icon = R.drawable.arrow_up,
++                        color = colorPalette.text,
++                        onClick = { albumSortOrder = !albumSortOrder },
++                        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++                    )
+                 }
+             }
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt
+index 25d6392..133700a 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeArtists.kt
+@@ -110,24 +110,23 @@ fun HomeArtistList(
+                             icon = R.drawable.text,
+                             enabled = artistSortBy == ArtistSortBy.Name,
+                             onClick = { artistSortBy = ArtistSortBy.Name },
+-                            shape = segmentedHeaderIconShape(0, 3)
++                            shape = segmentedHeaderIconShape(0, 2, checked = artistSortBy == ArtistSortBy.Name)
+                         )
+ 
+                         HeaderIconButton(
+                             icon = R.drawable.time,
+                             enabled = artistSortBy == ArtistSortBy.DateAdded,
+                             onClick = { artistSortBy = ArtistSortBy.DateAdded },
+-                            shape = segmentedHeaderIconShape(1, 3)
+-                        )
+-
+-                        HeaderIconButton(
+-                            icon = R.drawable.arrow_up,
+-                            color = colorPalette.text,
+-                            onClick = { artistSortOrder = !artistSortOrder },
+-                            shape = segmentedHeaderIconShape(2, 3),
+-                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++                            shape = segmentedHeaderIconShape(1, 2, checked = artistSortBy == ArtistSortBy.DateAdded)
+                         )
+                     }
++
++                    HeaderIconButton(
++                        icon = R.drawable.arrow_up,
++                        color = colorPalette.text,
++                        onClick = { artistSortOrder = !artistSortOrder },
++                        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++                    )
+                 }
+             }
+ 
+@@ -137,7 +136,7 @@ fun HomeArtistList(
+                     thumbnailSize = Dimensions.thumbnails.song * 2,
+                     alternative = true,
+                     modifier = Modifier
+-                        .clickable(onClick = { onArtistClick(artist) })
++                        .clickable(enabled = artist.id.isNotBlank(), onClick = { onArtistClick(artist) })
+                         .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                 )
+             }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt
+index e463a21..9bcaf95 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomePlaylists.kt
+@@ -177,31 +177,30 @@ fun HomePlaylists(
+                             icon = R.drawable.medical,
+                             enabled = playlistSortBy == PlaylistSortBy.SongCount,
+                             onClick = { playlistSortBy = PlaylistSortBy.SongCount },
+-                            shape = segmentedHeaderIconShape(0, 4)
++                            shape = segmentedHeaderIconShape(0, 3, checked = playlistSortBy == PlaylistSortBy.SongCount)
+                         )
+ 
+                         HeaderIconButton(
+                             icon = R.drawable.text,
+                             enabled = playlistSortBy == PlaylistSortBy.Name,
+                             onClick = { playlistSortBy = PlaylistSortBy.Name },
+-                            shape = segmentedHeaderIconShape(1, 4)
++                            shape = segmentedHeaderIconShape(1, 3, checked = playlistSortBy == PlaylistSortBy.Name)
+                         )
+ 
+                         HeaderIconButton(
+                             icon = R.drawable.time,
+                             enabled = playlistSortBy == PlaylistSortBy.DateAdded,
+                             onClick = { playlistSortBy = PlaylistSortBy.DateAdded },
+-                            shape = segmentedHeaderIconShape(2, 4)
+-                        )
+-
+-                        HeaderIconButton(
+-                            icon = R.drawable.arrow_up,
+-                            color = colorPalette.text,
+-                            onClick = { playlistSortOrder = !playlistSortOrder },
+-                            shape = segmentedHeaderIconShape(3, 4),
+-                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++                            shape = segmentedHeaderIconShape(2, 3, checked = playlistSortBy == PlaylistSortBy.DateAdded)
+                         )
+                     }
++
++                    HeaderIconButton(
++                        icon = R.drawable.arrow_up,
++                        color = colorPalette.text,
++                        onClick = { playlistSortOrder = !playlistSortOrder },
++                        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++                    )
+                 }
+             }
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt
+index 3766315..41774af 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeQuickPicks.kt
+@@ -741,7 +741,9 @@ fun QuickPicks(
+                                         is DynamicHomeItem.Song -> {
+                                             SongItem(
+                                                 song = item.song,
+-                                                thumbnailSize = Dimensions.thumbnails.song,
++                                                thumbnailSize = Dimensions.thumbnails.playlist,
++                                                alternative = true,
++                                                showDuration = false,
+                                                 modifier = Modifier.clickable {
+                                                     val mediaItem = item.song.asMediaItem
+                                                     binder?.playOrSuggest(mediaItem) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeScreen.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeScreen.kt
+index ea1213d..32adfb2 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeScreen.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeScreen.kt
+@@ -195,7 +195,9 @@ fun HomeScreen() {
+                         )
+ 
+                         4 -> HomeArtistList(
+-                            onArtistClick = { artistRoute(it.id) },
++                            onArtistClick = { artist ->
++                                artist.id.removePrefix("MPLA").takeIf { it.isNotBlank() }?.let { artistRoute(it) }
++                            },
+                             onSearchClick = onSearchClick
+                         )
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt
+index 93816a7..f0ba1af 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/home/HomeSongs.kt
+@@ -371,29 +371,28 @@ fun RowScope.HeaderSongSortBy(
+             icon = R.drawable.trending,
+             enabled = sortBy == SongSortBy.PlayTime,
+             onClick = { setSortBy(SongSortBy.PlayTime) },
+-            shape = segmentedHeaderIconShape(0, 4)
++            shape = segmentedHeaderIconShape(0, 3, checked = sortBy == SongSortBy.PlayTime)
+         )
+ 
+         HeaderIconButton(
+             icon = R.drawable.text,
+             enabled = sortBy == SongSortBy.Title,
+             onClick = { setSortBy(SongSortBy.Title) },
+-            shape = segmentedHeaderIconShape(1, 4)
++            shape = segmentedHeaderIconShape(1, 3, checked = sortBy == SongSortBy.Title)
+         )
+ 
+         HeaderIconButton(
+             icon = R.drawable.time,
+             enabled = sortBy == SongSortBy.DateAdded,
+             onClick = { setSortBy(SongSortBy.DateAdded) },
+-            shape = segmentedHeaderIconShape(2, 4)
+-        )
+-
+-        HeaderIconButton(
+-            icon = R.drawable.arrow_up,
+-            color = colorPalette.text,
+-            onClick = { setSortOrder(!sortOrder) },
+-            shape = segmentedHeaderIconShape(3, 4),
+-            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++            shape = segmentedHeaderIconShape(2, 3, checked = sortBy == SongSortBy.DateAdded)
+         )
+     }
++
++    HeaderIconButton(
++        icon = R.drawable.arrow_up,
++        color = colorPalette.text,
++        onClick = { setSortOrder(!sortOrder) },
++        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
++    )
+ }
+diff --git a/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt b/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
+index ad754aa..e308ef0 100644
+--- a/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
++++ b/app/src/main/kotlin/app/vitune/android/utils/YouTubeSync.kt
+@@ -1066,63 +1066,62 @@ object YouTubeSync {
+                 sectionErrors += "albums (${formatSyncError(e)})"
+             }
+ 
+-            // 1c. Fetch and bookmark subscribed/library artists from YouTube Music library
++            // 1c. Fetch and bookmark only subscribed artists from YouTube Music library
+             if ("artists" in sections) try {
+                 _syncStatus.value = "Syncing artists..."
+-                val artistEndpoints = listOf(
+-                    "FEmusic_library_corpus_artists",
+-                    "FEmusic_library_corpus_track_artists"
+-                )
+-                val collectedArtists = mutableListOf<com.metrolist.innertube.models.ArtistItem>()
+-                var succeededEndpoints = 0
+-                var lastArtistError: Throwable? = null
+-                artistEndpoints.forEach { endpoint ->
+-                    libraryFetchFailed = false
+-                    lastLibraryError = null
+-                    val items = fetchLibraryItems(endpoint)
+-                        .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
+-                    if (!libraryFetchFailed) {
+-                        succeededEndpoints++
+-                        collectedArtists += items
+-                    } else {
+-                        lastArtistError = lastLibraryError
+-                        Timber.w(lastLibraryError, "Failed to fetch artists from $endpoint")
+-                    }
+-                }
+-                val libraryArtists = collectedArtists.distinctBy { it.id }
+-                if (libraryArtists.isNotEmpty()) {
+-                    val syncTime = System.currentTimeMillis()
+-                    val existingMap = libraryArtists.associate { item ->
+-                        item.id to runCatching { Database.artist(item.id).first() }.getOrNull()
++                libraryFetchFailed = false
++                lastLibraryError = null
++                val rawArtists = fetchLibraryItems("FEmusic_library_corpus_artists")
++                    .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
++                val libraryArtists = rawArtists
++                    .map { item -> item.copy(id = item.id.removePrefix("MPLA")) }
++                    .filter { it.id.startsWith("UC") && it.title.isNotBlank() }
++                    .distinctBy { it.id }
++
++                if (!libraryFetchFailed) {
++                    if (libraryArtists.isNotEmpty()) {
++                        val syncTime = System.currentTimeMillis()
++                        val existingMap = libraryArtists.associate { item ->
++                            item.id to runCatching { Database.artist(item.id).first() }.getOrNull()
++                        }
++                        inTransaction {
++                            libraryArtists.forEach { artistItem ->
++                                val existing = existingMap[artistItem.id]
++                                val artist = Artist(
++                                    id = artistItem.id,
++                                    name = artistItem.title.ifBlank { existing?.name },
++                                    thumbnailUrl = artistItem.thumbnail?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
++                                    timestamp = existing?.timestamp ?: syncTime,
++                                    bookmarkedAt = existing?.bookmarkedAt ?: syncTime
++                                )
++                                Database.upsert(artist)
++                                artistCount++
++                            }
++                        }
+                     }
+-                    inTransaction {
+-                        libraryArtists.forEach { artistItem ->
+-                            val existing = existingMap[artistItem.id]
+-                            val artist = Artist(
+-                                id = artistItem.id,
+-                                name = artistItem.title.ifBlank { existing?.name },
+-                                thumbnailUrl = artistItem.thumbnail?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
+-                                timestamp = existing?.timestamp ?: syncTime,
+-                                bookmarkedAt = existing?.bookmarkedAt ?: syncTime
+-                            )
+-                            Database.upsert(artist)
+-                            artistCount++
++
++                    // Remove legacy library-track MPLA* entries that are not real artist channel IDs
++                    val localArtists = Database.artistsByRowIdAsc().first()
++                    val invalidLocal = localArtists.filter { it.id.startsWith("MPLA") || !it.id.startsWith("UC") }
++                    if (invalidLocal.isNotEmpty()) {
++                        inTransaction {
++                            invalidLocal.forEach { Database.upsert(it.copy(bookmarkedAt = null)) }
+                         }
+                     }
+-                }
+ 
+-                if (succeededEndpoints == artistEndpoints.size) {
++                    val validLocal = localArtists.filter { it.id.startsWith("UC") }
+                     reconcileLibrary(
+                         kind = "artist",
+                         remoteIds = libraryArtists.map { it.id }.toSet(),
+-                        local = Database.artistsByRowIdAsc().first().associate { it.id to (it.name ?: it.id) },
++                        local = validLocal.associate { it.id to (it.name ?: it.id) },
+                         pendingChoices = pendingTargets("artist")
+                     ) { id ->
+-                        Database.artistsByRowIdAsc().first().firstOrNull { it.id == id }
++                        validLocal.firstOrNull { it.id == id }
+                             ?.let { Database.upsert(it.copy(bookmarkedAt = null)) }
+                     }
+-                } else if (succeededEndpoints == 0) {
+-                    sectionErrors += "artists (${formatSyncError(lastArtistError)})"
++                } else {
++                    Timber.w(lastLibraryError, "Failed to fetch subscribed artists from FEmusic_library_corpus_artists")
++                    sectionErrors += "artists (${formatSyncError(lastLibraryError)})"
+                 }
+             } catch (e: Exception) {
+                 if (e is CancellationException) throw e

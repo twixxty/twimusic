@@ -564,17 +564,31 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         val historyReporter = YouTubeHistoryReporter(
             player = player,
             scope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
-            thresholdMs = { 30_000L },
-            isEnabled = { AccountPreferences.reportHistory && !YouTube.cookie.isNullOrBlank() },
+            thresholdMs = { 5_000L },
+            isEnabled = {
+                AccountPreferences.reportHistory &&
+                    !DataPreferences.incognitoMode &&
+                    AccountPreferences.isLoggedIn &&
+                    AccountPreferences.innerTubeCookie.isNotBlank()
+            },
             createReport = { videoId ->
-                val account = Triple(YouTube.cookie, YouTube.dataSyncId, YouTube.authUser)
-                val nonce = com.metrolist.innertubex.extraction.generateClientPlaybackNonce()
                 suspend {
                     withContext(Dispatchers.IO) {
+                        if (videoId.isBlank() || videoId.startsWith("content://") || videoId.startsWith("/")) {
+                            return@withContext false
+                        }
+                        YouTubeSync.ensureAuth()
+                        val cookie = YouTube.cookie
+                        if (cookie.isNullOrBlank()) return@withContext false
+                        val account = Triple(cookie, YouTube.dataSyncId, YouTube.authUser)
+                        val nonce = com.metrolist.innertubex.extraction.generateClientPlaybackNonce()
                         YouTube.registerPlayback(videoId, nonce) {
                             AccountPreferences.reportHistory &&
                                 !DataPreferences.incognitoMode &&
                                 account == Triple(YouTube.cookie, YouTube.dataSyncId, YouTube.authUser)
+                        }.onFailure { e ->
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            Timber.w(e, "Failed to register YouTube playback history for $videoId")
                         }.getOrDefault(false)
                     }
                 }

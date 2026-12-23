@@ -167,7 +167,7 @@ fun AlbumScreen(browseId: String) {
                                 else R.drawable.bookmark,
                                 color = colorPalette.accent,
                                 active = album?.bookmarkedAt != null,
-                                shape = segmentedHeaderIconShape(0, 2),
+                                shape = segmentedHeaderIconShape(0, 2, checked = album?.bookmarkedAt != null),
                                 onClick = {
                                     val bookmarkedAt =
                                         if (album?.bookmarkedAt == null) System.currentTimeMillis() else null

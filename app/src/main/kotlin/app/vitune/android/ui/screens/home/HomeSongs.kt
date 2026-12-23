@@ -371,29 +371,28 @@ fun RowScope.HeaderSongSortBy(
             icon = R.drawable.trending,
             enabled = sortBy == SongSortBy.PlayTime,
             onClick = { setSortBy(SongSortBy.PlayTime) },
-            shape = segmentedHeaderIconShape(0, 4)
+            shape = segmentedHeaderIconShape(0, 3, checked = sortBy == SongSortBy.PlayTime)
         )
 
         HeaderIconButton(
             icon = R.drawable.text,
             enabled = sortBy == SongSortBy.Title,
             onClick = { setSortBy(SongSortBy.Title) },
-            shape = segmentedHeaderIconShape(1, 4)
+            shape = segmentedHeaderIconShape(1, 3, checked = sortBy == SongSortBy.Title)
         )
 
         HeaderIconButton(
             icon = R.drawable.time,
             enabled = sortBy == SongSortBy.DateAdded,
             onClick = { setSortBy(SongSortBy.DateAdded) },
-            shape = segmentedHeaderIconShape(2, 4)
-        )
-
-        HeaderIconButton(
-            icon = R.drawable.arrow_up,
-            color = colorPalette.text,
-            onClick = { setSortOrder(!sortOrder) },
-            shape = segmentedHeaderIconShape(3, 4),
-            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+            shape = segmentedHeaderIconShape(2, 3, checked = sortBy == SongSortBy.DateAdded)
         )
     }
+
+    HeaderIconButton(
+        icon = R.drawable.arrow_up,
+        color = colorPalette.text,
+        onClick = { setSortOrder(!sortOrder) },
+        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+    )
 }

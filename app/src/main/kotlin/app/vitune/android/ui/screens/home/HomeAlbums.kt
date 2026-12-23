@@ -97,31 +97,30 @@ fun HomeAlbums(
                             icon = R.drawable.calendar,
                             enabled = albumSortBy == AlbumSortBy.Year,
                             onClick = { albumSortBy = AlbumSortBy.Year },
-                            shape = segmentedHeaderIconShape(0, 4)
+                            shape = segmentedHeaderIconShape(0, 3, checked = albumSortBy == AlbumSortBy.Year)
                         )
 
                         HeaderIconButton(
                             icon = R.drawable.text,
                             enabled = albumSortBy == AlbumSortBy.Title,
                             onClick = { albumSortBy = AlbumSortBy.Title },
-                            shape = segmentedHeaderIconShape(1, 4)
+                            shape = segmentedHeaderIconShape(1, 3, checked = albumSortBy == AlbumSortBy.Title)
                         )
 
                         HeaderIconButton(
                             icon = R.drawable.time,
                             enabled = albumSortBy == AlbumSortBy.DateAdded,
                             onClick = { albumSortBy = AlbumSortBy.DateAdded },
-                            shape = segmentedHeaderIconShape(2, 4)
-                        )
-
-                        HeaderIconButton(
-                            icon = R.drawable.arrow_up,
-                            color = colorPalette.text,
-                            onClick = { albumSortOrder = !albumSortOrder },
-                            shape = segmentedHeaderIconShape(3, 4),
-                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                            shape = segmentedHeaderIconShape(2, 3, checked = albumSortBy == AlbumSortBy.DateAdded)
                         )
                     }
+
+                    HeaderIconButton(
+                        icon = R.drawable.arrow_up,
+                        color = colorPalette.text,
+                        onClick = { albumSortOrder = !albumSortOrder },
+                        iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                    )
                 }
             }
 
