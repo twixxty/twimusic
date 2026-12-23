@@ -99,7 +99,7 @@ fun OnlineSearch(
         }
 
         Database.queries("%${textFieldValue.text}%")
-            .distinctUntilChanged { old, new -> old.size == new.size }
+            .distinctUntilChanged()
             .collect { history = it.toImmutableList() }
     }
 

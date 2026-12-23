@@ -115,6 +115,7 @@ fun RouteHandlerScope.GlobalRoutes() {
 
                 if (!DataPreferences.pauseSearchHistory && !DataPreferences.incognitoMode) query {
                     Database.insert(SearchQuery(query = query))
+                    app.vitune.android.utils.YouTubeSync.recordSearch(query)
                 }
             },
             onViewPlaylist = { url ->

@@ -824,11 +824,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
                     Timber.DebugTree()
                 } else {
                     object : Timber.Tree() {
-                        override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
-                            if (priority >= Log.ERROR) {
-                                Log.println(priority, tag ?: "TwiMusic", message)
-                            }
-                        }
+                        override fun log(priority: Int, tag: String?, message: String, t: Throwable?) = Unit
                     }
                 }
             )
@@ -872,7 +868,8 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         // Auto-sync library in background when logged in
         if (AccountPreferences.isLoggedIn) {
             YouTubeSync.schedulePeriodicSync(this)
-            YouTubeSync.syncAllAsync(this, showToast = false)
+            // Fires immediately when online and again whenever the network comes back
+            YouTubeSync.registerNetworkCallback(this)
         }
     }
 

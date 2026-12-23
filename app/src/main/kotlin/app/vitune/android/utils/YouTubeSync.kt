@@ -139,47 +139,115 @@ object YouTubeSync {
         }
     }
 
-    /**
-     * Push an artist bookmark/unbookmark action to YouTube Music (subscribe / unsubscribe).
-     */
-    fun pushArtistBookmark(channelId: String, bookmarked: Boolean) {
-        if (!AccountPreferences.isLoggedIn) return
-        syncScope.launch {
-            ensureAuth()
-            val result = YouTube.subscribeChannel(channelId, bookmarked)
-            result.onFailure { e ->
-                android.util.Log.e("TwiSync", "subscribeChannel($channelId, $bookmarked) FAILED: ${e.message}")
+    // ---- Offline queue: changes made while offline / failed are replayed later ----
+    private val pendingLock = Any()
+
+    private fun pendingOps(): MutableList<String> =
+        AccountPreferences.pendingSync.split('\n').filter { it.isNotBlank() }.toMutableList()
+
+    private fun addPending(op: String) = synchronized(pendingLock) {
+        val ops = pendingOps()
+        // a newer op for the same target replaces the older one
+        val target = op.substringBeforeLast('\t')
+        ops.removeAll { it.substringBeforeLast('\t') == target }
+        ops += op
+        AccountPreferences.pendingSync = ops.joinToString("\n")
+    }
+
+    private fun removePending(op: String) = synchronized(pendingLock) {
+        AccountPreferences.pendingSync = pendingOps().filter { it != op }.joinToString("\n")
+    }
+
+    private fun pendingTargets(kind: String): Set<String> = synchronized(pendingLock) {
+        pendingOps().mapNotNull {
+            val p = it.split('\t')
+            if (p.size >= 3 && p[0] == kind) p[1] else null
+        }.toSet()
+    }
+
+    private suspend fun pushArtist(channelId: String, bookmarked: Boolean): Boolean =
+        YouTube.subscribeChannel(channelId, bookmarked).isSuccess
+
+    private suspend fun pushAlbum(albumBrowseId: String, bookmarked: Boolean): Boolean {
+        val playlistId = if (albumBrowseId.startsWith("OLAK5uy_")) albumBrowseId
+        else YouTube.album(albumBrowseId).getOrNull()?.album?.playlistId
+        if (playlistId.isNullOrBlank()) return false
+        return YouTube.likePlaylist(playlistId, bookmarked).isSuccess
+    }
+
+    /** Replays queued artist/album bookmark changes. Safe to call anytime. */
+    suspend fun flushPending() = withContext(Dispatchers.IO) {
+        if (!AccountPreferences.isLoggedIn) return@withContext
+        val ops = synchronized(pendingLock) { pendingOps() }
+        if (ops.isEmpty()) return@withContext
+        ensureAuth()
+        ops.forEach { op ->
+            val p = op.split('\t')
+            if (p.size < 3) { removePending(op); return@forEach }
+            val on = p[2] == "1"
+            val ok = when (p[0]) {
+                "artist" -> runCatching { pushArtist(p[1], on) }.getOrDefault(false)
+                "album" -> runCatching { pushAlbum(p[1], on) }.getOrDefault(false)
+                else -> true // searches are handled by syncSearchHistory
             }
+            if (ok && p[0] != "search") removePending(op)
         }
     }
 
-    /**
-     * Push an album bookmark/unbookmark action to YouTube Music by liking/unliking its playlistId.
-     */
-    fun pushAlbumBookmark(albumBrowseId: String, bookmarked: Boolean) {
+    /** Subscribe/unsubscribe on YouTube Music; queued for later when offline. */
+    fun pushArtistBookmark(channelId: String, bookmarked: Boolean) {
         if (!AccountPreferences.isLoggedIn) return
+        val op = "artist\t$channelId\t${if (bookmarked) 1 else 0}"
+        addPending(op)
         syncScope.launch {
             ensureAuth()
-            val playlistId = if (albumBrowseId.startsWith("OLAK5uy_")) {
-                albumBrowseId
-            } else {
-                YouTube.album(albumBrowseId).getOrNull()?.album?.playlistId
-            }
-            if (playlistId.isNullOrBlank()) {
-                android.util.Log.e("TwiSync", "pushAlbumBookmark: could not resolve playlistId for $albumBrowseId")
-                return@launch
-            }
-            YouTube.likePlaylist(playlistId, bookmarked).onFailure { e ->
-                android.util.Log.e("TwiSync", "likePlaylist($playlistId, $bookmarked) FAILED: ${e.message}")
-            }
+            if (runCatching { pushArtist(channelId, bookmarked) }.getOrDefault(false)) removePending(op)
         }
+    }
+
+    /** Save/unsave an album on YouTube Music; queued for later when offline. */
+    fun pushAlbumBookmark(albumBrowseId: String, bookmarked: Boolean) {
+        if (!AccountPreferences.isLoggedIn) return
+        val op = "album\t$albumBrowseId\t${if (bookmarked) 1 else 0}"
+        addPending(op)
+        syncScope.launch {
+            ensureAuth()
+            if (runCatching { pushAlbum(albumBrowseId, bookmarked) }.getOrDefault(false)) removePending(op)
+        }
+    }
+
+    /** Called when a search is made locally so it can reach YouTube even if made offline. */
+    fun recordSearch(query: String) {
+        if (!AccountPreferences.isLoggedIn) return
+        addPending("search\t${query.replace('\n', ' ').replace('\t', ' ')}\t1")
+    }
+
+    private var lastNetworkSync = 0L
+
+    /** Syncs now (if online) and again every time connectivity returns. */
+    fun registerNetworkCallback(context: Context) {
+        val app = context.applicationContext
+        runCatching {
+            val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    val now = System.currentTimeMillis()
+                    if (!AccountPreferences.isLoggedIn || now - lastNetworkSync < 60_000L) return
+                    lastNetworkSync = now
+                    syncScope.launch {
+                        flushPending()
+                        syncAll(app, showToast = false)
+                    }
+                }
+            })
+        }.onFailure { syncAllAsync(app, showToast = false) }
     }
 
     /**
      * Non-suspending async full sync that launches on the persistent [syncScope].
      * Survives screen dismissals and navigation transitions safely.
      */
-    fun syncAllAsync(context: Context? = null, showToast: Boolean = true) {
+    fun syncAllAsync(context: Context? = null, showToast: Boolean = false) {
         if (!AccountPreferences.isLoggedIn) return
         syncScope.launch {
             syncAll(context, showToast = showToast)
@@ -365,7 +433,7 @@ object YouTubeSync {
      */
     suspend fun syncAll(
         context: Context? = null,
-        showToast: Boolean = true
+        showToast: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         if (!AccountPreferences.isLoggedIn) {
             return@withContext Result.failure(IllegalStateException("Not logged in to YouTube Music"))
@@ -377,6 +445,7 @@ object YouTubeSync {
         _syncStatus.value = "Fetching library..."
 
         ensureAuth()
+        flushPending()
 
         try {
             var playlistCount = 0
@@ -465,20 +534,20 @@ object YouTubeSync {
                 }
             }
 
+            var libraryFetchFailed = false
             suspend fun fetchLibraryItems(browseId: String): List<com.metrolist.innertube.models.YTItem> {
                 val pageResult = YouTube.library(browseId)
                 val page = pageResult.getOrElse { e ->
-                    android.util.Log.e("TwiSync", "library($browseId) FAILED: ${e.javaClass.simpleName}: ${e.message}")
+                    libraryFetchFailed = true
                     return emptyList()
                 }
-                android.util.Log.e("TwiSync", "library($browseId) page1=${page.items.size} types=${page.items.groupingBy { it.javaClass.simpleName }.eachCount()} hasCont=${page.continuation != null}")
                 val collected = page.items.toMutableList()
                 var continuation = page.continuation
                 val seen = mutableSetOf<String>()
                 var count = 0
                 while (continuation != null && count++ < 50 && seen.add(continuation)) {
                     val next = YouTube.libraryContinuation(continuation, isUploaded = page.isUploaded).getOrElse { e ->
-                        android.util.Log.e("TwiSync", "libraryContinuation($browseId, p=${count + 1}) FAILED: ${e.message}")
+                        libraryFetchFailed = true
                         break
                     }
                     collected += next.items
@@ -490,10 +559,10 @@ object YouTubeSync {
             // 1b. Fetch and bookmark saved albums from YouTube Music library
             try {
                 _syncStatus.value = "Syncing albums..."
+                libraryFetchFailed = false
                 val libraryAlbums = fetchLibraryItems("FEmusic_liked_albums")
                     .filterIsInstance<com.metrolist.innertube.models.AlbumItem>()
                     .distinctBy { it.browseId }
-                android.util.Log.e("TwiSync", "albums matched=${libraryAlbums.size}")
 
                 if (libraryAlbums.isNotEmpty()) {
                     val syncTime = System.currentTimeMillis()
@@ -521,20 +590,33 @@ object YouTubeSync {
                         }
                     }
                 }
+
+                // YouTube is the source of truth: drop local bookmarks that were removed there.
+                // Local-only ones (made offline / before first login) are pushed instead of dropped.
+                if (!libraryFetchFailed && libraryAlbums.isNotEmpty()) {
+                    val remoteIds = libraryAlbums.map { it.browseId }.toSet()
+                    val pending = pendingTargets("album")
+                    val firstSync = AccountPreferences.lastSyncTimestamp == 0L
+                    Database.albumsByRowIdAsc().first()
+                        .filter { it.id !in remoteIds && it.id !in pending }
+                        .forEach { local ->
+                            if (firstSync) addPending("album\t${local.id}\t1")
+                            else Database.upsert(local.copy(bookmarkedAt = null), emptyList())
+                        }
+                }
             } catch (e: Exception) {
-                android.util.Log.e("TwiSync", "album sync exception", e)
                 Timber.w(e, "Failed to sync albums")
             }
 
             // 1c. Fetch and bookmark subscribed/library artists from YouTube Music library
             try {
                 _syncStatus.value = "Syncing artists..."
+                libraryFetchFailed = false
                 val corpusArtists = fetchLibraryItems("FEmusic_library_corpus_artists")
                     .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
                 val trackedArtists = fetchLibraryItems("FEmusic_library_corpus_tracked_artists")
                     .filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
                 val libraryArtists = (corpusArtists + trackedArtists).distinctBy { it.id }
-                android.util.Log.e("TwiSync", "artists corpus=${corpusArtists.size} tracked=${trackedArtists.size} merged=${libraryArtists.size}")
                 if (libraryArtists.isNotEmpty()) {
                     val syncTime = System.currentTimeMillis()
                     val existingMap = libraryArtists.associate { item ->
@@ -555,9 +637,23 @@ object YouTubeSync {
                         }
                     }
                 }
+
+                if (!libraryFetchFailed && libraryArtists.isNotEmpty()) {
+                    val remoteIds = libraryArtists.map { it.id }.toSet()
+                    val pending = pendingTargets("artist")
+                    val firstSync = AccountPreferences.lastSyncTimestamp == 0L
+                    Database.artistsByRowIdAsc().first()
+                        .filter { it.id !in remoteIds && it.id !in pending }
+                        .forEach { local ->
+                            if (firstSync) addPending("artist\t${local.id}\t1")
+                            else Database.upsert(local.copy(bookmarkedAt = null))
+                        }
+                }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to sync artists")
             }
+
+            flushPending()
 
             // 2. Pull liked songs from YTM account → mark them liked locally
             try {
@@ -649,11 +745,9 @@ object YouTubeSync {
         if (!AccountPreferences.isLoggedIn) return@withContext 0
         ensureAuth()
         val historyPage = YouTube.musicHistory().getOrElse { e ->
-            android.util.Log.e("TwiSync", "musicHistory() FAILED: ${e.message}")
             return@withContext 0
         }
         val remoteSongs = historyPage.sections.orEmpty().flatMap { it.songs }
-        android.util.Log.e("TwiSync", "musicHistory fetched=${remoteSongs.size} sections=${historyPage.sections?.size ?: 0}")
         if (remoteSongs.isEmpty()) return@withContext 0
 
         val existingIds = runCatching {
@@ -717,30 +811,38 @@ object YouTubeSync {
     suspend fun syncSearchHistory(): Int = withContext(Dispatchers.IO) {
         if (!AccountPreferences.isLoggedIn) return@withContext 0
         ensureAuth()
-        val remoteQueries = YouTube.searchHistory().getOrElse { e ->
-            android.util.Log.e("TwiSync", "searchHistory() FAILED: ${e.message}")
-            return@withContext 0
+        // Offline / failed: keep whatever is cached locally
+        val remote = YouTube.searchHistory().getOrElse { return@withContext 0 }
+        val remoteKeys = remote.map { it.first.lowercase() }.toSet()
+
+        remote.forEach { (queryText, token) ->
+            token?.takeIf { it.isNotBlank() }?.let { searchHistoryRemoveTokens[queryText.lowercase()] = token }
         }
-        android.util.Log.e("TwiSync", "searchHistory fetched=${remoteQueries.size}")
-        if (remoteQueries.isEmpty()) return@withContext 0
 
-        val existing = runCatching {
-            Database.queries("%").first().map { it.query.lowercase() }.toSet()
-        }.getOrElse { emptySet() }
-
-        var inserted = 0
-        inTransaction {
-            remoteQueries.asReversed().forEach { (queryText, removeToken) ->
-                removeToken?.takeIf { it.isNotBlank() }?.let { token ->
-                    searchHistoryRemoveTokens[queryText.lowercase()] = token
-                }
-                if (queryText.lowercase() !in existing) {
-                    runCatching { Database.insert(SearchQuery(query = queryText)) }
-                    inserted++
+        // Searches made here (e.g. offline) that YouTube doesn't have yet: record them there
+        val stillLocal = mutableListOf<String>()
+        synchronized(pendingLock) { pendingOps() }
+            .filter { it.startsWith("search\t") }
+            .forEach { op ->
+                val q = op.split('\t').getOrNull(1).orEmpty()
+                if (q.isBlank() || q.lowercase() in remoteKeys) {
+                    removePending(op)
+                } else {
+                    val ok = runCatching {
+                        YouTube.search(q, YouTube.SearchFilter.FILTER_SONG, recordSearchHistory = true).isSuccess
+                    }.getOrDefault(false)
+                    if (ok) removePending(op)
+                    stillLocal += q
                 }
             }
+
+        // Mirror YouTube's list into the local cache (newest first = highest id)
+        val merged = remote.map { it.first } + stillLocal.filter { it.lowercase() !in remoteKeys }
+        inTransaction {
+            Database.clearQueries()
+            merged.asReversed().forEach { runCatching { Database.insert(SearchQuery(query = it)) } }
         }
-        inserted
+        remote.size
     }
 
     /**
