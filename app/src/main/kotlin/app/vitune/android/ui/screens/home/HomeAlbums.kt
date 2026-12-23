@@ -33,6 +33,8 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
+import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.items.AlbumItem
 import app.vitune.android.ui.screens.Route
 import app.vitune.compose.persist.persist
@@ -90,32 +92,36 @@ fun HomeAlbums(
                 contentType = 0
             ) {
                 Header(title = stringResource(R.string.albums)) {
-                    HeaderIconButton(
-                        icon = R.drawable.calendar,
-                        enabled = albumSortBy == AlbumSortBy.Year,
-                        onClick = { albumSortBy = AlbumSortBy.Year }
-                    )
+                    HeaderIconButtonGroup {
+                        HeaderIconButton(
+                            icon = R.drawable.calendar,
+                            enabled = albumSortBy == AlbumSortBy.Year,
+                            onClick = { albumSortBy = AlbumSortBy.Year },
+                            shape = segmentedHeaderIconShape(0, 4)
+                        )
 
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        enabled = albumSortBy == AlbumSortBy.Title,
-                        onClick = { albumSortBy = AlbumSortBy.Title }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.text,
+                            enabled = albumSortBy == AlbumSortBy.Title,
+                            onClick = { albumSortBy = AlbumSortBy.Title },
+                            shape = segmentedHeaderIconShape(1, 4)
+                        )
 
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        enabled = albumSortBy == AlbumSortBy.DateAdded,
-                        onClick = { albumSortBy = AlbumSortBy.DateAdded }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.time,
+                            enabled = albumSortBy == AlbumSortBy.DateAdded,
+                            onClick = { albumSortBy = AlbumSortBy.DateAdded },
+                            shape = segmentedHeaderIconShape(2, 4)
+                        )
 
-                    Spacer(modifier = Modifier.width(2.dp))
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { albumSortOrder = !albumSortOrder },
-                        modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.arrow_up,
+                            color = colorPalette.text,
+                            onClick = { albumSortOrder = !albumSortOrder },
+                            shape = segmentedHeaderIconShape(3, 4),
+                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                        )
+                    }
                 }
             }
 

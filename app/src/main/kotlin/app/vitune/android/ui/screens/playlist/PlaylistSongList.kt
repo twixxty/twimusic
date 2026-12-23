@@ -38,6 +38,8 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
+import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.components.themed.HeaderPlaceholder
 import app.vitune.android.ui.components.themed.LayoutWithAdaptiveThumbnail
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
@@ -160,28 +162,32 @@ fun PlaylistSongList(
             playlistPage?.songsPage?.items?.map(Innertube.SongItem::asMediaItem)
                 ?.let { PlaylistDownloadIcon(songs = it.toImmutableList()) }
 
-            HeaderIconButton(
-                icon = R.drawable.add,
-                color = colorPalette.text,
-                onClick = { isImportingPlaylist = true }
-            )
+            HeaderIconButtonGroup {
+                HeaderIconButton(
+                    icon = R.drawable.add,
+                    color = colorPalette.text,
+                    shape = segmentedHeaderIconShape(0, 2),
+                    onClick = { isImportingPlaylist = true }
+                )
 
-            HeaderIconButton(
-                icon = R.drawable.share_social,
-                color = colorPalette.text,
-                onClick = {
-                    val url = playlistPage?.url
-                        ?: "https://music.youtube.com/playlist?list=${browseId.removePrefix("VL")}"
+                HeaderIconButton(
+                    icon = R.drawable.share_social,
+                    color = colorPalette.text,
+                    shape = segmentedHeaderIconShape(1, 2),
+                    onClick = {
+                        val url = playlistPage?.url
+                            ?: "https://music.youtube.com/playlist?list=${browseId.removePrefix("VL")}"
 
-                    val sendIntent = Intent().apply {
-                        action = Intent.ACTION_SEND
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, url)
+                        val sendIntent = Intent().apply {
+                            action = Intent.ACTION_SEND
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, url)
+                        }
+
+                        context.startActivity(Intent.createChooser(sendIntent, null))
                     }
-
-                    context.startActivity(Intent.createChooser(sendIntent, null))
-                }
-            )
+                )
+            }
         }
     }
 

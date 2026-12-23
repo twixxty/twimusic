@@ -417,7 +417,7 @@ interface DatabaseAccessor {
     @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail, browseId FROM Playlist
         ORDER BY name COLLATE NOCASE ASC
         """
     )
@@ -426,7 +426,7 @@ interface DatabaseAccessor {
     @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail, browseId FROM Playlist
         ORDER BY ROWID ASC
         """
     )
@@ -435,7 +435,7 @@ interface DatabaseAccessor {
     @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail, browseId FROM Playlist
         ORDER BY songCount ASC
         """
     )
@@ -444,7 +444,7 @@ interface DatabaseAccessor {
     @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail, browseId FROM Playlist
         ORDER BY name COLLATE NOCASE DESC
         """
     )
@@ -453,7 +453,7 @@ interface DatabaseAccessor {
     @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail, browseId FROM Playlist
         ORDER BY ROWID DESC
         """
     )
@@ -462,7 +462,7 @@ interface DatabaseAccessor {
     @Transaction
     @Query(
         """
-        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail FROM Playlist
+        SELECT id, name, (SELECT COUNT(*) FROM SongPlaylistMap WHERE playlistId = id) as songCount, thumbnail, browseId FROM Playlist
         ORDER BY songCount DESC
         """
     )

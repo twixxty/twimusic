@@ -87,28 +87,36 @@ fun PlaylistItem(
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
     alternative: Boolean = false
-) = Box(modifier = modifier) {
-    PlaylistItemBody(playlist, thumbnailSize, Modifier, alternative)
+) = PlaylistItemBody(
+    playlist = playlist,
+    thumbnailSize = thumbnailSize,
+    modifier = modifier,
+    alternative = alternative,
     // Only exists on this device (kept local, or not uploaded yet)
-    if (playlist.playlist.browseId == null) Image(
-        painter = painterResource(R.drawable.local_only),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(Color.White),
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .padding(6.dp)
-            .background(Color.Black.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
-            .padding(4.dp)
-            .size(14.dp)
-    )
-}
+    thumbnailOverlay = if (playlist.browseId.isNullOrBlank()) {
+        {
+            Image(
+                painter = painterResource(R.drawable.local_only),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Color.White),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
+                    .padding(4.dp)
+                    .size(14.dp)
+            )
+        }
+    } else null
+)
 
 @Composable
 private fun PlaylistItemBody(
     playlist: PlaylistPreview,
     thumbnailSize: Dp,
     modifier: Modifier,
-    alternative: Boolean
+    alternative: Boolean,
+    thumbnailOverlay: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val thumbnailSizePx = thumbnailSize.px
     val thumbnails by remember {
@@ -151,7 +159,8 @@ private fun PlaylistItemBody(
         channelName = null,
         thumbnailSize = thumbnailSize,
         modifier = modifier,
-        alternative = alternative
+        alternative = alternative,
+        thumbnailOverlay = thumbnailOverlay
     )
 }
 
@@ -205,7 +214,8 @@ fun PlaylistItem(
     channelName: String?,
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
-    alternative: Boolean = false
+    alternative: Boolean = false,
+    thumbnailOverlay: (@Composable BoxScope.() -> Unit)? = null
 ) = ItemContainer(
     alternative = alternative,
     thumbnailSize = thumbnailSize,
@@ -234,6 +244,8 @@ fun PlaylistItem(
             }
     ) {
         thumbnailContent(Modifier.fillMaxSize())
+
+        thumbnailOverlay?.invoke(this)
 
         songCount?.let {
             BasicText(

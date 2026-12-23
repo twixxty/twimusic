@@ -65,6 +65,8 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
+import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.components.themed.InHistoryMediaItemMenu
 import app.vitune.android.ui.components.themed.TextField
 import app.vitune.android.ui.items.SongItem
@@ -364,28 +366,34 @@ fun RowScope.HeaderSongSortBy(
         label = ""
     )
 
-    HeaderIconButton(
-        icon = R.drawable.trending,
-        enabled = sortBy == SongSortBy.PlayTime,
-        onClick = { setSortBy(SongSortBy.PlayTime) }
-    )
+    HeaderIconButtonGroup {
+        HeaderIconButton(
+            icon = R.drawable.trending,
+            enabled = sortBy == SongSortBy.PlayTime,
+            onClick = { setSortBy(SongSortBy.PlayTime) },
+            shape = segmentedHeaderIconShape(0, 4)
+        )
 
-    HeaderIconButton(
-        icon = R.drawable.text,
-        enabled = sortBy == SongSortBy.Title,
-        onClick = { setSortBy(SongSortBy.Title) }
-    )
+        HeaderIconButton(
+            icon = R.drawable.text,
+            enabled = sortBy == SongSortBy.Title,
+            onClick = { setSortBy(SongSortBy.Title) },
+            shape = segmentedHeaderIconShape(1, 4)
+        )
 
-    HeaderIconButton(
-        icon = R.drawable.time,
-        enabled = sortBy == SongSortBy.DateAdded,
-        onClick = { setSortBy(SongSortBy.DateAdded) }
-    )
+        HeaderIconButton(
+            icon = R.drawable.time,
+            enabled = sortBy == SongSortBy.DateAdded,
+            onClick = { setSortBy(SongSortBy.DateAdded) },
+            shape = segmentedHeaderIconShape(2, 4)
+        )
 
-    HeaderIconButton(
-        icon = R.drawable.arrow_up,
-        color = colorPalette.text,
-        onClick = { setSortOrder(!sortOrder) },
-        modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
-    )
+        HeaderIconButton(
+            icon = R.drawable.arrow_up,
+            color = colorPalette.text,
+            onClick = { setSortOrder(!sortOrder) },
+            shape = segmentedHeaderIconShape(3, 4),
+            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+        )
+    }
 }

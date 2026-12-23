@@ -24,6 +24,8 @@ import app.vitune.android.query
 import app.vitune.android.transaction
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
+import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.components.themed.HeaderPlaceholder
 import app.vitune.android.ui.components.themed.PlaylistInfo
 import app.vitune.android.ui.components.themed.Scaffold
@@ -159,43 +161,48 @@ fun AlbumScreen(browseId: String) {
 
                         afterContent?.invoke()
 
-                        HeaderIconButton(
-                            icon = if (album?.bookmarkedAt == null) R.drawable.bookmark_outline
-                            else R.drawable.bookmark,
-                            color = colorPalette.accent,
-                            onClick = {
-                                val bookmarkedAt =
-                                    if (album?.bookmarkedAt == null) System.currentTimeMillis() else null
+                        HeaderIconButtonGroup {
+                            HeaderIconButton(
+                                icon = if (album?.bookmarkedAt == null) R.drawable.bookmark_outline
+                                else R.drawable.bookmark,
+                                color = colorPalette.accent,
+                                active = album?.bookmarkedAt != null,
+                                shape = segmentedHeaderIconShape(0, 2),
+                                onClick = {
+                                    val bookmarkedAt =
+                                        if (album?.bookmarkedAt == null) System.currentTimeMillis() else null
 
-                                query {
-                                    album
-                                        ?.copy(bookmarkedAt = bookmarkedAt)
-                                        ?.let(Database::update)
-                                }
-                                app.vitune.android.utils.YouTubeSync.pushAlbumBookmark(
-                                    albumBrowseId = browseId,
-                                    bookmarked = bookmarkedAt != null
-                                )
-                            }
-                        )
-
-                        HeaderIconButton(
-                            icon = R.drawable.share_social,
-                            color = colorPalette.text,
-                            onClick = {
-                                album?.shareUrl?.let { url ->
-                                    val sendIntent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, url)
+                                    query {
+                                        album
+                                            ?.copy(bookmarkedAt = bookmarkedAt)
+                                            ?.let(Database::update)
                                     }
-
-                                    context.startActivity(
-                                        Intent.createChooser(sendIntent, null)
+                                    app.vitune.android.utils.YouTubeSync.pushAlbumBookmark(
+                                        albumBrowseId = browseId,
+                                        bookmarked = bookmarkedAt != null
                                     )
                                 }
-                            }
-                        )
+                            )
+
+                            HeaderIconButton(
+                                icon = R.drawable.share_social,
+                                color = colorPalette.text,
+                                shape = segmentedHeaderIconShape(1, 2),
+                                onClick = {
+                                    album?.shareUrl?.let { url ->
+                                        val sendIntent = Intent().apply {
+                                            action = Intent.ACTION_SEND
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, url)
+                                        }
+
+                                        context.startActivity(
+                                            Intent.createChooser(sendIntent, null)
+                                        )
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }

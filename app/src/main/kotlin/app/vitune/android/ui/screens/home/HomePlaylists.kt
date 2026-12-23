@@ -46,6 +46,8 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
+import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.components.themed.TextFieldDialog
 import app.vitune.android.ui.components.themed.VerticalDivider
@@ -170,32 +172,36 @@ fun HomePlaylists(
 
                     VerticalDivider(modifier = Modifier.height(8.dp))
 
-                    HeaderIconButton(
-                        icon = R.drawable.medical,
-                        enabled = playlistSortBy == PlaylistSortBy.SongCount,
-                        onClick = { playlistSortBy = PlaylistSortBy.SongCount }
-                    )
+                    HeaderIconButtonGroup {
+                        HeaderIconButton(
+                            icon = R.drawable.medical,
+                            enabled = playlistSortBy == PlaylistSortBy.SongCount,
+                            onClick = { playlistSortBy = PlaylistSortBy.SongCount },
+                            shape = segmentedHeaderIconShape(0, 4)
+                        )
 
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        enabled = playlistSortBy == PlaylistSortBy.Name,
-                        onClick = { playlistSortBy = PlaylistSortBy.Name }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.text,
+                            enabled = playlistSortBy == PlaylistSortBy.Name,
+                            onClick = { playlistSortBy = PlaylistSortBy.Name },
+                            shape = segmentedHeaderIconShape(1, 4)
+                        )
 
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        enabled = playlistSortBy == PlaylistSortBy.DateAdded,
-                        onClick = { playlistSortBy = PlaylistSortBy.DateAdded }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.time,
+                            enabled = playlistSortBy == PlaylistSortBy.DateAdded,
+                            onClick = { playlistSortBy = PlaylistSortBy.DateAdded },
+                            shape = segmentedHeaderIconShape(2, 4)
+                        )
 
-                    Spacer(modifier = Modifier.width(2.dp))
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { playlistSortOrder = !playlistSortOrder },
-                        modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.arrow_up,
+                            color = colorPalette.text,
+                            onClick = { playlistSortOrder = !playlistSortOrder },
+                            shape = segmentedHeaderIconShape(3, 4),
+                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                        )
+                    }
                 }
             }
 

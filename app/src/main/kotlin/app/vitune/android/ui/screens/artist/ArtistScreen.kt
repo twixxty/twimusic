@@ -26,6 +26,8 @@ import app.vitune.android.query
 import app.vitune.android.ui.components.LocalMenuState
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
+import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.components.themed.HeaderPlaceholder
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
 import app.vitune.android.ui.components.themed.Scaffold
@@ -155,42 +157,47 @@ fun ArtistScreen(browseId: String) {
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            HeaderIconButton(
-                                icon = if (artist?.bookmarkedAt == null) R.drawable.bookmark_outline
-                                else R.drawable.bookmark,
-                                color = colorPalette.accent,
-                                onClick = {
-                                    val bookmarkedAt = if (artist?.bookmarkedAt == null)
-                                        System.currentTimeMillis() else null
+                            HeaderIconButtonGroup {
+                                HeaderIconButton(
+                                    icon = if (artist?.bookmarkedAt == null) R.drawable.bookmark_outline
+                                    else R.drawable.bookmark,
+                                    color = colorPalette.accent,
+                                    active = artist?.bookmarkedAt != null,
+                                    shape = segmentedHeaderIconShape(0, 2),
+                                    onClick = {
+                                        val bookmarkedAt = if (artist?.bookmarkedAt == null)
+                                            System.currentTimeMillis() else null
 
-                                    query {
-                                        artist
-                                            ?.copy(bookmarkedAt = bookmarkedAt)
-                                            ?.let(Database::update)
-                                    }
-                                    app.vitune.android.utils.YouTubeSync.pushArtistBookmark(
-                                        channelId = browseId,
-                                        bookmarked = bookmarkedAt != null
-                                    )
-                                }
-                            )
-
-                            HeaderIconButton(
-                                icon = R.drawable.share_social,
-                                color = colorPalette.text,
-                                onClick = {
-                                    val sendIntent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "https://music.youtube.com/channel/$browseId"
+                                        query {
+                                            artist
+                                                ?.copy(bookmarkedAt = bookmarkedAt)
+                                                ?.let(Database::update)
+                                        }
+                                        app.vitune.android.utils.YouTubeSync.pushArtistBookmark(
+                                            channelId = browseId,
+                                            bookmarked = bookmarkedAt != null
                                         )
                                     }
+                                )
 
-                                    context.startActivity(Intent.createChooser(sendIntent, null))
-                                }
-                            )
+                                HeaderIconButton(
+                                    icon = R.drawable.share_social,
+                                    color = colorPalette.text,
+                                    shape = segmentedHeaderIconShape(1, 2),
+                                    onClick = {
+                                        val sendIntent = Intent().apply {
+                                            action = Intent.ACTION_SEND
+                                            type = "text/plain"
+                                            putExtra(
+                                                Intent.EXTRA_TEXT,
+                                                "https://music.youtube.com/channel/$browseId"
+                                            )
+                                        }
+
+                                        context.startActivity(Intent.createChooser(sendIntent, null))
+                                    }
+                                )
+                            }
                         }
                     }
                 }

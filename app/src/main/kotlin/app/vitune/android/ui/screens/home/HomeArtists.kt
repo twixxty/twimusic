@@ -36,6 +36,8 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
+import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
 import app.vitune.android.ui.items.ArtistItem
 import app.vitune.android.ui.screens.Route
 import app.vitune.compose.persist.persistList
@@ -103,26 +105,29 @@ fun HomeArtistList(
                 span = { GridItemSpan(maxLineSpan) }
             ) {
                 Header(title = stringResource(R.string.artists)) {
-                    HeaderIconButton(
-                        icon = R.drawable.text,
-                        enabled = artistSortBy == ArtistSortBy.Name,
-                        onClick = { artistSortBy = ArtistSortBy.Name }
-                    )
+                    HeaderIconButtonGroup {
+                        HeaderIconButton(
+                            icon = R.drawable.text,
+                            enabled = artistSortBy == ArtistSortBy.Name,
+                            onClick = { artistSortBy = ArtistSortBy.Name },
+                            shape = segmentedHeaderIconShape(0, 3)
+                        )
 
-                    HeaderIconButton(
-                        icon = R.drawable.time,
-                        enabled = artistSortBy == ArtistSortBy.DateAdded,
-                        onClick = { artistSortBy = ArtistSortBy.DateAdded }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.time,
+                            enabled = artistSortBy == ArtistSortBy.DateAdded,
+                            onClick = { artistSortBy = ArtistSortBy.DateAdded },
+                            shape = segmentedHeaderIconShape(1, 3)
+                        )
 
-                    Spacer(modifier = Modifier.width(2.dp))
-
-                    HeaderIconButton(
-                        icon = R.drawable.arrow_up,
-                        color = colorPalette.text,
-                        onClick = { artistSortOrder = !artistSortOrder },
-                        modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
-                    )
+                        HeaderIconButton(
+                            icon = R.drawable.arrow_up,
+                            color = colorPalette.text,
+                            onClick = { artistSortOrder = !artistSortOrder },
+                            shape = segmentedHeaderIconShape(2, 3),
+                            modifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
+                        )
+                    }
                 }
             }
 
