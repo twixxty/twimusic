@@ -296,6 +296,8 @@ fun LoginScreen(
 
         // Kick off background sync and schedule periodic sync, then dismiss
         withContext(Dispatchers.Main) {
+            AccountPreferences.lastRemoteKeys = ""
+            AccountPreferences.pendingRemovalKeys = ""
             app.vitune.android.utils.YouTubeSync.schedulePeriodicSync(context)
             app.vitune.android.utils.YouTubeSync.syncAllAsync(context)
         }

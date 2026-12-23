@@ -32,6 +32,8 @@ object AccountPreferences : GlobalPreferencesHolder() {
     var reportHistory by boolean(true)
     var lastSyncTimestamp by long(0L)
     var pendingSync by string("")
+    var lastRemoteKeys by string("")
+    var pendingRemovalKeys by string("")
 
     val isLoggedIn: Boolean
         get() = innerTubeCookie.isNotBlank() && ("SAPISID" in innerTubeCookie || "SID" in innerTubeCookie || innerTubeCookie.length > 20)

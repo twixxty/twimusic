@@ -75,6 +75,7 @@ object YouTubeSync {
     // Cached YouTube feedback tokens for removing songs/queries from server history
     private val historyRemoveTokens = ConcurrentHashMap<String, String>()
     private val searchHistoryRemoveTokens = ConcurrentHashMap<String, String>()
+    private val removedRemoteSearchQueries: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val SongItem.asMediaItem: MediaItem
         get() = MediaItem.Builder()
@@ -163,6 +164,38 @@ object YouTubeSync {
             val p = it.split('\t')
             if (p.size >= 3 && p[0] == kind) p[1] else null
         }.toSet()
+    }
+
+    private fun keySet(raw: String) = raw.split('\n').filter { it.isNotBlank() }.toSet()
+
+    /**
+     * Same rule Metrolist uses (LibraryViewModel.synchronizeRemote): only items that were
+     * previously seen on YouTube and are missing in two consecutive complete refreshes get
+     * unbookmarked locally. Items that only ever existed locally are never removed, and
+     * choices still waiting to be pushed win over the remote state.
+     */
+    private suspend fun reconcileLibrary(
+        kind: String,
+        remoteIds: Set<String>,
+        localIds: List<String>,
+        pendingChoices: Set<String>,
+        unbookmark: suspend (String) -> Unit
+    ) {
+        val prefix = "$kind:"
+        val allRemote = keySet(AccountPreferences.lastRemoteKeys)
+        val allPending = keySet(AccountPreferences.pendingRemovalKeys)
+        val previousRemote = allRemote.filter { it.startsWith(prefix) }.toSet()
+        val previousPending = allPending.filter { it.startsWith(prefix) }.toSet()
+        val current = remoteIds.map { prefix + it }.toSet()
+        val absent = previousRemote - current
+        val confirmed = absent intersect previousPending
+        localIds.forEach { id ->
+            if ((prefix + id) in confirmed && id !in remoteIds && id !in pendingChoices) unbookmark(id)
+        }
+        AccountPreferences.lastRemoteKeys =
+            (allRemote.filterNot { it.startsWith(prefix) } + (previousRemote - confirmed) + current).joinToString("\n")
+        AccountPreferences.pendingRemovalKeys =
+            (allPending.filterNot { it.startsWith(prefix) } + (absent - confirmed)).joinToString("\n")
     }
 
     private suspend fun pushArtist(channelId: String, bookmarked: Boolean): Boolean =
@@ -591,18 +624,16 @@ object YouTubeSync {
                     }
                 }
 
-                // YouTube is the source of truth: drop local bookmarks that were removed there.
-                // Local-only ones (made offline / before first login) are pushed instead of dropped.
                 if (!libraryFetchFailed && libraryAlbums.isNotEmpty()) {
-                    val remoteIds = libraryAlbums.map { it.browseId }.toSet()
-                    val pending = pendingTargets("album")
-                    val firstSync = AccountPreferences.lastSyncTimestamp == 0L
-                    Database.albumsByRowIdAsc().first()
-                        .filter { it.id !in remoteIds && it.id !in pending }
-                        .forEach { local ->
-                            if (firstSync) addPending("album\t${local.id}\t1")
-                            else Database.upsert(local.copy(bookmarkedAt = null), emptyList())
-                        }
+                    reconcileLibrary(
+                        kind = "album",
+                        remoteIds = libraryAlbums.map { it.browseId }.toSet(),
+                        localIds = Database.albumsByRowIdAsc().first().map { it.id },
+                        pendingChoices = pendingTargets("album")
+                    ) { id ->
+                        Database.albumsByRowIdAsc().first().firstOrNull { it.id == id }
+                            ?.let { Database.upsert(it.copy(bookmarkedAt = null), emptyList()) }
+                    }
                 }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to sync albums")
@@ -639,15 +670,15 @@ object YouTubeSync {
                 }
 
                 if (!libraryFetchFailed && libraryArtists.isNotEmpty()) {
-                    val remoteIds = libraryArtists.map { it.id }.toSet()
-                    val pending = pendingTargets("artist")
-                    val firstSync = AccountPreferences.lastSyncTimestamp == 0L
-                    Database.artistsByRowIdAsc().first()
-                        .filter { it.id !in remoteIds && it.id !in pending }
-                        .forEach { local ->
-                            if (firstSync) addPending("artist\t${local.id}\t1")
-                            else Database.upsert(local.copy(bookmarkedAt = null))
-                        }
+                    reconcileLibrary(
+                        kind = "artist",
+                        remoteIds = libraryArtists.map { it.id }.toSet(),
+                        localIds = Database.artistsByRowIdAsc().first().map { it.id },
+                        pendingChoices = pendingTargets("artist")
+                    ) { id ->
+                        Database.artistsByRowIdAsc().first().firstOrNull { it.id == id }
+                            ?.let { Database.upsert(it.copy(bookmarkedAt = null)) }
+                    }
                 }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to sync artists")
@@ -820,7 +851,6 @@ object YouTubeSync {
         }
 
         // Searches made here (e.g. offline) that YouTube doesn't have yet: record them there
-        val stillLocal = mutableListOf<String>()
         synchronized(pendingLock) { pendingOps() }
             .filter { it.startsWith("search\t") }
             .forEach { op ->
@@ -832,15 +862,18 @@ object YouTubeSync {
                         YouTube.search(q, YouTube.SearchFilter.FILTER_SONG, recordSearchHistory = true).isSuccess
                     }.getOrDefault(false)
                     if (ok) removePending(op)
-                    stillLocal += q
                 }
             }
 
-        // Mirror YouTube's list into the local cache (newest first = highest id)
-        val merged = remote.map { it.first } + stillLocal.filter { it.lowercase() !in remoteKeys }
+        // Metrolist: shown history = remote (YouTube order) first, then local-only entries.
+        // Entries deleted here whose remote delete failed stay hidden until YouTube drops them.
+        removedRemoteSearchQueries.retainAll(remoteKeys)
+        val visibleRemote = remote.map { it.first }.filter { it.lowercase() !in removedRemoteSearchQueries }
+        val local = runCatching { Database.queries("%").first() }.getOrElse { emptyList() }
+        val visibleKeys = visibleRemote.map { it.lowercase() }.toSet()
         inTransaction {
-            Database.clearQueries()
-            merged.asReversed().forEach { runCatching { Database.insert(SearchQuery(query = it)) } }
+            local.filter { it.query.lowercase() in visibleKeys }.forEach { Database.delete(it) }
+            visibleRemote.asReversed().forEach { runCatching { Database.insert(SearchQuery(query = it)) } }
         }
         remote.size
     }
@@ -864,6 +897,7 @@ object YouTubeSync {
                     remoteRemoved = YouTube.feedback(listOf(token)).getOrDefault(false)
                     if (remoteRemoved) searchHistoryRemoveTokens.remove(key)
                 }
+                if (!remoteRemoved) removedRemoteSearchQueries.add(key)
             }
             onDone?.let { cb ->
                 withContext(Dispatchers.Main) { cb(remoteRemoved) }
