@@ -392,6 +392,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     .asPaddingValues()
             ).tapHaptics()
         ) {
+            app.vitune.android.ui.components.themed.LocalOnlySyncDialog()
             val isTelevision = LocalIsTelevision.current
             val tvMiniPlayerFocusRequester = LocalTvMiniPlayerFocusRequester.current
             val density = LocalDensity.current

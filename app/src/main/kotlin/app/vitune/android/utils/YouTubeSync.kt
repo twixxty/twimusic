@@ -123,6 +123,59 @@ object YouTubeSync {
 
     private val syncScope = CoroutineScope(Dispatchers.IO)
 
+    /** Something in the local library that YouTube Music doesn't have. */
+    data class LocalOnlyItem(val kind: String, val id: String, val title: String) {
+        val key get() = "$kind:$id"
+    }
+
+    private val localOnlyByKey = ConcurrentHashMap<String, LocalOnlyItem>()
+    private val snoozedLocalOnly: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val _localOnly = MutableStateFlow<List<LocalOnlyItem>>(emptyList())
+    val localOnly: StateFlow<List<LocalOnlyItem>> = _localOnly.asStateFlow()
+
+    private fun publishLocalOnly() {
+        _localOnly.value = localOnlyByKey.values
+            .filter { it.key !in snoozedLocalOnly }
+            .sortedWith(compareBy({ it.kind }, { it.title.lowercase() }))
+    }
+
+    private fun setLocalOnly(kind: String, items: List<LocalOnlyItem>) {
+        localOnlyByKey.keys.removeAll { it.startsWith("$kind:") }
+        items.forEach { localOnlyByKey[it.key] = it }
+        publishLocalOnly()
+    }
+
+    /** "Later": don't ask again about these until the app restarts. */
+    fun snoozeLocalOnly() {
+        snoozedLocalOnly += _localOnly.value.map { it.key }
+        publishLocalOnly()
+    }
+
+    /** upload = true adds them to YouTube Music, false removes them from the local library. */
+    suspend fun resolveLocalOnly(items: List<LocalOnlyItem>, upload: Boolean) = withContext(Dispatchers.IO) {
+        ensureAuth()
+        items.forEach { item ->
+            runCatching {
+                when (item.kind) {
+                    "album" ->
+                        if (upload) addPending("album\t${item.id}\t1")
+                        else Database.album(item.id).first()
+                            ?.let { Database.upsert(it.copy(bookmarkedAt = null), emptyList()) }
+                    "artist" ->
+                        if (upload) addPending("artist\t${item.id}\t1")
+                        else Database.artist(item.id).first()
+                            ?.let { Database.upsert(it.copy(bookmarkedAt = null)) }
+                    "song" ->
+                        if (upload) YouTube.likeVideo(item.id, true)
+                        else Database.like(item.id, null)
+                }
+            }
+            localOnlyByKey.remove(item.key)
+        }
+        if (upload) flushPending()
+        publishLocalOnly()
+    }
+
     private val ALL_SECTIONS = setOf("playlists", "albums", "artists", "liked", "history", "home")
     private val lastSectionSync = ConcurrentHashMap<String, Long>()
 
@@ -198,7 +251,7 @@ object YouTubeSync {
     private suspend fun reconcileLibrary(
         kind: String,
         remoteIds: Set<String>,
-        localIds: List<String>,
+        local: Map<String, String>,
         pendingChoices: Set<String>,
         unbookmark: suspend (String) -> Unit
     ) {
@@ -210,13 +263,23 @@ object YouTubeSync {
         val current = remoteIds.map { prefix + it }.toSet()
         val absent = previousRemote - current
         val confirmed = absent intersect previousPending
-        localIds.forEach { id ->
+        local.keys.forEach { id ->
             if ((prefix + id) in confirmed && id !in remoteIds && id !in pendingChoices) unbookmark(id)
         }
         AccountPreferences.lastRemoteKeys =
             (allRemote.filterNot { it.startsWith(prefix) } + (previousRemote - confirmed) + current).joinToString("\n")
         AccountPreferences.pendingRemovalKeys =
             (allPending.filterNot { it.startsWith(prefix) } + (absent - confirmed)).joinToString("\n")
+
+        // Whatever is still only local (never seen on YouTube) is offered for upload / removal
+        val awaiting = absent - confirmed
+        setLocalOnly(
+            kind,
+            local.filter { (id, _) ->
+                id !in remoteIds && id !in pendingChoices &&
+                    (prefix + id) !in awaiting && (prefix + id) !in confirmed
+            }.map { (id, title) -> LocalOnlyItem(kind, id, title) }
+        )
     }
 
     private suspend fun pushArtist(channelId: String, bookmarked: Boolean): Boolean =
@@ -655,7 +718,7 @@ object YouTubeSync {
                     reconcileLibrary(
                         kind = "album",
                         remoteIds = libraryAlbums.map { it.browseId }.toSet(),
-                        localIds = Database.albumsByRowIdAsc().first().map { it.id },
+                        local = Database.albumsByRowIdAsc().first().associate { it.id to (it.title ?: it.id) },
                         pendingChoices = pendingTargets("album")
                     ) { id ->
                         Database.albumsByRowIdAsc().first().firstOrNull { it.id == id }
@@ -700,7 +763,7 @@ object YouTubeSync {
                     reconcileLibrary(
                         kind = "artist",
                         remoteIds = libraryArtists.map { it.id }.toSet(),
-                        localIds = Database.artistsByRowIdAsc().first().map { it.id },
+                        local = Database.artistsByRowIdAsc().first().associate { it.id to (it.name ?: it.id) },
                         pendingChoices = pendingTargets("artist")
                     ) { id ->
                         Database.artistsByRowIdAsc().first().firstOrNull { it.id == id }
@@ -734,7 +797,7 @@ object YouTubeSync {
                 Timber.w(e, "Failed to sync liked songs")
             }
 
-            // 3. Push any locally-liked songs back to YTM that aren't yet on the account
+            // 3. Offer locally-liked songs that aren't on the account yet
             if ("liked" in sections) try {
                 _syncStatus.value = "Pushing local likes..."
                 val localLiked = Database.favoritesByLikedAtDesc().first()
@@ -742,9 +805,15 @@ object YouTubeSync {
                     YouTube.playlist("LM").completed().getOrNull()?.songs.orEmpty()
                         .map { it.id }.toSet()
                 }.getOrElse { emptySet() }
-                localLiked.filter { it.id !in remoteIds }.forEach { song ->
-                    runCatching { YouTube.likeVideo(song.id, true) }
-                        .onFailure { e -> Timber.w(e, "Failed to push like for ${song.id}") }
+                // Don't push silently: ask the user (see LocalOnlySyncDialog)
+                if (remoteIds.isNotEmpty()) {
+                    val recent = System.currentTimeMillis() - 10 * 60 * 1000L
+                    setLocalOnly(
+                        "song",
+                        localLiked
+                            .filter { it.id !in remoteIds && (it.likedAt ?: 0L) < recent }
+                            .map { LocalOnlyItem("song", it.id, it.title) }
+                    )
                 }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to push local likes")
