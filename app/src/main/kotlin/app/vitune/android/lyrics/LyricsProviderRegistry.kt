@@ -59,19 +59,20 @@ object LyricsProviderRegistry {
         return providers.filter { it in providerNames }.joinToString(",")
     }
 
+    // Order taken from Mochy Music's default provider list
     fun getDefaultProviderOrder(): List<String> = listOf(
         "BetterLyrics",
-        "LrcRed",
-        "Paxsenix",
-        "BiniLyrics",
-        "YouLyPlus",
         "Unison",
+        "YouLyPlus",
+        "Paxsenix",
+        "LrcRed",
+        "BiniLyrics",
         "Musixmatch",
-        "LrcLib",
-        "KuGou",
         "Spotify",
+        "LrcLib",
         "YouTubeSubtitle",
         "YouTube",
+        "KuGou",
         "LyricsPlus",
         "Zemer",
     )

@@ -1019,7 +1019,12 @@ private fun LyricsLane(
         val isLongWord = glowEnabled && chunk.wordLong[count - 1]
         // The wipe lasts as long as the word is sung. Starting it from the real position (not
         // from when we noticed the word) keeps it in sync despite the polling delay.
-        val wordMs = chunk.wordDurMs[count - 1].coerceAtLeast(40L)
+        // Keep the wipe flowing until the next word starts (gaps between sung words and short
+        // estimated word ends otherwise make it race ahead and then stop).
+        val gapToNext = if (count < chunk.wordCount) {
+            (chunk.wordTimeMs[count] - chunk.wordTimeMs[count - 1]).coerceIn(0L, 1500L)
+        } else 0L
+        val wordMs = maxOf(chunk.wordDurMs[count - 1], gapToNext).coerceAtLeast(40L)
         val lag = now - chunk.wordTimeMs[count - 1]
         val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.95f)
         val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(25)

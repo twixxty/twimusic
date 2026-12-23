@@ -48,7 +48,7 @@ object LyricsPreferences : GlobalPreferencesHolder() {
     var lyricsPreloadAt75Percent by boolean(true)
     var lyricsPreloadWifiOnly by boolean(true)
     var lyricsProviderOrder by string(
-        "BetterLyrics,LrcRed,Paxsenix,BiniLyrics,YouLyPlus,Unison,Musixmatch,LrcLib,KuGou,Spotify,YouTubeSubtitle,YouTube,LyricsPlus,Zemer"
+        "BetterLyrics,Unison,YouLyPlus,Paxsenix,LrcRed,BiniLyrics,Musixmatch,Spotify,LrcLib,YouTubeSubtitle,YouTube,KuGou,LyricsPlus,Zemer"
     )
 
     fun isProviderEnabled(name: String): Boolean = when (name) {

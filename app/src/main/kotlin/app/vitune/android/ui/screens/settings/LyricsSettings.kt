@@ -256,6 +256,13 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 LyricsPriorityMode.Custom -> stringResource(R.string.lyrics_priority_custom_description)
             }
         ) {
+            SwitchSettingsEntry(
+                title = stringResource(R.string.lyrics_prioritize_word_sync),
+                text = stringResource(R.string.lyrics_prioritize_word_sync_description),
+                isChecked = LyricsPreferences.lyricsPrioritizeSyncAccuracy,
+                onCheckedChange = { LyricsPreferences.lyricsPrioritizeSyncAccuracy = it }
+            )
+
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.lyrics_priority_mode),
                 selectedValue = LyricsPreferences.lyricsPriorityMode,

@@ -240,11 +240,19 @@ object LyricsHelper {
                                         bestIndex = index
                                     }
                                 } else if (!prioritizeSync) {
-                                    if (index < bestIndex) {
+                                    // Word-synced and line-synced count the same: any synced
+                                    // lyrics beat unsynced ones, then the provider order decides.
+                                    val synced = syncType != LyricsUtils.SyncType.NONE
+                                    val bestSynced = bestSyncType != LyricsUtils.SyncType.NONE
+                                    if (bestLyrics.isEmpty() ||
+                                        (synced && !bestSynced) ||
+                                        (synced == bestSynced && index < bestIndex)
+                                    ) {
                                         bestLyrics = lyrics
                                         bestProvider = providerName
+                                        bestSyncType = syncType
                                         bestIndex = index
-                                        if (index == 0) break
+                                        if (index == 0 && synced) break
                                     }
                                 } else {
                                     Timber.tag("LyricsHelper").d("$providerName syncType: $syncType (current best: $bestSyncType from $bestProvider)")
