@@ -297,7 +297,21 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                         contentResolver,
                         "theme_customization_overlay_packages"
                     ).orEmpty()
-                    overlayJson.contains("MONOCHROMATIC", ignoreCase = true)
+                    // Apps like ColorBlendr don't always flag the overlay as monochromatic, so also
+                    // look at the actual accent tones: all of them (nearly) grey means monochrome.
+                    val tonesAreGrey = listOf(
+                        android.R.color.system_accent1_200,
+                        android.R.color.system_accent1_400,
+                        android.R.color.system_accent1_600,
+                        android.R.color.system_accent1_800
+                    ).all { id ->
+                        val c = getColor(id)
+                        val r = android.graphics.Color.red(c)
+                        val g = android.graphics.Color.green(c)
+                        val b = android.graphics.Color.blue(c)
+                        (maxOf(r, g, b) - minOf(r, g, b)) / 255f < 0.06f
+                    }
+                    overlayJson.contains("MONOCHROMATIC", ignoreCase = true) || tonesAreGrey
                 }.getOrDefault(false)
             } else {
                 false

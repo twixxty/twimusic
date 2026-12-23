@@ -383,7 +383,7 @@ fun colorPaletteOf(
 ): ColorPalette {
     val isMaterialYouMonochrome = source == ColorSource.MaterialYou &&
         materialAccentColor != null &&
-        materialAccentColor.hsl.saturation < 0.08f
+        materialAccentColor.hsl.saturation < 0.12f
 
     if (monochrome ||
         colorStyle == MaterialYouColorStyle.Monochrome ||
