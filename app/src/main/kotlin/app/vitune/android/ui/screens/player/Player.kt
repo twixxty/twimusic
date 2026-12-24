@@ -1261,7 +1261,7 @@ fun Player(
                         // and in landscape it is driven by canvasProgress / FullscreenThumbnailBackground.
                         fadeInDurationMillis = wideCanvasFadeMillis,
                         useSurfaceView = isTvInCanvas,
-                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && layoutState.progress > 0.95f && (isLandscapeInCanvas || !isShowingLyrics),
+                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && layoutState.progress > 0.95f && (isLandscapeInCanvas || !isShowingLyrics || lyricsMorphRunning),
                         onVideoReady = { isVideoReady = it },
                         onVideoSizeChanged = { width, height ->
                             if (width > 0 && height > 0) {
@@ -1781,7 +1781,7 @@ fun Player(
                 .onPlaced { playerRootCoordinates = it }
                 .onSizeChanged { playerRootHeightPx = it.height.toFloat() }
         ) {
-            val darkOverlayAlpha by animateFloatAsState(
+            val darkOverlayAlpha = animateFloatAsState(
                 targetValue = if (activeLyricsShowing) 0.55f else 0.35f,
                 label = "coverArtOverlayAlpha"
             )
@@ -1833,7 +1833,7 @@ fun Player(
                     LiquidBackground(
                         bitmap = sampleBitmap,
                         isPlaying = isPlayingState,
-                        overlayAlpha = { darkOverlayAlpha },
+                        overlayAlpha = { darkOverlayAlpha.value },
                         fallbackColor = colorPalette.background0,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1842,7 +1842,7 @@ fun Player(
                     FluidBackground(
                         bitmap = sampleBitmap,
                         isPlaying = isPlayingState,
-                        overlayAlpha = { darkOverlayAlpha },
+                        overlayAlpha = { darkOverlayAlpha.value },
                         fallbackColor = colorPalette.background0,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1850,7 +1850,7 @@ fun Player(
                 PlayerPreferences.PlayerBackgroundStyle.Blur -> {
                     BlurredArtworkBackground(
                         bitmap = sampleBitmap,
-                        overlayAlpha = { darkOverlayAlpha },
+                        overlayAlpha = { darkOverlayAlpha.value },
                         fallbackColor = colorPalette.background0,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1858,7 +1858,7 @@ fun Player(
                 PlayerPreferences.PlayerBackgroundStyle.LavaLamp -> {
                     LavaLampBackground(
                         bitmap = sampleBitmap,
-                        overlayAlpha = { darkOverlayAlpha },
+                        overlayAlpha = { darkOverlayAlpha.value },
                         fallbackColor = colorPalette.background0,
                         isLyricsOpen = activeLyricsShowing,
                         modifier = Modifier.fillMaxSize()
@@ -2124,13 +2124,10 @@ fun Player(
             ) {
                 val totalHeight = maxHeight
                 val totalWidth = maxWidth
-                val topPadding by animateDpAsState(
-                    targetValue = if (isShowingLyrics && isLyricsFullscreen) 16.dp else 24.dp,
-                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                    label = "playerTopPadding"
-                )
+                val topPadding = if (isShowingLyrics && isLyricsFullscreen) 16.dp else 24.dp
                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
+                val fullPlayerControlsHeight = availableHeight * (1f / 2.5f)
                 val targetRestingControlsHeight = remember(availableHeight, isShowingLyrics, isExpressive) {
                     when {
                         isShowingLyrics && isExpressive -> 180.dp
@@ -2145,18 +2142,21 @@ fun Player(
                 )
                 val lyricsBottomInset = if (isExpressive) 82.dp else 0.dp
                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
-                val controlsAlpha by animateFloatAsState(
+                val controlsAlphaState = animateFloatAsState(
                     targetValue = if (controlsVisible) 1f else 0f,
                     animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                     label = "playerControlsAlpha"
                 )
+                val controlsMounted by remember(controlsVisible) {
+                    derivedStateOf { controlsVisible || controlsAlphaState.value > 0.001f }
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = topPadding)
                 ) {
-                    val lyricsAlpha by animateFloatAsState(
+                    val lyricsAlphaState = animateFloatAsState(
                         targetValue = if (isShowingLyrics) 1f else 0f,
                         animationSpec = if (isShowingLyrics) {
                             tween(260, delayMillis = 80, easing = FastOutSlowInEasing)
@@ -2165,15 +2165,22 @@ fun Player(
                         },
                         label = "LyricsAlpha"
                     )
+                    val lyricsMounted by remember(isShowingLyrics) {
+                        derivedStateOf { isShowingLyrics || lyricsAlphaState.value > 0.001f }
+                    }
+                    val showCoverSlot by remember(isBleedVisible, isBleedHero) {
+                        derivedStateOf { !isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f) }
+                    }
 
-                    // Cover slot sits in its resting area above the controls.
+                    // Keep the cover slot anchored at its full-player height so opening/closing lyrics
+                    // never relayouts the hero slot or bumps layoutTick every frame mid-morph.
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = restingControlsHeight)
+                            .padding(bottom = fullPlayerControlsHeight)
                     ) {
-                        if (!isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f)) {
+                        if (showCoverSlot) {
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 32.dp, vertical = 8.dp)
@@ -2261,14 +2268,14 @@ fun Player(
                     }
 
                     // Lyrics container keeps a steady height so toggling fullscreen never relayouts the LazyColumn.
-                    if (isShowingLyrics || lyricsAlpha > 0f) {
+                    if (lyricsMounted) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(bottom = lyricsBottomInset)
                                 .clipToBounds()
                                 .graphicsLayer {
-                                    alpha = lyricsAlpha
+                                    alpha = lyricsAlphaState.value
                                     if (isExpressive) compositingStrategy = CompositingStrategy.Offscreen
                                 }
                                 .then(
@@ -2296,13 +2303,13 @@ fun Player(
                     }
 
                     // Controls fade away cleanly without shrinking their height.
-                    if (controlsVisible || controlsAlpha > 0.001f) {
+                    if (controlsMounted) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(restingControlsHeight)
-                                .graphicsLayer { alpha = controlsAlpha }
+                                .graphicsLayer { alpha = controlsAlphaState.value }
                         ) {
                             controlsContent(
                                 Modifier

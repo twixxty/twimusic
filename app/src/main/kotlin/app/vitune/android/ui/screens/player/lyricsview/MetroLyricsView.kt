@@ -221,6 +221,9 @@ internal fun MetroLyricsView(
                     else (info.first().index - 1)..(info.last().index + 1)
                 }
             }
+            val isListScrolling by remember(listState) {
+                derivedStateOf { listState.isScrollInProgress }
+            }
 
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = typography) {
                 LazyColumn(
@@ -251,13 +254,19 @@ internal fun MetroLyricsView(
                                 val isActive = row in st.activeRows
                                 val signed = if (st.anchorRow < 0) row else row - st.anchorRow
                                 val distance = kotlin.math.abs(signed)
+                                var lineSettled by remember(item.entry) { mutableStateOf(true) }
+                                val isRowStill = !isActive &&
+                                    !isListScrolling &&
+                                    !scroller.isAutoScrolling &&
+                                    !scroller.stagger.isAnyLagging &&
+                                    lineSettled
                                 val maxBlurDist = if (optimizedBlur) 2 else 4
                                 val blurTarget = if (
                                     blurEnabled &&
                                     isInBlurViewport &&
                                     !suppressBlur &&
                                     scroller.followPlayback &&
-                                    !isActive
+                                    isRowStill
                                 ) {
                                     with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
                                 } else 0f
@@ -265,9 +274,9 @@ internal fun MetroLyricsView(
                                     blurTarget
                                 } else {
                                     val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
-                                    if (isInBlurViewport) animated else 0f
+                                    if (isInBlurViewport && isRowStill) animated else 0f
                                 }
-                                val freezeStaticBlur = optimizedBlur && activeBlur > 0.5f && !isActive
+                                val freezeStaticBlur = optimizedBlur && isRowStill && activeBlur > 0.5f
                                 val frozenPosition = remember(item.entry.time) { { item.entry.time } }
                                 val rowModifier = Modifier
                                     .fillMaxWidth()
@@ -328,6 +337,7 @@ internal fun MetroLyricsView(
                                     isPlaying = if (freezeStaticBlur) false else isPlaying,
                                     isFrozen = freezeStaticBlur,
                                     isPlusLighter = shine,
+                                    onSettledChanged = { lineSettled = it },
                                     modifier = rowModifier.graphicsLayer {
                                         renderEffect = if (isInBlurViewport && activeBlur > 0.5f) {
                                             val quantized = activeBlur.toInt().coerceAtLeast(1)

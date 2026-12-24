@@ -1,0 +1,412 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index f6859f2..3244b41 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -1263,3 +1263,3 @@ fun Player(
+                         useSurfaceView = isTvInCanvas,
+-                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && layoutState.progress > 0.95f && (isLandscapeInCanvas || !isShowingLyrics),
++                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && layoutState.progress > 0.95f && (isLandscapeInCanvas || !isShowingLyrics || lyricsMorphRunning),
+                         onVideoReady = { isVideoReady = it },
+@@ -1783,3 +1783,3 @@ fun Player(
+         ) {
+-            val darkOverlayAlpha by animateFloatAsState(
++            val darkOverlayAlpha = animateFloatAsState(
+                 targetValue = if (activeLyricsShowing) 0.55f else 0.35f,
+@@ -1835,3 +1835,3 @@ fun Player(
+                         isPlaying = isPlayingState,
+-                        overlayAlpha = { darkOverlayAlpha },
++                        overlayAlpha = { darkOverlayAlpha.value },
+                         fallbackColor = colorPalette.background0,
+@@ -1844,3 +1844,3 @@ fun Player(
+                         isPlaying = isPlayingState,
+-                        overlayAlpha = { darkOverlayAlpha },
++                        overlayAlpha = { darkOverlayAlpha.value },
+                         fallbackColor = colorPalette.background0,
+@@ -1852,3 +1852,3 @@ fun Player(
+                         bitmap = sampleBitmap,
+-                        overlayAlpha = { darkOverlayAlpha },
++                        overlayAlpha = { darkOverlayAlpha.value },
+                         fallbackColor = colorPalette.background0,
+@@ -1860,3 +1860,3 @@ fun Player(
+                         bitmap = sampleBitmap,
+-                        overlayAlpha = { darkOverlayAlpha },
++                        overlayAlpha = { darkOverlayAlpha.value },
+                         fallbackColor = colorPalette.background0,
+@@ -2126,9 +2126,6 @@ fun Player(
+                 val totalWidth = maxWidth
+-                val topPadding by animateDpAsState(
+-                    targetValue = if (isShowingLyrics && isLyricsFullscreen) 16.dp else 24.dp,
+-                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+-                    label = "playerTopPadding"
+-                )
++                val topPadding = if (isShowingLyrics && isLyricsFullscreen) 16.dp else 24.dp
+                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
+                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
++                val fullPlayerControlsHeight = availableHeight * (1f / 2.5f)
+                 val targetRestingControlsHeight = remember(availableHeight, isShowingLyrics, isExpressive) {
+@@ -2147,3 +2144,3 @@ fun Player(
+                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
+-                val controlsAlpha by animateFloatAsState(
++                val controlsAlphaState = animateFloatAsState(
+                     targetValue = if (controlsVisible) 1f else 0f,
+@@ -2152,2 +2149,5 @@ fun Player(
+                 )
++                val controlsMounted by remember(controlsVisible) {
++                    derivedStateOf { controlsVisible || controlsAlphaState.value > 0.001f }
++                }
+ 
+@@ -2158,3 +2158,3 @@ fun Player(
+                 ) {
+-                    val lyricsAlpha by animateFloatAsState(
++                    val lyricsAlphaState = animateFloatAsState(
+                         targetValue = if (isShowingLyrics) 1f else 0f,
+@@ -2167,4 +2167,11 @@ fun Player(
+                     )
++                    val lyricsMounted by remember(isShowingLyrics) {
++                        derivedStateOf { isShowingLyrics || lyricsAlphaState.value > 0.001f }
++                    }
++                    val showCoverSlot by remember(isBleedVisible, isBleedHero) {
++                        derivedStateOf { !isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f) }
++                    }
+ 
+-                    // Cover slot sits in its resting area above the controls.
++                    // Keep the cover slot anchored at its full-player height so opening/closing lyrics
++                    // never relayouts the hero slot or bumps layoutTick every frame mid-morph.
+                     Box(
+@@ -2173,5 +2180,5 @@ fun Player(
+                             .fillMaxSize()
+-                            .padding(bottom = restingControlsHeight)
++                            .padding(bottom = fullPlayerControlsHeight)
+                     ) {
+-                        if (!isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f)) {
++                        if (showCoverSlot) {
+                             Box(
+@@ -2263,3 +2270,3 @@ fun Player(
+                     // Lyrics container keeps a steady height so toggling fullscreen never relayouts the LazyColumn.
+-                    if (isShowingLyrics || lyricsAlpha > 0f) {
++                    if (lyricsMounted) {
+                         Box(
+@@ -2270,3 +2277,3 @@ fun Player(
+                                 .graphicsLayer {
+-                                    alpha = lyricsAlpha
++                                    alpha = lyricsAlphaState.value
+                                     if (isExpressive) compositingStrategy = CompositingStrategy.Offscreen
+@@ -2298,3 +2305,3 @@ fun Player(
+                     // Controls fade away cleanly without shrinking their height.
+-                    if (controlsVisible || controlsAlpha > 0.001f) {
++                    if (controlsMounted) {
+                         Box(
+@@ -2304,3 +2311,3 @@ fun Player(
+                                 .height(restingControlsHeight)
+-                                .graphicsLayer { alpha = controlsAlpha }
++                                .graphicsLayer { alpha = controlsAlphaState.value }
+                         ) {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+index 8de6a05..e5f5fd4 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+@@ -27,2 +27,3 @@ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableLongStateOf
+ import androidx.compose.runtime.mutableStateListOf
+@@ -32,2 +33,3 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
++import androidx.compose.runtime.withFrameNanos
+ import androidx.compose.ui.Modifier
+@@ -80,3 +82,2 @@ import kotlinx.coroutines.withContext
+ import kotlin.math.min
+-import androidx.compose.animation.core.CubicBezierEasing
+ 
+@@ -137,2 +138,3 @@ private class RetiringGhost(
+     val fadeAnim: Animatable<Float, AnimationVector1D>,
++    val blurProgressAnim: Animatable<Float, AnimationVector1D> = Animatable(0f),
+     val blurReady: BooleanArray = BooleanArray(1)
+@@ -764,4 +766,6 @@ private fun LyricsLane(
+     var isPlaying by remember(binder, active) { mutableStateOf(binder?.player?.isPlaying == true) }
++    val playbackClockMs = remember(mediaId, lines) { mutableLongStateOf(0L) }
+ 
+-    // Poll the position coarsely. Between words nothing is recomposed or redrawn.
++    // Frame-synced playback clock matching the full lyrics view: smooth linear progression
++    // anchored to ExoPlayer's position with gentle drift correction (zero polling jitter).
+     LaunchedEffect(binder, lines, active, startTime) {
+@@ -774,2 +778,6 @@ private fun LyricsLane(
+         }
++        var anchored = false
++        var anchorPosMs = 0L
++        var anchorFrameNanos = 0L
++        var lastPollNanos = 0L
+         while (isActive) {
+@@ -777,5 +785,47 @@ private fun LyricsLane(
+             val playing = player.isPlaying
+-            if (isPlaying != playing) isPlaying = playing
+-            if (visible) {
++            if (isPlaying != playing) {
++                isPlaying = playing
++                anchored = false
++            }
++            if (!visible) {
++                anchored = false
++                delay(1000L)
++                continue
++            }
++            if (playing) {
++                val nowNanos = withFrameNanos { it }
++                val position = if (!anchored) {
++                    val real = player.currentPosition - startTime
++                    anchorPosMs = real
++                    anchorFrameNanos = nowNanos
++                    lastPollNanos = nowNanos
++                    anchored = true
++                    real
++                } else {
++                    val estimated = anchorPosMs + (nowNanos - anchorFrameNanos) / 1_000_000L
++                    if (nowNanos - lastPollNanos >= 200_000_000L) {
++                        lastPollNanos = nowNanos
++                        val real = player.currentPosition - startTime
++                        val drift = real - estimated
++                        if (kotlin.math.abs(drift) > 80L) {
++                            anchorPosMs = real
++                            anchorFrameNanos = nowNanos
++                            real
++                        } else {
++                            anchorPosMs += drift / 4L
++                            anchorPosMs + (nowNanos - anchorFrameNanos) / 1_000_000L
++                        }
++                    } else {
++                        estimated
++                    }
++                }
++                playbackClockMs.longValue = position
++                val next = lines.cursorAt(position)
++                if (next != cursor) cursor = next
++                val currentGap = if (showGapLoader) lines.gapAt(position) else null
++                if (currentGap !== gap) gap = currentGap
++            } else {
++                anchored = false
+                 val position = player.currentPosition - startTime
++                playbackClockMs.longValue = position
+                 val next = lines.cursorAt(position)
+@@ -784,10 +834,4 @@ private fun LyricsLane(
+                 if (currentGap !== gap) gap = currentGap
++                delay(80L)
+             }
+-            delay(
+-                when {
+-                    !visible -> 1000L
+-                    playing -> 16L
+-                    else -> 80L
+-                }
+-            )
+         }
+@@ -846,2 +890,3 @@ private fun LyricsLane(
+     val ghostFade = remember { Animatable(1f) }
++    val ghostBlurProgress = remember { Animatable(0f) }
+     // Set by the draw pass once the CPU-blurred copy of the finished line is ready to show.
+@@ -927,2 +972,3 @@ private fun LyricsLane(
+         val oldFade = if (own) ghostFade.value else 1f
++        val oldBlur = if (own) ghostBlurProgress.value else 0f
+         if (oldFade > 0.01f) {
+@@ -933,2 +979,3 @@ private fun LyricsLane(
+                     fadeAnim = Animatable(oldFade),
++                    blurProgressAnim = Animatable(oldBlur),
+                     blurReady = booleanArrayOf(blurReady[0]),
+@@ -1101,19 +1148,6 @@ private fun LyricsLane(
+         val isLongWord = glowEnabled && chunk.wordLong[count - 1]
+-        // Match the wipe strictly to the sung word duration, bridging only short breath gaps so
+-        // medium-length words neither race ahead nor stall across long pauses.
+-        val rawWordMs = chunk.wordDurMs[count - 1]
+-        val gapToNext = if (count < chunk.wordCount) {
+-            (chunk.wordTimeMs[count] - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
+-        } else 0L
+-        val minSweepMs = 140L
+-        val wordMs = when {
+-            rawWordMs >= minSweepMs && gapToNext > rawWordMs && gapToNext <= rawWordMs + 250L -> gapToNext
+-            rawWordMs >= minSweepMs -> rawWordMs
+-            gapToNext in minSweepMs..1200L -> gapToNext
+-            else -> maxOf(rawWordMs, gapToNext.coerceAtMost(minSweepMs)).coerceAtLeast(minSweepMs)
+-        }
++        val wordMs = chunk.wordDurMs[count - 1].coerceAtLeast(1L)
+         val lag = (now - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
+-        val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 0.9f)
+-        val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(25)
+-        val sweepEasing = CubicBezierEasing(0.22f, 0f, 0.18f, 1f)
++        val startProgress = (lag.toFloat() / wordMs).coerceIn(0f, 1f)
++        val remaining = (wordMs * (1f - startProgress)).toInt().coerceAtLeast(1)
+ 
+@@ -1130,4 +1164,4 @@ private fun LyricsLane(
+                             dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+-                            // Keep up with fast lyrics so the newest word is never clipped on the right edge.
+-                            stiffness = (150000f / wordMs.coerceIn(80L, 600L)).coerceIn(200f, 1800f)
++                            // Calm constant stiffness so rapid words glide smoothly without horizontal jitter.
++                            stiffness = 180f
+                         )
+@@ -1137,12 +1171,6 @@ private fun LyricsLane(
+             launch {
+-                val targetAnimId = chunk.key * 4096 + (count - 1)
+-                if (animId != targetAnimId || kotlin.math.abs(reveal.value - startProgress) > 0.14f) {
+-                    reveal.snapTo(startProgress)
+-                    animId = targetAnimId
+-                }
+-                if (isPlaying && reveal.value < 0.999f) {
+-                    val rawRemaining = ((1f - reveal.value) * wordMs).toInt()
+-                    val adjRemaining = if (reveal.value < 0.85f) rawRemaining.coerceAtLeast(60) else rawRemaining.coerceAtLeast(24)
+-                    reveal.animateTo(1f, tween(adjRemaining, easing = sweepEasing))
+-                }
++                // Keep animId updated; word-synced wipe progress is read straight from playbackClockMs
++                // in the draw pass for frame-perfect linear timing matching the full lyrics view.
++                animId = chunk.key * 4096 + (count - 1)
++                reveal.snapTo(startProgress)
+             }
+@@ -1209,2 +1237,3 @@ private fun LyricsLane(
+         ghostProgress.snapTo(0f)
++        ghostBlurProgress.snapTo(0f)
+         ghostAnimFor = g
+@@ -1212,5 +1241,6 @@ private fun LyricsLane(
+         if (effectiveBlurEnabled) {
+-            // Wait for the upward slide/swap animation to finish before scaling down and blurring.
++            // Give the upward slide/swap animation a moment to launch, then wait until completely still.
++            delay(32)
+             var animWait = 0
+-            val maxAnimWait = SWAP_MS + 120
++            val maxAnimWait = SWAP_MS + 180
+             while (isLineAnimating() && animWait < maxAnimWait) {
+@@ -1220,5 +1250,5 @@ private fun LyricsLane(
+         }
++        // Finish sliding, shifting, and scaling down completely sharp before blurring.
++        ghostProgress.animateTo(1f, tween(g.durMs, easing = LinearEasing))
+         if (effectiveBlurEnabled && !fastVanish) {
+-            // Start scaling down sharp first; blur ramps up together for both optimised and GPU blur.
+-            ghostProgress.animateTo(0.25f, tween((g.durMs * 0.25f).toInt().coerceAtLeast(1), easing = LinearEasing))
+             if (optimisedBlur) {
+@@ -1230,5 +1260,3 @@ private fun LyricsLane(
+             }
+-            ghostProgress.animateTo(1f, tween((g.durMs * 0.75f).toInt().coerceAtLeast(1), easing = LinearEasing))
+-        } else {
+-            ghostProgress.animateTo(1f, tween(g.durMs, easing = LinearEasing))
++            ghostBlurProgress.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+         }
+@@ -1326,2 +1354,3 @@ private fun LyricsLane(
+                     fadeProvider = { entry.fadeAnim.value },
++                    blurProgressProvider = { entry.blurProgressAnim.value },
+                     blurReady = entry.blurReady,
+@@ -1352,2 +1381,3 @@ private fun LyricsLane(
+                 fadeProvider = { if (ghostAnimFor === activeGhost) ghostFade.value else 1f },
++                blurProgressProvider = { if (ghostAnimFor === activeGhost) ghostBlurProgress.value else 0f },
+                 blurReady = blurReady,
+@@ -1401,3 +1431,6 @@ private fun LyricsLane(
+             val rtl = layout.isRtl()
+-            val count = revealed.coerceIn(1, chunk.wordCount)
++            val nowClock = playbackClockMs.longValue
++            var liveRevealed = 0
++            for (time in chunk.wordTimeMs) if (time <= nowClock) liveRevealed++ else break
++            val count = if (liveRevealed > 0) liveRevealed.coerceIn(1, chunk.wordCount) else revealed.coerceIn(1, chunk.wordCount)
+             val newest = count - 1
+@@ -1406,5 +1439,10 @@ private fun LyricsLane(
+             val newRight = x + wordR
+-            // Only animate the word the running animation belongs to; until it starts the
+-            // newest word stays hidden, which avoids a one-frame flash of the finished state.
+-            val p = if (animId == chunk.key * 4096 + newest) reveal.value else 0f
++            // Linear real-time sweep locked to exact word timestamps (matching the full lyrics view).
++            val wStart = chunk.wordTimeMs[newest]
++            val wDur = chunk.wordDurMs[newest]
++            val p = if (wDur <= 0L) {
++                if (nowClock >= wStart) 1f else 0f
++            } else {
++                ((nowClock - wStart).toFloat() / wDur.toFloat()).coerceIn(0f, 1f)
++            }
+ 
+@@ -1553,2 +1591,3 @@ private fun GhostLineCanvas(
+     fadeProvider: () -> Float,
++    blurProgressProvider: () -> Float,
+     blurReady: BooleanArray,
+@@ -1584,4 +1623,3 @@ private fun GhostLineCanvas(
+                 if (blurEnabled && !optimisedBlur) {
+-                    val p = progressProvider()
+-                    val blurMix = FastOutSlowInEasing.transform(((p - 0.15f) / 0.65f).coerceIn(0f, 1f))
++                    val blurMix = blurProgressProvider().coerceIn(0f, 1f)
+                     val radius = (3.5f * blurMix).dp
+@@ -1600,3 +1638,3 @@ private fun GhostLineCanvas(
+             if (blurEnabled && optimisedBlur) {
+-                val mix = FastOutSlowInEasing.transform(((p - 0.15f) / 0.65f).coerceIn(0f, 1f))
++                val mix = blurProgressProvider().coerceIn(0f, 1f)
+                 val ready = with(ghost.blurCache) { drawBlurred(layout, textColor, blurPx, mix) }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
+index df2eeec..bcb07d1 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
+@@ -223,2 +223,5 @@ internal fun MetroLyricsView(
+             }
++            val isListScrolling by remember(listState) {
++                derivedStateOf { listState.isScrollInProgress }
++            }
+ 
+@@ -253,2 +256,8 @@ internal fun MetroLyricsView(
+                                 val distance = kotlin.math.abs(signed)
++                                var lineSettled by remember(item.entry) { mutableStateOf(true) }
++                                val isRowStill = !isActive &&
++                                    !isListScrolling &&
++                                    !scroller.isAutoScrolling &&
++                                    !scroller.stagger.isAnyLagging &&
++                                    lineSettled
+                                 val maxBlurDist = if (optimizedBlur) 2 else 4
+@@ -259,3 +268,3 @@ internal fun MetroLyricsView(
+                                     scroller.followPlayback &&
+-                                    !isActive
++                                    isRowStill
+                                 ) {
+@@ -267,5 +276,5 @@ internal fun MetroLyricsView(
+                                     val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
+-                                    if (isInBlurViewport) animated else 0f
++                                    if (isInBlurViewport && isRowStill) animated else 0f
+                                 }
+-                                val freezeStaticBlur = optimizedBlur && activeBlur > 0.5f && !isActive
++                                val freezeStaticBlur = optimizedBlur && isRowStill && activeBlur > 0.5f
+                                 val frozenPosition = remember(item.entry.time) { { item.entry.time } }
+@@ -330,2 +339,3 @@ internal fun MetroLyricsView(
+                                     isPlusLighter = shine,
++                                    onSettledChanged = { lineSettled = it },
+                                     modifier = rowModifier.graphicsLayer {
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt
+index 6737a5a..317e3c9 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MochyScroll.kt
+@@ -43,2 +43,4 @@ internal class LyricsStagger {
+     private val tick = mutableIntStateOf(0)
++    var isAnyLagging by mutableStateOf(false)
++        private set
+     var anchorRow: Int = 0
+@@ -54,2 +56,3 @@ internal class LyricsStagger {
+         lag[row] += px
++        if (!isAnyLagging && abs(lag[row]) >= 0.3f) isAnyLagging = true
+         tick.intValue++
+@@ -90,2 +93,4 @@ internal class LyricsStagger {
+             }
++            val stillLagging = changed || vel.isNotEmpty()
++            if (isAnyLagging != stillLagging) isAnyLagging = stillLagging
+             if (changed) tick.intValue++
+@@ -100,2 +105,9 @@ internal class MochyScroller(val listState: LazyListState, val stagger: LyricsSt
+     internal var autoScrolls = 0
++        set(value) {
++            field = value
++            val active = value > 0
++            if (isAutoScrolling != active) isAutoScrolling = active
++        }
++    var isAutoScrolling by mutableStateOf(false)
++        private set
+ 
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt
+index c8d2c8f..ff967c6 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/metrolist/Lines.kt
+@@ -339,2 +339,3 @@ internal fun InlineLyricsLine(
+     backgroundTranslationShimmer: State<Float>? = null,
++    onSettledChanged: ((Boolean) -> Unit)? = null,
+     modifier: Modifier = Modifier,
+@@ -464,4 +465,7 @@ internal fun InlineLyricsLine(
+             lineLook.snapTo(lineLookTarget)
++            onSettledChanged?.invoke(true)
+         } else {
++            onSettledChanged?.invoke(false)
+             lineLook.animateTo(lineLookTarget, staggerDurationMs, scaleStaggerDurationMs)
++            onSettledChanged?.invoke(true)
+         }

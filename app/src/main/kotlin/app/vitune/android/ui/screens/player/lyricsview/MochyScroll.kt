@@ -41,6 +41,8 @@ internal val LyricsSmoothRecenterEasing = CubicBezierEasing(0.42f, 0f, 0.16f, 1f
 internal class LyricsStagger {
     private var lag = FloatArray(0)
     private val tick = mutableIntStateOf(0)
+    var isAnyLagging by mutableStateOf(false)
+        private set
     var anchorRow: Int = 0
     var perRowMs: Float = StaggerLagPerRowMs
 
@@ -52,6 +54,7 @@ internal class LyricsStagger {
         if (row < 0) return
         ensure(row)
         lag[row] += px
+        if (!isAnyLagging && abs(lag[row]) >= 0.3f) isAnyLagging = true
         tick.intValue++
     }
 
@@ -88,6 +91,8 @@ internal class LyricsStagger {
                 }
                 changed = true
             }
+            val stillLagging = changed || vel.isNotEmpty()
+            if (isAnyLagging != stillLagging) isAnyLagging = stillLagging
             if (changed) tick.intValue++
         }
     }
@@ -98,6 +103,13 @@ internal class MochyScroller(val listState: LazyListState, val stagger: LyricsSt
     var followPlayback by mutableStateOf(true)
         private set
     internal var autoScrolls = 0
+        set(value) {
+            field = value
+            val active = value > 0
+            if (isAutoScrolling != active) isAutoScrolling = active
+        }
+    var isAutoScrolling by mutableStateOf(false)
+        private set
 
     /** True while the user has taken over the list. */
     val isManualScrolling: Boolean get() = !followPlayback

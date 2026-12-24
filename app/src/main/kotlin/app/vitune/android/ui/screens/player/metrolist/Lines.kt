@@ -337,6 +337,7 @@ internal fun InlineLyricsLine(
     isPlusLighter: Boolean = false,
     translationShimmer: State<Float>? = null,
     backgroundTranslationShimmer: State<Float>? = null,
+    onSettledChanged: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val animStyle =
@@ -462,8 +463,11 @@ internal fun InlineLyricsLine(
     LaunchedEffect(lineLook, lineLookTarget, isFrozen) {
         if (isFrozen) {
             lineLook.snapTo(lineLookTarget)
+            onSettledChanged?.invoke(true)
         } else {
+            onSettledChanged?.invoke(false)
             lineLook.animateTo(lineLookTarget, staggerDurationMs, scaleStaggerDurationMs)
+            onSettledChanged?.invoke(true)
         }
     }
     val lineColor = remember(textColor, lineLook) { ColorProducer { textColor.copy(alpha = lineLook.alpha) } }
