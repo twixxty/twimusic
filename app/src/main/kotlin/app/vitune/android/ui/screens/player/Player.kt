@@ -1110,6 +1110,7 @@ fun Player(
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.canvasProgress = { canvasProgress.value }
+            hero.staticCoverScale = { staticCoverScale }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
             hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
@@ -2333,73 +2334,6 @@ fun Player(
 
         }
 
-            if (coverFlies) {
-                // Closing the player: the flying cover is drawn here, outside the clipped player window and
-                // above every control, so it travels straight across the screen to the miniplayer.
-                val overlayContext = androidx.compose.ui.platform.LocalContext.current
-                val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
-                val overlayArtwork = metadata?.artworkUri
-                val overlayRequest = remember(overlayArtwork, overlaySizePx) {
-                    coil3.request.ImageRequest.Builder(overlayContext)
-                        .data(overlayArtwork?.thumbnail(overlaySizePx))
-                        .size(overlaySizePx)
-                        .crossfade(false)
-                        .build()
-                }
-                LaunchedEffect(overlayRequest) {
-                    coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
-                }
-                androidx.compose.runtime.DisposableEffect(hero) {
-                    hero.overlayActive = true
-                    onDispose { hero.overlayActive = false }
-                }
-                Box(
-                    modifier = Modifier
-                        .layout { measurable, _ ->
-                            val bounds = hero.coverBounds()
-                            val w = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
-                            val h = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
-                            val x = bounds?.left?.roundToInt() ?: 0
-                            val y = bounds?.top?.roundToInt() ?: 0
-                            // Tell the hero where this layer REALLY sits: the flight is computed
-                            // against that, never against a possibly newer / stale slot.
-                            hero.reportOverlayPlacement(
-                                if (bounds != null && w > 1 && h > 1) {
-                                    androidx.compose.ui.geometry.Rect(
-                                        x.toFloat(),
-                                        y.toFloat(),
-                                        (x + w).toFloat(),
-                                        (y + h).toFloat()
-                                    )
-                                } else null
-                            )
-                            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                            layout(w, h) {
-                                placeable.place(x, y)
-                            }
-                        }
-                        .graphicsLayer {
-                            hero.applyOverlayLayer(
-                                scope = this,
-                                lyricsProgress = lyricsProgress.value,
-                                canvasProgress = canvasProgress.value,
-                                coverRadius = heroCoverRadius,
-                                headerRadius = heroHeaderRadius
-                            )
-                            val targetCoverScale = if (shouldShrinkStaticCover) 0.9f else 1f
-                            val coverMul = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
-                            scaleX *= coverMul
-                            scaleY *= coverMul
-                        }
-                ) {
-                    AsyncImage(
-                        model = overlayRequest,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
 
         if (audioDialogOpen) PlaybackSettingsDialog(
             speed = speed,
@@ -2562,6 +2496,76 @@ fun Player(
         }
 
     }
+
+        // Drawn outside BottomSheet so BottomSheet's `progress * 16` crossfade never fades the
+        // morph cover in gradually when opening the miniplayer — mini cover despawn and morph
+        // cover spawn happen on the exact same frame at full opacity.
+        if (coverFlies && !layoutState.dismissed) {
+            val overlayContext = androidx.compose.ui.platform.LocalContext.current
+            val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
+            val overlayArtwork = metadata?.artworkUri
+            val overlayRequest = remember(overlayArtwork, overlaySizePx) {
+                coil3.request.ImageRequest.Builder(overlayContext)
+                    .data(overlayArtwork?.thumbnail(overlaySizePx))
+                    .size(overlaySizePx)
+                    .crossfade(false)
+                    .build()
+            }
+            LaunchedEffect(overlayRequest) {
+                coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
+            }
+            androidx.compose.runtime.DisposableEffect(hero) {
+                hero.overlayActive = true
+                onDispose { hero.overlayActive = false }
+            }
+            Box(
+                modifier = Modifier
+                    .layout { measurable, _ ->
+                        val bounds = hero.coverBounds()
+                        val w = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
+                        val h = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
+                        val x = bounds?.left?.roundToInt() ?: 0
+                        val y = bounds?.top?.roundToInt() ?: 0
+                        // Tell the hero where this layer REALLY sits: the flight is computed
+                        // against that, never against a possibly newer / stale slot.
+                        hero.reportOverlayPlacement(
+                            if (bounds != null && w > 1 && h > 1) {
+                                androidx.compose.ui.geometry.Rect(
+                                    x.toFloat(),
+                                    y.toFloat(),
+                                    (x + w).toFloat(),
+                                    (y + h).toFloat()
+                                )
+                            } else null
+                        )
+                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                        layout(w, h) {
+                            placeable.place(x, y)
+                        }
+                    }
+                    .graphicsLayer {
+                        hero.applyOverlayLayer(
+                            scope = this,
+                            lyricsProgress = hero.lyricsProgress(),
+                            canvasProgress = hero.canvasProgress(),
+                            coverRadius = hero.lastCoverRadius,
+                            headerRadius = hero.lastHeaderRadius,
+                            addMiniShift = true
+                        )
+                        val targetCoverScale = hero.staticCoverScale()
+                        val coverMul = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
+                        scaleX *= coverMul
+                        scaleY *= coverMul
+                    }
+            ) {
+                AsyncImage(
+                    model = overlayRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
 
         val currentItem = mediaItem
         if (isTelevision && binder != null && currentItem != null) {

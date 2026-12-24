@@ -75,7 +75,8 @@ const val HeroCanvasDurationMillis = 850
  * cross-fading two identical opaque images would briefly let the background shine through.
  */
 private const val HandoffThreshold = 0.999f
-private const val MiniOverlayFadeStart = 0.30f
+private const val MiniCropFadeEnd = 0.38f
+private const val MiniOverlayFadeStart = 0.34f
 private const val MiniOverlayFadeEnd = 0.72f
 private const val MiniCanvasHideThreshold = 0.74f
 private const val LyricsCoverFadeStart = 0.50f
@@ -282,6 +283,9 @@ class CoverHeroState {
 
     /** How far the sheet's content is pushed down the screen right now (px). */
     var miniShift: () -> Float = { 0f }
+
+    /** Pause/scrub shrink multiplier for the static cover (1f when playing or canvas active). */
+    var staticCoverScale: () -> Float = { 1f }
 
     /** Width of the node every tracked position is measured against (px), 0 when unknown. */
     fun rootWidthPx(): Float = root?.size?.width?.toFloat() ?: 0f
@@ -670,7 +674,8 @@ class CoverHeroState {
         lyricsProgress: Float,
         canvasProgress: Float,
         coverRadius: Float,
-        headerRadius: Float
+        headerRadius: Float,
+        addMiniShift: Boolean = false
     ) {
         if (!overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
             scope.alpha = 0f
@@ -680,9 +685,15 @@ class CoverHeroState {
         // transform can never disagree (a stale slot used to leave it pinned to the top-left).
         val natural = overlayPlaced
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius, squareFlight = true)
-        if (natural == null || frame == null ||
-            !scope.applyWindow(natural = natural, frame = frame, alpha = frame.overlayAlpha)
-        ) {
+        if (natural == null || frame == null) {
+            scope.alpha = 0f
+            return
+        }
+        // When composed outside the shifting BottomSheet (so BottomSheet's progress*16 fade never
+        // dims the overlay), add the sheet's downward shift back to land in screen coordinates.
+        val shift = if (addMiniShift) miniShift().takeIf { it.isFinite() && it > 0f } ?: 0f else 0f
+        val targetWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
+        if (!scope.applyWindow(natural = natural, frame = frame, alpha = frame.overlayAlpha, window = targetWindow)) {
             scope.alpha = 0f
         }
     }
@@ -855,11 +866,18 @@ class CoverHeroState {
         }
         val targetWindow = frame.canvasWindow ?: frame.window
         val targetRadius = if (frame.canvasWindow != null) frame.canvasRadius else frame.radius
+        // Smoothly transition the clip from the full visible canvas + bleed (0..size) to the
+        // target cover rect instead of chopping off the bleed region on frame 1.
+        val cropProgress = maxOf(
+            smoothstep(lyricsProgress, 0f, LyricsCoverFadeStart),
+            smoothstep(mini, 0f, MiniCropFadeEnd)
+        )
         val applied = scope.applyFullBleedWindow(
             videoRect = natural,
             alpha = frame.canvasAlpha,
             window = targetWindow,
-            radius = targetRadius
+            radius = targetRadius,
+            cropProgress = cropProgress
         )
         if (!applied) {
             scope.transformOrigin = TransformOrigin.Center
@@ -873,7 +891,8 @@ class CoverHeroState {
         videoRect: Rect,
         alpha: Float,
         window: Rect,
-        radius: Float
+        radius: Float,
+        cropProgress: Float = 1f
     ): Boolean {
         if (!videoRect.isFiniteRect() || !window.isFiniteRect()) return false
         if (videoRect.width <= 1f || videoRect.height <= 1f) return false
@@ -888,6 +907,17 @@ class CoverHeroState {
         if (!tx.isFinite() || !ty.isFinite()) return false
 
         val safeRadius = if (radius.isFinite()) radius.coerceAtLeast(0f) else 0f
+        val windowLocalLeft = (window.left - tx) / scale
+        val windowLocalTop = (window.top - ty) / scale
+        val windowLocalRight = (window.right - tx) / scale
+        val windowLocalBottom = (window.bottom - ty) / scale
+        val ct = cropProgress.coerceIn(0f, 1f)
+        val hasFullSize = size.width > 1f && size.height > 1f && size.width.isFinite() && size.height.isFinite()
+        val localLeft = if (hasFullSize) lerp(0f, windowLocalLeft, ct) else windowLocalLeft
+        val localTop = if (hasFullSize) lerp(0f, windowLocalTop, ct) else windowLocalTop
+        val localRight = if (hasFullSize) lerp(size.width, windowLocalRight, ct) else windowLocalRight
+        val localBottom = if (hasFullSize) lerp(size.height, windowLocalBottom, ct) else windowLocalBottom
+
         this.alpha = if (alpha.isFinite()) alpha.coerceIn(0f, 1f) else 0f
         transformOrigin = TransformOrigin(0f, 0f)
         scaleX = scale
@@ -898,10 +928,10 @@ class CoverHeroState {
         clip = true
         shape = WindowClipShape(
             rect = Rect(
-                left = (window.left - tx) / scale,
-                top = (window.top - ty) / scale,
-                right = (window.right - tx) / scale,
-                bottom = (window.bottom - ty) / scale
+                left = min(localLeft, localRight),
+                top = min(localTop, localBottom),
+                right = max(localLeft, localRight),
+                bottom = max(localTop, localBottom)
             ),
             radius = safeRadius / scale
         )

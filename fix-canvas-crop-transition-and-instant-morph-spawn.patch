@@ -1,0 +1,234 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index b0015a7..c8c79da 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -1112,2 +1112,3 @@ fun Player(
+             hero.canvasProgress = { canvasProgress.value }
++            hero.staticCoverScale = { staticCoverScale }
+             hero.morphEnabled = coverMorphTransitions
+@@ -2335,69 +2336,2 @@ fun Player(
+ 
+-            if (coverFlies) {
+-                // Closing the player: the flying cover is drawn here, outside the clipped player window and
+-                // above every control, so it travels straight across the screen to the miniplayer.
+-                val overlayContext = androidx.compose.ui.platform.LocalContext.current
+-                val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
+-                val overlayArtwork = metadata?.artworkUri
+-                val overlayRequest = remember(overlayArtwork, overlaySizePx) {
+-                    coil3.request.ImageRequest.Builder(overlayContext)
+-                        .data(overlayArtwork?.thumbnail(overlaySizePx))
+-                        .size(overlaySizePx)
+-                        .crossfade(false)
+-                        .build()
+-                }
+-                LaunchedEffect(overlayRequest) {
+-                    coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
+-                }
+-                androidx.compose.runtime.DisposableEffect(hero) {
+-                    hero.overlayActive = true
+-                    onDispose { hero.overlayActive = false }
+-                }
+-                Box(
+-                    modifier = Modifier
+-                        .layout { measurable, _ ->
+-                            val bounds = hero.coverBounds()
+-                            val w = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
+-                            val h = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
+-                            val x = bounds?.left?.roundToInt() ?: 0
+-                            val y = bounds?.top?.roundToInt() ?: 0
+-                            // Tell the hero where this layer REALLY sits: the flight is computed
+-                            // against that, never against a possibly newer / stale slot.
+-                            hero.reportOverlayPlacement(
+-                                if (bounds != null && w > 1 && h > 1) {
+-                                    androidx.compose.ui.geometry.Rect(
+-                                        x.toFloat(),
+-                                        y.toFloat(),
+-                                        (x + w).toFloat(),
+-                                        (y + h).toFloat()
+-                                    )
+-                                } else null
+-                            )
+-                            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+-                            layout(w, h) {
+-                                placeable.place(x, y)
+-                            }
+-                        }
+-                        .graphicsLayer {
+-                            hero.applyOverlayLayer(
+-                                scope = this,
+-                                lyricsProgress = lyricsProgress.value,
+-                                canvasProgress = canvasProgress.value,
+-                                coverRadius = heroCoverRadius,
+-                                headerRadius = heroHeaderRadius
+-                            )
+-                            val targetCoverScale = if (shouldShrinkStaticCover) 0.9f else 1f
+-                            val coverMul = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
+-                            scaleX *= coverMul
+-                            scaleY *= coverMul
+-                        }
+-                ) {
+-                    AsyncImage(
+-                        model = overlayRequest,
+-                        contentDescription = null,
+-                        contentScale = ContentScale.Crop,
+-                        modifier = Modifier.fillMaxSize()
+-                    )
+-                }
+-            }
+ 
+@@ -2565,2 +2499,72 @@ fun Player(
+ 
++        // Drawn outside BottomSheet so BottomSheet's `progress * 16` crossfade never fades the
++        // morph cover in gradually when opening the miniplayer — mini cover despawn and morph
++        // cover spawn happen on the exact same frame at full opacity.
++        if (coverFlies && !layoutState.dismissed) {
++            val overlayContext = androidx.compose.ui.platform.LocalContext.current
++            val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
++            val overlayArtwork = metadata?.artworkUri
++            val overlayRequest = remember(overlayArtwork, overlaySizePx) {
++                coil3.request.ImageRequest.Builder(overlayContext)
++                    .data(overlayArtwork?.thumbnail(overlaySizePx))
++                    .size(overlaySizePx)
++                    .crossfade(false)
++                    .build()
++            }
++            LaunchedEffect(overlayRequest) {
++                coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
++            }
++            androidx.compose.runtime.DisposableEffect(hero) {
++                hero.overlayActive = true
++                onDispose { hero.overlayActive = false }
++            }
++            Box(
++                modifier = Modifier
++                    .layout { measurable, _ ->
++                        val bounds = hero.coverBounds()
++                        val w = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
++                        val h = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
++                        val x = bounds?.left?.roundToInt() ?: 0
++                        val y = bounds?.top?.roundToInt() ?: 0
++                        // Tell the hero where this layer REALLY sits: the flight is computed
++                        // against that, never against a possibly newer / stale slot.
++                        hero.reportOverlayPlacement(
++                            if (bounds != null && w > 1 && h > 1) {
++                                androidx.compose.ui.geometry.Rect(
++                                    x.toFloat(),
++                                    y.toFloat(),
++                                    (x + w).toFloat(),
++                                    (y + h).toFloat()
++                                )
++                            } else null
++                        )
++                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
++                        layout(w, h) {
++                            placeable.place(x, y)
++                        }
++                    }
++                    .graphicsLayer {
++                        hero.applyOverlayLayer(
++                            scope = this,
++                            lyricsProgress = hero.lyricsProgress(),
++                            canvasProgress = hero.canvasProgress(),
++                            coverRadius = hero.lastCoverRadius,
++                            headerRadius = hero.lastHeaderRadius,
++                            addMiniShift = true
++                        )
++                        val targetCoverScale = hero.staticCoverScale()
++                        val coverMul = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
++                        scaleX *= coverMul
++                        scaleY *= coverMul
++                    }
++            ) {
++                AsyncImage(
++                    model = overlayRequest,
++                    contentDescription = null,
++                    contentScale = ContentScale.Crop,
++                    modifier = Modifier.fillMaxSize()
++                )
++            }
++        }
++
+         val currentItem = mediaItem
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+index 4935f20..1499fd5 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+@@ -77,3 +77,4 @@ const val HeroCanvasDurationMillis = 850
+ private const val HandoffThreshold = 0.999f
+-private const val MiniOverlayFadeStart = 0.30f
++private const val MiniCropFadeEnd = 0.38f
++private const val MiniOverlayFadeStart = 0.34f
+ private const val MiniOverlayFadeEnd = 0.72f
+@@ -285,2 +286,5 @@ class CoverHeroState {
+ 
++    /** Pause/scrub shrink multiplier for the static cover (1f when playing or canvas active). */
++    var staticCoverScale: () -> Float = { 1f }
++
+     /** Width of the node every tracked position is measured against (px), 0 when unknown. */
+@@ -672,3 +676,4 @@ class CoverHeroState {
+         coverRadius: Float,
+-        headerRadius: Float
++        headerRadius: Float,
++        addMiniShift: Boolean = false
+     ) {
+@@ -682,5 +687,11 @@ class CoverHeroState {
+         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius, squareFlight = true)
+-        if (natural == null || frame == null ||
+-            !scope.applyWindow(natural = natural, frame = frame, alpha = frame.overlayAlpha)
+-        ) {
++        if (natural == null || frame == null) {
++            scope.alpha = 0f
++            return
++        }
++        // When composed outside the shifting BottomSheet (so BottomSheet's progress*16 fade never
++        // dims the overlay), add the sheet's downward shift back to land in screen coordinates.
++        val shift = if (addMiniShift) miniShift().takeIf { it.isFinite() && it > 0f } ?: 0f else 0f
++        val targetWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
++        if (!scope.applyWindow(natural = natural, frame = frame, alpha = frame.overlayAlpha, window = targetWindow)) {
+             scope.alpha = 0f
+@@ -857,2 +868,8 @@ class CoverHeroState {
+         val targetRadius = if (frame.canvasWindow != null) frame.canvasRadius else frame.radius
++        // Smoothly transition the clip from the full visible canvas + bleed (0..size) to the
++        // target cover rect instead of chopping off the bleed region on frame 1.
++        val cropProgress = maxOf(
++            smoothstep(lyricsProgress, 0f, LyricsCoverFadeStart),
++            smoothstep(mini, 0f, MiniCropFadeEnd)
++        )
+         val applied = scope.applyFullBleedWindow(
+@@ -861,3 +878,4 @@ class CoverHeroState {
+             window = targetWindow,
+-            radius = targetRadius
++            radius = targetRadius,
++            cropProgress = cropProgress
+         )
+@@ -875,3 +893,4 @@ class CoverHeroState {
+         window: Rect,
+-        radius: Float
++        radius: Float,
++        cropProgress: Float = 1f
+     ): Boolean {
+@@ -890,2 +909,13 @@ class CoverHeroState {
+         val safeRadius = if (radius.isFinite()) radius.coerceAtLeast(0f) else 0f
++        val windowLocalLeft = (window.left - tx) / scale
++        val windowLocalTop = (window.top - ty) / scale
++        val windowLocalRight = (window.right - tx) / scale
++        val windowLocalBottom = (window.bottom - ty) / scale
++        val ct = cropProgress.coerceIn(0f, 1f)
++        val hasFullSize = size.width > 1f && size.height > 1f && size.width.isFinite() && size.height.isFinite()
++        val localLeft = if (hasFullSize) lerp(0f, windowLocalLeft, ct) else windowLocalLeft
++        val localTop = if (hasFullSize) lerp(0f, windowLocalTop, ct) else windowLocalTop
++        val localRight = if (hasFullSize) lerp(size.width, windowLocalRight, ct) else windowLocalRight
++        val localBottom = if (hasFullSize) lerp(size.height, windowLocalBottom, ct) else windowLocalBottom
++
+         this.alpha = if (alpha.isFinite()) alpha.coerceIn(0f, 1f) else 0f
+@@ -900,6 +930,6 @@ class CoverHeroState {
+             rect = Rect(
+-                left = (window.left - tx) / scale,
+-                top = (window.top - ty) / scale,
+-                right = (window.right - tx) / scale,
+-                bottom = (window.bottom - ty) / scale
++                left = min(localLeft, localRight),
++                top = min(localTop, localBottom),
++                right = max(localLeft, localRight),
++                bottom = max(localTop, localBottom)
+             ),
