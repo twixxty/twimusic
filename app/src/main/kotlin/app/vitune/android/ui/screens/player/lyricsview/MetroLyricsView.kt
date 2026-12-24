@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDo
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
 import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsEdgeFade
+import kotlinx.coroutines.delay
 
 private data class ActiveState(val anchorRow: Int, val activeRows: List<Int>)
 
@@ -255,11 +257,29 @@ internal fun MetroLyricsView(
                                 val signed = if (st.anchorRow < 0) row else row - st.anchorRow
                                 val distance = kotlin.math.abs(signed)
                                 var lineSettled by remember(item.entry) { mutableStateOf(true) }
+                                var wasActive by remember(item.entry) { mutableStateOf(isActive) }
+                                var colorSettled by remember(item.entry) { mutableStateOf(true) }
+                                val justDeactivated = wasActive && !isActive
+                                LaunchedEffect(isActive) {
+                                    if (isActive) {
+                                        wasActive = true
+                                        colorSettled = false
+                                    } else if (wasActive) {
+                                        colorSettled = false
+                                        // Let white -> grey/low-opacity (lineLook + word color springs)
+                                        // finish completely before applying blur or freezing the row.
+                                        delay(950L)
+                                        wasActive = false
+                                        colorSettled = true
+                                    }
+                                }
                                 val isRowStill = !isActive &&
+                                    !justDeactivated &&
                                     !isListScrolling &&
                                     !scroller.isAutoScrolling &&
                                     !scroller.stagger.isAnyLagging &&
-                                    lineSettled
+                                    lineSettled &&
+                                    colorSettled
                                 val maxBlurDist = if (optimizedBlur) 2 else 4
                                 val blurTarget = if (
                                     blurEnabled &&

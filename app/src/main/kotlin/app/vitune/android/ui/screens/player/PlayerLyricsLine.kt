@@ -190,7 +190,8 @@ private fun splitOverlappingMainLines(source: List<LyricsEntry>): Pair<List<Lyri
 private fun buildLines(
     entries: List<LyricsEntry>,
     background: Boolean,
-    gapsOverride: List<LongArray>? = null
+    gapsOverride: List<LongArray>? = null,
+    splitLongWords: Boolean = true
 ): ParsedLines {
     var keyCounter = 0
     val starts = LongArray(entries.size)
@@ -264,8 +265,8 @@ private fun buildLines(
 
         for (word in words) {
             val isLong = hasRealTimings && word.endMs - word.startMs >= LONG_WORD_MS
-            // Break once in front of a run of long words, never again inside the run.
-            if (isLong && !previousLong) flush()
+            // Break once in front of a run of long words (disabled in Clean style).
+            if (splitLongWords && isLong && !previousLong) flush()
             current.add(word)
             previousLong = isLong
         }
@@ -448,9 +449,10 @@ fun PlayerLyricsLine(
     val synced = lyrics?.synced
     val syncMode = PlayerPreferences.lyricsPlayerLineSync
     val useRomanized = PlayerPreferences.lyricsPlayerLineRomanized
+    val isCleanLineStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
     val staticMode = false
     val startTime = lyrics?.startTime ?: 0L
-    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized) {
+    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized, isCleanLineStyle) {
         value = withContext(Dispatchers.Default) {
             val rawEntries = synced
                 ?.takeIf { it.isNotBlank() }
@@ -470,19 +472,20 @@ fun PlayerLyricsLine(
             }
             val allMain = entries.filter { !it.isBackground }.sortedBy { it.time }
             val (primaryEntries, secondaryEntries) = splitOverlappingMainLines(entries)
+            val splitLong = !isCleanLineStyle
             val allMainGaps = if (secondaryEntries.isNotEmpty()) {
-                buildLines(allMain, background = false).gaps
+                buildLines(allMain, background = false, splitLongWords = splitLong).gaps
             } else {
                 null
             }
-            val main = buildLines(primaryEntries, background = false, gapsOverride = allMainGaps)
+            val main = buildLines(primaryEntries, background = false, gapsOverride = allMainGaps, splitLongWords = splitLong)
                 .takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
                 ?: return@withContext null
             val secondary = secondaryEntries
                 .takeIf { it.isNotEmpty() }
-                ?.let { buildLines(it, background = false) }
+                ?.let { buildLines(it, background = false, splitLongWords = splitLong) }
                 ?.takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
-            val background = buildLines(entries.filter { it.isBackground }.sortedBy { it.time }, background = true)
+            val background = buildLines(entries.filter { it.isBackground }.sortedBy { it.time }, background = true, splitLongWords = splitLong)
                 .takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
             ParsedPair(main, secondary, background)
         }
