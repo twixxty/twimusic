@@ -629,6 +629,7 @@ fun PlayerLyricsLine(
                             if (it && secondaryShown) lowerIsSecondary = false
                         },
                         instantLines = staticMode,
+                        isLineAnimating = { primaryPos.isRunning },
                         onActiveChanged = { primaryVisible = it }
                     )
                     if (pair.secondary != null) {
@@ -660,6 +661,7 @@ fun PlayerLyricsLine(
                                 if (it && primaryShown) lowerIsSecondary = true
                             },
                             instantLines = staticMode,
+                            isLineAnimating = { secondaryPos.isRunning },
                             onActiveChanged = { secondaryVisible = it }
                         )
                     }
@@ -746,6 +748,7 @@ private fun LyricsLane(
     bounceEnabled: Boolean,
     fastVanish: Boolean = false,
     instantLines: Boolean = false,
+    isLineAnimating: () -> Boolean = { false },
     laneModifier: Modifier = Modifier,
     onShownChanged: ((Boolean) -> Unit)? = null,
     onActiveChanged: ((Boolean) -> Unit)? = null
@@ -1206,18 +1209,27 @@ private fun LyricsLane(
         ghostProgress.snapTo(0f)
         ghostAnimFor = g
         blurReady[0] = false
-        if (effectiveBlurEnabled && optimisedBlur && !fastVanish) {
-            // Shrink and dim first. If the blurred copy is not ready by then, wait half-way (the
-            // line is only slightly smaller) instead of finishing sharp and blurring afterwards.
-            ghostProgress.animateTo(0.4f, tween((g.durMs * 0.4f).toInt().coerceAtLeast(1), easing = LinearEasing))
-            var waited = 0
-            while (!blurReady[0] && waited < 600) {
+        if (effectiveBlurEnabled) {
+            // Wait for the upward slide/swap animation to finish before scaling down and blurring.
+            var animWait = 0
+            val maxAnimWait = SWAP_MS + 120
+            while (isLineAnimating() && animWait < maxAnimWait) {
                 delay(16)
-                waited += 16
+                animWait += 16
             }
-            ghostProgress.animateTo(1f, tween((g.durMs * 0.6f).toInt().coerceAtLeast(1), easing = LinearEasing))
+        }
+        if (effectiveBlurEnabled && !fastVanish) {
+            // Start scaling down sharp first; blur ramps up together for both optimised and GPU blur.
+            ghostProgress.animateTo(0.25f, tween((g.durMs * 0.25f).toInt().coerceAtLeast(1), easing = LinearEasing))
+            if (optimisedBlur) {
+                var waited = 0
+                while (!blurReady[0] && waited < 600) {
+                    delay(16)
+                    waited += 16
+                }
+            }
+            ghostProgress.animateTo(1f, tween((g.durMs * 0.75f).toInt().coerceAtLeast(1), easing = LinearEasing))
         } else {
-            // Blur turned off, live GPU blur, or fast dual-line swap: animate smoothly over full duration.
             ghostProgress.animateTo(1f, tween(g.durMs, easing = LinearEasing))
         }
         // Fade away cleanly (immediately for fastVanish, or after ghostVanishMs).
@@ -1571,7 +1583,8 @@ private fun GhostLineCanvas(
             .let { mod ->
                 if (blurEnabled && !optimisedBlur) {
                     val p = progressProvider()
-                    val radius = (3.5f * FastOutSlowInEasing.transform(p)).dp
+                    val blurMix = FastOutSlowInEasing.transform(((p - 0.15f) / 0.65f).coerceIn(0f, 1f))
+                    val radius = (3.5f * blurMix).dp
                     if (radius > 0.dp) mod.blur(radius, BlurredEdgeTreatment.Unbounded) else mod
                 } else mod
             }
@@ -1585,7 +1598,7 @@ private fun GhostLineCanvas(
         if (overflowing) drawIntoCanvas { it.saveLayer(bounds, layerPaint) }
         translate(left = left, top = top) {
             if (blurEnabled && optimisedBlur) {
-                val mix = FastOutSlowInEasing.transform(((p - 0.4f) / 0.25f).coerceIn(0f, 1f))
+                val mix = FastOutSlowInEasing.transform(((p - 0.15f) / 0.65f).coerceIn(0f, 1f))
                 val ready = with(ghost.blurCache) { drawBlurred(layout, textColor, blurPx, mix) }
                 if (ready) blurReady[0] = true
                 if (!ready || mix < 1f) {

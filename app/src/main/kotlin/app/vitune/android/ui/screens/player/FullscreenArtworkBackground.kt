@@ -51,8 +51,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -245,7 +248,11 @@ internal fun FullscreenThumbnailBackground(
                             )
                         }
                     }
-                    .background(fallbackBackgroundColor),
+                    .drawBehind {
+                        if (hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) == null) {
+                            drawRect(fallbackBackgroundColor)
+                        }
+                    },
         ) {
         if (showStaticBleed) {
             Box(
@@ -253,6 +260,9 @@ internal fun FullscreenThumbnailBackground(
                     .fillMaxSize()
                     .graphicsLayer {
                         translationY = contentOffsetY()
+                        this.alpha = if (!isSpotifyCanvas &&
+                            hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) != null
+                        ) 0f else 1f
                     },
             ) {
                 Crossfade(
@@ -308,20 +318,62 @@ internal fun FullscreenThumbnailBackground(
         }
 
         if (hasVideo) {
-            // Single stitched GPU video (canvas top + progressive bleed below) always fills the
-            // full viewport with a light GPU zoom-in as it fades in (no heavy offscreen morph).
+            // For Apple Music animated artwork, morph from the zooming cover with top/sides locked
+            // and a soft downward wipe until the full Bleed canvas is visible. Spotify Canvas stays
+            // a plain full-screen backdrop with no miniplayer-to-canvas tuck or fade.
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val v = videoVisible.coerceIn(0f, 1f)
-                            val eased = v * v * (3f - 2f * v)
-                            val s = 0.94f + 0.06f * eased
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = TransformOrigin(0.5f, 0.28f)
-                            this.alpha = v * (hero?.canvasMiniFadeFactor() ?: 1f)
+                            val wipe = if (!isSpotifyCanvas) {
+                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
+                            } else null
+                            if (wipe != null) {
+                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = s
+                                scaleY = s
+                                translationX = wipe.left
+                                translationY = wipe.top
+                                this.alpha = 1f
+                                clip = true
+                                shape = RoundedCornerShape((wipe.radius / s).coerceAtLeast(0f))
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            } else {
+                                transformOrigin = TransformOrigin(0.5f, 0.28f)
+                                val v = videoVisible.coerceIn(0f, 1f)
+                                val eased = v * v * (3f - 2f * v)
+                                val s = if (isSpotifyCanvas) 0.94f + 0.06f * eased else 1f
+                                scaleX = s
+                                scaleY = s
+                                translationX = 0f
+                                translationY = 0f
+                                clip = false
+                                shape = RectangleShape
+                                compositingStrategy = CompositingStrategy.Auto
+                                this.alpha = if (!isSpotifyCanvas && hero?.isOverlayFlying() == true) 0f else v
+                            }
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val wipe = if (!isSpotifyCanvas) {
+                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
+                            } else null
+                            if (wipe != null) {
+                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                val startY = (wipe.wipeScreenY - wipe.top) / s + wipe.featherPx / s
+                                val endY = startY + wipe.featherPx / s
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Black,
+                                        1f to Color.Transparent,
+                                        startY = startY,
+                                        endY = endY
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
                         },
             ) {
                 if (!isBlurredBackgroundStyle) {

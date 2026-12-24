@@ -1,0 +1,454 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt
+index ba34fbc..2f756e1 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt
+@@ -53,4 +53,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.ui.draw.clipToBounds
++import androidx.compose.ui.draw.drawBehind
+ import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.graphics.BlendMode
+@@ -247,3 +250,7 @@ internal fun FullscreenThumbnailBackground(
+                     }
+-                    .background(fallbackBackgroundColor),
++                    .drawBehind {
++                        if (hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) == null) {
++                            drawRect(fallbackBackgroundColor)
++                        }
++                    },
+         ) {
+@@ -255,2 +262,5 @@ internal fun FullscreenThumbnailBackground(
+                         translationY = contentOffsetY()
++                        this.alpha = if (!isSpotifyCanvas &&
++                            hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) != null
++                        ) 0f else 1f
+                     },
+@@ -310,4 +320,5 @@ internal fun FullscreenThumbnailBackground(
+         if (hasVideo) {
+-            // Single stitched GPU video (canvas top + progressive bleed below) always fills the
+-            // full viewport with a light GPU zoom-in as it fades in (no heavy offscreen morph).
++            // For Apple Music animated artwork, morph from the zooming cover with top/sides locked
++            // and a soft downward wipe until the full Bleed canvas is visible. Spotify Canvas stays
++            // a plain full-screen backdrop with no miniplayer-to-canvas tuck or fade.
+             Box(
+@@ -317,9 +328,50 @@ internal fun FullscreenThumbnailBackground(
+                         .graphicsLayer {
+-                            val v = videoVisible.coerceIn(0f, 1f)
+-                            val eased = v * v * (3f - 2f * v)
+-                            val s = 0.94f + 0.06f * eased
+-                            scaleX = s
+-                            scaleY = s
+-                            transformOrigin = TransformOrigin(0.5f, 0.28f)
+-                            this.alpha = v * (hero?.canvasMiniFadeFactor() ?: 1f)
++                            val wipe = if (!isSpotifyCanvas) {
++                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
++                            } else null
++                            if (wipe != null) {
++                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
++                                transformOrigin = TransformOrigin(0f, 0f)
++                                scaleX = s
++                                scaleY = s
++                                translationX = wipe.left
++                                translationY = wipe.top
++                                this.alpha = 1f
++                                clip = true
++                                shape = RoundedCornerShape((wipe.radius / s).coerceAtLeast(0f))
++                                compositingStrategy = CompositingStrategy.Offscreen
++                            } else {
++                                transformOrigin = TransformOrigin(0.5f, 0.28f)
++                                val v = videoVisible.coerceIn(0f, 1f)
++                                val eased = v * v * (3f - 2f * v)
++                                val s = if (isSpotifyCanvas) 0.94f + 0.06f * eased else 1f
++                                scaleX = s
++                                scaleY = s
++                                translationX = 0f
++                                translationY = 0f
++                                clip = false
++                                shape = RectangleShape
++                                compositingStrategy = CompositingStrategy.Auto
++                                this.alpha = if (!isSpotifyCanvas && hero?.isOverlayFlying() == true) 0f else v
++                            }
++                        }
++                        .drawWithContent {
++                            drawContent()
++                            val wipe = if (!isSpotifyCanvas) {
++                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
++                            } else null
++                            if (wipe != null) {
++                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
++                                val startY = (wipe.wipeScreenY - wipe.top) / s + wipe.featherPx / s
++                                val endY = startY + wipe.featherPx / s
++                                drawRect(
++                                    brush = Brush.verticalGradient(
++                                        0f to Color.Black,
++                                        1f to Color.Transparent,
++                                        startY = startY,
++                                        endY = endY
++                                    ),
++                                    blendMode = BlendMode.DstIn
++                                )
++                            }
+                         },
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index 3e8df98..7e70e78 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -222,2 +222,3 @@ import app.vitune.providers.innertube.models.NavigationEndpoint
+ import coil3.compose.AsyncImage
++import coil3.request.crossfade
+ import kotlinx.coroutines.flow.distinctUntilChanged
+@@ -571,4 +572,17 @@ fun Player(
+                 ) {
++                    val miniCoverContext = androidx.compose.ui.platform.LocalContext.current
++                    val miniCoverSizePx = Dimensions.thumbnails.song.px
++                    val miniCoverArtwork = metadata?.artworkUri
++                    val miniCoverRequest = remember(miniCoverArtwork, miniCoverSizePx) {
++                        coil3.request.ImageRequest.Builder(miniCoverContext)
++                            .data(miniCoverArtwork?.thumbnail(miniCoverSizePx))
++                            .size(miniCoverSizePx)
++                            .crossfade(false)
++                            .build()
++                    }
++                    LaunchedEffect(miniCoverRequest) {
++                        coil3.SingletonImageLoader.get(miniCoverContext).enqueue(miniCoverRequest)
++                    }
+                     AsyncImage(
+-                        model = metadata?.artworkUri?.thumbnail(Dimensions.thumbnails.song.px),
++                        model = miniCoverRequest,
+                         contentDescription = null,
+@@ -1082,6 +1096,8 @@ fun Player(
+             targetValue = if (isWideReady || (isBleedHero && isBleedVisible)) 1f else 0f,
+-            animationSpec = if (isWideLayerPresent || (isBleedHero && isBleedActive)) {
+-                tween(HeroCanvasDurationMillis, easing = FastOutSlowInEasing)
+-            } else {
+-                snap()
++            animationSpec = when {
++                spotifyActive && isBleedHero ->
++                    tween(HeroLyricsDurationMillis, easing = HeroEasing)
++                isWideLayerPresent || (isBleedHero && isBleedActive) ->
++                    tween(HeroCanvasDurationMillis, easing = FastOutSlowInEasing)
++                else -> snap()
+             },
+@@ -1777,2 +1793,6 @@ fun Player(
+             // artwork has landed in the lyrics header. Landscape Bleed fades with canvasProgress.
++            val isAppleBleedZoomWipe: () -> Boolean = {
++                isBleedHero && !spotifyActive && isCanvasActive && isVideoReady &&
++                    !isLandscapeMode && !isShowingLyrics && lyricsProgress.value <= 0.001f
++            }
+             val fullscreenBgAlpha: () -> Float = {
+@@ -1781,2 +1801,4 @@ fun Player(
+                         canvasProgress.value
++                    } else if (isAppleBleedZoomWipe()) {
++                        if (canvasProgress.value > 0.0005f) 1f else 0f
+                     } else {
+@@ -1798,4 +1820,6 @@ fun Player(
+                     .graphicsLayer {
++                        val wiping = isAppleBleedZoomWipe() &&
++                            canvasProgress.value > 0.0005f && canvasProgress.value < 0.9995f
+                         // Alpha 0 layers are skipped by the renderer, so this costs no GPU time at all.
+-                        alpha = if (layoutState.progress <= 0.001f || (isBleedVisible && fullscreenBgAlpha() >= 0.999f)) 0f else 1f
++                        alpha = if (layoutState.progress <= 0.001f || (isBleedVisible && fullscreenBgAlpha() >= 0.999f && !wiping)) 0f else 1f
+                     }
+@@ -2147,3 +2171,3 @@ fun Player(
+                     ) {
+-                        if (!isBleedVisible) {
++                        if (!isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f)) {
+                             Box(
+@@ -2156,9 +2180,55 @@ fun Player(
+                                         .graphicsLayer {
+-                                            hero.applyCoverLayer(
+-                                                scope = this,
+-                                                lyricsProgress = lyricsProgress.value,
+-                                                canvasProgress = canvasProgress.value,
+-                                                coverRadius = heroCoverRadius,
+-                                                headerRadius = heroHeaderRadius
+-                                            )
++                                            val wipe = if (isBleedHero && !spotifyActive) {
++                                                hero.bleedZoomWipe(
++                                                    lyricsProgress = lyricsProgress.value,
++                                                    canvasProgress = canvasProgress.value,
++                                                    coverRadius = heroCoverRadius
++                                                )
++                                            } else null
++                                            if (wipe != null) {
++                                                val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
++                                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
++                                                scaleX = cScale
++                                                scaleY = cScale
++                                                translationX = wipe.left - wipe.coverRect.left
++                                                translationY = wipe.top - wipe.coverRect.top
++                                                alpha = 1f
++                                                clip = true
++                                                shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
++                                                compositingStrategy = CompositingStrategy.Offscreen
++                                            } else {
++                                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
++                                                compositingStrategy = CompositingStrategy.Auto
++                                                hero.applyCoverLayer(
++                                                    scope = this,
++                                                    lyricsProgress = lyricsProgress.value,
++                                                    canvasProgress = canvasProgress.value,
++                                                    coverRadius = heroCoverRadius,
++                                                    headerRadius = heroHeaderRadius
++                                                )
++                                            }
++                                        }
++                                        .drawWithContent {
++                                            val wipe = if (isBleedHero && !spotifyActive) {
++                                                hero.bleedZoomWipe(
++                                                    lyricsProgress = lyricsProgress.value,
++                                                    canvasProgress = canvasProgress.value,
++                                                    coverRadius = heroCoverRadius
++                                                )
++                                            } else null
++                                            drawContent()
++                                            if (wipe != null) {
++                                                val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
++                                                val cStartY = (wipe.wipeScreenY - wipe.top) / cScale
++                                                val cEndY = cStartY + wipe.featherPx / cScale
++                                                drawRect(
++                                                    brush = Brush.verticalGradient(
++                                                        0f to Color.Transparent,
++                                                        1f to Color.Black,
++                                                        startY = cStartY,
++                                                        endY = cEndY
++                                                    ),
++                                                    blendMode = BlendMode.DstIn
++                                                )
++                                            }
+                                         }
+@@ -2272,4 +2342,8 @@ fun Player(
+                         .size(overlaySizePx)
++                        .crossfade(false)
+                         .build()
+                 }
++                LaunchedEffect(overlayRequest) {
++                    coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
++                }
+                 androidx.compose.runtime.DisposableEffect(hero) {
+@@ -2321,5 +2395,3 @@ fun Player(
+                         contentScale = ContentScale.Crop,
+-                        modifier = Modifier
+-                            .fillMaxSize()
+-                            .clip(RoundedCornerShape(thumbnailCornerSize))
++                        modifier = Modifier.fillMaxSize()
+                     )
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+index 4e9014b..7d65a8d 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+@@ -193,15 +193,5 @@ class CoverHeroState {
+ 
+-    /** Smooth 1 -> 0 fade curve for a separate canvas while the player collapses. */
+-    private fun canvasMiniFade(mini: Float): Float {
+-        val t = (mini / 0.6f).coerceIn(0f, 1f)
+-        return 1f - t * t * (3f - 2f * t)
+-    }
+-
+-    /** Fade factor for a separate backdrop video (e.g. Spotify Canvas in Bleed mode) during collapse. */
+-    fun canvasMiniFadeFactor(): Float {
+-        if (!morphEnabled || !canvasIsSeparateVideo) return 1f
+-        val m = safeMini()
+-        if (m <= 0.0005f) return 1f
+-        return canvasMiniFade(m)
+-    }
++    /** `true` strictly while the above-everything flying cover overlay owns the artwork. */
++    fun isOverlayFlying(): Boolean =
++        overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)
+ 
+@@ -394,4 +384,5 @@ class CoverHeroState {
+     ): Boolean =
+-        // A Spotify canvas is a separate video, the still cover is always there to fly away.
+-        canvasWeight <= 0.0005f || canvasIsSeparateVideo || (headerBounds != null && lyrics >= 0.5f)
++        // Static covers, Spotify corner/center covers, and Apple Music animated covers all morph
++        // directly between the player and the miniplayer.
++        canvasWeight <= 0.0005f || canvasIsSeparateVideo || canvasRect() != null || (headerBounds != null && lyrics >= 0.5f)
+ 
+@@ -470,3 +461,2 @@ class CoverHeroState {
+         val handedOff = lyricsHandedOff && mini <= 0.0005f
+-        val miniFade = canvasMiniFade(mini)
+ 
+@@ -478,3 +468,4 @@ class CoverHeroState {
+                 handedOff -> 0f
+-                morph -> if (miniTarget != null && lyrics >= 0.5f) 1f else 1f - canvasVisibility
++                miniTarget != null -> 1f
++                morph -> 1f - canvasVisibility
+                 else -> (1f - canvasWeight) * (1f - lyrics)
+@@ -484,3 +475,3 @@ class CoverHeroState {
+                     lyricsHandedOff -> 0f
+-                    miniTarget != null && lyrics >= 0.5f -> ((1f - lyrics) * miniFade).coerceIn(0f, 1f)
++                    miniTarget != null && !canvasIsSeparateVideo -> 0f
+                     canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f) -> 1f
+@@ -488,3 +479,3 @@ class CoverHeroState {
+                 }
+-                canvasWeight > 0f -> (1f - lyrics).coerceIn(0f, 1f)
++                canvasWeight > 0f -> if (miniTarget != null && !canvasIsSeparateVideo) 0f else (1f - lyrics).coerceIn(0f, 1f)
+                 else -> 0f
+@@ -533,21 +524,4 @@ class CoverHeroState {
+         }
+-        // While the player closes over a playing canvas the still cover appears smoothly (it is
+-        // hidden behind the video at rest) and flies into the miniplayer while the canvas fades/tucks.
+-        val coverAlpha = if (miniTarget != null && !handedOff) {
+-            maxOf(baseCoverAlpha, (mini / 0.25f).coerceIn(0f, 1f))
+-        } else baseCoverAlpha
+-        val miniFade = canvasMiniFade(mini)
+-        val miniEase = mini.pow(0.85f)
+-        val tuckedCanvasWindow = if (miniTarget != null) {
+-            val shift = miniShift()
+-            val target = miniTarget.translate(0f, -shift)
+-            if (target.top + shift >= canvasBounds.top - 8f) {
+-                lerp(canvasBounds, target, miniEase * 0.22f)
+-            } else {
+-                canvasBounds
+-            }
+-        } else canvasBounds
+-        val tuckedCanvasRadius = if (miniTarget != null) {
+-            lerp(0f, miniRadius(), miniEase * 0.5f)
+-        } else 0f
++        // Instantaneous cover swap when the flying overlay takes over (zero fade-in lag).
++        val coverAlpha = if (miniTarget != null && !handedOff) 1f else baseCoverAlpha
+         return Frame(
+@@ -556,3 +530,3 @@ class CoverHeroState {
+             coverAlpha = coverAlpha,
+-            canvasAlpha = ((1f - lyrics) * miniFade).coerceIn(0f, 1f),
++            canvasAlpha = (1f - lyrics).coerceIn(0f, 1f),
+             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
+@@ -560,4 +534,4 @@ class CoverHeroState {
+             canvas = canvasBounds,
+-            canvasWindow = tuckedCanvasWindow,
+-            canvasRadius = tuckedCanvasRadius
++            canvasWindow = canvasBounds,
++            canvasRadius = 0f
+         )
+@@ -643,3 +617,3 @@ class CoverHeroState {
+         if (natural == null || frame == null ||
+-            !scope.applyWindow(natural = natural, frame = frame, alpha = frame.coverAlpha)
++            !scope.applyWindow(natural = natural, frame = frame, alpha = 1f)
+         ) {
+@@ -676,2 +650,52 @@ class CoverHeroState {
+     /** Graphics layer block for the wide canvas video. */
++    /**
++     * Geometry for the Apple Music Bleed entrance: the cover zooms while its top, left, and right
++     * edges stay locked to the expanding canvas, and the canvas wipes downward with a soft feather
++     * until the full Bleed canvas is visible. Returns `null` for Spotify Canvas, lyrics, collapse,
++     * or at rest.
++     */
++    class BleedZoomWipe(
++        val coverRect: Rect,
++        val left: Float,
++        val top: Float,
++        val width: Float,
++        val radius: Float,
++        val wipeScreenY: Float,
++        val featherPx: Float
++    )
++
++    fun bleedZoomWipe(
++        lyricsProgress: Float,
++        canvasProgress: Float,
++        coverRadius: Float = lastCoverRadius
++    ): BleedZoomWipe? {
++        if (!morphEnabled || canvasIsSeparateVideo) return null
++        if (lyricsProgress > 0.001f || safeMini() > 0.0005f) return null
++        val p = canvasProgress.coerceIn(0f, 1f)
++        if (p <= 0.0005f || p >= 0.9995f) return null
++        val cover = coverRect() ?: return null
++        val canvas = canvasRect() ?: return null
++        if (!cover.isFiniteRect() || !canvas.isFiniteRect()) return null
++        val h = rootHeightPx()
++        if (h <= 1f) return null
++
++        val cL = lerp(cover.left, canvas.left, p)
++        val cR = lerp(cover.right, canvas.right, p)
++        val cW = (cR - cL).coerceAtLeast(1f)
++        val cT = lerp(cover.top, canvas.top, p)
++        val radius = lerp(coverRadius, 0f, p).coerceAtLeast(0f)
++        val featherPx = max(48f, h * 0.10f)
++        val wipeE = (p / 0.88f).coerceIn(0f, 1f)
++        val wipeScreenY = lerp(cT - featherPx, h + featherPx, wipeE)
++        return BleedZoomWipe(
++            coverRect = cover,
++            left = cL,
++            top = cT,
++            width = cW,
++            radius = radius,
++            wipeScreenY = wipeScreenY,
++            featherPx = featherPx
++        )
++    }
++
+     fun applyCanvasLayer(
+@@ -697,5 +721,4 @@ class CoverHeroState {
+         val natural = frame?.canvas
+-        val fallbackMiniFade = if (canvasIsSeparateVideo) canvasMiniFade(safeMini()) else 1f
+         if (frame == null || natural == null) {
+-            scope.alpha = if (canvasProgress > 0f) ((1f - lyricsProgress) * fallbackMiniFade).coerceIn(0f, 1f) else 0f
++            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
+             return
+@@ -712,3 +735,3 @@ class CoverHeroState {
+             scope.resetTransform()
+-            scope.alpha = if (canvasProgress > 0f) ((1f - lyricsProgress) * fallbackMiniFade).coerceIn(0f, 1f) else 0f
++            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
+         }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+index ca9094f..8de6a05 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+@@ -631,2 +631,3 @@ fun PlayerLyricsLine(
+                         instantLines = staticMode,
++                        isLineAnimating = { primaryPos.isRunning },
+                         onActiveChanged = { primaryVisible = it }
+@@ -662,2 +663,3 @@ fun PlayerLyricsLine(
+                             instantLines = staticMode,
++                            isLineAnimating = { secondaryPos.isRunning },
+                             onActiveChanged = { secondaryVisible = it }
+@@ -748,2 +750,3 @@ private fun LyricsLane(
+     instantLines: Boolean = false,
++    isLineAnimating: () -> Boolean = { false },
+     laneModifier: Modifier = Modifier,
+@@ -1208,14 +1211,23 @@ private fun LyricsLane(
+         blurReady[0] = false
+-        if (effectiveBlurEnabled && optimisedBlur && !fastVanish) {
+-            // Shrink and dim first. If the blurred copy is not ready by then, wait half-way (the
+-            // line is only slightly smaller) instead of finishing sharp and blurring afterwards.
+-            ghostProgress.animateTo(0.4f, tween((g.durMs * 0.4f).toInt().coerceAtLeast(1), easing = LinearEasing))
+-            var waited = 0
+-            while (!blurReady[0] && waited < 600) {
++        if (effectiveBlurEnabled) {
++            // Wait for the upward slide/swap animation to finish before scaling down and blurring.
++            var animWait = 0
++            val maxAnimWait = SWAP_MS + 120
++            while (isLineAnimating() && animWait < maxAnimWait) {
+                 delay(16)
+-                waited += 16
++                animWait += 16
+             }
+-            ghostProgress.animateTo(1f, tween((g.durMs * 0.6f).toInt().coerceAtLeast(1), easing = LinearEasing))
++        }
++        if (effectiveBlurEnabled && !fastVanish) {
++            // Start scaling down sharp first; blur ramps up together for both optimised and GPU blur.
++            ghostProgress.animateTo(0.25f, tween((g.durMs * 0.25f).toInt().coerceAtLeast(1), easing = LinearEasing))
++            if (optimisedBlur) {
++                var waited = 0
++                while (!blurReady[0] && waited < 600) {
++                    delay(16)
++                    waited += 16
++                }
++            }
++            ghostProgress.animateTo(1f, tween((g.durMs * 0.75f).toInt().coerceAtLeast(1), easing = LinearEasing))
+         } else {
+-            // Blur turned off, live GPU blur, or fast dual-line swap: animate smoothly over full duration.
+             ghostProgress.animateTo(1f, tween(g.durMs, easing = LinearEasing))
+@@ -1573,3 +1585,4 @@ private fun GhostLineCanvas(
+                     val p = progressProvider()
+-                    val radius = (3.5f * FastOutSlowInEasing.transform(p)).dp
++                    val blurMix = FastOutSlowInEasing.transform(((p - 0.15f) / 0.65f).coerceIn(0f, 1f))
++                    val radius = (3.5f * blurMix).dp
+                     if (radius > 0.dp) mod.blur(radius, BlurredEdgeTreatment.Unbounded) else mod
+@@ -1587,3 +1600,3 @@ private fun GhostLineCanvas(
+             if (blurEnabled && optimisedBlur) {
+-                val mix = FastOutSlowInEasing.transform(((p - 0.4f) / 0.25f).coerceIn(0f, 1f))
++                val mix = FastOutSlowInEasing.transform(((p - 0.15f) / 0.65f).coerceIn(0f, 1f))
+                 val ready = with(ghost.blurCache) { drawBlurred(layout, textColor, blurPx, mix) }

@@ -220,6 +220,7 @@ import app.vitune.core.ui.utils.roundedShape
 import app.vitune.core.ui.utils.songBundle
 import app.vitune.providers.innertube.models.NavigationEndpoint
 import coil3.compose.AsyncImage
+import coil3.request.crossfade
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.absoluteValue
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -569,8 +570,21 @@ fun Player(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.height(Dimensions.items.collapsedPlayerHeight)
                 ) {
+                    val miniCoverContext = androidx.compose.ui.platform.LocalContext.current
+                    val miniCoverSizePx = Dimensions.thumbnails.song.px
+                    val miniCoverArtwork = metadata?.artworkUri
+                    val miniCoverRequest = remember(miniCoverArtwork, miniCoverSizePx) {
+                        coil3.request.ImageRequest.Builder(miniCoverContext)
+                            .data(miniCoverArtwork?.thumbnail(miniCoverSizePx))
+                            .size(miniCoverSizePx)
+                            .crossfade(false)
+                            .build()
+                    }
+                    LaunchedEffect(miniCoverRequest) {
+                        coil3.SingletonImageLoader.get(miniCoverContext).enqueue(miniCoverRequest)
+                    }
                     AsyncImage(
-                        model = metadata?.artworkUri?.thumbnail(Dimensions.thumbnails.song.px),
+                        model = miniCoverRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -1080,10 +1094,12 @@ fun Player(
         val isBleedHero = isFullscreenArtworkStyle && coverMorphTransitions
         val canvasProgress = animateFloatAsState(
             targetValue = if (isWideReady || (isBleedHero && isBleedVisible)) 1f else 0f,
-            animationSpec = if (isWideLayerPresent || (isBleedHero && isBleedActive)) {
-                tween(HeroCanvasDurationMillis, easing = FastOutSlowInEasing)
-            } else {
-                snap()
+            animationSpec = when {
+                spotifyActive && isBleedHero ->
+                    tween(HeroLyricsDurationMillis, easing = HeroEasing)
+                isWideLayerPresent || (isBleedHero && isBleedActive) ->
+                    tween(HeroCanvasDurationMillis, easing = FastOutSlowInEasing)
+                else -> snap()
             },
             label = "heroCanvasProgress"
         )
@@ -1775,10 +1791,16 @@ fun Player(
             )
             // Portrait Bleed: the blurred backdrop follows the hero morph and is gone before the
             // artwork has landed in the lyrics header. Landscape Bleed fades with canvasProgress.
+            val isAppleBleedZoomWipe: () -> Boolean = {
+                isBleedHero && !spotifyActive && isCanvasActive && isVideoReady &&
+                    !isLandscapeMode && !isShowingLyrics && lyricsProgress.value <= 0.001f
+            }
             val fullscreenBgAlpha: () -> Float = {
                 if (isBleedHero) {
                     if (isLandscapeMode) {
                         canvasProgress.value
+                    } else if (isAppleBleedZoomWipe()) {
+                        if (canvasProgress.value > 0.0005f) 1f else 0f
                     } else {
                         val span = if (isShowingLyrics) 0.45f else if (isCanvasActive) 0.35f else 0.03f
                         canvasProgress.value * (1f - (lyricsProgress.value / span).coerceIn(0f, 1f))
@@ -1796,8 +1818,10 @@ fun Player(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val wiping = isAppleBleedZoomWipe() &&
+                            canvasProgress.value > 0.0005f && canvasProgress.value < 0.9995f
                         // Alpha 0 layers are skipped by the renderer, so this costs no GPU time at all.
-                        alpha = if (layoutState.progress <= 0.001f || (isBleedVisible && fullscreenBgAlpha() >= 0.999f)) 0f else 1f
+                        alpha = if (layoutState.progress <= 0.001f || (isBleedVisible && fullscreenBgAlpha() >= 0.999f && !wiping)) 0f else 1f
                     }
             ) {
             when (playerBackgroundStyle) {
@@ -2145,7 +2169,7 @@ fun Player(
                             .fillMaxSize()
                             .padding(bottom = restingControlsHeight)
                     ) {
-                        if (!isBleedVisible) {
+                        if (!isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f)) {
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 32.dp, vertical = 8.dp)
@@ -2154,13 +2178,59 @@ fun Player(
                                 Box(
                                     modifier = Modifier
                                         .graphicsLayer {
-                                            hero.applyCoverLayer(
-                                                scope = this,
-                                                lyricsProgress = lyricsProgress.value,
-                                                canvasProgress = canvasProgress.value,
-                                                coverRadius = heroCoverRadius,
-                                                headerRadius = heroHeaderRadius
-                                            )
+                                            val wipe = if (isBleedHero && !spotifyActive) {
+                                                hero.bleedZoomWipe(
+                                                    lyricsProgress = lyricsProgress.value,
+                                                    canvasProgress = canvasProgress.value,
+                                                    coverRadius = heroCoverRadius
+                                                )
+                                            } else null
+                                            if (wipe != null) {
+                                                val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                                scaleX = cScale
+                                                scaleY = cScale
+                                                translationX = wipe.left - wipe.coverRect.left
+                                                translationY = wipe.top - wipe.coverRect.top
+                                                alpha = 1f
+                                                clip = true
+                                                shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
+                                                compositingStrategy = CompositingStrategy.Offscreen
+                                            } else {
+                                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                                                compositingStrategy = CompositingStrategy.Auto
+                                                hero.applyCoverLayer(
+                                                    scope = this,
+                                                    lyricsProgress = lyricsProgress.value,
+                                                    canvasProgress = canvasProgress.value,
+                                                    coverRadius = heroCoverRadius,
+                                                    headerRadius = heroHeaderRadius
+                                                )
+                                            }
+                                        }
+                                        .drawWithContent {
+                                            val wipe = if (isBleedHero && !spotifyActive) {
+                                                hero.bleedZoomWipe(
+                                                    lyricsProgress = lyricsProgress.value,
+                                                    canvasProgress = canvasProgress.value,
+                                                    coverRadius = heroCoverRadius
+                                                )
+                                            } else null
+                                            drawContent()
+                                            if (wipe != null) {
+                                                val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                                val cStartY = (wipe.wipeScreenY - wipe.top) / cScale
+                                                val cEndY = cStartY + wipe.featherPx / cScale
+                                                drawRect(
+                                                    brush = Brush.verticalGradient(
+                                                        0f to Color.Transparent,
+                                                        1f to Color.Black,
+                                                        startY = cStartY,
+                                                        endY = cEndY
+                                                    ),
+                                                    blendMode = BlendMode.DstIn
+                                                )
+                                            }
                                         }
                                 ) {
                                     thumbnailContent(Modifier)
@@ -2270,7 +2340,11 @@ fun Player(
                     coil3.request.ImageRequest.Builder(overlayContext)
                         .data(overlayArtwork?.thumbnail(overlaySizePx))
                         .size(overlaySizePx)
+                        .crossfade(false)
                         .build()
+                }
+                LaunchedEffect(overlayRequest) {
+                    coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
                 }
                 androidx.compose.runtime.DisposableEffect(hero) {
                     hero.overlayActive = true
@@ -2319,9 +2393,7 @@ fun Player(
                         model = overlayRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(thumbnailCornerSize))
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
