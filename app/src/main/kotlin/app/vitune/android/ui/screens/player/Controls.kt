@@ -65,6 +65,9 @@ import androidx.compose.material3.ripple
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
@@ -274,22 +277,25 @@ private fun SmoothSeekBarSlot(
 ) {
     val progress by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "smoothSeekBarSlot"
     )
-    var measuredHeightPx by remember { mutableIntStateOf(0) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val minHeight = with(density) { measuredHeightPx.toDp() }
-    // Keep the last measured height steady and fade/slide purely on the GPU so hiding the SeekBar
-    // never collapses to 0 height on frame 1 or forces parent weight(1f) spacers to jump.
+    // Measure at natural height and smoothly collapse only the reported layout height so the
+    // player info and controls glide down to fill the freed space without jumping to 0 on frame 1.
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .onSizeChanged { if (it.height > 0) measuredHeightPx = it.height }
-            .graphicsLayer {
-                alpha = progress
-                translationY = (1f - progress) * 8.dp.toPx()
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val p = progress
+                val h = (placeable.height * p).roundToInt().coerceAtLeast(0)
+                layout(placeable.width, h) {
+                    placeable.placeWithLayer(0, 0) {
+                        alpha = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                        translationY = (1f - p) * -6.dp.toPx()
+                    }
+                }
             }
     ) {
         if (visible || progress > 0.001f) {
@@ -374,7 +380,13 @@ private fun ClassicControls(
                     .then(mediaInfoModifier)
             )
         }
-        Spacer(modifier = Modifier.weight(1f))
+        val classicSpaceWeight by animateFloatAsState(
+            targetValue = if (isLandscape || !isShowingLyrics) 1f else 0.0001f,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            label = "classicSpaceWeight"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.weight(classicSpaceWeight))
         val isGuest = binder.listenTogether.isGuestPlaybackLocked
         var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
 
@@ -386,7 +398,8 @@ private fun ClassicControls(
                 alwaysShowDuration = true
             )
         }
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.weight(classicSpaceWeight))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -611,7 +624,13 @@ private fun ModernControls(
                     .then(mediaInfoModifier)
             )
         }
-        Spacer(modifier = Modifier.weight(1f))
+        val modernSpaceWeight by animateFloatAsState(
+            targetValue = if (isLandscape || !isShowingLyrics) 1f else 0.0001f,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            label = "modernSpaceWeight"
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.weight(modernSpaceWeight))
 
         val playInteractionSource = remember { MutableInteractionSource() }
         val isPlayPressed by playInteractionSource.collectIsPressedAsState()
@@ -789,7 +808,8 @@ private fun ModernControls(
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.weight(modernSpaceWeight))
     }
 }
 
@@ -991,7 +1011,7 @@ private fun ExpressiveControls(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Generous breathing room between Title/Artist and Controls in lyrics page
-                Spacer(modifier = Modifier.height(if (isShowingLyrics) 20.dp else 16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Primary Controls Row (Skip Prev, Center Play/Pause with text, Skip Next)
                 val playInteractionSource = remember { MutableInteractionSource() }

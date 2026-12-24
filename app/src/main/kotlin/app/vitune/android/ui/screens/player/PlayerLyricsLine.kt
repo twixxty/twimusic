@@ -780,9 +780,9 @@ private fun LyricsLane(
             return@LaunchedEffect
         }
         var anchored = false
-        var anchorPosMs = 0L
-        var anchorFrameNanos = 0L
-        var lastPollNanos = 0L
+        var smoothPosMs = 0.0
+        var lastFrameNanos = 0L
+        var lastRawPos = 0L
         while (isActive) {
             val visible = view.isShown
             val playing = player.isPlaying
@@ -797,31 +797,32 @@ private fun LyricsLane(
             }
             if (playing) {
                 val nowNanos = withFrameNanos { it }
-                val position = if (!anchored) {
-                    val real = player.currentPosition - startTime
-                    anchorPosMs = real
-                    anchorFrameNanos = nowNanos
-                    lastPollNanos = nowNanos
+                val rawPos = binder?.currentPlaybackPositionMs ?: player.currentPosition
+                val real = (rawPos - startTime).toDouble()
+                val speed = player.playbackParameters.speed.coerceAtLeast(0.1f).toDouble()
+                if (!anchored ||
+                    kotlin.math.abs(rawPos - lastRawPos) > 450L ||
+                    kotlin.math.abs(real - smoothPosMs) > 450.0
+                ) {
                     anchored = true
-                    real
+                    lastFrameNanos = nowNanos
+                    lastRawPos = rawPos
+                    smoothPosMs = real
                 } else {
-                    val estimated = anchorPosMs + (nowNanos - anchorFrameNanos) / 1_000_000L
-                    if (nowNanos - lastPollNanos >= 200_000_000L) {
-                        lastPollNanos = nowNanos
-                        val real = player.currentPosition - startTime
-                        val drift = real - estimated
-                        if (kotlin.math.abs(drift) > 80L) {
-                            anchorPosMs = real
-                            anchorFrameNanos = nowNanos
-                            real
-                        } else {
-                            anchorPosMs += drift / 4L
-                            anchorPosMs + (nowNanos - anchorFrameNanos) / 1_000_000L
-                        }
-                    } else {
-                        estimated
-                    }
+                    val dtMs = ((nowNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
+                    lastFrameNanos = nowNanos
+                    lastRawPos = rawPos
+                    val baseDelta = dtMs * speed
+                    val drift = real - (smoothPosMs + baseDelta)
+                    // Keep progression strictly monotonic during playback so ExoPlayer polling lag
+                    // never pulls words backwards; gently slow or speed up only when drift > 25ms.
+                    val maxAdj = (baseDelta * 0.45).coerceAtLeast(0.0)
+                    val adj = if (kotlin.math.abs(drift) > 25.0) {
+                        (drift / 10.0).coerceIn(-maxAdj, maxAdj)
+                    } else 0.0
+                    smoothPosMs += (baseDelta + adj).coerceAtLeast(0.0)
                 }
+                val position = smoothPosMs.toLong()
                 playbackClockMs.longValue = position
                 val next = lines.cursorAt(position)
                 if (next != cursor) cursor = next
@@ -829,7 +830,10 @@ private fun LyricsLane(
                 if (currentGap !== gap) gap = currentGap
             } else {
                 anchored = false
-                val position = player.currentPosition - startTime
+                val rawPos = binder?.currentPlaybackPositionMs ?: player.currentPosition
+                val position = rawPos - startTime
+                lastRawPos = rawPos
+                smoothPosMs = position.toDouble()
                 playbackClockMs.longValue = position
                 val next = lines.cursorAt(position)
                 if (next != cursor) cursor = next
@@ -1109,7 +1113,7 @@ private fun LyricsLane(
         lastKey[0] = chunk.key
 
         val player = binder?.player
-        val now = if (player != null) player.currentPosition - startTime else chunk.wordTimeMs[0]
+        val now = if (player != null) playbackClockMs.longValue else chunk.wordTimeMs[0]
 
         if (chunk.lineSynced) {
             // Line-synced lyrics: the whole line is shown at once; long lines are scrolled
