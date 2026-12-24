@@ -2522,24 +2522,27 @@ fun Player(
                 modifier = Modifier
                     .layout { measurable, _ ->
                         val bounds = hero.coverBounds()
-                        val w = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
-                        val h = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
-                        val x = bounds?.left?.roundToInt() ?: 0
-                        val y = bounds?.top?.roundToInt() ?: 0
+                        val rawW = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
+                        val rawH = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
+                        // Always lay out the overlay cover as a 1:1 square so ContentScale.Crop
+                        // never zooms the square album art in when bounds come from a tall Bleed slot.
+                        val side = minOf(rawW, rawH)
+                        val x = ((bounds?.left ?: 0f) + (rawW - side) / 2f).roundToInt()
+                        val y = ((bounds?.top ?: 0f) + (rawH - side) / 2f).roundToInt()
                         // Tell the hero where this layer REALLY sits: the flight is computed
                         // against that, never against a possibly newer / stale slot.
                         hero.reportOverlayPlacement(
-                            if (bounds != null && w > 1 && h > 1) {
+                            if (bounds != null && side > 1) {
                                 androidx.compose.ui.geometry.Rect(
                                     x.toFloat(),
                                     y.toFloat(),
-                                    (x + w).toFloat(),
-                                    (y + h).toFloat()
+                                    (x + side).toFloat(),
+                                    (y + side).toFloat()
                                 )
                             } else null
                         )
-                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                        layout(w, h) {
+                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(side, side))
+                        layout(side, side) {
                             placeable.place(x, y)
                         }
                     }
