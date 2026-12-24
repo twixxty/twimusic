@@ -1,84 +1,89 @@
-diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
-index e5f5fd4..0286e4e 100644
---- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
-+++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
-@@ -192,3 +192,4 @@ private fun buildLines(
-     background: Boolean,
--    gapsOverride: List<LongArray>? = null
-+    gapsOverride: List<LongArray>? = null,
-+    splitLongWords: Boolean = true
- ): ParsedLines {
-@@ -266,4 +267,4 @@ private fun buildLines(
-             val isLong = hasRealTimings && word.endMs - word.startMs >= LONG_WORD_MS
--            // Break once in front of a run of long words, never again inside the run.
--            if (isLong && !previousLong) flush()
-+            // Break once in front of a run of long words (disabled in Clean style).
-+            if (splitLongWords && isLong && !previousLong) flush()
-             current.add(word)
-@@ -450,5 +451,6 @@ fun PlayerLyricsLine(
-     val useRomanized = PlayerPreferences.lyricsPlayerLineRomanized
-+    val isCleanLineStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
-     val staticMode = false
-     val startTime = lyrics?.startTime ?: 0L
--    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized) {
-+    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized, isCleanLineStyle) {
-         value = withContext(Dispatchers.Default) {
-@@ -472,4 +474,5 @@ fun PlayerLyricsLine(
-             val (primaryEntries, secondaryEntries) = splitOverlappingMainLines(entries)
-+            val splitLong = !isCleanLineStyle
-             val allMainGaps = if (secondaryEntries.isNotEmpty()) {
--                buildLines(allMain, background = false).gaps
-+                buildLines(allMain, background = false, splitLongWords = splitLong).gaps
-             } else {
-@@ -477,3 +480,3 @@ fun PlayerLyricsLine(
-             }
--            val main = buildLines(primaryEntries, background = false, gapsOverride = allMainGaps)
-+            val main = buildLines(primaryEntries, background = false, gapsOverride = allMainGaps, splitLongWords = splitLong)
-                 .takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
-@@ -482,5 +485,5 @@ fun PlayerLyricsLine(
-                 .takeIf { it.isNotEmpty() }
--                ?.let { buildLines(it, background = false) }
-+                ?.let { buildLines(it, background = false, splitLongWords = splitLong) }
-                 ?.takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
--            val background = buildLines(entries.filter { it.isBackground }.sortedBy { it.time }, background = true)
-+            val background = buildLines(entries.filter { it.isBackground }.sortedBy { it.time }, background = true, splitLongWords = splitLong)
-                 .takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
-diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
-index bcb07d1..4f64096 100644
---- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
-+++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
-@@ -18,2 +18,3 @@ import androidx.compose.material3.MaterialTheme
- import androidx.compose.runtime.Composable
-+import androidx.compose.runtime.LaunchedEffect
- import androidx.compose.runtime.derivedStateOf
-@@ -56,2 +57,3 @@ import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
- import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsEdgeFade
-+import kotlinx.coroutines.delay
- 
-@@ -257,3 +259,20 @@ internal fun MetroLyricsView(
-                                 var lineSettled by remember(item.entry) { mutableStateOf(true) }
-+                                var wasActive by remember(item.entry) { mutableStateOf(isActive) }
-+                                var colorSettled by remember(item.entry) { mutableStateOf(true) }
-+                                val justDeactivated = wasActive && !isActive
-+                                LaunchedEffect(isActive) {
-+                                    if (isActive) {
-+                                        wasActive = true
-+                                        colorSettled = false
-+                                    } else if (wasActive) {
-+                                        colorSettled = false
-+                                        // Let white -> grey/low-opacity (lineLook + word color springs)
-+                                        // finish completely before applying blur or freezing the row.
-+                                        delay(950L)
-+                                        wasActive = false
-+                                        colorSettled = true
-+                                    }
-+                                }
-                                 val isRowStill = !isActive &&
-+                                    !justDeactivated &&
-                                     !isListScrolling &&
-@@ -261,3 +280,4 @@ internal fun MetroLyricsView(
-                                     !scroller.stagger.isAnyLagging &&
--                                    lineSettled
-+                                    lineSettled &&
-+                                    colorSettled
-                                 val maxBlurDist = if (optimizedBlur) 2 else 4
+diff --git a/fix-deactivation-fade-before-blur-and-clean-single-line.patch b/fix-deactivation-fade-before-blur-and-clean-single-line.patch
+index f1f9317d..e69de29b 100644
+--- a/fix-deactivation-fade-before-blur-and-clean-single-line.patch
++++ b/fix-deactivation-fade-before-blur-and-clean-single-line.patch
+@@ -1,84 +0,0 @@
+-diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+-index e5f5fd4..0286e4e 100644
+---- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+-+++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+-@@ -192,3 +192,4 @@ private fun buildLines(
+-     background: Boolean,
+--    gapsOverride: List<LongArray>? = null
+-+    gapsOverride: List<LongArray>? = null,
+-+    splitLongWords: Boolean = true
+- ): ParsedLines {
+-@@ -266,4 +267,4 @@ private fun buildLines(
+-             val isLong = hasRealTimings && word.endMs - word.startMs >= LONG_WORD_MS
+--            // Break once in front of a run of long words, never again inside the run.
+--            if (isLong && !previousLong) flush()
+-+            // Break once in front of a run of long words (disabled in Clean style).
+-+            if (splitLongWords && isLong && !previousLong) flush()
+-             current.add(word)
+-@@ -450,5 +451,6 @@ fun PlayerLyricsLine(
+-     val useRomanized = PlayerPreferences.lyricsPlayerLineRomanized
+-+    val isCleanLineStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+-     val staticMode = false
+-     val startTime = lyrics?.startTime ?: 0L
+--    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized) {
+-+    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized, isCleanLineStyle) {
+-         value = withContext(Dispatchers.Default) {
+-@@ -472,4 +474,5 @@ fun PlayerLyricsLine(
+-             val (primaryEntries, secondaryEntries) = splitOverlappingMainLines(entries)
+-+            val splitLong = !isCleanLineStyle
+-             val allMainGaps = if (secondaryEntries.isNotEmpty()) {
+--                buildLines(allMain, background = false).gaps
+-+                buildLines(allMain, background = false, splitLongWords = splitLong).gaps
+-             } else {
+-@@ -477,3 +480,3 @@ fun PlayerLyricsLine(
+-             }
+--            val main = buildLines(primaryEntries, background = false, gapsOverride = allMainGaps)
+-+            val main = buildLines(primaryEntries, background = false, gapsOverride = allMainGaps, splitLongWords = splitLong)
+-                 .takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
+-@@ -482,5 +485,5 @@ fun PlayerLyricsLine(
+-                 .takeIf { it.isNotEmpty() }
+--                ?.let { buildLines(it, background = false) }
+-+                ?.let { buildLines(it, background = false, splitLongWords = splitLong) }
+-                 ?.takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
+--            val background = buildLines(entries.filter { it.isBackground }.sortedBy { it.time }, background = true)
+-+            val background = buildLines(entries.filter { it.isBackground }.sortedBy { it.time }, background = true, splitLongWords = splitLong)
+-                 .takeIf { lines -> lines.chunks.any { it.isNotEmpty() } }
+-diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
+-index bcb07d1..4f64096 100644
+---- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
+-+++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/lyricsview/MetroLyricsView.kt
+-@@ -18,2 +18,3 @@ import androidx.compose.material3.MaterialTheme
+- import androidx.compose.runtime.Composable
+-+import androidx.compose.runtime.LaunchedEffect
+- import androidx.compose.runtime.derivedStateOf
+-@@ -56,2 +57,3 @@ import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
+- import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsEdgeFade
+-+import kotlinx.coroutines.delay
+- 
+-@@ -257,3 +259,20 @@ internal fun MetroLyricsView(
+-                                 var lineSettled by remember(item.entry) { mutableStateOf(true) }
+-+                                var wasActive by remember(item.entry) { mutableStateOf(isActive) }
+-+                                var colorSettled by remember(item.entry) { mutableStateOf(true) }
+-+                                val justDeactivated = wasActive && !isActive
+-+                                LaunchedEffect(isActive) {
+-+                                    if (isActive) {
+-+                                        wasActive = true
+-+                                        colorSettled = false
+-+                                    } else if (wasActive) {
+-+                                        colorSettled = false
+-+                                        // Let white -> grey/low-opacity (lineLook + word color springs)
+-+                                        // finish completely before applying blur or freezing the row.
+-+                                        delay(950L)
+-+                                        wasActive = false
+-+                                        colorSettled = true
+-+                                    }
+-+                                }
+-                                 val isRowStill = !isActive &&
+-+                                    !justDeactivated &&
+-                                     !isListScrolling &&
+-@@ -261,3 +280,4 @@ internal fun MetroLyricsView(
+-                                     !scroller.stagger.isAnyLagging &&
+--                                    lineSettled
+-+                                    lineSettled &&
+-+                                    colorSettled
+-                                 val maxBlurDist = if (optimizedBlur) 2 else 4
