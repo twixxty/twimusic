@@ -757,9 +757,10 @@ private fun ExpressiveControls(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                // While the player's cover is still flying in, it *is* this image.
-                                // Only show the real one once the flight has landed.
-                                .graphicsLayer { alpha = if (isShowingLyrics) (hero?.headerArtAlpha() ?: 1f) else 1f }
+                                // Single-source-of-truth visibility gate for both lyrics and Spotify Canvas
+                                // corner covers: hidden immediately whenever the morph clone is in flight or
+                                // the sheet is collapsing so two covers never render simultaneously.
+                                .graphicsLayer { alpha = hero?.headerArtAlpha() ?: 1f }
                         )
                     }
                     Spacer(Modifier.width(14.dp))

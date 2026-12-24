@@ -430,6 +430,7 @@ fun Player(
     // Only Morph flies the cover between the miniplayer and the player.
     val sheetSlides = !isTelevision && miniTransition != PlayerPreferences.MiniPlayerTransition.Reveal
     val coverFlies = sheetSlides && miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
+    val hero = remember { CoverHeroState() }
 
     OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
 
@@ -574,6 +575,7 @@ fun Player(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .padding(start = MiniCoverInset)
+                            .graphicsLayer { alpha = if (coverFlies) hero.miniCoverAlpha() else 1f }
                             .clip(RoundedCornerShape(miniCoverRadius))
                             .background(colorPalette.background0)
                             .size(MiniCoverSize)
@@ -1031,8 +1033,8 @@ fun Player(
 
         // Shared artwork morph: cover <-> wide/bleed canvas <-> lyrics header (see PlayerHero.kt). Both
         // progress values are only ever read in the draw phase, so animating them is free of
-        // recomposition and layout work.
-        val hero = remember { CoverHeroState() }
+        // recomposition and layout work. (Hoisted above collapsedContent so the miniplayer cover can
+        // read the same visibility gate.)
         val wideBleedSync = rememberCachedCanvasBleedFrame(
             canvasVideoUrl = canvasVideoUrl,
             isVideoReady = isVideoReady,
@@ -1094,6 +1096,8 @@ fun Player(
             hero.canvasProgress = { canvasProgress.value }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
+            hero.lastCoverRadius = heroCoverRadius
+            hero.lastHeaderRadius = heroHeaderRadius
             // Disable miniplayer-to-player cover morph completely in landscape.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 floatingPlayerMargin + MiniCoverInset

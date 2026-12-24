@@ -185,6 +185,26 @@ class CoverHeroState {
         return if (m.isFinite()) m.coerceIn(0f, 1f) else 0f
     }
 
+    /** `true` strictly while the sheet is between open and collapsed (not settled at either end). */
+    private fun isMiniInFlight(): Boolean {
+        val m = safeMini()
+        return m > 0.0005f && m < 0.9995f
+    }
+
+    /** Smooth 1 -> 0 fade curve for a separate canvas while the player collapses. */
+    private fun canvasMiniFade(mini: Float): Float {
+        val t = (mini / 0.6f).coerceIn(0f, 1f)
+        return 1f - t * t * (3f - 2f * t)
+    }
+
+    /** Fade factor for a separate backdrop video (e.g. Spotify Canvas in Bleed mode) during collapse. */
+    fun canvasMiniFadeFactor(): Float {
+        if (!morphEnabled || !canvasIsSeparateVideo) return 1f
+        val m = safeMini()
+        if (m <= 0.0005f) return 1f
+        return canvasMiniFade(m)
+    }
+
     /**
      * Safety net for returning from the background: every cached rectangle and the measured sheet
      * position may be stale, so forget them and let the next layout pass re-measure.
@@ -299,15 +319,16 @@ class CoverHeroState {
 
     private fun hasSourceSlot() = coverRect() != null || canvasRect() != null
 
-    /** Alpha of the real cover in the lyrics header: hard swap right before the flight lands. */
+    /** Alpha of the real cover in the lyrics / corner header: hard swap right before the flight lands. */
     fun headerArtAlpha(): Float {
-        if (!hasSourceSlot()) return 1f
-        val progress = if (canvasIsSeparateVideo) {
-            maxOf(lyricsProgress(), canvasProgress())
-        } else {
-            lyricsProgress()
-        }
-        return if (progress >= HandoffThreshold && headerImageReady() && safeMini() <= 0.001f) 1f else 0f
+        if (!morphEnabled || !hasSourceSlot()) return 1f
+        // Never draw the resting corner/lyrics cover while the sheet is collapsing or collapsed.
+        if (safeMini() > 0.0005f) return 0f
+        val c = canvasProgress()
+        val l = lyricsProgress()
+        val useSeparate = canvasIsSeparateVideo && c > 0f && canvasRect() != null
+        val progress = if (useSeparate) maxOf(l, c) else l
+        return if (progress >= HandoffThreshold && headerImageReady()) 1f else 0f
     }
 
     /**
@@ -346,13 +367,20 @@ class CoverHeroState {
      * now. The real cover and the overlay BOTH ask this exact question, so they can never
      * disagree: either the overlay is really drawn, or the real cover stays visible.
      */
+    var lastCoverRadius: Float = 0f
+    var lastHeaderRadius: Float = 0f
+
+    /** Alpha of the real miniplayer cover: hidden strictly while the flying overlay owns it. */
+    fun miniCoverAlpha(): Float =
+        if (overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)) 0f else 1f
+
     private fun overlayTakesOver(
         lyrics: Float,
         canvas: Float,
         coverRadius: Float,
         headerRadius: Float
     ): Boolean {
-        if (!morphEnabled || !overlayActive || safeMini() <= 0.0005f) return false
+        if (!morphEnabled || !overlayActive || !isMiniInFlight()) return false
         if (!hasMiniMorphCover(lyrics, canvas, headerRect())) return false
         val natural = overlayPlaced ?: return false
         val frame = frameOf(lyrics, canvas, coverRadius, headerRadius) ?: return false
@@ -439,7 +467,8 @@ class CoverHeroState {
         // How much of the window currently shows the canvas video.
         val canvasVisibility = if (morph) canvasWeight * (1f - lyrics) else canvasWeight
         val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
-        val handedOff = lyricsHandedOff && mini <= 0.001f
+        val handedOff = lyricsHandedOff && mini <= 0.0005f
+        val miniFade = canvasMiniFade(mini)
 
         return Frame(
             zoom = false,
@@ -451,8 +480,13 @@ class CoverHeroState {
                 else -> (1f - canvasWeight) * (1f - lyrics)
             },
             canvasAlpha = when {
-                morph -> if (!lyricsHandedOff && !(miniTarget != null && lyrics >= 0.5f) && (canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f))) 1f else 0f
-                canvasWeight > 0f -> 1f - lyrics
+                morph -> when {
+                    lyricsHandedOff -> 0f
+                    miniTarget != null && lyrics >= 0.5f -> ((1f - lyrics) * miniFade).coerceIn(0f, 1f)
+                    canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f) -> 1f
+                    else -> 0f
+                }
+                canvasWeight > 0f -> (1f - lyrics).coerceIn(0f, 1f)
                 else -> 0f
             },
             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
@@ -491,27 +525,41 @@ class CoverHeroState {
                 radius = lerp(radius, miniRadius(), ease)
             }
         }
-        val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.001f
+        val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.0005f
         val baseCoverAlpha = when {
             handedOff -> 0f
             morph -> 1f
             else -> (1f - canvasWeight) * (1f - lyrics)
         }
-        // While the player closes over a playing canvas the still cover appears quickly (it is
-        // hidden behind the video at rest) and flies into the miniplayer.
+        // While the player closes over a playing canvas the still cover appears smoothly (it is
+        // hidden behind the video at rest) and flies into the miniplayer while the canvas fades/tucks.
         val coverAlpha = if (miniTarget != null && !handedOff) {
-            maxOf(baseCoverAlpha, (mini * 6f).coerceIn(0f, 1f))
+            maxOf(baseCoverAlpha, (mini / 0.25f).coerceIn(0f, 1f))
         } else baseCoverAlpha
+        val miniFade = canvasMiniFade(mini)
+        val miniEase = mini.pow(0.85f)
+        val tuckedCanvasWindow = if (miniTarget != null) {
+            val shift = miniShift()
+            val target = miniTarget.translate(0f, -shift)
+            if (target.top + shift >= canvasBounds.top - 8f) {
+                lerp(canvasBounds, target, miniEase * 0.22f)
+            } else {
+                canvasBounds
+            }
+        } else canvasBounds
+        val tuckedCanvasRadius = if (miniTarget != null) {
+            lerp(0f, miniRadius(), miniEase * 0.5f)
+        } else 0f
         return Frame(
             window = window,
             radius = radius,
             coverAlpha = coverAlpha,
-            canvasAlpha = (1f - lyrics).coerceIn(0f, 1f),
+            canvasAlpha = ((1f - lyrics) * miniFade).coerceIn(0f, 1f),
             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
             cover = coverBounds,
             canvas = canvasBounds,
-            canvasWindow = canvasBounds,
-            canvasRadius = 0f
+            canvasWindow = tuckedCanvasWindow,
+            canvasRadius = tuckedCanvasRadius
         )
     }
 
@@ -536,6 +584,11 @@ class CoverHeroState {
             scope.translationX = 0f
             scope.translationY = -28f * scope.density * eased
             scope.alpha = ((1f - eased) * (1f - lyricsProgress)).coerceIn(0f, 1f)
+            return
+        }
+        if (safeMini() >= 0.9995f) {
+            // Settled collapsed in the miniplayer: the real miniplayer cover owns the artwork.
+            scope.alpha = 0f
             return
         }
         if (lyricsProgress <= 0.0005f && canvasProgress <= 0.0005f && safeMini() <= 0.0005f) {
@@ -642,8 +695,9 @@ class CoverHeroState {
         }
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius, squareFlight)
         val natural = frame?.canvas
+        val fallbackMiniFade = if (canvasIsSeparateVideo) canvasMiniFade(safeMini()) else 1f
         if (frame == null || natural == null) {
-            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
+            scope.alpha = if (canvasProgress > 0f) ((1f - lyricsProgress) * fallbackMiniFade).coerceIn(0f, 1f) else 0f
             return
         }
 
@@ -656,7 +710,7 @@ class CoverHeroState {
         )
         if (!applied) {
             scope.resetTransform()
-            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
+            scope.alpha = if (canvasProgress > 0f) ((1f - lyricsProgress) * fallbackMiniFade).coerceIn(0f, 1f) else 0f
         }
     }
 

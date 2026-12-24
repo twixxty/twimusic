@@ -54,11 +54,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.vitune.android.Database
 import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.lyrics.LyricsEntry
@@ -125,6 +127,7 @@ private class GhostLine(
     val toX: Float,
     val durMs: Int,
     val fromScale: Float = 0.98f,
+    val slideDir: Float = 1f,
     val blurCache: CaptionBlurCache = CaptionBlurCache()
 )
 
@@ -512,12 +515,22 @@ fun PlayerLyricsLine(
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 // The background-vocals row keeps its height for the whole song, so the player
                 // layout never jumps when a background line starts or ends.
-                val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode
+                val isCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+                val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && !isCleanStyle
                 val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
                     PlayerPreferences.lyricsOptimizedAndroid12
-                val glowEnabled = PlayerPreferences.lyricsGlow
-                val bounceEnabled = PlayerPreferences.lyricsBounce
+                val glowEnabled = PlayerPreferences.lyricsGlow && !isCleanStyle
+                val bounceEnabled = PlayerPreferences.lyricsBounce && !isCleanStyle
                 val endAlpha = if (blur) 0.4f else 0f
+                val laneStyle = if (isCleanStyle) {
+                    typography.m.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                        fontFeatureSettings = "liga 0",
+                    )
+                } else {
+                    typography.m.semiBold
+                }
                 if (pair.background != null) LyricsLane(
                     lines = pair.background,
                     startTime = startTime,
@@ -580,7 +593,7 @@ fun PlayerLyricsLine(
                     animationSpec = tween(durationMillis = 200, easing = LinearEasing),
                     label = "secondaryAlpha"
                 )
-                val dualTextScale = 1f - 0.16f * splitProgress
+                val dualTextScale = if (isCleanStyle) 1f else 1f - 0.16f * splitProgress
                 val splitOffsetPx = with(LocalDensity.current) { 13.dp.toPx() }
 
                 Box(
@@ -594,7 +607,7 @@ fun PlayerLyricsLine(
                         startTime = startTime,
                         active = active,
                         mediaId = mediaId,
-                        style = typography.m.semiBold,
+                        style = laneStyle,
                         laneHeight = 38.dp,
                         laneAlpha = 1f,
                         ghostEndAlpha = endAlpha,
@@ -624,7 +637,7 @@ fun PlayerLyricsLine(
                             startTime = startTime,
                             active = active,
                             mediaId = mediaId,
-                            style = typography.m.semiBold,
+                            style = laneStyle,
                             laneHeight = 38.dp,
                             laneAlpha = 1f,
                             ghostEndAlpha = endAlpha,
@@ -665,6 +678,7 @@ object MiniPlayerLyricsState {
 
 /** One duration for the slide, the merge and the dim-out, so they move as one. */
 private const val SWAP_MS = 520
+private const val CLEAN_SLIDE_MS = 280
 
 @Composable
 private fun CompactLyrics(
@@ -675,7 +689,17 @@ private fun CompactLyrics(
     style: TextStyle,
     staticMode: Boolean
 ) {
-    val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode
+    val isCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+    val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && !isCleanStyle
+    val resolvedStyle = if (isCleanStyle) {
+        style.copy(
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.5).sp,
+            fontFeatureSettings = "liga 0",
+        )
+    } else {
+        style
+    }
     val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
         PlayerPreferences.lyricsOptimizedAndroid12
     Box(
@@ -687,7 +711,7 @@ private fun CompactLyrics(
             startTime = startTime,
             active = active,
             mediaId = mediaId,
-            style = style,
+            style = resolvedStyle,
             laneHeight = 26.dp,
             laneAlpha = 0.9f,
             ghostEndAlpha = if (blur) 0.4f else 0f,
@@ -770,6 +794,7 @@ private fun LyricsLane(
     val textColor = colorPalette.text.copy(alpha = laneAlpha)
     val dotColor = colorPalette.text
     val useCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+    val effectiveBlurEnabled = blurEnabled && !useCleanStyle
 
     val measureChunk = remember(style, measurer) {
         { chunk: LineChunk ->
@@ -808,9 +833,11 @@ private fun LyricsLane(
     var widthPx by remember { mutableIntStateOf(0) }
 
     val offsetX = remember { Animatable(0f) }
-    val zoomOutEnabled = PlayerPreferences.lyricsPlayerLineZoomOut
+    val zoomOutEnabled = PlayerPreferences.lyricsPlayerLineZoomOut && !useCleanStyle
     val activeScale = remember { Animatable(if (zoomOutEnabled) 1.04f else 1f) }
     val lineEnterFade = remember { Animatable(1f) }
+    val lineSlideY = remember { Animatable(0f) }
+    var slideDirection by remember(mediaId, lines) { mutableStateOf(1f) }
     val reveal = remember { Animatable(1f) }
     val ghostProgress = remember { Animatable(1f) }
     val ghostFade = remember { Animatable(1f) }
@@ -918,11 +945,21 @@ private fun LyricsLane(
         if (chunk?.key != retired) retired = -1
 
         if (chunk?.key != shown?.key) {
-            // Pushed out by the next line (or by a gap): fade the old one out quickly.
-            shown?.let {
+            val prev = shown
+            slideDirection = if (prev != null && chunk != null && chunk.wordTimeMs[0] < prev.wordTimeMs[0]) {
+                -1f
+            } else {
+                1f
+            }
+            // Pushed out by the next line (or by a gap): slide/fade the old one out quickly.
+            prev?.let {
                 retireCurrentGhost()
                 val layout = measureChunk(it)
-                ghost = GhostLine(it, layout, offsetX.value, restingOffset(it, layout), 320, activeScale.value)
+                val ghostDur = if (useCleanStyle) CLEAN_SLIDE_MS else 320
+                ghost = GhostLine(
+                    it, layout, offsetX.value, restingOffset(it, layout), ghostDur,
+                    if (useCleanStyle) 1f else activeScale.value, slideDirection
+                )
             }
             shown = chunk
         }
@@ -940,13 +977,17 @@ private fun LyricsLane(
                 room -= hold
             }
             val duration = when {
+                useCleanStyle -> CLEAN_SLIDE_MS
                 fastVanish -> SWAP_MS
                 chunk.nextStartMs == Long.MAX_VALUE -> 850
                 else -> room.coerceIn(240L, 850L).toInt()
             }
             retireCurrentGhost()
             val layout = measureChunk(chunk)
-            ghost = GhostLine(chunk, layout, offsetX.value, restingOffset(chunk, layout), duration, activeScale.value)
+            ghost = GhostLine(
+                chunk, layout, offsetX.value, restingOffset(chunk, layout), duration,
+                if (useCleanStyle) 1f else activeScale.value, 1f
+            )
             retired = chunk.key
             shown = null
         }
@@ -979,7 +1020,20 @@ private fun LyricsLane(
         if (shown == null) return@LaunchedEffect
         if (instantLines) {
             lineEnterFade.snapTo(1f)
+            lineSlideY.snapTo(0f)
+        } else if (useCleanStyle) {
+            lineSlideY.snapTo(slideDirection)
+            lineEnterFade.snapTo(0f)
+            coroutineScope {
+                launch {
+                    lineSlideY.animateTo(0f, tween(CLEAN_SLIDE_MS, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    lineEnterFade.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+                }
+            }
         } else {
+            lineSlideY.snapTo(0f)
             lineEnterFade.snapTo(0f)
             lineEnterFade.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
@@ -1152,7 +1206,7 @@ private fun LyricsLane(
         ghostProgress.snapTo(0f)
         ghostAnimFor = g
         blurReady[0] = false
-        if (blurEnabled && optimisedBlur && !fastVanish) {
+        if (effectiveBlurEnabled && optimisedBlur && !fastVanish) {
             // Shrink and dim first. If the blurred copy is not ready by then, wait half-way (the
             // line is only slightly smaller) instead of finishing sharp and blurring afterwards.
             ghostProgress.animateTo(0.4f, tween((g.durMs * 0.4f).toInt().coerceAtLeast(1), easing = LinearEasing))
@@ -1237,6 +1291,8 @@ private fun LyricsLane(
             .height(laneHeight)
             .onSizeChanged { widthPx = it.width }
             .graphicsLayer {
+                // Clip vertically in Clean style so sliding lines emerge and exit cleanly inside the lane.
+                clip = useCleanStyle
                 // An offscreen layer is only needed for the edge fade, i.e. while text overflows.
                 compositingStrategy =
                     if (overflowing) CompositingStrategy.Offscreen else CompositingStrategy.Auto
@@ -1257,14 +1313,16 @@ private fun LyricsLane(
                     progressProvider = { entry.progressAnim.value },
                     fadeProvider = { entry.fadeAnim.value },
                     blurReady = entry.blurReady,
-                    blurEnabled = blurEnabled,
+                    blurEnabled = effectiveBlurEnabled,
                     optimisedBlur = optimisedBlur,
-                    ghostEndAlpha = ghostEndAlpha,
+                    ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
                     blurPx = blurPx,
                     textColor = textColor,
                     overflowing = overflowing,
                     edgeFade = edgeFade,
                     layerPaint = layerPaint,
+                    disableScale = useCleanStyle,
+                    slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
                     modifier = Modifier.matchParentSize(),
                 )
             }
@@ -1281,14 +1339,16 @@ private fun LyricsLane(
                 progressProvider = { if (ghostAnimFor === activeGhost) ghostProgress.value else 0f },
                 fadeProvider = { if (ghostAnimFor === activeGhost) ghostFade.value else 1f },
                 blurReady = blurReady,
-                blurEnabled = blurEnabled,
+                blurEnabled = effectiveBlurEnabled,
                 optimisedBlur = optimisedBlur,
-                ghostEndAlpha = ghostEndAlpha,
+                ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
                 blurPx = blurPx,
                 textColor = textColor,
                 overflowing = overflowing,
                 edgeFade = edgeFade,
                 layerPaint = layerPaint,
+                disableScale = useCleanStyle,
+                slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
                 modifier = Modifier.matchParentSize(),
             )
         }
@@ -1299,9 +1359,10 @@ private fun LyricsLane(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    val s = activeScale.value
+                    val s = if (useCleanStyle) 1f else activeScale.value
                     scaleX = s
                     scaleY = s
+                    translationY = if (useCleanStyle) (laneHeight.toPx() * 0.75f) * lineSlideY.value else 0f
                     alpha = lineEnterFade.value
                 }
         ) {
@@ -1370,7 +1431,11 @@ private fun LyricsLane(
                 val isGlowing = glowEnabled && chunk.wordLong[newest]
                 val edge = if (isGlowing) 4f else 0f
                 val wordW = newRight - newLeft
-                val soft = min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
+                val soft = if (useCleanStyle) {
+                    min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
+                } else {
+                    min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
+                }
                 val boundsLeft = newLeft - edge
                 val boundsRight = newRight + edge
                 val wordBounce = if (!useCleanStyle && bounceEnabled && chunk.wordLong[newest]) {
@@ -1483,19 +1548,23 @@ private fun GhostLineCanvas(
     overflowing: Boolean,
     edgeFade: Brush,
     layerPaint: Paint,
+    disableScale: Boolean = false,
+    slideDistancePx: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     Canvas(
         modifier = modifier
             .graphicsLayer {
                 val p = progressProvider()
-                val s = ghost.fromScale + (0.94f - ghost.fromScale) * FastOutSlowInEasing.transform(p)
+                val eased = FastOutSlowInEasing.transform(p)
+                val s = if (disableScale) 1f else ghost.fromScale + (0.94f - ghost.fromScale) * eased
                 scaleX = s
                 scaleY = s
+                translationY = if (slideDistancePx > 0f) -ghost.slideDir * slideDistancePx * eased else 0f
                 val dimCurve = if (blurEnabled) {
                     FastOutSlowInEasing.transform((p / 0.4f).coerceIn(0f, 1f))
                 } else {
-                    FastOutSlowInEasing.transform(p)
+                    eased
                 }
                 alpha = (1f - (1f - ghostEndAlpha) * dimCurve) * fadeProvider()
             }

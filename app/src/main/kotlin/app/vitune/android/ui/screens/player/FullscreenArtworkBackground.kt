@@ -321,7 +321,7 @@ internal fun FullscreenThumbnailBackground(
                             scaleX = s
                             scaleY = s
                             transformOrigin = TransformOrigin(0.5f, 0.28f)
-                            this.alpha = v
+                            this.alpha = v * (hero?.canvasMiniFadeFactor() ?: 1f)
                         },
             ) {
                 if (!isBlurredBackgroundStyle) {

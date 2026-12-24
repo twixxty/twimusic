@@ -1,0 +1,438 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
+index 114ba28..941fd53 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Controls.kt
+@@ -759,5 +759,6 @@ private fun ExpressiveControls(
+                                 .fillMaxSize()
+-                                // While the player's cover is still flying in, it *is* this image.
+-                                // Only show the real one once the flight has landed.
+-                                .graphicsLayer { alpha = if (isShowingLyrics) (hero?.headerArtAlpha() ?: 1f) else 1f }
++                                // Single-source-of-truth visibility gate for both lyrics and Spotify Canvas
++                                // corner covers: hidden immediately whenever the morph clone is in flight or
++                                // the sheet is collapsing so two covers never render simultaneously.
++                                .graphicsLayer { alpha = hero?.headerArtAlpha() ?: 1f }
+                         )
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt
+index 3177ed1..ba34fbc 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/FullscreenArtworkBackground.kt
+@@ -323,3 +323,3 @@ internal fun FullscreenThumbnailBackground(
+                             transformOrigin = TransformOrigin(0.5f, 0.28f)
+-                            this.alpha = v
++                            this.alpha = v * (hero?.canvasMiniFadeFactor() ?: 1f)
+                         },
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index e460ddf..24977b1 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -432,2 +432,3 @@ fun Player(
+     val coverFlies = sheetSlides && miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
++    val hero = remember { CoverHeroState() }
+ 
+@@ -576,2 +577,3 @@ fun Player(
+                             .padding(start = MiniCoverInset)
++                            .graphicsLayer { alpha = if (coverFlies) hero.miniCoverAlpha() else 1f }
+                             .clip(RoundedCornerShape(miniCoverRadius))
+@@ -1033,4 +1035,4 @@ fun Player(
+         // progress values are only ever read in the draw phase, so animating them is free of
+-        // recomposition and layout work.
+-        val hero = remember { CoverHeroState() }
++        // recomposition and layout work. (Hoisted above collapsedContent so the miniplayer cover can
++        // read the same visibility gate.)
+         val wideBleedSync = rememberCachedCanvasBleedFrame(
+@@ -1096,2 +1098,4 @@ fun Player(
+             hero.canvasIsSeparateVideo = spotifyActive
++            hero.lastCoverRadius = heroCoverRadius
++            hero.lastHeaderRadius = heroHeaderRadius
+             // Disable miniplayer-to-player cover morph completely in landscape.
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+index 2e74907..4e9014b 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerHero.kt
+@@ -187,2 +187,22 @@ class CoverHeroState {
+ 
++    /** `true` strictly while the sheet is between open and collapsed (not settled at either end). */
++    private fun isMiniInFlight(): Boolean {
++        val m = safeMini()
++        return m > 0.0005f && m < 0.9995f
++    }
++
++    /** Smooth 1 -> 0 fade curve for a separate canvas while the player collapses. */
++    private fun canvasMiniFade(mini: Float): Float {
++        val t = (mini / 0.6f).coerceIn(0f, 1f)
++        return 1f - t * t * (3f - 2f * t)
++    }
++
++    /** Fade factor for a separate backdrop video (e.g. Spotify Canvas in Bleed mode) during collapse. */
++    fun canvasMiniFadeFactor(): Float {
++        if (!morphEnabled || !canvasIsSeparateVideo) return 1f
++        val m = safeMini()
++        if (m <= 0.0005f) return 1f
++        return canvasMiniFade(m)
++    }
++
+     /**
+@@ -301,11 +321,12 @@ class CoverHeroState {
+ 
+-    /** Alpha of the real cover in the lyrics header: hard swap right before the flight lands. */
++    /** Alpha of the real cover in the lyrics / corner header: hard swap right before the flight lands. */
+     fun headerArtAlpha(): Float {
+-        if (!hasSourceSlot()) return 1f
+-        val progress = if (canvasIsSeparateVideo) {
+-            maxOf(lyricsProgress(), canvasProgress())
+-        } else {
+-            lyricsProgress()
+-        }
+-        return if (progress >= HandoffThreshold && headerImageReady() && safeMini() <= 0.001f) 1f else 0f
++        if (!morphEnabled || !hasSourceSlot()) return 1f
++        // Never draw the resting corner/lyrics cover while the sheet is collapsing or collapsed.
++        if (safeMini() > 0.0005f) return 0f
++        val c = canvasProgress()
++        val l = lyricsProgress()
++        val useSeparate = canvasIsSeparateVideo && c > 0f && canvasRect() != null
++        val progress = if (useSeparate) maxOf(l, c) else l
++        return if (progress >= HandoffThreshold && headerImageReady()) 1f else 0f
+     }
+@@ -348,2 +369,9 @@ class CoverHeroState {
+      */
++    var lastCoverRadius: Float = 0f
++    var lastHeaderRadius: Float = 0f
++
++    /** Alpha of the real miniplayer cover: hidden strictly while the flying overlay owns it. */
++    fun miniCoverAlpha(): Float =
++        if (overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)) 0f else 1f
++
+     private fun overlayTakesOver(
+@@ -354,3 +382,3 @@ class CoverHeroState {
+     ): Boolean {
+-        if (!morphEnabled || !overlayActive || safeMini() <= 0.0005f) return false
++        if (!morphEnabled || !overlayActive || !isMiniInFlight()) return false
+         if (!hasMiniMorphCover(lyrics, canvas, headerRect())) return false
+@@ -441,3 +469,4 @@ class CoverHeroState {
+         val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
+-        val handedOff = lyricsHandedOff && mini <= 0.001f
++        val handedOff = lyricsHandedOff && mini <= 0.0005f
++        val miniFade = canvasMiniFade(mini)
+ 
+@@ -453,4 +482,9 @@ class CoverHeroState {
+             canvasAlpha = when {
+-                morph -> if (!lyricsHandedOff && !(miniTarget != null && lyrics >= 0.5f) && (canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f))) 1f else 0f
+-                canvasWeight > 0f -> 1f - lyrics
++                morph -> when {
++                    lyricsHandedOff -> 0f
++                    miniTarget != null && lyrics >= 0.5f -> ((1f - lyrics) * miniFade).coerceIn(0f, 1f)
++                    canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f) -> 1f
++                    else -> 0f
++                }
++                canvasWeight > 0f -> (1f - lyrics).coerceIn(0f, 1f)
+                 else -> 0f
+@@ -493,3 +527,3 @@ class CoverHeroState {
+         }
+-        val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.001f
++        val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.0005f
+         val baseCoverAlpha = when {
+@@ -499,7 +533,21 @@ class CoverHeroState {
+         }
+-        // While the player closes over a playing canvas the still cover appears quickly (it is
+-        // hidden behind the video at rest) and flies into the miniplayer.
++        // While the player closes over a playing canvas the still cover appears smoothly (it is
++        // hidden behind the video at rest) and flies into the miniplayer while the canvas fades/tucks.
+         val coverAlpha = if (miniTarget != null && !handedOff) {
+-            maxOf(baseCoverAlpha, (mini * 6f).coerceIn(0f, 1f))
++            maxOf(baseCoverAlpha, (mini / 0.25f).coerceIn(0f, 1f))
+         } else baseCoverAlpha
++        val miniFade = canvasMiniFade(mini)
++        val miniEase = mini.pow(0.85f)
++        val tuckedCanvasWindow = if (miniTarget != null) {
++            val shift = miniShift()
++            val target = miniTarget.translate(0f, -shift)
++            if (target.top + shift >= canvasBounds.top - 8f) {
++                lerp(canvasBounds, target, miniEase * 0.22f)
++            } else {
++                canvasBounds
++            }
++        } else canvasBounds
++        val tuckedCanvasRadius = if (miniTarget != null) {
++            lerp(0f, miniRadius(), miniEase * 0.5f)
++        } else 0f
+         return Frame(
+@@ -508,3 +556,3 @@ class CoverHeroState {
+             coverAlpha = coverAlpha,
+-            canvasAlpha = (1f - lyrics).coerceIn(0f, 1f),
++            canvasAlpha = ((1f - lyrics) * miniFade).coerceIn(0f, 1f),
+             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
+@@ -512,4 +560,4 @@ class CoverHeroState {
+             canvas = canvasBounds,
+-            canvasWindow = canvasBounds,
+-            canvasRadius = 0f
++            canvasWindow = tuckedCanvasWindow,
++            canvasRadius = tuckedCanvasRadius
+         )
+@@ -540,2 +588,7 @@ class CoverHeroState {
+         }
++        if (safeMini() >= 0.9995f) {
++            // Settled collapsed in the miniplayer: the real miniplayer cover owns the artwork.
++            scope.alpha = 0f
++            return
++        }
+         if (lyricsProgress <= 0.0005f && canvasProgress <= 0.0005f && safeMini() <= 0.0005f) {
+@@ -644,4 +697,5 @@ class CoverHeroState {
+         val natural = frame?.canvas
++        val fallbackMiniFade = if (canvasIsSeparateVideo) canvasMiniFade(safeMini()) else 1f
+         if (frame == null || natural == null) {
+-            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
++            scope.alpha = if (canvasProgress > 0f) ((1f - lyricsProgress) * fallbackMiniFade).coerceIn(0f, 1f) else 0f
+             return
+@@ -658,3 +712,3 @@ class CoverHeroState {
+             scope.resetTransform()
+-            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
++            scope.alpha = if (canvasProgress > 0f) ((1f - lyricsProgress) * fallbackMiniFade).coerceIn(0f, 1f) else 0f
+         }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+index 473c38a..ca9094f 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/PlayerLyricsLine.kt
+@@ -56,2 +56,3 @@ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.text.drawText
++import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.rememberTextMeasurer
+@@ -61,2 +62,3 @@ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
+ import app.vitune.android.Database
+@@ -127,2 +129,3 @@ private class GhostLine(
+     val fromScale: Float = 0.98f,
++    val slideDir: Float = 1f,
+     val blurCache: CaptionBlurCache = CaptionBlurCache()
+@@ -514,8 +517,18 @@ fun PlayerLyricsLine(
+                 // layout never jumps when a background line starts or ends.
+-                val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode
++                val isCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
++                val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && !isCleanStyle
+                 val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+                     PlayerPreferences.lyricsOptimizedAndroid12
+-                val glowEnabled = PlayerPreferences.lyricsGlow
+-                val bounceEnabled = PlayerPreferences.lyricsBounce
++                val glowEnabled = PlayerPreferences.lyricsGlow && !isCleanStyle
++                val bounceEnabled = PlayerPreferences.lyricsBounce && !isCleanStyle
+                 val endAlpha = if (blur) 0.4f else 0f
++                val laneStyle = if (isCleanStyle) {
++                    typography.m.copy(
++                        fontWeight = FontWeight.Bold,
++                        letterSpacing = (-0.5).sp,
++                        fontFeatureSettings = "liga 0",
++                    )
++                } else {
++                    typography.m.semiBold
++                }
+                 if (pair.background != null) LyricsLane(
+@@ -582,3 +595,3 @@ fun PlayerLyricsLine(
+                 )
+-                val dualTextScale = 1f - 0.16f * splitProgress
++                val dualTextScale = if (isCleanStyle) 1f else 1f - 0.16f * splitProgress
+                 val splitOffsetPx = with(LocalDensity.current) { 13.dp.toPx() }
+@@ -596,3 +609,3 @@ fun PlayerLyricsLine(
+                         mediaId = mediaId,
+-                        style = typography.m.semiBold,
++                        style = laneStyle,
+                         laneHeight = 38.dp,
+@@ -626,3 +639,3 @@ fun PlayerLyricsLine(
+                             mediaId = mediaId,
+-                            style = typography.m.semiBold,
++                            style = laneStyle,
+                             laneHeight = 38.dp,
+@@ -667,2 +680,3 @@ object MiniPlayerLyricsState {
+ private const val SWAP_MS = 520
++private const val CLEAN_SLIDE_MS = 280
+ 
+@@ -677,3 +691,13 @@ private fun CompactLyrics(
+ ) {
+-    val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode
++    val isCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
++    val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && !isCleanStyle
++    val resolvedStyle = if (isCleanStyle) {
++        style.copy(
++            fontWeight = FontWeight.Bold,
++            letterSpacing = (-0.5).sp,
++            fontFeatureSettings = "liga 0",
++        )
++    } else {
++        style
++    }
+     val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+@@ -689,3 +713,3 @@ private fun CompactLyrics(
+             mediaId = mediaId,
+-            style = style,
++            style = resolvedStyle,
+             laneHeight = 26.dp,
+@@ -772,2 +796,3 @@ private fun LyricsLane(
+     val useCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
++    val effectiveBlurEnabled = blurEnabled && !useCleanStyle
+ 
+@@ -810,5 +835,7 @@ private fun LyricsLane(
+     val offsetX = remember { Animatable(0f) }
+-    val zoomOutEnabled = PlayerPreferences.lyricsPlayerLineZoomOut
++    val zoomOutEnabled = PlayerPreferences.lyricsPlayerLineZoomOut && !useCleanStyle
+     val activeScale = remember { Animatable(if (zoomOutEnabled) 1.04f else 1f) }
+     val lineEnterFade = remember { Animatable(1f) }
++    val lineSlideY = remember { Animatable(0f) }
++    var slideDirection by remember(mediaId, lines) { mutableStateOf(1f) }
+     val reveal = remember { Animatable(1f) }
+@@ -920,7 +947,17 @@ private fun LyricsLane(
+         if (chunk?.key != shown?.key) {
+-            // Pushed out by the next line (or by a gap): fade the old one out quickly.
+-            shown?.let {
++            val prev = shown
++            slideDirection = if (prev != null && chunk != null && chunk.wordTimeMs[0] < prev.wordTimeMs[0]) {
++                -1f
++            } else {
++                1f
++            }
++            // Pushed out by the next line (or by a gap): slide/fade the old one out quickly.
++            prev?.let {
+                 retireCurrentGhost()
+                 val layout = measureChunk(it)
+-                ghost = GhostLine(it, layout, offsetX.value, restingOffset(it, layout), 320, activeScale.value)
++                val ghostDur = if (useCleanStyle) CLEAN_SLIDE_MS else 320
++                ghost = GhostLine(
++                    it, layout, offsetX.value, restingOffset(it, layout), ghostDur,
++                    if (useCleanStyle) 1f else activeScale.value, slideDirection
++                )
+             }
+@@ -942,2 +979,3 @@ private fun LyricsLane(
+             val duration = when {
++                useCleanStyle -> CLEAN_SLIDE_MS
+                 fastVanish -> SWAP_MS
+@@ -948,3 +986,6 @@ private fun LyricsLane(
+             val layout = measureChunk(chunk)
+-            ghost = GhostLine(chunk, layout, offsetX.value, restingOffset(chunk, layout), duration, activeScale.value)
++            ghost = GhostLine(
++                chunk, layout, offsetX.value, restingOffset(chunk, layout), duration,
++                if (useCleanStyle) 1f else activeScale.value, 1f
++            )
+             retired = chunk.key
+@@ -981,3 +1022,16 @@ private fun LyricsLane(
+             lineEnterFade.snapTo(1f)
++            lineSlideY.snapTo(0f)
++        } else if (useCleanStyle) {
++            lineSlideY.snapTo(slideDirection)
++            lineEnterFade.snapTo(0f)
++            coroutineScope {
++                launch {
++                    lineSlideY.animateTo(0f, tween(CLEAN_SLIDE_MS, easing = FastOutSlowInEasing))
++                }
++                launch {
++                    lineEnterFade.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
++                }
++            }
+         } else {
++            lineSlideY.snapTo(0f)
+             lineEnterFade.snapTo(0f)
+@@ -1154,3 +1208,3 @@ private fun LyricsLane(
+         blurReady[0] = false
+-        if (blurEnabled && optimisedBlur && !fastVanish) {
++        if (effectiveBlurEnabled && optimisedBlur && !fastVanish) {
+             // Shrink and dim first. If the blurred copy is not ready by then, wait half-way (the
+@@ -1239,2 +1293,4 @@ private fun LyricsLane(
+             .graphicsLayer {
++                // Clip vertically in Clean style so sliding lines emerge and exit cleanly inside the lane.
++                clip = useCleanStyle
+                 // An offscreen layer is only needed for the edge fade, i.e. while text overflows.
+@@ -1259,5 +1315,5 @@ private fun LyricsLane(
+                     blurReady = entry.blurReady,
+-                    blurEnabled = blurEnabled,
++                    blurEnabled = effectiveBlurEnabled,
+                     optimisedBlur = optimisedBlur,
+-                    ghostEndAlpha = ghostEndAlpha,
++                    ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
+                     blurPx = blurPx,
+@@ -1267,2 +1323,4 @@ private fun LyricsLane(
+                     layerPaint = layerPaint,
++                    disableScale = useCleanStyle,
++                    slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
+                     modifier = Modifier.matchParentSize(),
+@@ -1283,5 +1341,5 @@ private fun LyricsLane(
+                 blurReady = blurReady,
+-                blurEnabled = blurEnabled,
++                blurEnabled = effectiveBlurEnabled,
+                 optimisedBlur = optimisedBlur,
+-                ghostEndAlpha = ghostEndAlpha,
++                ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
+                 blurPx = blurPx,
+@@ -1291,2 +1349,4 @@ private fun LyricsLane(
+                 layerPaint = layerPaint,
++                disableScale = useCleanStyle,
++                slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
+                 modifier = Modifier.matchParentSize(),
+@@ -1301,5 +1361,6 @@ private fun LyricsLane(
+                 .graphicsLayer {
+-                    val s = activeScale.value
++                    val s = if (useCleanStyle) 1f else activeScale.value
+                     scaleX = s
+                     scaleY = s
++                    translationY = if (useCleanStyle) (laneHeight.toPx() * 0.75f) * lineSlideY.value else 0f
+                     alpha = lineEnterFade.value
+@@ -1372,3 +1433,7 @@ private fun LyricsLane(
+                 val wordW = newRight - newLeft
+-                val soft = min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
++                val soft = if (useCleanStyle) {
++                    min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
++                } else {
++                    min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
++                }
+                 val boundsLeft = newLeft - edge
+@@ -1485,2 +1550,4 @@ private fun GhostLineCanvas(
+     layerPaint: Paint,
++    disableScale: Boolean = false,
++    slideDistancePx: Float = 0f,
+     modifier: Modifier = Modifier,
+@@ -1491,5 +1558,7 @@ private fun GhostLineCanvas(
+                 val p = progressProvider()
+-                val s = ghost.fromScale + (0.94f - ghost.fromScale) * FastOutSlowInEasing.transform(p)
++                val eased = FastOutSlowInEasing.transform(p)
++                val s = if (disableScale) 1f else ghost.fromScale + (0.94f - ghost.fromScale) * eased
+                 scaleX = s
+                 scaleY = s
++                translationY = if (slideDistancePx > 0f) -ghost.slideDir * slideDistancePx * eased else 0f
+                 val dimCurve = if (blurEnabled) {
+@@ -1497,3 +1566,3 @@ private fun GhostLineCanvas(
+                 } else {
+-                    FastOutSlowInEasing.transform(p)
++                    eased
+                 }
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/settings/LyricsSettings.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/settings/LyricsSettings.kt
+index 9f2e392..300e3e8 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/settings/LyricsSettings.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/settings/LyricsSettings.kt
+@@ -219,15 +219,19 @@ fun LyricsSettings() = with(PlayerPreferences) {
+ 
+-            SwitchSettingsEntry(
+-                title = stringResource(R.string.lyrics_player_line_blur),
+-                text = stringResource(R.string.lyrics_player_line_blur_description),
+-                isChecked = lyricsPlayerLineBlur,
+-                onCheckedChange = { lyricsPlayerLineBlur = it }
+-            )
++            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
++                Column {
++                    SwitchSettingsEntry(
++                        title = stringResource(R.string.lyrics_player_line_blur),
++                        text = stringResource(R.string.lyrics_player_line_blur_description),
++                        isChecked = lyricsPlayerLineBlur,
++                        onCheckedChange = { lyricsPlayerLineBlur = it }
++                    )
+ 
+-            SwitchSettingsEntry(
+-                title = "Zoom out animation",
+-                text = "Subtly zoom out the active lyric line while it plays",
+-                isChecked = lyricsPlayerLineZoomOut,
+-                onCheckedChange = { lyricsPlayerLineZoomOut = it }
+-            )
++                    SwitchSettingsEntry(
++                        title = "Zoom out animation",
++                        text = "Subtly zoom out the active lyric line while it plays",
++                        isChecked = lyricsPlayerLineZoomOut,
++                        onCheckedChange = { lyricsPlayerLineZoomOut = it }
++                    )
++                }
++            }
+ 
