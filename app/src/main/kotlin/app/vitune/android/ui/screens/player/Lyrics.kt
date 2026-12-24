@@ -895,7 +895,7 @@ fun Lyrics(
                             entries = parsedEntries,
                             entriesRevision = metadataRevision,
                             positionMs = { currentPositionMs },
-                            isPlaying = isPlayerPlaying,
+                            isPlaying = isPlayerPlaying && isActive,
                             isLandscape = isLandscape,
                             textColor = lyricsInk,
                             lightBackdrop = lightBackdrop,

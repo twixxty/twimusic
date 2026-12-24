@@ -460,6 +460,22 @@ internal fun InlineLyricsLine(
             scale = targetScale,
         )
     val lineLook = remember(entry) { LineLookState(lineLookTarget) }
+    // Animate distance/active scale independently on the GPU so frozen blurred rows still scale up
+    // and down smoothly as they approach or leave the active line without snapping or dropping blur.
+    val animatedScale = remember(entry) { Animatable(targetScale) }
+    LaunchedEffect(animatedScale, targetScale) {
+        if (animatedScale.value != targetScale) {
+            withLyricsMotion {
+                animatedScale.animateTo(
+                    targetValue = targetScale,
+                    animationSpec = tween(
+                        durationMillis = scaleStaggerDurationMs.coerceAtLeast(350),
+                        easing = FastOutSlowInEasing,
+                    ),
+                )
+            }
+        }
+    }
     LaunchedEffect(lineLook, lineLookTarget, isFrozen) {
         if (isFrozen) {
             lineLook.snapTo(lineLookTarget)
@@ -612,7 +628,7 @@ internal fun InlineLyricsLine(
                 Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        val s = lineLook.scale
+                        val s = animatedScale.value
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin(pivotX, 0.5f)

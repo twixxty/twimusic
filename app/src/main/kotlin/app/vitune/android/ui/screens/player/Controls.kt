@@ -239,13 +239,19 @@ private fun LyricsHeaderArtworkSlot(
                 onToggleLyrics?.invoke()
             }
     ) {
-        if (hero != null) SideEffect { hero.headerExpectedUri = headerArtworkUri }
+        if (hero != null) SideEffect {
+            if (hero.headerExpectedUri != headerArtworkUri) hero.headerExpectedUri = headerArtworkUri
+        }
         AsyncImage(
             model = headerRequest,
             // No placeholder: while this loads the flying cover stays on screen.
-            onSuccess = { hero?.headerReadyUri = headerArtworkUri },
+            onSuccess = {
+                if (hero != null && hero.headerReadyUri != headerArtworkUri) hero.headerReadyUri = headerArtworkUri
+            },
             error = appLogoErrorPainter,
-            onError = { hero?.headerReadyUri = headerArtworkUri },
+            onError = {
+                if (hero != null && hero.headerReadyUri != headerArtworkUri) hero.headerReadyUri = headerArtworkUri
+            },
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -257,6 +263,38 @@ private fun LyricsHeaderArtworkSlot(
                     alpha = if (hero != null) hero.headerArtAlpha() else revealProgress.coerceIn(0f, 1f)
                 }
         )
+    }
+}
+
+@Composable
+private fun SmoothSeekBarSlot(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "smoothSeekBarSlot"
+    )
+    var measuredHeightPx by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val minHeight = with(density) { measuredHeightPx.toDp() }
+    // Keep the last measured height steady and fade/slide purely on the GPU so hiding the SeekBar
+    // never collapses to 0 height on frame 1 or forces parent weight(1f) spacers to jump.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .onSizeChanged { if (it.height > 0) measuredHeightPx = it.height }
+            .graphicsLayer {
+                alpha = progress
+                translationY = (1f - progress) * 8.dp.toPx()
+            }
+    ) {
+        if (visible || progress > 0.001f) {
+            content()
+        }
     }
 }
 
@@ -340,11 +378,7 @@ private fun ClassicControls(
         val isGuest = binder.listenTogether.isGuestPlaybackLocked
         var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
 
-        AnimatedVisibility(
-            visible = isLandscape || !isShowingLyrics,
-            enter = fadeIn(tween(350, easing = FastOutSlowInEasing)) + expandVertically(tween(350, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(300, easing = FastOutSlowInEasing)) + shrinkVertically(tween(300, easing = FastOutSlowInEasing))
-        ) {
+        SmoothSeekBarSlot(visible = isLandscape || !isShowingLyrics) {
             SeekBar(
                 binder = binder,
                 position = position,
@@ -734,11 +768,7 @@ private fun ModernControls(
             )
         }
         val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-        AnimatedVisibility(
-            visible = isLandscape || !isShowingLyrics,
-            enter = fadeIn(tween(350, easing = FastOutSlowInEasing)) + expandVertically(tween(350, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(300, easing = FastOutSlowInEasing)) + shrinkVertically(tween(300, easing = FastOutSlowInEasing))
-        ) {
+        SmoothSeekBarSlot(visible = isLandscape || !isShowingLyrics) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -1054,11 +1084,7 @@ private fun ExpressiveControls(
                 )
 
                 val seekBarContent = @Composable {
-                    AnimatedVisibility(
-                        visible = isLandscape || !isShowingLyrics,
-                        enter = expandVertically(animationSpec = tween(350, easing = FastOutSlowInEasing)) + fadeIn(tween(350)),
-                        exit = shrinkVertically(animationSpec = tween(300, easing = FastOutSlowInEasing)) + fadeOut(tween(300))
-                    ) {
+                    SmoothSeekBarSlot(visible = isLandscape || !isShowingLyrics) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (!PlayerPreferences.showSeekBarOnTop) {
                                 Spacer(modifier = Modifier.height(14.dp))
@@ -1154,11 +1180,7 @@ private fun ExpressiveControls(
             }
         }
 
-        if (isShowingLyrics) {
-            Spacer(modifier = Modifier.height(8.dp))
-        } else {
-            Spacer(modifier = Modifier.weight(1f))
-        }
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 

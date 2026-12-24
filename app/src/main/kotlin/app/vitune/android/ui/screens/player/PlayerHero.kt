@@ -194,8 +194,12 @@ class CoverHeroState {
         return if (m.isFinite()) m.coerceIn(0f, 1f) else 0f
     }
 
+    /** Disables player <-> miniplayer morphs (e.g. landscape with an active Spotify Canvas). */
+    var disableMiniMorph: Boolean by mutableStateOf(false)
+
     /** `true` strictly while the sheet is between open and collapsed (not settled at either end). */
     private fun isMiniInFlight(): Boolean {
+        if (disableMiniMorph) return false
         val m = safeMini()
         return m > 0.0005f && m < 0.9995f
     }
@@ -374,6 +378,54 @@ class CoverHeroState {
      */
     var lastCoverRadius: Float = 0f
     var lastHeaderRadius: Float = 0f
+    /** Calibrated screen corner radius (px) used while cover/miniplayer <-> canvas morphs are running. */
+    var lastScreenCornerRadius: Float = 0f
+
+    private var cachedWindowShape: WindowClipShape? = null
+    private var cachedRoundedRadiusKey: Int = -1
+    private var cachedRoundedShape: androidx.compose.foundation.shape.RoundedCornerShape =
+        androidx.compose.foundation.shape.RoundedCornerShape(0f)
+
+    /** Returns a cached [WindowClipShape] quantized to 0.5px to cut per-frame allocations during morphs. */
+    fun cachedWindowShape(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        radius: Float
+    ): Shape {
+        val ql = (left * 2f).toInt() / 2f
+        val qt = (top * 2f).toInt() / 2f
+        val qr = (right * 2f).toInt() / 2f
+        val qb = (bottom * 2f).toInt() / 2f
+        val qrad = (radius.coerceAtLeast(0f) * 2f).toInt() / 2f
+        val prev = cachedWindowShape
+        if (prev != null &&
+            prev.rect.left == ql && prev.rect.top == qt &&
+            prev.rect.right == qr && prev.rect.bottom == qb &&
+            prev.radius == qrad
+        ) {
+            return prev
+        }
+        val next = WindowClipShape(
+            rect = Rect(left = ql, top = qt, right = max(ql, qr), bottom = max(qt, qb)),
+            radius = qrad
+        )
+        cachedWindowShape = next
+        return next
+    }
+
+    /** Returns a cached RoundedCornerShape quantized to 0.5px to avoid per-frame allocations in wipe layers. */
+    fun cachedRoundedShape(radiusPx: Float): Shape {
+        val safe = if (radiusPx.isFinite()) radiusPx.coerceAtLeast(0f) else 0f
+        if (safe < 0.25f) return RectangleShape
+        val key = (safe * 2f).toInt()
+        if (key == cachedRoundedRadiusKey) return cachedRoundedShape
+        val next = androidx.compose.foundation.shape.RoundedCornerShape(key / 2f)
+        cachedRoundedRadiusKey = key
+        cachedRoundedShape = next
+        return next
+    }
 
     /** Alpha of the real miniplayer cover: hidden strictly while the flying overlay owns it. */
     fun miniCoverAlpha(): Float =
@@ -434,8 +486,9 @@ class CoverHeroState {
             )
         }
 
+        val canvasCorner = if (canvasWeight < 0.9995f || isMiniInFlight()) lastScreenCornerRadius else 0f
         var window = if (canvasBounds != null) lerp(coverBounds, canvasBounds, canvasWeight) else coverBounds
-        var radius = lerp(coverRadius, 0f, canvasWeight)
+        var radius = lerp(coverRadius, canvasCorner, canvasWeight)
 
         if (headerBounds != null) {
             window = lerp(window, headerBounds, lyrics)
@@ -558,7 +611,9 @@ class CoverHeroState {
                 cover = coverBounds,
                 canvas = canvasBounds,
                 canvasWindow = canvasBounds,
-                canvasRadius = 0f
+                canvasRadius = if (canvasWeight > 0.0005f && canvasWeight < 0.9995f) {
+                    lerp(coverRadius, lastScreenCornerRadius, canvasWeight)
+                } else 0f
             )
         }
 
@@ -601,7 +656,7 @@ class CoverHeroState {
                 cover = coverBounds,
                 canvas = canvasBounds,
                 canvasWindow = canvasBounds,
-                canvasRadius = 0f
+                canvasRadius = if (isMiniInFlight()) lastScreenCornerRadius else 0f
             )
         }
  
@@ -773,15 +828,21 @@ class CoverHeroState {
         val left: Float,
         val top: Float,
         val width: Float,
+        val height: Float,
         val radius: Float,
         val wipeScreenY: Float,
-        val featherPx: Float
+        val featherPx: Float,
+        val canvasWidth: Float,
+        val rootWidth: Float,
+        val rootHeight: Float,
+        val progress: Float
     )
 
     fun bleedZoomWipe(
         lyricsProgress: Float,
         canvasProgress: Float,
-        coverRadius: Float = lastCoverRadius
+        coverRadius: Float = lastCoverRadius,
+        horizontal: Boolean = false
     ): BleedZoomWipe? {
         if (!morphEnabled || canvasIsSeparateVideo) return null
         if (lyricsProgress > 0.001f || safeMini() > 0.0005f) return null
@@ -790,14 +851,40 @@ class CoverHeroState {
         val cover = coverRect() ?: return null
         val canvas = canvasRect() ?: return null
         if (!cover.isFiniteRect() || !canvas.isFiniteRect()) return null
+        val w = rootWidthPx()
         val h = rootHeightPx()
-        if (h <= 1f) return null
+        if (w <= 1f || h <= 1f) return null
+
+        val radius = lerp(coverRadius, lastScreenCornerRadius, p).coerceAtLeast(0f)
+        if (horizontal) {
+            // In landscape the full bleed canvas spans the entire viewport (left video + right blur),
+            // so expand the morph window from the cover square all the way to (0, 0, w, h) instead
+            // of stalling inside the left artwork slot width.
+            val cL = lerp(cover.left, 0f, p)
+            val cT = lerp(cover.top, 0f, p)
+            val cR = lerp(cover.right, w, p)
+            val cB = lerp(cover.bottom, h, p)
+            return BleedZoomWipe(
+                coverRect = cover,
+                left = cL,
+                top = cT,
+                width = (cR - cL).coerceAtLeast(1f),
+                height = (cB - cT).coerceAtLeast(1f),
+                radius = radius,
+                wipeScreenY = 0f,
+                featherPx = max(48f, w * 0.08f),
+                canvasWidth = canvas.width,
+                rootWidth = w,
+                rootHeight = h,
+                progress = p
+            )
+        }
 
         val cL = lerp(cover.left, canvas.left, p)
         val cR = lerp(cover.right, canvas.right, p)
         val cW = (cR - cL).coerceAtLeast(1f)
         val cT = lerp(cover.top, canvas.top, p)
-        val radius = lerp(coverRadius, 0f, p).coerceAtLeast(0f)
+        val cB = lerp(cover.bottom, canvas.bottom, p)
         val featherPx = max(48f, h * 0.10f)
         val wipeE = (p / 0.88f).coerceIn(0f, 1f)
         val wipeScreenY = lerp(cT - featherPx, h + featherPx, wipeE)
@@ -806,9 +893,14 @@ class CoverHeroState {
             left = cL,
             top = cT,
             width = cW,
+            height = (cB - cT).coerceAtLeast(1f),
             radius = radius,
             wipeScreenY = wipeScreenY,
-            featherPx = featherPx
+            featherPx = featherPx,
+            canvasWidth = canvas.width,
+            rootWidth = w,
+            rootHeight = h,
+            progress = p
         )
     }
 
@@ -963,13 +1055,11 @@ class CoverHeroState {
         translationY = ty
         compositingStrategy = CompositingStrategy.Auto
         clip = true
-        shape = WindowClipShape(
-            rect = Rect(
-                left = min(localLeft, localRight),
-                top = min(localTop, localBottom),
-                right = max(localLeft, localRight),
-                bottom = max(localTop, localBottom)
-            ),
+        shape = cachedWindowShape(
+            left = min(localLeft, localRight),
+            top = min(localTop, localBottom),
+            right = max(localLeft, localRight),
+            bottom = max(localTop, localBottom),
             radius = safeRadius / scale
         )
         return true
@@ -1054,13 +1144,11 @@ class CoverHeroState {
             val localTop = centerY + (window.top - (natural.center.y + dy)) / scale
             val localBottom = centerY + (window.bottom - (natural.center.y + dy)) / scale
 
-            WindowClipShape(
-                rect = Rect(
-                    left = centerX - halfWidth,
-                    top = localTop,
-                    right = centerX + halfWidth,
-                    bottom = localBottom
-                ),
+            cachedWindowShape(
+                left = centerX - halfWidth,
+                top = localTop,
+                right = centerX + halfWidth,
+                bottom = localBottom,
                 radius = safeRadius / scale
             )
         } else RectangleShape

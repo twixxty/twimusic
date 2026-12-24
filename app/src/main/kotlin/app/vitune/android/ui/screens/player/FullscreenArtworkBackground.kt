@@ -345,7 +345,7 @@ internal fun FullscreenThumbnailBackground(
                                 translationY = wipe.top
                                 this.alpha = 1f
                                 clip = true
-                                shape = RoundedCornerShape((wipe.radius / s).coerceAtLeast(0f))
+                                shape = hero!!.cachedRoundedShape(wipe.radius / s)
                                 compositingStrategy = CompositingStrategy.Offscreen
                             } else if (hero != null && heroMorph) {
                                 val lp = lyricsProgress()
@@ -354,7 +354,7 @@ internal fun FullscreenThumbnailBackground(
                                     scope = this,
                                     lyricsProgress = lp,
                                     canvasProgress = heroProgress(),
-                                    coverRadius = 0f,
+                                    coverRadius = hero.lastCoverRadius,
                                     headerRadius = headerRadiusPx,
                                     baseAlpha = videoVisible * restAlpha,
                                 )
@@ -615,9 +615,7 @@ private fun LandscapeFullscreenThumbnailBackground(
                         }
                     }
                     .drawBehind {
-                        if (hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) == null) {
-                            drawRect(fallbackBackgroundColor)
-                        }
+                        drawRect(fallbackBackgroundColor)
                     },
         ) {
         if (showStaticBleed) {
@@ -626,7 +624,7 @@ private fun LandscapeFullscreenThumbnailBackground(
                     .fillMaxSize()
                     .graphicsLayer {
                         this.alpha = if (!isSpotifyCanvas &&
-                            hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) != null
+                            hero?.bleedZoomWipe(lyricsProgress(), heroProgress(), horizontal = true) != null
                         ) 0f else 1f
                     },
             ) {
@@ -745,19 +743,43 @@ private fun LandscapeFullscreenThumbnailBackground(
                         .fillMaxSize()
                         .graphicsLayer {
                             val wipe = if (!isSpotifyCanvas) {
-                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
+                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress(), horizontal = true)
                             } else null
                             if (wipe != null) {
-                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                val fullW = size.width.coerceAtLeast(1f)
+                                val fullH = size.height.coerceAtLeast(1f)
+                                val p = wipe.progress
+                                // Expand the canvas cleanly across the full landscape viewport:
+                                // scale starts matched to the cover height and lands exactly at 1f.
+                                val s0 = (wipe.coverRect.height / fullH).coerceIn(0.2f, 1f)
+                                val s = s0 + (1f - s0) * p
+                                val scaledW = fullW * s
+                                val scaledH = fullH * s
+                                val winLeft = wipe.left
+                                val winTop = wipe.top
+                                val winRight = winLeft + wipe.width
+                                val winBottom = winTop + wipe.height
+                                val tx0 = wipe.coverRect.center.x - (wipe.canvasWidth / 2f) * s0
+                                val ty0 = wipe.coverRect.top
+                                val rawTx = tx0 + (0f - tx0) * p
+                                val rawTy = ty0 + (0f - ty0) * p
+                                val tx = rawTx.coerceIn((winRight - scaledW).coerceAtMost(winLeft), winLeft)
+                                val ty = rawTy.coerceIn((winBottom - scaledH).coerceAtMost(winTop), winTop)
                                 transformOrigin = TransformOrigin(0f, 0f)
                                 scaleX = s
                                 scaleY = s
-                                translationX = wipe.left
-                                translationY = wipe.top
+                                translationX = tx
+                                translationY = ty
                                 this.alpha = 1f
                                 clip = true
-                                shape = RoundedCornerShape((wipe.radius / s).coerceAtLeast(0f))
-                                compositingStrategy = CompositingStrategy.Offscreen
+                                shape = hero!!.cachedWindowShape(
+                                    left = (winLeft - tx) / s,
+                                    top = (winTop - ty) / s,
+                                    right = (winRight - tx) / s,
+                                    bottom = (winBottom - ty) / s,
+                                    radius = wipe.radius / s
+                                )
+                                compositingStrategy = CompositingStrategy.Auto
                             } else if (hero != null && heroMorph) {
                                 val lp = lyricsProgress()
                                 val restAlpha = if (lp <= 0.0005f && !hero.isMiniFlying()) alpha() else 1f
@@ -765,7 +787,7 @@ private fun LandscapeFullscreenThumbnailBackground(
                                     scope = this,
                                     lyricsProgress = lp,
                                     canvasProgress = heroProgress(),
-                                    coverRadius = 0f,
+                                    coverRadius = hero.lastCoverRadius,
                                     headerRadius = headerRadiusPx,
                                     baseAlpha = (videoVisible * canvasFade() * restAlpha).coerceIn(0f, 1f),
                                 )
@@ -782,26 +804,6 @@ private fun LandscapeFullscreenThumbnailBackground(
                                 shape = RectangleShape
                                 compositingStrategy = CompositingStrategy.Auto
                                 this.alpha = (v * alpha()).coerceIn(0f, 1f)
-                            }
-                        }
-                        .drawWithContent {
-                            drawContent()
-                            val wipe = if (!isSpotifyCanvas) {
-                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
-                            } else null
-                            if (wipe != null) {
-                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
-                                val startY = (wipe.wipeScreenY - wipe.top) / s + wipe.featherPx / s
-                                val endY = startY + wipe.featherPx / s
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0f to Color.Black,
-                                        1f to Color.Transparent,
-                                        startY = startY,
-                                        endY = endY
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
                             }
                         },
             ) {

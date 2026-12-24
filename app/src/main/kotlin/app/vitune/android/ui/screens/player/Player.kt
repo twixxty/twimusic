@@ -1105,30 +1105,41 @@ fun Player(
         )
         // Bleed and Wide share the translucent controls + white typography styling.
         val usesTranslucentUi = isBleedVisible || isWideReady
+        val deviceCornerRadiusDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()
+        val resolvedPlayerCornerRadius = when {
+            PlayerPreferences.playerCornerRadius >= 0f -> PlayerPreferences.playerCornerRadius.dp
+            deviceCornerRadiusDp != null -> deviceCornerRadiusDp.dp
+            else -> 12.dp
+        }
         val heroDensity = LocalDensity.current
         val heroLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val blockLandscapeSpotifyMiniMorph = isLandscape && spotifyActive
+        val effectiveCoverFlies = coverFlies && !blockLandscapeSpotifyMiniMorph
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.canvasProgress = { canvasProgress.value }
             hero.staticCoverScale = { staticCoverScale }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
+            hero.disableMiniMorph = blockLandscapeSpotifyMiniMorph
             hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
             hero.lastHeaderRadius = with(heroDensity) { 12.dp.toPx() }
-            // Miniplayer-to-player cover morph follows `coverFlies` in both portrait and landscape.
+            hero.lastScreenCornerRadius = with(heroDensity) { resolvedPlayerCornerRadius.toPx() }
+            // Skip player <-> miniplayer morph in landscape when a Spotify Canvas is active so the
+            // normal cover art never spawns in on top of the canvas.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 floatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
             // Computed from the sheet's live position (same source as the shift), never from the
             // cached progress, so after the app slept the cover can't think it's mid-flight while
             // the player is actually fully open.
-            hero.miniProgress = if (!coverFlies) ({ 0f }) else ({
+            hero.miniProgress = if (!effectiveCoverFlies) ({ 0f }) else ({
                 // expandedBound is the tall (open) height, collapsedBound the short (bar) one.
                 val range = (layoutState.expandedBound - layoutState.collapsedBound).value
                 if (range <= 0.5f) 0f
                 else ((layoutState.expandedBound - layoutState.value).value / range).coerceIn(0f, 1f)
             })
-            hero.miniRect = if (!coverFlies) ({ null }) else ({
+            hero.miniRect = if (!effectiveCoverFlies) ({ null }) else ({
                 val room = (
                     layoutState.collapsedBound - heroBottomInset - floatingPlayerMargin -
                         Dimensions.items.collapsedPlayerHeight
@@ -1487,12 +1498,6 @@ fun Player(
         }
         val morphBottomPx = with(morphDensity) {
             (horizontalBottomPaddingValues.calculateBottomPadding() + floatingPlayerMargin).toPx()
-        }
-        val deviceCornerRadiusDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()
-        val resolvedPlayerCornerRadius = when {
-            PlayerPreferences.playerCornerRadius >= 0f -> PlayerPreferences.playerCornerRadius.dp
-            deviceCornerRadiusDp != null -> deviceCornerRadiusDp.dp
-            else -> 12.dp
         }
         // Square corners once the player is fully open; device corners again as soon as it moves.
         // Only once it has actually stopped on the top (not merely close to it), so it reaches the
@@ -2132,21 +2137,20 @@ fun Player(
             ) {
                 val totalHeight = maxHeight
                 val totalWidth = maxWidth
-                val topPadding = if (isShowingLyrics && isLyricsFullscreen) 16.dp else 24.dp
+                val topPadding = 24.dp
                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
                 val fullPlayerControlsHeight = availableHeight * (1f / 2.5f)
-                val targetRestingControlsHeight = remember(availableHeight, isShowingLyrics, isExpressive) {
-                    when {
-                        isShowingLyrics && isExpressive -> 180.dp
-                        isShowingLyrics -> availableHeight * (1f / 2.7f)
-                        else -> availableHeight * (1f / 2.5f)
-                    }
-                }
-                // Keep controls layout height steady on toggle (no per-frame DP relayout during canvas/lyrics morphs).
-                val restingControlsHeight = targetRestingControlsHeight
+                // Keep controls height completely steady across lyrics/normal modes so opening lyrics
+                // never collapses the SeekBar or relayouts the Controls tree on frame 1.
+                val restingControlsHeight = fullPlayerControlsHeight
                 val lyricsBottomInset = if (isExpressive) 82.dp else 0.dp
                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
+                val fullscreenShiftDpState = animateFloatAsState(
+                    targetValue = if (isShowingLyrics && isLyricsFullscreen) -8f else 0f,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    label = "lyricsFullscreenShift"
+                )
                 val controlsAlphaState = animateFloatAsState(
                     targetValue = if (controlsVisible) 1f else 0f,
                     animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
@@ -2170,8 +2174,21 @@ fun Player(
                         },
                         label = "LyricsAlpha"
                     )
-                    val lyricsMounted by remember(isShowingLyrics) {
-                        derivedStateOf { isShowingLyrics || lyricsAlphaState.value > 0.001f }
+                    // Defer heavy Lyrics/MetroLyricsView inflation until just after frame 1 of the
+                    // open morph (while alpha is still 0 during its 80ms delay) to prevent frame-1 lag.
+                    var lyricsReadyToMount by remember { mutableStateOf(isShowingLyrics) }
+                    LaunchedEffect(isShowingLyrics) {
+                        if (isShowingLyrics) {
+                            if (!lyricsReadyToMount) {
+                                kotlinx.coroutines.delay(56L)
+                                lyricsReadyToMount = true
+                            }
+                        } else {
+                            lyricsReadyToMount = false
+                        }
+                    }
+                    val lyricsMounted by remember {
+                        derivedStateOf { lyricsReadyToMount || lyricsAlphaState.value > 0.001f }
                     }
                     val showCoverSlot by remember(isBleedVisible, isBleedHero) {
                         derivedStateOf { !isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f) }
@@ -2210,7 +2227,7 @@ fun Player(
                                                 translationY = wipe.top - wipe.coverRect.top
                                                 alpha = 1f
                                                 clip = true
-                                                this.shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
+                                                this.shape = hero.cachedRoundedShape(wipe.radius / cScale)
                                                 compositingStrategy = CompositingStrategy.Offscreen
                                             } else {
                                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
@@ -2281,6 +2298,7 @@ fun Player(
                                 .clipToBounds()
                                 .graphicsLayer {
                                     alpha = lyricsAlphaState.value
+                                    translationY = fullscreenShiftDpState.value * density
                                     if (isExpressive) compositingStrategy = CompositingStrategy.Offscreen
                                 }
                                 .then(
@@ -2512,7 +2530,7 @@ fun Player(
         // Drawn outside BottomSheet so BottomSheet's `progress * 16` crossfade never fades the
         // morph cover in gradually when opening the miniplayer — mini cover despawn and morph
         // cover spawn happen on the exact same frame at full opacity.
-        if (coverFlies && !layoutState.dismissed) {
+        if (coverFlies && !hero.disableMiniMorph && !layoutState.dismissed) {
             val overlayContext = androidx.compose.ui.platform.LocalContext.current
             val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
             val overlayArtwork = metadata?.artworkUri

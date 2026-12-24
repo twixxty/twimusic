@@ -788,20 +788,27 @@ internal fun LandscapePlayerContent(
                                         hero.bleedZoomWipe(
                                             lyricsProgress = lyricsProgress,
                                             canvasProgress = canvasProgress,
-                                            coverRadius = heroCoverRadius
+                                            coverRadius = heroCoverRadius,
+                                            horizontal = true
                                         )
                                     } else null
                                     if (wipe != null) {
-                                        val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
-                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                        // Scale gently in sync with the expanding full-screen canvas underneath
+                                        // and dissolve out cleanly before crossing the left pane boundary.
+                                        val p = wipe.progress
+                                        val fullH = wipe.rootHeight.coerceAtLeast(1f)
+                                        val s0 = (wipe.coverRect.height / fullH).coerceIn(0.2f, 1f)
+                                        val cScale = ((s0 + (1f - s0) * p) / s0).coerceAtLeast(1f)
+                                        val fadeT = ((p - 0.04f) / 0.44f).coerceIn(0f, 1f)
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
                                         scaleX = cScale
                                         scaleY = cScale
-                                        translationX = wipe.left - wipe.coverRect.left
-                                        translationY = wipe.top - wipe.coverRect.top
-                                        alpha = 1f
+                                        translationX = 0f
+                                        translationY = 0f
+                                        alpha = 1f - fadeT * fadeT * (3f - 2f * fadeT)
                                         clip = true
-                                        this.shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
-                                        compositingStrategy = CompositingStrategy.Offscreen
+                                        this.shape = hero.cachedRoundedShape(wipe.radius / cScale)
+                                        compositingStrategy = CompositingStrategy.Auto
                                     } else {
                                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
                                         compositingStrategy = CompositingStrategy.Auto
@@ -811,30 +818,6 @@ internal fun LandscapePlayerContent(
                                             canvasProgress = canvasProgress,
                                             coverRadius = heroCoverRadius,
                                             headerRadius = heroHeaderRadius
-                                        )
-                                    }
-                                }
-                                .drawWithContent {
-                                    val wipe = if (!isSpotifyCanvas) {
-                                        hero.bleedZoomWipe(
-                                            lyricsProgress = lyricsProgress,
-                                            canvasProgress = canvasProgress,
-                                            coverRadius = heroCoverRadius
-                                        )
-                                    } else null
-                                    drawContent()
-                                    if (wipe != null) {
-                                        val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
-                                        val cStartY = (wipe.wipeScreenY - wipe.top) / cScale
-                                        val cEndY = cStartY + wipe.featherPx / cScale
-                                        drawRect(
-                                            brush = Brush.verticalGradient(
-                                                0f to Color.Transparent,
-                                                1f to Color.Black,
-                                                startY = cStartY,
-                                                endY = cEndY
-                                            ),
-                                            blendMode = BlendMode.DstIn
                                         )
                                     }
                                 }
