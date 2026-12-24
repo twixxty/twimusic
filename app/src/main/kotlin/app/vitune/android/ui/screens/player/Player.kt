@@ -1096,8 +1096,8 @@ fun Player(
             hero.canvasProgress = { canvasProgress.value }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
-            hero.lastCoverRadius = heroCoverRadius
-            hero.lastHeaderRadius = heroHeaderRadius
+            hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
+            hero.lastHeaderRadius = with(heroDensity) { 12.dp.toPx() }
             // Disable miniplayer-to-player cover morph completely in landscape.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 floatingPlayerMargin + MiniCoverInset

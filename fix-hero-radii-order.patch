@@ -1,0 +1,11 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index c4e7437..6ba8d48 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -1098,4 +1098,4 @@ fun Player(
+             hero.canvasIsSeparateVideo = spotifyActive
+-            hero.lastCoverRadius = heroCoverRadius
+-            hero.lastHeaderRadius = heroHeaderRadius
++            hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
++            hero.lastHeaderRadius = with(heroDensity) { 12.dp.toPx() }
+             // Disable miniplayer-to-player cover morph completely in landscape.
