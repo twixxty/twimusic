@@ -1502,7 +1502,9 @@ fun Player(
         // Square corners once the player is fully open; device corners again as soon as it moves.
         // Only once it has actually stopped on the top (not merely close to it), so it reaches the
         // device corner radius at the end of the travel and then turns square.
-        val sheetFullyOpen by remember { derivedStateOf { layoutState.expanded } }
+        val sheetFullyOpen by remember {
+            derivedStateOf { layoutState.expanded || layoutState.progress >= 0.9995f }
+        }
         val effectivePlayerShape = RoundedCornerShape(
             topStart = resolvedPlayerCornerRadius,
             topEnd = resolvedPlayerCornerRadius
@@ -1586,22 +1588,29 @@ fun Player(
                         // collapsed and grows into the full sheet: the edges and the bottom lift away
                         // as it opens, so the morph from the bar never shows a square slab.
                         base.graphicsLayer {
-                            clip = true
-                            this.shape = FloatingMorphShape(
-                                progress = morphProgress,
-                                sheetHeightPx = morphSheetHeightPx,
-                                startInsetPx = morphStartPx,
-                                endInsetPx = morphEndPx,
-                                bottomInsetPx = morphBottomPx,
-                                cardRadiusPx = morphCardRadiusPx,
-                                // Fully open: square, like the screen. Device corners again the moment it moves.
-                                topRadiusPx = if (sheetFullyOpen) 0f else morphTopRadiusPx,
-                                // Landscape: the sheet does not slide, the window grows from the
-                                // bottom, and the bar sits on the right on wide/landscape screens.
-                                fromBottom = morphFromBottom,
-                                maxCardWidthPx = morphMaxCardWidthPx,
-                                alignToEnd = alignMiniPlayerRight
-                            )
+                            val p = layoutState.progress.coerceIn(0f, 1f)
+                            if (sheetFullyOpen || p >= 0.9995f) {
+                                // Not transitioning (settled open): 0 corner radius and no clip overhead.
+                                clip = false
+                                this.shape = androidx.compose.ui.graphics.RectangleShape
+                            } else {
+                                clip = true
+                                this.shape = FloatingMorphShape(
+                                    progress = p,
+                                    sheetHeightPx = morphSheetHeightPx,
+                                    startInsetPx = morphStartPx,
+                                    endInsetPx = morphEndPx,
+                                    bottomInsetPx = morphBottomPx,
+                                    cardRadiusPx = morphCardRadiusPx,
+                                    // Transition to the calibrated screen corner radius while moving.
+                                    topRadiusPx = morphTopRadiusPx,
+                                    // Landscape: the sheet does not slide, the window grows from the
+                                    // bottom, and the bar sits on the right on wide/landscape screens.
+                                    fromBottom = morphFromBottom,
+                                    maxCardWidthPx = morphMaxCardWidthPx,
+                                    alignToEnd = alignMiniPlayerRight
+                                )
+                            }
                         }
                     }
                 }
