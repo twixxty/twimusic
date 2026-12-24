@@ -30,10 +30,12 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -73,6 +75,11 @@ const val HeroCanvasDurationMillis = 850
  * cross-fading two identical opaque images would briefly let the background shine through.
  */
 private const val HandoffThreshold = 0.999f
+private const val MiniOverlayFadeStart = 0.30f
+private const val MiniOverlayFadeEnd = 0.72f
+private const val MiniCanvasHideThreshold = 0.74f
+private const val LyricsCoverFadeStart = 0.50f
+private const val LyricsCoverFadeEnd = 0.92f
 
 @Stable
 class CoverHeroState {
@@ -190,6 +197,9 @@ class CoverHeroState {
         val m = safeMini()
         return m > 0.0005f && m < 0.9995f
     }
+
+    /** `true` strictly while the sheet is mid-drag between open and collapsed. */
+    fun isMiniFlying(): Boolean = morphEnabled && isMiniInFlight()
 
     /** `true` strictly while the above-everything flying cover overlay owns the artwork. */
     fun isOverlayFlying(): Boolean =
@@ -373,7 +383,7 @@ class CoverHeroState {
         if (!morphEnabled || !overlayActive || !isMiniInFlight()) return false
         if (!hasMiniMorphCover(lyrics, canvas, headerRect())) return false
         val natural = overlayPlaced ?: return false
-        val frame = frameOf(lyrics, canvas, coverRadius, headerRadius) ?: return false
+        val frame = frameOf(lyrics, canvas, coverRadius, headerRadius, squareFlight = true) ?: return false
         return transformFor(natural, frame, frame.window, false) != null
     }
 
@@ -414,7 +424,8 @@ class CoverHeroState {
                 canvasBounds = canvasBounds,
                 headerBounds = headerBounds,
                 coverRadius = coverRadius,
-                headerRadius = headerRadius
+                headerRadius = headerRadius,
+                squareFlight = squareFlight
             )
         }
 
@@ -455,10 +466,13 @@ class CoverHeroState {
             }
         }
 
-        // How much of the window currently shows the canvas video.
-        val canvasVisibility = if (morph) canvasWeight * (1f - lyrics) else canvasWeight
         val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
         val handedOff = lyricsHandedOff && mini <= 0.0005f
+        val lyricsCoverAlpha = if (morph && !handedOff) lyricsCoverCrossfade(lyrics) else 0f
+        val miniCrossfade = if (miniTarget != null) {
+            lerp(1f, miniOverlayCrossfade(mini), canvasWeight)
+        } else 0f
+        val canvasMiniHidden = miniTarget != null && mini >= MiniCanvasHideThreshold
 
         return Frame(
             zoom = false,
@@ -466,19 +480,22 @@ class CoverHeroState {
             radius = radius,
             coverAlpha = when {
                 handedOff -> 0f
-                miniTarget != null -> 1f
-                morph -> 1f - canvasVisibility
+                miniTarget != null -> maxOf(miniCrossfade, lyricsCoverAlpha)
+                morph && canvasWeight > 0.0005f -> maxOf(1f - canvasWeight, lyricsCoverAlpha)
+                morph -> 1f
                 else -> (1f - canvasWeight) * (1f - lyrics)
             },
             canvasAlpha = when {
-                morph -> when {
-                    lyricsHandedOff -> 0f
-                    miniTarget != null && !canvasIsSeparateVideo -> 0f
-                    canvasVisibility > 0.002f || (canvasWeight > 0f && lyrics > 0.5f) -> 1f
-                    else -> 0f
-                }
-                canvasWeight > 0f -> if (miniTarget != null && !canvasIsSeparateVideo) 0f else (1f - lyrics).coerceIn(0f, 1f)
-                else -> 0f
+                canvasWeight <= 0.0005f -> 0f
+                lyricsHandedOff -> 0f
+                canvasMiniHidden -> 0f
+                else -> 1f
+            },
+            overlayAlpha = when {
+                !isMiniInFlight() -> 0f
+                lyricsHandedOff -> 1f
+                canvasWeight <= 0.0005f -> 1f
+                else -> maxOf(miniCrossfade, lyricsCoverAlpha)
             },
             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
             cover = coverBounds,
@@ -487,8 +504,11 @@ class CoverHeroState {
     }
 
     /**
-     * Canvas that is a plain video: it stays put and fades with the lyrics, while the still cover
-     * appears at its own slot and flies to the lyrics header (and into the miniplayer when closing).
+     * Separate-video canvas (Spotify):
+     *  - On activation (`lyrics == 0`, `mini == 0`), the still cover slides to the title/artist
+     *    corner while the video fades in behind it.
+     *  - On lyrics open/close or miniplayer collapse/expand, the live canvas itself morphs to the
+     *    destination slot and smoothly crossfades to the static cover midway through collapse.
      */
     private fun separateVideoFrame(
         lyrics: Float,
@@ -497,43 +517,89 @@ class CoverHeroState {
         canvasBounds: Rect,
         headerBounds: Rect?,
         coverRadius: Float,
-        headerRadius: Float
+        headerRadius: Float,
+        squareFlight: Boolean = false
     ): Frame {
         val t = maxOf(canvasWeight, lyrics).coerceIn(0f, 1f)
         val morph = headerBounds != null
-        var window = if (headerBounds != null) lerp(coverBounds, headerBounds, t) else coverBounds
-        var radius = if (headerBounds != null) lerp(coverRadius, headerRadius, t) else coverRadius
         val mini = safeMini()
         val miniTarget = if (mini > 0f && hasMiniMorphCover(lyrics, canvasWeight, headerBounds)) validMiniTarget() else null
+
+        if (lyrics <= 0.0005f && miniTarget == null) {
+            val window = if (headerBounds != null) lerp(coverBounds, headerBounds, t) else coverBounds
+            val radius = if (headerBounds != null) lerp(coverRadius, headerRadius, t) else coverRadius
+            val handedOff = morph && t >= HandoffThreshold && headerImageReady()
+            return Frame(
+                window = window,
+                radius = radius,
+                coverAlpha = when {
+                    handedOff -> 0f
+                    morph -> 1f
+                    else -> (1f - canvasWeight)
+                },
+                canvasAlpha = canvasWeight.coerceIn(0f, 1f),
+                overlayAlpha = 0f,
+                atRest = canvasWeight <= 0.0005f,
+                cover = coverBounds,
+                canvas = canvasBounds,
+                canvasWindow = canvasBounds,
+                canvasRadius = 0f
+            )
+        }
+
+        val lyricsHandedOff = morph && lyrics >= HandoffThreshold && headerImageReady()
+        var flyWindow = when {
+            lyricsHandedOff && headerBounds != null -> headerBounds
+            headerBounds != null && lyrics > 0.0005f -> {
+                val base = lerp(canvasBounds, headerBounds, lyrics)
+                if (squareFlight) {
+                    val eh = heroSquareEase(lyrics)
+                    val h = base.height + (base.width - base.height) * eh
+                    val c = base.center
+                    Rect(c.x - base.width / 2f, c.y - h / 2f, c.x + base.width / 2f, c.y + h / 2f)
+                } else base
+            }
+            else -> canvasBounds
+        }
+        var flyRadius = when {
+            lyricsHandedOff && headerBounds != null -> headerRadius
+            headerBounds != null && lyrics > 0.0005f -> lerp(0f, headerRadius, lyrics)
+            else -> 0f
+        }
         if (miniTarget != null) {
             val ease = mini.pow(0.85f)
             val shift = miniShift()
-            val flown = lerp(window, miniTarget, ease).translate(0f, -shift)
-            // The cover only ever flies down towards the miniplayer. A spot above its own slot on
-            // the screen means stale sheet numbers (after the app slept): don't morph then.
-            if (flown.top + shift >= window.top - 8f) {
-                window = flown
-                radius = lerp(radius, miniRadius(), ease)
+            val flown = lerp(flyWindow, miniTarget, ease).translate(0f, -shift)
+            if (flown.top + shift >= flyWindow.top - 8f) {
+                flyWindow = flown
+                flyRadius = lerp(flyRadius, miniRadius(), ease)
             }
         }
-        val handedOff = morph && t >= HandoffThreshold && headerImageReady() && mini <= 0.0005f
-        val baseCoverAlpha = when {
-            handedOff -> 0f
-            morph -> 1f
-            else -> (1f - canvasWeight) * (1f - lyrics)
-        }
-        // Instantaneous cover swap when the flying overlay takes over (zero fade-in lag).
-        val coverAlpha = if (miniTarget != null && !handedOff) 1f else baseCoverAlpha
+        val miniCrossfade = if (miniTarget != null) lerp(1f, miniOverlayCrossfade(mini), canvasWeight) else 0f
+        val canvasMiniHidden = miniTarget != null && mini >= MiniCanvasHideThreshold
         return Frame(
-            window = window,
-            radius = radius,
-            coverAlpha = coverAlpha,
-            canvasAlpha = (1f - lyrics).coerceIn(0f, 1f),
-            atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
+            window = flyWindow,
+            radius = flyRadius,
+            coverAlpha = when {
+                lyricsHandedOff -> 0f
+                miniTarget != null -> miniCrossfade
+                else -> (1f - canvasWeight).coerceIn(0f, 1f)
+            },
+            canvasAlpha = when {
+                lyricsHandedOff || canvasMiniHidden -> 0f
+                lyrics > 0.0005f -> 1f
+                else -> canvasWeight.coerceIn(0f, 1f)
+            },
+            overlayAlpha = when {
+                !isMiniInFlight() -> 0f
+                lyricsHandedOff -> 1f
+                else -> miniCrossfade
+            },
+            atRest = false,
             cover = coverBounds,
             canvas = canvasBounds,
-            canvasWindow = canvasBounds,
-            canvasRadius = 0f
+            canvasWindow = flyWindow,
+            canvasRadius = flyRadius
         )
     }
 
@@ -596,9 +662,9 @@ class CoverHeroState {
     var overlayActive: Boolean = false
 
     /** Un-transformed cover slot in root coordinates (for the overlay's layout). */
-    fun coverBounds(): Rect? = coverRect() ?: headerRect() ?: canvasRect()
+    fun coverBounds(): Rect? = coverRect() ?: canvasRect() ?: headerRect()
 
-    /** Layer block of the overlay cover: only visible while the player is closing. */
+    /** Layer block of the overlay cover: morphs alongside the canvas and crossfades in midway. */
     fun applyOverlayLayer(
         scope: GraphicsLayerScope,
         lyricsProgress: Float,
@@ -613,9 +679,9 @@ class CoverHeroState {
         // The overlay is measured against the rectangle it was really laid out at, so layout and
         // transform can never disagree (a stale slot used to leave it pinned to the top-left).
         val natural = overlayPlaced
-        val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius)
+        val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius, squareFlight = true)
         if (natural == null || frame == null ||
-            !scope.applyWindow(natural = natural, frame = frame, alpha = 1f)
+            !scope.applyWindow(natural = natural, frame = frame, alpha = frame.overlayAlpha)
         ) {
             scope.alpha = 0f
         }
@@ -737,6 +803,111 @@ class CoverHeroState {
         }
     }
 
+    /**
+     * Layer block for the full-screen Bleed canvas video (whose GL surface draws the live video
+     * inside `heroCanvasSlot` at the top and its blurred reflection below). At rest it stays
+     * unclipped so the full bleed shows; while morphing to the lyrics header or miniplayer it
+     * transforms and clips strictly to the live video region so the video itself morphs cleanly.
+     */
+    fun applyBleedCanvasLayer(
+        scope: GraphicsLayerScope,
+        lyricsProgress: Float,
+        canvasProgress: Float,
+        coverRadius: Float,
+        headerRadius: Float,
+        baseAlpha: Float
+    ) {
+        val mini = safeMini()
+        val safeBase = if (baseAlpha.isFinite()) baseAlpha.coerceIn(0f, 1f) else 0f
+        if (!morphEnabled || (lyricsProgress <= 0.0005f && mini <= 0.0005f)) {
+            val c = canvasProgress.coerceIn(0f, 1f)
+            val eased = c * c * (3f - 2f * c)
+            val s = if (canvasIsSeparateVideo) 0.94f + 0.06f * eased else 1f
+            scope.transformOrigin = TransformOrigin.Center
+            scope.scaleX = s
+            scope.scaleY = s
+            scope.translationX = 0f
+            scope.translationY = 0f
+            scope.clip = false
+            scope.shape = RectangleShape
+            scope.compositingStrategy = CompositingStrategy.Auto
+            scope.alpha = if (!morphEnabled) (safeBase * (1f - lyricsProgress)).coerceIn(0f, 1f) else safeBase
+            return
+        }
+        if (mini >= 0.9995f) {
+            scope.alpha = 0f
+            return
+        }
+        val frame = frameOf(
+            lyrics = lyricsProgress,
+            canvasProgress = canvasProgress,
+            coverRadius = coverRadius,
+            headerRadius = headerRadius,
+            squareFlight = true
+        )
+        val natural = frame?.canvas
+        if (frame == null || natural == null) {
+            scope.transformOrigin = TransformOrigin.Center
+            scope.resetTransform()
+            scope.compositingStrategy = CompositingStrategy.Auto
+            scope.alpha = if (mini >= MiniCanvasHideThreshold) 0f else (safeBase * (1f - lyricsProgress)).coerceIn(0f, 1f)
+            return
+        }
+        val targetWindow = frame.canvasWindow ?: frame.window
+        val targetRadius = if (frame.canvasWindow != null) frame.canvasRadius else frame.radius
+        val applied = scope.applyFullBleedWindow(
+            videoRect = natural,
+            alpha = frame.canvasAlpha,
+            window = targetWindow,
+            radius = targetRadius
+        )
+        if (!applied) {
+            scope.transformOrigin = TransformOrigin.Center
+            scope.resetTransform()
+            scope.compositingStrategy = CompositingStrategy.Auto
+            scope.alpha = if (mini >= MiniCanvasHideThreshold) 0f else (safeBase * (1f - lyricsProgress)).coerceIn(0f, 1f)
+        }
+    }
+
+    private fun GraphicsLayerScope.applyFullBleedWindow(
+        videoRect: Rect,
+        alpha: Float,
+        window: Rect,
+        radius: Float
+    ): Boolean {
+        if (!videoRect.isFiniteRect() || !window.isFiniteRect()) return false
+        if (videoRect.width <= 1f || videoRect.height <= 1f) return false
+        if (window.width <= 0f || window.height <= 0f) return false
+        if (!isNearRoot(window)) return false
+
+        val scale = max(window.width / videoRect.width, window.height / videoRect.height)
+        if (!scale.isFinite() || scale <= 0f || scale > MaxHeroScale) return false
+
+        val tx = window.center.x - videoRect.center.x * scale
+        val ty = window.center.y - videoRect.center.y * scale
+        if (!tx.isFinite() || !ty.isFinite()) return false
+
+        val safeRadius = if (radius.isFinite()) radius.coerceAtLeast(0f) else 0f
+        this.alpha = if (alpha.isFinite()) alpha.coerceIn(0f, 1f) else 0f
+        transformOrigin = TransformOrigin(0f, 0f)
+        scaleX = scale
+        scaleY = scale
+        translationX = tx
+        translationY = ty
+        compositingStrategy = CompositingStrategy.Auto
+        clip = true
+        shape = WindowClipShape(
+            rect = Rect(
+                left = (window.left - tx) / scale,
+                top = (window.top - ty) / scale,
+                right = (window.right - tx) / scale,
+                bottom = (window.bottom - ty) / scale
+            ),
+            radius = safeRadius / scale
+        )
+        return true
+    }
+
     private fun GraphicsLayerScope.resetTransform() {
         scaleX = 1f
         scaleY = 1f
@@ -839,9 +1010,21 @@ class CoverHeroState {
         val canvas: Rect?,
         val canvasWindow: Rect? = null,
         val canvasRadius: Float = 0f,
+        val overlayAlpha: Float = 1f,
         val zoom: Boolean = false
     )
 }
+
+private fun smoothstep(value: Float, edge0: Float, edge1: Float): Float {
+    val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+private fun miniOverlayCrossfade(mini: Float): Float =
+    smoothstep(mini, MiniOverlayFadeStart, MiniOverlayFadeEnd)
+
+private fun lyricsCoverCrossfade(lyrics: Float): Float =
+    smoothstep(lyrics, LyricsCoverFadeStart, LyricsCoverFadeEnd)
 
 /** 0 -> 1 over the first ~40% of the lyrics flight (window becomes square / art fits). */
 fun heroSquareEase(lyrics: Float): Float {

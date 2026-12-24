@@ -1241,6 +1241,9 @@ fun Player(
                 else it.padding(bottom = playerBottomSheetState.collapsedBound)
             }
 
+        val lyricsMorphRunning by remember {
+            derivedStateOf { lyricsProgress.value > 0.001f && lyricsProgress.value < 0.999f }
+        }
         val canvasContent: @Composable (modifier: Modifier, onFrame: ((ImageBitmap?) -> Unit)?) -> Unit = { innerModifier, onFrame ->
             val videoUrl = canvasVideoUrl
             val isLandscapeInCanvas = isLandscape
@@ -1252,7 +1255,7 @@ fun Player(
                 ) {
                     BackgroundVideoView(
                         videoUrl = videoUrl,
-                        isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
+                        isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics || lyricsMorphRunning) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
                         // In portrait the cover -> canvas crossfade is driven by the hero morph / FullscreenThumbnailBackground,
                         // and in landscape it is driven by canvasProgress / FullscreenThumbnailBackground.
                         fadeInDurationMillis = wideCanvasFadeMillis,

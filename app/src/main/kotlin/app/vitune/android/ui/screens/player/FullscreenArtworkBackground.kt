@@ -317,10 +317,16 @@ internal fun FullscreenThumbnailBackground(
             }
         }
 
+        if (hasVideo && !isBlurredBackgroundStyle) {
+            fallbackBackground()
+        }
+        } // backdrop
+
+        val headerRadiusPx = with(density) { 12.dp.toPx() }
         if (hasVideo) {
-            // For Apple Music animated artwork, morph from the zooming cover with top/sides locked
-            // and a soft downward wipe until the full Bleed canvas is visible. Spotify Canvas stays
-            // a plain full-screen backdrop with no miniplayer-to-canvas tuck or fade.
+            // Lives outside `backdrop` so fading out the blurred backdrop behind lyrics never hides
+            // the live morphing canvas. Apple Music's entrance zoom+wipe stays intact; lyrics
+            // open/close and miniplayer collapse/expand morph the live video directly via `hero`.
             Box(
                 modifier =
                     Modifier
@@ -340,6 +346,17 @@ internal fun FullscreenThumbnailBackground(
                                 clip = true
                                 shape = RoundedCornerShape((wipe.radius / s).coerceAtLeast(0f))
                                 compositingStrategy = CompositingStrategy.Offscreen
+                            } else if (hero != null && heroMorph) {
+                                val lp = lyricsProgress()
+                                val restAlpha = if (lp <= 0.0005f && !hero.isMiniFlying()) alpha() else 1f
+                                hero.applyBleedCanvasLayer(
+                                    scope = this,
+                                    lyricsProgress = lp,
+                                    canvasProgress = heroProgress(),
+                                    coverRadius = 0f,
+                                    headerRadius = headerRadiusPx,
+                                    baseAlpha = videoVisible * restAlpha,
+                                )
                             } else {
                                 transformOrigin = TransformOrigin(0.5f, 0.28f)
                                 val v = videoVisible.coerceIn(0f, 1f)
@@ -352,7 +369,7 @@ internal fun FullscreenThumbnailBackground(
                                 clip = false
                                 shape = RectangleShape
                                 compositingStrategy = CompositingStrategy.Auto
-                                this.alpha = if (!isSpotifyCanvas && hero?.isOverlayFlying() == true) 0f else v
+                                this.alpha = v * alpha().coerceIn(0f, 1f)
                             }
                         }
                         .drawWithContent {
@@ -376,9 +393,6 @@ internal fun FullscreenThumbnailBackground(
                             }
                         },
             ) {
-                if (!isBlurredBackgroundStyle) {
-                    fallbackBackground()
-                }
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalCanvasBleedSpec provides bleedSpecProvider,
                     LocalCanvasLiveSamplingEnabled provides false,
@@ -387,13 +401,11 @@ internal fun FullscreenThumbnailBackground(
                 }
             }
         }
-        } // backdrop
 
         if (hero != null && heroMorph) {
             val slotHeightPx = if (hasVideo) bleedCanvasHeightPx else visibleArtHeight
             val slotHeightDp = with(density) { slotHeightPx.toDp() }
             val artHeightDp = with(density) { visibleArtHeight.toDp() }
-            val headerRadiusPx = with(density) { 12.dp.toPx() }
             // The slot never moves; only the layer inside it does, so the measured natural bounds stay
             // stable while the morph runs.
             Box(
@@ -417,14 +429,7 @@ internal fun FullscreenThumbnailBackground(
                             )
                         },
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val progress = lyricsProgress().coerceIn(0f, 1f)
-                                this.alpha = (1f - progress * 0.15f).coerceIn(0f, 1f)
-                            },
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
                         // Static cover / fake-cover stand-in for canvas-to-lyrics header flight:
                         // invisible at rest (alpha 0) while the single stitched GL video plays,
                         // fading in smoothly as the lyrics open and flying to the header square.
@@ -461,8 +466,12 @@ internal fun FullscreenThumbnailBackground(
                                             scaleY = k
                                             translationY = ty
                                             this.alpha =
-                                                if (hasVideo) (progress * 1.4f).coerceIn(0f, 1f)
-                                                else (progress * 2.5f).coerceIn(0f, 1f)
+                                                if (hasVideo) {
+                                                    val t = ((progress - 0.50f) / 0.42f).coerceIn(0f, 1f)
+                                                    t * t * (3f - 2f * t)
+                                                } else {
+                                                    (progress * 2.5f).coerceIn(0f, 1f)
+                                                }
                                         },
                             ) {
                                 // The whole square art (not pre-cropped to the screen width) so the
