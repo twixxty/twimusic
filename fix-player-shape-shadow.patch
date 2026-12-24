@@ -1,0 +1,9 @@
+diff --git a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+index 7e70e78..3ee366f 100644
+--- a/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
++++ b/app/src/main/kotlin/app/vitune/android/ui/screens/player/Player.kt
+@@ -2196,3 +2196,3 @@ fun Player(
+                                                 clip = true
+-                                                shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
++                                                this.shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
+                                                 compositingStrategy = CompositingStrategy.Offscreen

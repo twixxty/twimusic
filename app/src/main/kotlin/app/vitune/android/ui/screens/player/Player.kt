@@ -2194,7 +2194,7 @@ fun Player(
                                                 translationY = wipe.top - wipe.coverRect.top
                                                 alpha = 1f
                                                 clip = true
-                                                shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
+                                                this.shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
                                                 compositingStrategy = CompositingStrategy.Offscreen
                                             } else {
                                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
