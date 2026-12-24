@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PO Token Generator</title>
+</head>
+<body>
+<script>
+  var poTokenMinter = null;
+
+  function runBotGuard(challengeData) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      function resolveOnce(value) {
+        if (!settled) {
+          settled = true;
+          resolve(value);
+        }
+      }
+      function rejectOnce(error) {
+        if (!settled) {
+          settled = true;
+          reject(error);
+        }
+      }
+
+      try {
+        var interpreterJs = challengeData &&
+          challengeData.interpreterJavascript &&
+          challengeData.interpreterJavascript.privateDoNotAccessOrElseSafeScriptWrappedValue;
+
+        if (!interpreterJs) {
+          rejectOnce(new Error('Missing BotGuard interpreterJavascript payload'));
+          return;
+        }
+
+        // Execute inline because WebView blocks network loads.
+        (0, eval)(interpreterJs);
+
+        var globalName = challengeData.globalName;
+        var vm = globalName ? window[globalName] : null;
+        if (!vm || typeof vm.a !== 'function') {
+          rejectOnce(new Error('BotGuard VM global not initialized: ' + globalName));
+          return;
+        }
+
+        var webPoSignalOutput = [];
+
+        vm.a(
+          challengeData.program,
+          function (asyncSnapshotFunction) {
+            try {
+              if (typeof asyncSnapshotFunction !== 'function') {
+                rejectOnce(new Error('BotGuard asyncSnapshotFunction unavailable'));
+                return;
+              }
+              asyncSnapshotFunction(
+                function (botguardResponse) {
+                  resolveOnce({
+                    botguardResponse: botguardResponse,
+                    webPoSignalOutput: webPoSignalOutput
+                  });
+                },
+                [undefined, undefined, webPoSignalOutput, undefined]
+              );
+            } catch (snapshotError) {
+              rejectOnce(snapshotError);
+            }
+          },
+          true,
+          undefined,
+          function () {},
+          [[], []]
+        );
+      } catch (error) {
+        rejectOnce(error);
+      }
+    });
+  }
+
+  async function createPoTokenMinter(webPoSignalOutput, integrityToken) {
+    if (!Array.isArray(webPoSignalOutput) || typeof webPoSignalOutput[0] !== 'function') {
+      throw new Error('PMD:Undefined');
+    }
+    var getMinter = webPoSignalOutput[0];
+    var minterResult = getMinter(integrityToken);
+    var mintCallback = (minterResult instanceof Promise) ? await minterResult : minterResult;
+    if (typeof mintCallback !== 'function') {
+      throw new Error('APF:Failed');
+    }
+    window.poTokenMinter = mintCallback;
+    return mintCallback;
+  }
+
+  async function obtainPoToken(identifier) {
+    if (typeof window.poTokenMinter !== 'function') {
+      throw new Error('PMD:MinterNotInitialized');
+    }
+    var rawResult = window.poTokenMinter(identifier);
+    var result = (rawResult instanceof Promise) ? await rawResult : rawResult;
+    if (!result) {
+      throw new Error('YNJ:Undefined');
+    }
+    if (!(result instanceof Uint8Array)) {
+      throw new Error('ODM:Invalid');
+    }
+    return result;
+  }
+</script>
+</body>
+</html>

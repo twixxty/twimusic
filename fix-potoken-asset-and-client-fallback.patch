@@ -1,0 +1,462 @@
+diff --git a/app/src/main/assets/po_token.html b/app/src/main/assets/po_token.html
+new file mode 100644
+index 0000000..7e255db
+--- /dev/null
++++ b/app/src/main/assets/po_token.html
+@@ -0,0 +1,111 @@
++<!DOCTYPE html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <title>PO Token Generator</title>
++</head>
++<body>
++<script>
++  var poTokenMinter = null;
++
++  function runBotGuard(challengeData) {
++    return new Promise(function (resolve, reject) {
++      var settled = false;
++      function resolveOnce(value) {
++        if (!settled) {
++          settled = true;
++          resolve(value);
++        }
++      }
++      function rejectOnce(error) {
++        if (!settled) {
++          settled = true;
++          reject(error);
++        }
++      }
++
++      try {
++        var interpreterJs = challengeData &&
++          challengeData.interpreterJavascript &&
++          challengeData.interpreterJavascript.privateDoNotAccessOrElseSafeScriptWrappedValue;
++
++        if (!interpreterJs) {
++          rejectOnce(new Error('Missing BotGuard interpreterJavascript payload'));
++          return;
++        }
++
++        // Execute inline because WebView blocks network loads.
++        (0, eval)(interpreterJs);
++
++        var globalName = challengeData.globalName;
++        var vm = globalName ? window[globalName] : null;
++        if (!vm || typeof vm.a !== 'function') {
++          rejectOnce(new Error('BotGuard VM global not initialized: ' + globalName));
++          return;
++        }
++
++        var webPoSignalOutput = [];
++
++        vm.a(
++          challengeData.program,
++          function (asyncSnapshotFunction) {
++            try {
++              if (typeof asyncSnapshotFunction !== 'function') {
++                rejectOnce(new Error('BotGuard asyncSnapshotFunction unavailable'));
++                return;
++              }
++              asyncSnapshotFunction(
++                function (botguardResponse) {
++                  resolveOnce({
++                    botguardResponse: botguardResponse,
++                    webPoSignalOutput: webPoSignalOutput
++                  });
++                },
++                [undefined, undefined, webPoSignalOutput, undefined]
++              );
++            } catch (snapshotError) {
++              rejectOnce(snapshotError);
++            }
++          },
++          true,
++          undefined,
++          function () {},
++          [[], []]
++        );
++      } catch (error) {
++        rejectOnce(error);
++      }
++    });
++  }
++
++  async function createPoTokenMinter(webPoSignalOutput, integrityToken) {
++    if (!Array.isArray(webPoSignalOutput) || typeof webPoSignalOutput[0] !== 'function') {
++      throw new Error('PMD:Undefined');
++    }
++    var getMinter = webPoSignalOutput[0];
++    var minterResult = getMinter(integrityToken);
++    var mintCallback = (minterResult instanceof Promise) ? await minterResult : minterResult;
++    if (typeof mintCallback !== 'function') {
++      throw new Error('APF:Failed');
++    }
++    window.poTokenMinter = mintCallback;
++    return mintCallback;
++  }
++
++  async function obtainPoToken(identifier) {
++    if (typeof window.poTokenMinter !== 'function') {
++      throw new Error('PMD:MinterNotInitialized');
++    }
++    var rawResult = window.poTokenMinter(identifier);
++    var result = (rawResult instanceof Promise) ? await rawResult : rawResult;
++    if (!result) {
++      throw new Error('YNJ:Undefined');
++    }
++    if (!(result instanceof Uint8Array)) {
++      throw new Error('ODM:Invalid');
++    }
++    return result;
++  }
++</script>
++</body>
++</html>
+diff --git a/app/src/main/kotlin/app/vitune/android/utils/innertube/InnerTubeXPlayer.kt b/app/src/main/kotlin/app/vitune/android/utils/innertube/InnerTubeXPlayer.kt
+index ea14aad..dfba7ac 100644
+--- a/app/src/main/kotlin/app/vitune/android/utils/innertube/InnerTubeXPlayer.kt
++++ b/app/src/main/kotlin/app/vitune/android/utils/innertube/InnerTubeXPlayer.kt
+@@ -27,3 +27,19 @@ import app.vitune.core.data.enums.AudioQuality
+ import app.vitune.android.utils.innertube.potoken.PoTokenGenerator
++import io.ktor.client.request.header
++import io.ktor.client.request.post
++import io.ktor.client.request.setBody
++import io.ktor.client.statement.bodyAsText
+ import kotlinx.coroutines.CancellationException
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.JsonArray
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.booleanOrNull
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.contentOrNull
++import kotlinx.serialization.json.doubleOrNull
++import kotlinx.serialization.json.intOrNull
++import kotlinx.serialization.json.jsonArray
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import kotlinx.serialization.json.put
+ import kotlinx.coroutines.sync.Mutex
+@@ -78,4 +94,5 @@ object InnerTubeXPlayer {
+             val resolvedQuality = audioQuality.toInnerTubeX(connectivityManager)
++            var extractorFailure: Throwable? = null
+             val stream =
+-                requireNotNull(
++                try {
+                     resolveWithClientFallback(excludedClients) { clients, useLowQuality ->
+@@ -88,6 +105,38 @@ object InnerTubeXPlayer {
+                         )
+-                    },
+-                ) { "InnerTubeX returned no playable stream" }
+-            check(stream.sabrBootstrap == null) { "SABR is not supported by this playback engine" }
+-            Result.success(stream.toPlaybackData())
++                    }
++                } catch (error: CancellationException) {
++                    throw error
++                } catch (error: StreamResolveException) {
++                    if (error.reason == StreamResolveException.Reason.NETWORK) throw error
++                    extractorFailure = error
++                    Timber.tag(TAG).w(
++                        error,
++                        "InnerTubeExtractor failed (reason=${error.reason}); trying non-PoToken fallback clients",
++                    )
++                    null
++                }
++            if (stream != null) {
++                check(stream.sabrBootstrap == null) { "SABR is not supported by this playback engine" }
++                return Result.success(stream.toPlaybackData())
++            }
++            val fallback =
++                fallbackPlayerResponseForPlayback(
++                    videoId = videoId,
++                    playlistId = playlistId,
++                    audioQuality = resolvedQuality,
++                    excludedClients = excludedClients,
++                ) ?: if (excludedClients.isNotEmpty()) {
++                    fallbackPlayerResponseForPlayback(
++                        videoId = videoId,
++                        playlistId = playlistId,
++                        audioQuality = InnerTubeXAudioQuality.LOW,
++                        excludedClients = emptySet(),
++                    )
++                } else {
++                    null
++                }
++            if (fallback != null) {
++                return Result.success(fallback)
++            }
++            throw extractorFailure ?: IllegalStateException("InnerTubeX returned no playable stream")
+         } catch (error: CancellationException) {
+@@ -409,2 +458,270 @@ object InnerTubeXPlayer {
+     }
++
++    private data class FallbackClientProfile(
++        val clientName: String,
++        val clientId: String,
++        val clientVersion: String,
++        val userAgent: String,
++        val deviceMake: String? = null,
++        val deviceModel: String? = null,
++        val osName: String? = null,
++        val osVersion: String? = null,
++        val androidSdkVersion: Int? = null,
++        val requiresEmbed: Boolean = false,
++    )
++
++    private val fallbackJson = Json { ignoreUnknownKeys = true }
++
++    private val fallbackClients = listOf(
++        FallbackClientProfile(
++            clientName = "ANDROID_VR",
++            clientId = "28",
++            clientVersion = "1.65.10",
++            userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
++            deviceMake = "Oculus",
++            deviceModel = "Quest 3",
++            osName = "Android",
++            osVersion = "12L",
++            androidSdkVersion = 32,
++        ),
++        FallbackClientProfile(
++            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
++            clientId = "85",
++            clientVersion = "2.0",
++            userAgent = "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15",
++            requiresEmbed = true,
++        ),
++        FallbackClientProfile(
++            clientName = "ANDROID",
++            clientId = "3",
++            clientVersion = "20.10.38",
++            userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
++            osName = "Android",
++            osVersion = "11",
++            androidSdkVersion = 30,
++        ),
++        FallbackClientProfile(
++            clientName = "IOS",
++            clientId = "5",
++            clientVersion = "20.10.4",
++            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
++            deviceMake = "Apple",
++            deviceModel = "iPhone16,2",
++            osName = "iPhone",
++            osVersion = "18.3.2.22D82",
++        ),
++    )
++
++    private suspend fun fallbackPlayerResponseForPlayback(
++        videoId: String,
++        playlistId: String?,
++        audioQuality: InnerTubeXAudioQuality,
++        excludedClients: Set<String>,
++    ): PlaybackData? {
++        val httpClient = YouTube.extractionTransport().httpClient
++        val visitorData = YouTube.visitorData?.takeIf { it.isNotBlank() }
++        val candidates = fallbackClients.filterNot { it.clientName in excludedClients }
++        if (candidates.isEmpty()) return null
++
++        for (profile in candidates) {
++            try {
++                val clientObj = buildJsonObject {
++                    put("clientName", profile.clientName)
++                    put("clientVersion", profile.clientVersion)
++                    put("hl", "en")
++                    put("gl", "US")
++                    visitorData?.let { put("visitorData", it) }
++                    profile.deviceMake?.let { put("deviceMake", it) }
++                    profile.deviceModel?.let { put("deviceModel", it) }
++                    profile.osName?.let { put("osName", it) }
++                    profile.osVersion?.let { put("osVersion", it) }
++                    profile.androidSdkVersion?.let { put("androidSdkVersion", it) }
++                }
++                val contextObj = buildJsonObject {
++                    put("client", clientObj)
++                    if (profile.requiresEmbed) {
++                        put(
++                            "thirdParty",
++                            buildJsonObject {
++                                put("embedUrl", "https://www.youtube.com/watch?v=$videoId")
++                            },
++                        )
++                    }
++                }
++                val payload = buildJsonObject {
++                    put("context", contextObj)
++                    put("videoId", videoId)
++                    playlistId?.takeIf { it.isNotBlank() }?.let { put("playlistId", it) }
++                    put("contentCheckOk", true)
++                    put("racyCheckOk", true)
++                }
++
++                val response = httpClient.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") {
++                    header("Content-Type", "application/json")
++                    header("User-Agent", profile.userAgent)
++                    header("X-YouTube-Client-Name", profile.clientId)
++                    header("X-YouTube-Client-Version", profile.clientVersion)
++                    header("X-Goog-Api-Format-Version", "2")
++                    visitorData?.let { header("X-Goog-Visitor-Id", it) }
++                    setBody(payload.toString())
++                }
++                if (response.status.value !in 200..299) {
++                    Timber.tag(TAG).w("Fallback client ${profile.clientName} HTTP ${response.status.value}")
++                    continue
++                }
++
++                val root = fallbackJson.parseToJsonElement(response.bodyAsText()) as? JsonObject ?: continue
++                val playability = root["playabilityStatus"] as? JsonObject
++                val status = playability?.get("status")?.jsonPrimitive?.contentOrNull
++                if (status != "OK") {
++                    val reason = playability?.get("reason")?.jsonPrimitive?.contentOrNull
++                    Timber.tag(TAG).w("Fallback client ${profile.clientName} unplayable status=$status reason=$reason")
++                    continue
++                }
++
++                val playbackData = parseFallbackPlaybackData(videoId, root, profile, audioQuality)
++                if (playbackData != null) {
++                    Timber.tag(TAG).i(
++                        "Fallback client ${profile.clientName} resolved stream for $videoId (itag=${playbackData.format.itag})",
++                    )
++                    return playbackData
++                }
++            } catch (error: CancellationException) {
++                throw error
++            } catch (error: Exception) {
++                Timber.tag(TAG).w(error, "Fallback client ${profile.clientName} failed for $videoId")
++            }
++        }
++        return null
++    }
++
++    private fun parseFallbackPlaybackData(
++        videoId: String,
++        root: JsonObject,
++        profile: FallbackClientProfile,
++        audioQuality: InnerTubeXAudioQuality,
++    ): PlaybackData? {
++        val streamingData = root["streamingData"]?.jsonObject ?: return null
++        val adaptiveFormats = (streamingData["adaptiveFormats"] as? JsonArray).orEmpty()
++        val progressiveFormats = (streamingData["formats"] as? JsonArray).orEmpty()
++
++        val audioFormats = adaptiveFormats.mapNotNull { element ->
++            val obj = element as? JsonObject ?: return@mapNotNull null
++            val url = obj["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
++            val mimeType = obj["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty()
++            if (!mimeType.startsWith("audio/")) return@mapNotNull null
++            obj to url
++        }
++        val pool =
++            if (audioFormats.isNotEmpty()) {
++                val originals = audioFormats.filter { (obj, _) ->
++                    obj["audioTrack"]?.jsonObject?.get("isAutoDubbed")?.jsonPrimitive?.booleanOrNull != true
++                }
++                originals.ifEmpty { audioFormats }
++            } else {
++                progressiveFormats.mapNotNull { element ->
++                    val obj = element as? JsonObject ?: return@mapNotNull null
++                    val url = obj["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
++                    obj to url
++                }
++            }
++        if (pool.isEmpty()) return null
++
++        val (selectedObj, selectedUrl) =
++            if (audioQuality == InnerTubeXAudioQuality.LOW) {
++                pool.minByOrNull { (obj, _) -> obj["bitrate"]?.jsonPrimitive?.intOrNull ?: Int.MAX_VALUE }
++            } else {
++                pool.maxByOrNull { (obj, _) -> obj["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
++            } ?: return null
++
++        val audioConfigObj = root["playerConfig"]?.jsonObject?.get("audioConfig")?.jsonObject
++        val loudnessDb = audioConfigObj?.get("loudnessDb")?.jsonPrimitive?.doubleOrNull
++        val perceptualLoudnessDb = audioConfigObj?.get("perceptualLoudnessDb")?.jsonPrimitive?.doubleOrNull
++
++        val videoDetailsObj = root["videoDetails"]?.jsonObject
++        val thumbnails =
++            videoDetailsObj
++                ?.get("thumbnail")
++                ?.jsonObject
++                ?.get("thumbnails")
++                ?.jsonArray
++                ?.mapNotNull { item ->
++                    val thumb = item as? JsonObject ?: return@mapNotNull null
++                    val url = thumb["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
++                    val width = thumb["width"]?.jsonPrimitive?.intOrNull ?: 0
++                    val height = thumb["height"]?.jsonPrimitive?.intOrNull ?: 0
++                    Thumbnail(url, width, height)
++                }
++                .orEmpty()
++
++        val trackingObj = root["playbackTracking"]?.jsonObject
++        val expiresInSeconds =
++            streamingData["expiresInSeconds"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
++                ?.coerceAtLeast(1)
++                ?: DEFAULT_STREAM_TTL_SECONDS
++
++        return PlaybackData(
++            audioConfig =
++                if (loudnessDb != null || perceptualLoudnessDb != null) {
++                    PlayerResponse.PlayerConfig.AudioConfig(loudnessDb, perceptualLoudnessDb)
++                } else {
++                    null
++                },
++            videoDetails =
++                videoDetailsObj?.let { details ->
++                    PlayerResponse.VideoDetails(
++                        videoId = videoId,
++                        title = details["title"]?.jsonPrimitive?.contentOrNull,
++                        author = details["author"]?.jsonPrimitive?.contentOrNull,
++                        channelId = details["channelId"]?.jsonPrimitive?.contentOrNull.orEmpty(),
++                        lengthSeconds = details["lengthSeconds"]?.jsonPrimitive?.contentOrNull.orEmpty(),
++                        musicVideoType = details["musicVideoType"]?.jsonPrimitive?.contentOrNull,
++                        viewCount = details["viewCount"]?.jsonPrimitive?.contentOrNull,
++                        thumbnail = Thumbnails(thumbnails),
++                    )
++                },
++            playbackTracking =
++                trackingObj?.let { tracking ->
++                    PlayerResponse.PlaybackTracking(
++                        videostatsPlaybackUrl =
++                            tracking["videostatsPlaybackUrl"]?.jsonObject?.get("baseUrl")?.jsonPrimitive?.contentOrNull
++                                ?.let(PlayerResponse.PlaybackTracking::VideostatsPlaybackUrl),
++                        videostatsWatchtimeUrl =
++                            tracking["videostatsWatchtimeUrl"]?.jsonObject?.get("baseUrl")?.jsonPrimitive?.contentOrNull
++                                ?.let(PlayerResponse.PlaybackTracking::VideostatsWatchtimeUrl),
++                        atrUrl = null,
++                    )
++                },
++            format =
++                PlayerResponse.StreamingData.Format(
++                    itag = selectedObj["itag"]?.jsonPrimitive?.intOrNull ?: 0,
++                    url = selectedUrl,
++                    mimeType = selectedObj["mimeType"]?.jsonPrimitive?.contentOrNull.orEmpty(),
++                    bitrate = selectedObj["bitrate"]?.jsonPrimitive?.intOrNull ?: 0,
++                    width = selectedObj["width"]?.jsonPrimitive?.intOrNull,
++                    height = selectedObj["height"]?.jsonPrimitive?.intOrNull,
++                    contentLength = selectedObj["contentLength"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
++                    quality = selectedObj["quality"]?.jsonPrimitive?.contentOrNull.orEmpty(),
++                    fps = selectedObj["fps"]?.jsonPrimitive?.intOrNull,
++                    qualityLabel = selectedObj["qualityLabel"]?.jsonPrimitive?.contentOrNull,
++                    averageBitrate = selectedObj["averageBitrate"]?.jsonPrimitive?.intOrNull,
++                    audioQuality = selectedObj["audioQuality"]?.jsonPrimitive?.contentOrNull,
++                    approxDurationMs = selectedObj["approxDurationMs"]?.jsonPrimitive?.contentOrNull,
++                    audioSampleRate = selectedObj["audioSampleRate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
++                    audioChannels = selectedObj["audioChannels"]?.jsonPrimitive?.intOrNull,
++                    loudnessDb = selectedObj["loudnessDb"]?.jsonPrimitive?.doubleOrNull,
++                    lastModified = selectedObj["lastModified"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
++                    signatureCipher = null,
++                    cipher = null,
++                    audioTrack = null,
++                ),
++            streamUrl = selectedUrl,
++            streamExpiresInSeconds = expiresInSeconds,
++            streamClient = profile.clientName,
++            streamHeaders = mapOf("User-Agent" to profile.userAgent),
++            requireBoundedRange = false,
++            rangeChunkSizeBytes = 0L,
++            useRangeChunks = false,
++        )
++    }
+ }
