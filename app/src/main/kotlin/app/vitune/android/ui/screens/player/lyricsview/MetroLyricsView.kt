@@ -134,8 +134,20 @@ internal fun MetroLyricsView(
                     if (p < t.sourceEndTimeMs) rows.add(t.listIndex)
                 }
             }
-            // Anchor to the first still-active line so multiple simultaneous active lines stay in view.
-            val anchor = rows.firstOrNull() ?: lastStarted
+            // Keep an earlier active line anchored only while it still has meaningful singing time left;
+            // once a newer overlapping line starts during its trailing tail, advance the anchor so
+            // chained overlaps never fall behind and ride up into the top fade.
+            val anchor = if (rows.size <= 1) {
+                rows.firstOrNull() ?: lastStarted
+            } else {
+                val newestIdx = rows.last()
+                rows.firstOrNull { rowIdx ->
+                    val item = timeline.firstOrNull { it.listIndex == rowIdx } ?: return@firstOrNull false
+                    val dur = (item.sourceEndTimeMs - item.startTimeMs).coerceAtLeast(1L)
+                    val rem = item.sourceEndTimeMs - p
+                    rem > 650L && rem.toFloat() / dur > 0.30f
+                } ?: newestIdx
+            }
             ActiveState(anchor, rows)
         }
     }
@@ -223,10 +235,6 @@ internal fun MetroLyricsView(
                     else (info.first().index - 1)..(info.last().index + 1)
                 }
             }
-            val isListScrolling by remember(listState) {
-                derivedStateOf { listState.isScrollInProgress }
-            }
-
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = typography) {
                 LazyColumn(
                     state = listState,
@@ -275,9 +283,6 @@ internal fun MetroLyricsView(
                                 }
                                 val isRowStill = !isActive &&
                                     !justDeactivated &&
-                                    !isListScrolling &&
-                                    !scroller.isAutoScrolling &&
-                                    !scroller.stagger.isAnyLagging &&
                                     lineSettled &&
                                     colorSettled
                                 val maxBlurDist = if (optimizedBlur) 2 else 4
@@ -301,7 +306,9 @@ internal fun MetroLyricsView(
                                 val rowModifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer {
-                                        translationY = if (freezeStaticBlur) 0f else scroller.stagger.lagOf(row)
+                                        // Translate on the outer layer so cached blurred RenderNodes cascade smoothly
+                                        // without dropping blur or forcing a re-blur during scroll.
+                                        translationY = scroller.stagger.lagOf(row)
                                     }
                                 val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, merged) {
                                     val normalized = item.entry.agent?.trim()?.lowercase()

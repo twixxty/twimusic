@@ -102,7 +102,8 @@ fun BackgroundVideoView(
     enableLiveFrameSampling: Boolean = true,
     allowPixelCopyFallback: Boolean = true,
     // Longest side the player may decode (caps the variant picked from an adaptive stream).
-    maxVideoSide: Int = 1920
+    maxVideoSide: Int = 1920,
+    fadeOutPause: Boolean = true
 ) {
     if (videoUrl.isBlank()) return
 
@@ -300,10 +301,13 @@ fun BackgroundVideoView(
         }
     }
 
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(isPlaying, fadeOutPause) {
         if (isPlaying) {
             exoPlayer.playbackParameters = PlaybackParameters(1f)
             exoPlayer.playWhenReady = true
+        } else if (!fadeOutPause) {
+            exoPlayer.playWhenReady = false
+            exoPlayer.playbackParameters = PlaybackParameters(1f)
         } else {
             val steps = 8
             val durationMs = 250L

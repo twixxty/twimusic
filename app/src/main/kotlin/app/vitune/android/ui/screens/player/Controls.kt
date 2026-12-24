@@ -152,8 +152,11 @@ fun Controls(
             playButtonRadius = playButtonRadius,
             isShowingLyrics = isShowingLyrics,
             onToggleLyrics = onToggleLyrics,
+            hero = hero,
+            onOpenLyricsMenu = onOpenLyricsMenu,
             mediaInfoModifier = mediaInfoModifier,
             isBleedMode = isBleedMode,
+            isSpotifyCanvas = isSpotifyCanvas,
             modifier = modifier
         )
 
@@ -167,7 +170,10 @@ fun Controls(
             playButtonRadius = playButtonRadius,
             isShowingLyrics = isShowingLyrics,
             onToggleLyrics = onToggleLyrics,
+            hero = hero,
+            onOpenLyricsMenu = onOpenLyricsMenu,
             mediaInfoModifier = mediaInfoModifier,
+            isSpotifyCanvas = isSpotifyCanvas,
             modifier = modifier
         )
 
@@ -191,6 +197,69 @@ fun Controls(
     }
 }
 
+
+@Composable
+private fun LyricsHeaderArtworkSlot(
+    binder: PlayerService.Binder,
+    hero: CoverHeroState?,
+    visible: Boolean,
+    revealProgress: Float,
+    onToggleLyrics: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val headerContext = androidx.compose.ui.platform.LocalContext.current
+    val headerSidePx = 140.dp.px
+    val headerArtworkUri = binder.player.currentMediaItem?.mediaMetadata?.artworkUri
+        ?: binder.player.mediaMetadata.artworkUri
+    val headerRequest = remember(headerArtworkUri, headerSidePx) {
+        headerArtworkUri?.let {
+            coil3.request.ImageRequest.Builder(headerContext)
+                .data(it.thumbnail(headerSidePx))
+                .size(headerSidePx)
+                .crossfade(false)
+                .build()
+        }
+    }
+    LaunchedEffect(headerRequest) {
+        headerRequest?.let { coil3.SingletonImageLoader.get(headerContext).enqueue(it) }
+    }
+    if (!visible) return
+    val appLogoErrorPainter = painterResource(id = AppearancePreferences.appLogo.iconDrawableRes)
+    // Placed at its exact final 52dp position from frame 0 (never inside expandHorizontally) so
+    // hero.onHeader measures once instead of bumping layoutTick on every animation frame.
+    Box(
+        modifier = modifier
+            .size(52.dp)
+            .let { if (hero != null) it.heroHeaderSlot(hero) else it }
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(
+                indication = ripple(),
+                interactionSource = remember { MutableInteractionSource() }
+            ) {
+                onToggleLyrics?.invoke()
+            }
+    ) {
+        if (hero != null) SideEffect { hero.headerExpectedUri = headerArtworkUri }
+        AsyncImage(
+            model = headerRequest,
+            // No placeholder: while this loads the flying cover stays on screen.
+            onSuccess = { hero?.headerReadyUri = headerArtworkUri },
+            error = appLogoErrorPainter,
+            onError = { hero?.headerReadyUri = headerArtworkUri },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                // Single-source-of-truth visibility gate for both lyrics and Spotify Canvas
+                // corner covers: hidden immediately whenever the morph clone is in flight or
+                // the sheet is collapsing so two covers never render simultaneously.
+                .graphicsLayer {
+                    alpha = if (hero != null) hero.headerArtAlpha() else revealProgress.coerceIn(0f, 1f)
+                }
+        )
+    }
+}
+
 @Composable
 private fun ClassicControls(
     media: UiMedia,
@@ -203,11 +272,24 @@ private fun ClassicControls(
     modifier: Modifier = Modifier,
     isShowingLyrics: Boolean = false,
     onToggleLyrics: (() -> Unit)? = null,
+    hero: CoverHeroState? = null,
+    onOpenLyricsMenu: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
-    isBleedMode: Boolean = false
+    isBleedMode: Boolean = false,
+    isSpotifyCanvas: Boolean = false
 ) = with(PlayerPreferences) {
     val (colorPalette) = LocalAppearance.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    if (hero != null) DisposableEffect(hero) {
+        onDispose { hero.clearHeader() }
+    }
+    val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
+    val headerReveal by animateFloatAsState(
+        targetValue = if (showHeaderThumb) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "classicHeaderReveal"
+    )
+    val headerShiftPx = 66.dp.px.toFloat()
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -230,10 +312,30 @@ private fun ClassicControls(
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
         }
-        MediaInfo(
-            media = media,
-            modifier = mediaInfoModifier
-        )
+        Box(
+            contentAlignment = if (showHeaderThumb) Alignment.CenterStart else Alignment.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            LyricsHeaderArtworkSlot(
+                binder = binder,
+                hero = hero,
+                visible = showHeaderThumb,
+                revealProgress = headerReveal,
+                onToggleLyrics = onToggleLyrics,
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
+            MediaInfo(
+                media = media,
+                horizontalAlignment = if (showHeaderThumb) Alignment.Start else Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = if (showHeaderThumb) 66.dp else 0.dp)
+                    .graphicsLayer {
+                        translationX = if (showHeaderThumb) -headerShiftPx * (1f - headerReveal) else 0f
+                    }
+                    .then(mediaInfoModifier)
+            )
+        }
         Spacer(modifier = Modifier.weight(1f))
         val isGuest = binder.listenTogether.isGuestPlaybackLocked
         var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
@@ -390,10 +492,16 @@ private fun ModernControls(
     isShowingLyrics: Boolean = false,
     onToggleLyrics: (() -> Unit)? = null,
     controlHeight: Dp = 64.dp,
-    mediaInfoModifier: Modifier = Modifier
+    hero: CoverHeroState? = null,
+    onOpenLyricsMenu: (() -> Unit)? = null,
+    mediaInfoModifier: Modifier = Modifier,
+    isSpotifyCanvas: Boolean = false
 ) {
     if (BuildConfig.DEBUG) {
         TrackRecomposition("ModernControls")
+    }
+    if (hero != null) DisposableEffect(hero) {
+        onDispose { hero.clearHeader() }
     }
 
     val previousButtonContent: @Composable RowScope.() -> Unit = {
@@ -438,10 +546,37 @@ private fun ModernControls(
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
         }
-        MediaInfo(
-            media = media,
-            modifier = mediaInfoModifier
+        val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
+        val headerReveal by animateFloatAsState(
+            targetValue = if (showHeaderThumb) 1f else 0f,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            label = "modernHeaderReveal"
         )
+        val headerShiftPx = 66.dp.px.toFloat()
+        Box(
+            contentAlignment = if (showHeaderThumb) Alignment.CenterStart else Alignment.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            LyricsHeaderArtworkSlot(
+                binder = binder,
+                hero = hero,
+                visible = showHeaderThumb,
+                revealProgress = headerReveal,
+                onToggleLyrics = onToggleLyrics,
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
+            MediaInfo(
+                media = media,
+                horizontalAlignment = if (showHeaderThumb) Alignment.Start else Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = if (showHeaderThumb) 66.dp else 0.dp)
+                    .graphicsLayer {
+                        translationX = if (showHeaderThumb) -headerShiftPx * (1f - headerReveal) else 0f
+                    }
+                    .then(mediaInfoModifier)
+            )
+        }
         Spacer(modifier = Modifier.weight(1f))
 
         val playInteractionSource = remember { MutableInteractionSource() }
@@ -680,25 +815,6 @@ private fun ExpressiveControls(
             )
         }
 
-        // The lyrics header cover is decoded ahead of time, so the first time lyrics open it is
-        // already in memory and the flying cover can hand over to it without a flicker.
-        val headerContext = androidx.compose.ui.platform.LocalContext.current
-        val headerSidePx = 140.dp.px
-        val headerArtworkUri = binder.player.currentMediaItem?.mediaMetadata?.artworkUri
-            ?: binder.player.mediaMetadata.artworkUri
-        val headerRequest = remember(headerArtworkUri, headerSidePx) {
-            headerArtworkUri?.let {
-                coil3.request.ImageRequest.Builder(headerContext)
-                    .data(it.thumbnail(headerSidePx))
-                    .size(headerSidePx)
-                    .crossfade(false)
-                    .build()
-            }
-        }
-        LaunchedEffect(headerRequest) {
-            headerRequest?.let { coil3.SingletonImageLoader.get(headerContext).enqueue(it) }
-        }
-
         val showPlaybackControls = !isLyricsFullscreen || !isShowingLyrics
         val controlsProgress by animateFloatAsState(
             targetValue = if (showPlaybackControls) 1f else 0f,
@@ -706,9 +822,15 @@ private fun ExpressiveControls(
             label = "expressiveControlsProgress"
         )
         var controlsBlockHeightPx by remember { mutableIntStateOf(0) }
-        val appLogoErrorPainter = painterResource(id = AppearancePreferences.appLogo.iconDrawableRes)
+        val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
+        val headerReveal by animateFloatAsState(
+            targetValue = if (showHeaderThumb) 1f else 0f,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            label = "expressiveHeaderReveal"
+        )
+        val headerShiftPx = 66.dp.px.toFloat()
 
-        // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with cover art thumbnail sliding in during lyrics
+        // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with stable 52dp header slot for morphs
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -720,60 +842,30 @@ private fun ExpressiveControls(
                     } else 0f
                 }
         ) {
-            AnimatedVisibility(
-                visible = (isShowingLyrics || isSpotifyCanvas) && !isLandscape,
-                enter = expandHorizontally(
-                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Start
-                ) + fadeIn(tween(300)),
-                exit = shrinkHorizontally(
-                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Start
-                ) + fadeOut(tween(250))
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.weight(1f)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .let { if (hero != null) it.heroHeaderSlot(hero) else it }
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(
-                                indication = ripple(),
-                                interactionSource = remember { MutableInteractionSource() }
-                            ) {
-                                onToggleLyrics?.invoke()
-                            }
-                    ) {
-                        val artworkUri = binder.player.currentMediaItem?.mediaMetadata?.artworkUri
-                            ?: binder.player.mediaMetadata.artworkUri
-                        if (hero != null) SideEffect { hero.headerExpectedUri = artworkUri }
-                        AsyncImage(
-                            model = headerRequest,
-                            // No placeholder: while this loads the flying cover stays on screen.
-                            onSuccess = { hero?.headerReadyUri = artworkUri },
-                            error = appLogoErrorPainter,
-                            onError = { hero?.headerReadyUri = artworkUri },
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                // Single-source-of-truth visibility gate for both lyrics and Spotify Canvas
-                                // corner covers: hidden immediately whenever the morph clone is in flight or
-                                // the sheet is collapsing so two covers never render simultaneously.
-                                .graphicsLayer { alpha = hero?.headerArtAlpha() ?: 1f }
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                }
+                LyricsHeaderArtworkSlot(
+                    binder = binder,
+                    hero = hero,
+                    visible = showHeaderThumb,
+                    revealProgress = headerReveal,
+                    onToggleLyrics = onToggleLyrics,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+                MediaInfo(
+                    media = media,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = if (showHeaderThumb) 66.dp else 0.dp)
+                        .graphicsLayer {
+                            translationX = if (showHeaderThumb) -headerShiftPx * (1f - headerReveal) else 0f
+                        }
+                        .then(mediaInfoModifier),
+                    horizontalAlignment = Alignment.Start
+                )
             }
-
-            MediaInfo(
-                media = media,
-                modifier = Modifier
-                    .weight(1f)
-                    .then(mediaInfoModifier),
-                horizontalAlignment = Alignment.Start
-            )
 
             Spacer(Modifier.width(12.dp))
 

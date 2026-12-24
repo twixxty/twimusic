@@ -480,6 +480,8 @@ internal fun LandscapePlayerContent(
     isCoverInteractive: Boolean,
     hero: CoverHeroState,
     canvasProgress: Float,
+    lyricsProgress: Float = 0f,
+    isSpotifyCanvas: Boolean = false,
     heroCoverRadius: Float,
     heroHeaderRadius: Float,
     bottomCollapsedBound: Dp,
@@ -710,7 +712,7 @@ internal fun LandscapePlayerContent(
                                     .graphicsLayer {
                                         hero.applyCanvasLayer(
                                             scope = this,
-                                            lyricsProgress = 0f,
+                                            lyricsProgress = lyricsProgress,
                                             canvasProgress = canvasProgress,
                                             coverRadius = heroCoverRadius,
                                             headerRadius = heroHeaderRadius
@@ -761,7 +763,7 @@ internal fun LandscapePlayerContent(
                                 modifier = Modifier.graphicsLayer {
                                     hero.applyCoverLayer(
                                         scope = this,
-                                        lyricsProgress = 0f,
+                                        lyricsProgress = lyricsProgress,
                                         canvasProgress = canvasProgress,
                                         coverRadius = heroCoverRadius,
                                         headerRadius = heroHeaderRadius
@@ -780,15 +782,62 @@ internal fun LandscapePlayerContent(
                             .heroCoverSlot(hero)
                     ) {
                         Box(
-                            modifier = Modifier.graphicsLayer {
-                                hero.applyCoverLayer(
-                                    scope = this,
-                                    lyricsProgress = 0f,
-                                    canvasProgress = canvasProgress,
-                                    coverRadius = heroCoverRadius,
-                                    headerRadius = heroHeaderRadius
-                                )
-                            }
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val wipe = if (!isSpotifyCanvas) {
+                                        hero.bleedZoomWipe(
+                                            lyricsProgress = lyricsProgress,
+                                            canvasProgress = canvasProgress,
+                                            coverRadius = heroCoverRadius
+                                        )
+                                    } else null
+                                    if (wipe != null) {
+                                        val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                        scaleX = cScale
+                                        scaleY = cScale
+                                        translationX = wipe.left - wipe.coverRect.left
+                                        translationY = wipe.top - wipe.coverRect.top
+                                        alpha = 1f
+                                        clip = true
+                                        this.shape = RoundedCornerShape((wipe.radius / cScale).coerceAtLeast(0f))
+                                        compositingStrategy = CompositingStrategy.Offscreen
+                                    } else {
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                                        compositingStrategy = CompositingStrategy.Auto
+                                        hero.applyCoverLayer(
+                                            scope = this,
+                                            lyricsProgress = lyricsProgress,
+                                            canvasProgress = canvasProgress,
+                                            coverRadius = heroCoverRadius,
+                                            headerRadius = heroHeaderRadius
+                                        )
+                                    }
+                                }
+                                .drawWithContent {
+                                    val wipe = if (!isSpotifyCanvas) {
+                                        hero.bleedZoomWipe(
+                                            lyricsProgress = lyricsProgress,
+                                            canvasProgress = canvasProgress,
+                                            coverRadius = heroCoverRadius
+                                        )
+                                    } else null
+                                    drawContent()
+                                    if (wipe != null) {
+                                        val cScale = (wipe.width / wipe.coverRect.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                        val cStartY = (wipe.wipeScreenY - wipe.top) / cScale
+                                        val cEndY = cStartY + wipe.featherPx / cScale
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                0f to Color.Transparent,
+                                                1f to Color.Black,
+                                                startY = cStartY,
+                                                endY = cEndY
+                                            ),
+                                            blendMode = BlendMode.DstIn
+                                        )
+                                    }
+                                }
                         ) {
                             thumbnailContent(Modifier.size(coverArtTargetSize), toggleControls)
                         }

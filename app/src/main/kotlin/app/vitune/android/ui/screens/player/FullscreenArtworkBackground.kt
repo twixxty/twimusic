@@ -155,6 +155,7 @@ internal fun FullscreenThumbnailBackground(
             canvasFade = canvasFade,
             showStaticBleed = showStaticBleed,
             hero = hero,
+            lyricsProgress = lyricsProgress,
             heroProgress = heroProgress,
             canvasContent = canvasContent,
         )
@@ -548,6 +549,7 @@ private fun LandscapeFullscreenThumbnailBackground(
     canvasFade: () -> Float = { 1f },
     showStaticBleed: Boolean = true,
     hero: CoverHeroState? = null,
+    lyricsProgress: () -> Float = { 0f },
     heroProgress: () -> Float = { 1f },
     canvasContent: (@Composable (Modifier, ((ImageBitmap?) -> Unit)?) -> Unit)? = null,
 ) {
@@ -558,16 +560,15 @@ private fun LandscapeFullscreenThumbnailBackground(
             label = "landscapeFullscreenVideoVisible",
         )
     }
-    val videoVisible = if (showStaticBleed) animatedVideoVisible else if (hero != null) heroProgress() else if (isVideoReady) 1f else 0f
+    val videoVisible = if (showStaticBleed) animatedVideoVisible else if (isVideoReady) 1f else 0f
     val hasVideo = !canvasVideoUrl.isNullOrBlank() && canvasContent != null
+    val heroMorph = hero != null
 
     BoxWithConstraints(
         modifier =
             Modifier
                 .fillMaxSize()
-                .clipToBounds()
-                .graphicsLayer { this.alpha = alpha() }
-                .background(fallbackBackgroundColor),
+                .clipToBounds(),
     ) {
         val density = LocalDensity.current
         val fullWidthPx = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
@@ -602,21 +603,49 @@ private fun LandscapeFullscreenThumbnailBackground(
             )
         }
 
+        // Backdrop lives inside its own fading layer so the live morphing canvas stays unhidden.
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        this.alpha = alpha()
+                        if (heroMorph) {
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
+                    }
+                    .drawBehind {
+                        if (hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) == null) {
+                            drawRect(fallbackBackgroundColor)
+                        }
+                    },
+        ) {
         if (showStaticBleed) {
-            Crossfade(
-                targetState = shownUri,
-                modifier = Modifier.fillMaxSize(),
-                animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
-                label = "landscapeFullscreenBackdropCrossfade",
-            ) { currentUri ->
-                val showBleedBackdrop = !hasVideo || (videoVisible * canvasFade()) < 0.999f || currentUri != shownUri
-                if (showBleedBackdrop) {
-                    val artworkBitmap = rememberFullscreenArtworkBitmap(currentUri, artworkSize)
-                    if (artworkBitmap != null) {
-                        LandscapeBackdrop(artworkBitmap, fullWidthPx, fullHeightPx)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        this.alpha = if (!isSpotifyCanvas &&
+                            hero?.bleedZoomWipe(lyricsProgress(), heroProgress()) != null
+                        ) 0f else 1f
+                    },
+            ) {
+                Crossfade(
+                    targetState = shownUri,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
+                    label = "landscapeFullscreenBackdropCrossfade",
+                ) { currentUri ->
+                    val showBleedBackdrop = !hasVideo || (videoVisible * canvasFade()) < 0.999f || currentUri != shownUri
+                    if (showBleedBackdrop) {
+                        val artworkBitmap = rememberFullscreenArtworkBitmap(currentUri, artworkSize)
+                        if (artworkBitmap != null) {
+                            LandscapeBackdrop(artworkBitmap, fullWidthPx, fullHeightPx)
+                        }
                     }
                 }
             }
+        }
         }
 
         val leftTransitionWidth = if (cutoutStart > 0.dp) maxOf(cutoutStart + 48.dp, artWidth * 0.18f) else 0.dp
@@ -706,14 +735,75 @@ private fun LandscapeFullscreenThumbnailBackground(
             }
         }
 
+        val headerRadiusPx = with(density) { 12.dp.toPx() }
         if (hasVideo) {
             // Single stitched GPU video (left canvas + horizontal reflected progressive bleed right)
-            // matching Portrait Bleed with zero periodic frame sampling or crossfade haze.
+            // porting Portrait's bleedZoomWipe + applyBleedCanvasLayer morphing logic.
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { this.alpha = (videoVisible * canvasFade()).coerceIn(0f, 1f) },
+                        .graphicsLayer {
+                            val wipe = if (!isSpotifyCanvas) {
+                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
+                            } else null
+                            if (wipe != null) {
+                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = s
+                                scaleY = s
+                                translationX = wipe.left
+                                translationY = wipe.top
+                                this.alpha = 1f
+                                clip = true
+                                shape = RoundedCornerShape((wipe.radius / s).coerceAtLeast(0f))
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            } else if (hero != null && heroMorph) {
+                                val lp = lyricsProgress()
+                                val restAlpha = if (lp <= 0.0005f && !hero.isMiniFlying()) alpha() else 1f
+                                hero.applyBleedCanvasLayer(
+                                    scope = this,
+                                    lyricsProgress = lp,
+                                    canvasProgress = heroProgress(),
+                                    coverRadius = 0f,
+                                    headerRadius = headerRadiusPx,
+                                    baseAlpha = (videoVisible * canvasFade() * restAlpha).coerceIn(0f, 1f),
+                                )
+                            } else {
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                val v = (videoVisible * canvasFade()).coerceIn(0f, 1f)
+                                val eased = v * v * (3f - 2f * v)
+                                val s = if (isSpotifyCanvas) 0.94f + 0.06f * eased else 1f
+                                scaleX = s
+                                scaleY = s
+                                translationX = 0f
+                                translationY = 0f
+                                clip = false
+                                shape = RectangleShape
+                                compositingStrategy = CompositingStrategy.Auto
+                                this.alpha = (v * alpha()).coerceIn(0f, 1f)
+                            }
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val wipe = if (!isSpotifyCanvas) {
+                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
+                            } else null
+                            if (wipe != null) {
+                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                val startY = (wipe.wipeScreenY - wipe.top) / s + wipe.featherPx / s
+                                val endY = startY + wipe.featherPx / s
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Black,
+                                        1f to Color.Transparent,
+                                        startY = startY,
+                                        endY = endY
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                        },
             ) {
                 if (!isBlurredBackgroundStyle) {
                     fallbackBackground()

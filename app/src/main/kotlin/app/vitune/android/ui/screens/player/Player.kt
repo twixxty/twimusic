@@ -1115,7 +1115,7 @@ fun Player(
             hero.canvasIsSeparateVideo = spotifyActive
             hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
             hero.lastHeaderRadius = with(heroDensity) { 12.dp.toPx() }
-            // Disable miniplayer-to-player cover morph completely in landscape.
+            // Miniplayer-to-player cover morph follows `coverFlies` in both portrait and landscape.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
                 floatingPlayerMargin + MiniCoverInset
             val heroBottomInset = horizontalBottomPaddingValues.calculateBottomPadding()
@@ -1288,6 +1288,7 @@ fun Player(
                         enableLiveFrameSampling = LocalCanvasLiveSamplingEnabled.current,
                         allowPixelCopyFallback = !isShowingLyrics && playerBottomSheetState.collapsed && layoutState.expanded,
                         maxVideoSide = PlayerPreferences.canvasQuality.resolve(isMobileNow).videoSide,
+                        fadeOutPause = !isShowingLyrics,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1345,7 +1346,7 @@ fun Player(
         val useWhiteFullscreenControls = usesTranslucentUi || activeLyricsShowing
         val whiteControlsProgress by animateFloatAsState(
             targetValue = if (useWhiteFullscreenControls) 1f else 0f,
-            animationSpec = tween(350, easing = FastOutSlowInEasing),
+            animationSpec = if (isCanvasActive || isBleedVisible) snap() else tween(350, easing = FastOutSlowInEasing),
             label = "whiteControlsProgress"
         )
         // On a light theme the translucent "white" controls would be white-on-pale: use dark ink with
@@ -1824,8 +1825,13 @@ fun Player(
                     .graphicsLayer {
                         val wiping = isAppleBleedZoomWipe() &&
                             canvasProgress.value > 0.0005f && canvasProgress.value < 0.9995f
-                        // Alpha 0 layers are skipped by the renderer, so this costs no GPU time at all.
-                        alpha = if (layoutState.progress <= 0.001f || (isBleedVisible && fullscreenBgAlpha() >= 0.999f && !wiping)) 0f else 1f
+                        // Fade the heavy shader background in smoothly as the Bleed canvas retreats instead
+                        // of snapping 0f -> 1f on frame 1 when opening lyrics over an active canvas.
+                        alpha = when {
+                            layoutState.progress <= 0.001f -> 0f
+                            !isBleedVisible || wiping -> 1f
+                            else -> (1f - fullscreenBgAlpha()).coerceIn(0f, 1f)
+                        }
                     }
             ) {
             when (playerBackgroundStyle) {
@@ -2101,6 +2107,8 @@ fun Player(
                     isCoverInteractive = isCoverInteractive,
                     hero = hero,
                     canvasProgress = canvasProgress.value,
+                    lyricsProgress = lyricsProgress.value,
+                    isSpotifyCanvas = spotifyActive,
                     heroCoverRadius = heroCoverRadius,
                     heroHeaderRadius = heroHeaderRadius,
                     bottomCollapsedBound = playerBottomSheetState.collapsedBound,
@@ -2135,11 +2143,8 @@ fun Player(
                         else -> availableHeight * (1f / 2.5f)
                     }
                 }
-                val restingControlsHeight by animateDpAsState(
-                    targetValue = targetRestingControlsHeight,
-                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                    label = "restingControlsHeight"
-                )
+                // Keep controls layout height steady on toggle (no per-frame DP relayout during canvas/lyrics morphs).
+                val restingControlsHeight = targetRestingControlsHeight
                 val lyricsBottomInset = if (isExpressive) 82.dp else 0.dp
                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
                 val controlsAlphaState = animateFloatAsState(

@@ -80,8 +80,11 @@ internal class LyricsStagger {
                 val omega = 1000f / (perRowMs * k)
                 // exact critically damped step
                 val e = exp(-omega * dt)
-                val nx = (x + (v + omega * x) * dt) * e
-                val nv = (v - omega * (v + omega * x) * dt) * e
+                val rawNx = (x + (v + omega * x) * dt) * e
+                val rawNv = (v - omega * (v + omega * x) * dt) * e
+                // Holdback is strictly downward (+px); never overshoot negative and lift a row above resting.
+                val nx = rawNx.coerceAtLeast(0f)
+                val nv = if (rawNx < 0f) 0f else rawNv
                 if (abs(nx) < 0.3f && abs(nv) < 2f) {
                     lag[i] = 0f
                     vel.remove(i)
@@ -228,7 +231,8 @@ private suspend fun recenter(
     }
     val info = listState.layoutInfo
     val item = visibleTarget() ?: return
-    val distance = (item.offset - info.viewportStartOffset) - restingPx
+    val targetOffset = if (info.beforeContentPadding > 0) info.beforeContentPadding.toFloat() else restingPx
+    val distance = (item.offset - info.viewportStartOffset) - targetOffset
     if (abs(distance) < 1f) return
     listState.scroll {
         var done = 0f

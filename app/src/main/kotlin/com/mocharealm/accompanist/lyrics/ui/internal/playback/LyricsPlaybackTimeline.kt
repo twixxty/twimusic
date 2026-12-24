@@ -178,7 +178,11 @@ internal class LyricsPlaybackTimeline(lyrics: SyncedLyrics, prepared: PreparedLy
             interludes.removeAll(event.endingInterludes.toSet())
             interludes.addAll(event.startingInterludes)
             val first =
-                focusedIndices.firstOrNull() ?: future.getOrNull(next) ?: lines.lastIndex.coerceAtLeast(0)
+                focusedIndices.firstOrNull { idx ->
+                    val dur = (ends[idx] - starts[idx]).coerceAtLeast(1)
+                    val rem = ends[idx] - time
+                    rem > 650 && rem.toFloat() / dur > 0.30f
+                } ?: focusedIndices.lastOrNull() ?: future.getOrNull(next) ?: lines.lastIndex.coerceAtLeast(0)
             focusIntervals.add(
                 FocusState(
                     first,
