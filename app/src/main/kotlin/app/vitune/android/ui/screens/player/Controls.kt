@@ -330,10 +330,10 @@ private fun ClassicControls(
     val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
     val headerReveal by animateFloatAsState(
         targetValue = if (showHeaderThumb) 1f else 0f,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
         label = "classicHeaderReveal"
     )
-    val headerShiftPx = 66.dp.px.toFloat()
+    val keepHeaderOffset = showHeaderThumb || headerReveal > 0.001f
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -353,11 +353,12 @@ private fun ClassicControls(
             PlayerLyricsLine(
                 mediaId = media.id,
                 enabled = !isShowingLyrics,
+                edgePadding = 0.dp,
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
         }
         Box(
-            contentAlignment = if (showHeaderThumb) Alignment.CenterStart else Alignment.Center,
+            contentAlignment = if (keepHeaderOffset) Alignment.CenterStart else Alignment.Center,
             modifier = Modifier.fillMaxWidth()
         ) {
             LyricsHeaderArtworkSlot(
@@ -370,13 +371,10 @@ private fun ClassicControls(
             )
             MediaInfo(
                 media = media,
-                horizontalAlignment = if (showHeaderThumb) Alignment.Start else Alignment.CenterHorizontally,
+                horizontalAlignment = if (keepHeaderOffset) Alignment.Start else Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = if (showHeaderThumb) 66.dp else 0.dp)
-                    .graphicsLayer {
-                        translationX = if (showHeaderThumb) -headerShiftPx * (1f - headerReveal) else 0f
-                    }
+                    .padding(start = (66f * headerReveal).dp)
                     .then(mediaInfoModifier)
             )
         }
@@ -590,18 +588,19 @@ private fun ModernControls(
             PlayerLyricsLine(
                 mediaId = media.id,
                 enabled = !isShowingLyrics,
+                edgePadding = 0.dp,
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
         }
         val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
         val headerReveal by animateFloatAsState(
             targetValue = if (showHeaderThumb) 1f else 0f,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
             label = "modernHeaderReveal"
         )
-        val headerShiftPx = 66.dp.px.toFloat()
+        val keepHeaderOffset = showHeaderThumb || headerReveal > 0.001f
         Box(
-            contentAlignment = if (showHeaderThumb) Alignment.CenterStart else Alignment.Center,
+            contentAlignment = if (keepHeaderOffset) Alignment.CenterStart else Alignment.Center,
             modifier = Modifier.fillMaxWidth()
         ) {
             LyricsHeaderArtworkSlot(
@@ -614,13 +613,10 @@ private fun ModernControls(
             )
             MediaInfo(
                 media = media,
-                horizontalAlignment = if (showHeaderThumb) Alignment.Start else Alignment.CenterHorizontally,
+                horizontalAlignment = if (keepHeaderOffset) Alignment.Start else Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = if (showHeaderThumb) 66.dp else 0.dp)
-                    .graphicsLayer {
-                        translationX = if (showHeaderThumb) -headerShiftPx * (1f - headerReveal) else 0f
-                    }
+                    .padding(start = (66f * headerReveal).dp)
                     .then(mediaInfoModifier)
             )
         }
@@ -861,6 +857,7 @@ private fun ExpressiveControls(
             PlayerLyricsLine(
                 mediaId = media.id,
                 enabled = !isShowingLyrics,
+                edgePadding = 0.dp,
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
         }
@@ -875,10 +872,9 @@ private fun ExpressiveControls(
         val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
         val headerReveal by animateFloatAsState(
             targetValue = if (showHeaderThumb) 1f else 0f,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
             label = "expressiveHeaderReveal"
         )
-        val headerShiftPx = 66.dp.px.toFloat()
 
         // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with stable 52dp header slot for morphs
         Row(
@@ -908,10 +904,7 @@ private fun ExpressiveControls(
                     media = media,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = if (showHeaderThumb) 66.dp else 0.dp)
-                        .graphicsLayer {
-                            translationX = if (showHeaderThumb) -headerShiftPx * (1f - headerReveal) else 0f
-                        }
+                        .padding(start = (66f * headerReveal).dp)
                         .then(mediaInfoModifier),
                     horizontalAlignment = Alignment.Start
                 )

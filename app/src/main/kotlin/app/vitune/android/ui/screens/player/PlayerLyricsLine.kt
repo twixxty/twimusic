@@ -428,7 +428,8 @@ fun PlayerLyricsLine(
     modifier: Modifier = Modifier,
     ignorePreference: Boolean = false,
     /** A single small line for the mini player (no background vocals, no second lane). */
-    compact: Boolean = false
+    compact: Boolean = false,
+    edgePadding: Dp = 24.dp
 ) {
     val active = enabled && (
         ignorePreference ||
@@ -551,7 +552,8 @@ fun PlayerLyricsLine(
                     optimisedBlur = optimisedBlur,
                     showGapLoader = false,
                     glowEnabled = false,
-                    bounceEnabled = false
+                    bounceEnabled = false,
+                    edgePadding = edgePadding
                 )
                 var primaryVisible by remember(mediaId, pair.main) { mutableStateOf(false) }
                 var secondaryVisible by remember(mediaId, pair.secondary) { mutableStateOf(false) }
@@ -635,6 +637,7 @@ fun PlayerLyricsLine(
                         },
                         instantLines = staticMode,
                         isLineAnimating = { primaryPos.isRunning },
+                        edgePadding = edgePadding,
                         onActiveChanged = { primaryVisible = it }
                     )
                     if (pair.secondary != null) {
@@ -667,6 +670,7 @@ fun PlayerLyricsLine(
                             },
                             instantLines = staticMode,
                             isLineAnimating = { secondaryPos.isRunning },
+                            edgePadding = edgePadding,
                             onActiveChanged = { secondaryVisible = it }
                         )
                     }
@@ -754,6 +758,7 @@ private fun LyricsLane(
     fastVanish: Boolean = false,
     instantLines: Boolean = false,
     isLineAnimating: () -> Boolean = { false },
+    edgePadding: Dp = 24.dp,
     laneModifier: Modifier = Modifier,
     onShownChanged: ((Boolean) -> Unit)? = null,
     onActiveChanged: ((Boolean) -> Unit)? = null
@@ -761,7 +766,7 @@ private fun LyricsLane(
     val binder = LocalPlayerServiceBinder.current
     val view = LocalView.current
     val density = LocalDensity.current
-    val edgePad = with(density) { 24.dp.toPx() }
+    val edgePad = with(density) { edgePadding.toPx() }
     val (colorPalette, _) = LocalAppearance.current
 
     var cursor by remember(mediaId, lines) { mutableStateOf<LineCursor?>(null) }
@@ -1315,19 +1320,28 @@ private fun LyricsLane(
         }
     }
 
-    // Edge fade is needed whenever either line is wider than the lane (decided from the measured
-    // widths, not from transient offsets, so the layer and the mask always agree).
-    val overflowing = widthPx > 0 &&
-        ((currentLayout?.size?.width ?: 0) > widthPx - 2 * edgePad ||
-            (ghostLayout?.size?.width ?: 0) > widthPx - 2 * edgePad ||
-            fadingGhosts.any { it.ghost.layout.size.width > widthPx - 2 * edgePad })
-
     val blurPx = with(density) { 5.dp.toPx() }
-    val edgeFade = remember {
+    val fadeWidthPx = with(density) { 20.dp.toPx() }
+    val fadeFraction = if (widthPx > 0) (fadeWidthPx / widthPx.toFloat()).coerceIn(0.03f, 0.10f) else 0.06f
+    val leftEdgeFade = remember(fadeFraction) {
         Brush.horizontalGradient(
             0f to Color.Transparent,
-            0.06f to Color.Black,
-            0.94f to Color.Black,
+            fadeFraction to Color.Black,
+            1f to Color.Black
+        )
+    }
+    val rightEdgeFade = remember(fadeFraction) {
+        Brush.horizontalGradient(
+            0f to Color.Black,
+            (1f - fadeFraction) to Color.Black,
+            1f to Color.Transparent
+        )
+    }
+    val bothEdgeFade = remember(fadeFraction) {
+        Brush.horizontalGradient(
+            0f to Color.Transparent,
+            fadeFraction to Color.Black,
+            (1f - fadeFraction) to Color.Black,
             1f to Color.Transparent
         )
     }
@@ -1340,16 +1354,6 @@ private fun LyricsLane(
             .graphicsLayer {
                 // Clip vertically in Clean style so sliding lines emerge and exit cleanly inside the lane.
                 clip = useCleanStyle
-                // An offscreen layer is only needed for the edge fade, i.e. while text overflows.
-                compositingStrategy =
-                    if (overflowing) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-            }
-            .drawWithContent {
-                drawContent()
-                // Soft edges only while text is actually running off the sides.
-                if (overflowing) {
-                    drawRect(brush = edgeFade, blendMode = BlendMode.DstIn)
-                }
             }
     ) {
         fadingGhosts.forEach { entry ->
@@ -1366,8 +1370,9 @@ private fun LyricsLane(
                     ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
                     blurPx = blurPx,
                     textColor = textColor,
-                    overflowing = overflowing,
-                    edgeFade = edgeFade,
+                    leftEdgeFade = leftEdgeFade,
+                    rightEdgeFade = rightEdgeFade,
+                    bothEdgeFade = bothEdgeFade,
                     layerPaint = layerPaint,
                     disableScale = useCleanStyle,
                     slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
@@ -1393,8 +1398,9 @@ private fun LyricsLane(
                 ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
                 blurPx = blurPx,
                 textColor = textColor,
-                overflowing = overflowing,
-                edgeFade = edgeFade,
+                leftEdgeFade = leftEdgeFade,
+                rightEdgeFade = rightEdgeFade,
+                bothEdgeFade = bothEdgeFade,
                 layerPaint = layerPaint,
                 disableScale = useCleanStyle,
                 slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
@@ -1420,11 +1426,34 @@ private fun LyricsLane(
             if (widthPx <= 0 || positionedKey != chunk.key) return@Canvas
             val x = offsetX.value
             val top = (size.height - layout.size.height) / 2f
+            val overflowLeft = x < -0.5f
+            val overflowRight = x + layout.size.width > size.width + 0.5f
+            val activeFadeBrush = when {
+                overflowLeft && overflowRight -> bothEdgeFade
+                overflowLeft -> leftEdgeFade
+                overflowRight -> rightEdgeFade
+                else -> null
+            }
 
             if (chunk.lineSynced) {
                 val fade = if (animId == chunk.key * 4096) reveal.value else 0f
-                if (fade > 0f) drawText(layout, color = textColor, topLeft = Offset(x, top), alpha = fade)
+                if (fade > 0f) {
+                    if (activeFadeBrush != null) {
+                        val fadeBounds = Rect(0f, 0f, size.width, size.height)
+                        drawIntoCanvas { it.saveLayer(fadeBounds, layerPaint) }
+                        drawText(layout, color = textColor, topLeft = Offset(x, top), alpha = fade)
+                        drawRect(brush = activeFadeBrush, blendMode = BlendMode.DstIn)
+                        drawIntoCanvas { it.restore() }
+                    } else {
+                        drawText(layout, color = textColor, topLeft = Offset(x, top), alpha = fade)
+                    }
+                }
                 return@Canvas
+            }
+
+            if (activeFadeBrush != null) {
+                val fadeBounds = Rect(0f, 0f, size.width, size.height)
+                drawIntoCanvas { it.saveLayer(fadeBounds, layerPaint) }
             }
 
             if (useCleanStyle) {
@@ -1532,6 +1561,11 @@ private fun LyricsLane(
                     }
                 }
             }
+
+            if (activeFadeBrush != null) {
+                drawRect(brush = activeFadeBrush, blendMode = BlendMode.DstIn)
+                drawIntoCanvas { it.restore() }
+            }
         }
 
         // Interlude loader: matches the full lyrics KaraokeBreathingDots breathing style and animation.
@@ -1565,15 +1599,21 @@ private fun LyricsLane(
                 val diameterPx = defaults.size.toPx()
                 val marginPx = defaults.margin.toPx()
                 val totalWidth = diameterPx * timeline.number + marginPx * (timeline.number - 1)
-                val origin = when {
-                    useCleanStyle -> 0f
-                    else -> when (PlayerPreferences.lyricsPlayerLineAlignment) {
-                        PlayerPreferences.LyricsLineAlignment.Left -> 0f
-                        PlayerPreferences.LyricsLineAlignment.Center -> (size.width - totalWidth) / 2f
-                        PlayerPreferences.LyricsLineAlignment.Right -> size.width - totalWidth
-                    }
+                val dotAlignment = if (useCleanStyle) {
+                    PlayerPreferences.LyricsLineAlignment.Left
+                } else {
+                    PlayerPreferences.lyricsPlayerLineAlignment
                 }
-                val center = origin + totalWidth * 0.5f
+                val origin = when (dotAlignment) {
+                    PlayerPreferences.LyricsLineAlignment.Left -> edgePad
+                    PlayerPreferences.LyricsLineAlignment.Center -> (size.width - totalWidth) / 2f
+                    PlayerPreferences.LyricsLineAlignment.Right -> size.width - edgePad - totalWidth
+                }
+                val center = when (dotAlignment) {
+                    PlayerPreferences.LyricsLineAlignment.Left -> origin
+                    PlayerPreferences.LyricsLineAlignment.Right -> origin + totalWidth
+                    PlayerPreferences.LyricsLineAlignment.Center -> origin + totalWidth * 0.5f
+                }
                 val radius = diameterPx * 0.5f * scale
                 for (i in 0 until timeline.number) {
                     val baseX = origin + diameterPx * 0.5f + (diameterPx + marginPx) * i
@@ -1603,8 +1643,9 @@ private fun GhostLineCanvas(
     ghostEndAlpha: Float,
     blurPx: Float,
     textColor: Color,
-    overflowing: Boolean,
-    edgeFade: Brush,
+    leftEdgeFade: Brush,
+    rightEdgeFade: Brush,
+    bothEdgeFade: Brush,
     layerPaint: Paint,
     disableScale: Boolean = false,
     slideDistancePx: Float = 0f,
@@ -1638,9 +1679,17 @@ private fun GhostLineCanvas(
         val top = (size.height - layout.size.height) / 2f
         val shift = FastOutSlowInEasing.transform((p / 0.6f).coerceIn(0f, 1f))
         val left = ghost.fromX + (ghost.toX - ghost.fromX) * shift
+        val overflowLeft = left < -0.5f
+        val overflowRight = left + layout.size.width > size.width + 0.5f
+        val fadeBrush = when {
+            overflowLeft && overflowRight -> bothEdgeFade
+            overflowLeft -> leftEdgeFade
+            overflowRight -> rightEdgeFade
+            else -> null
+        }
         val bounds = Rect(0f, 0f, size.width, size.height)
 
-        if (overflowing) drawIntoCanvas { it.saveLayer(bounds, layerPaint) }
+        if (fadeBrush != null) drawIntoCanvas { it.saveLayer(bounds, layerPaint) }
         translate(left = left, top = top) {
             if (blurEnabled && optimisedBlur) {
                 val mix = blurProgressProvider().coerceIn(0f, 1f)
@@ -1653,8 +1702,8 @@ private fun GhostLineCanvas(
                 drawText(layout, color = textColor)
             }
         }
-        if (overflowing) {
-            drawRect(brush = edgeFade, blendMode = BlendMode.DstIn)
+        if (fadeBrush != null) {
+            drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
             drawIntoCanvas { it.restore() }
         }
     }

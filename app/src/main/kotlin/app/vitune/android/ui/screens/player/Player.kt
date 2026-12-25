@@ -602,7 +602,9 @@ fun Player(
                         .height(Dimensions.items.collapsedPlayerHeight)
                         .weight(1f)
                 ) {
-                    val explicitOnTitle = AppearancePreferences.explicitBadgeOnTitle
+                    val miniArtist = metadata?.artist?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    val hasMiniArtist = miniArtist != null
+                    val explicitOnTitle = AppearancePreferences.explicitBadgeOnTitle || !hasMiniArtist
                     AnimatedContent(
                         targetState = Triple(
                             metadata?.title?.toString().orEmpty(),
@@ -635,9 +637,9 @@ fun Player(
                         }
                     }
 
-                    AnimatedVisibility(visible = metadata?.artist != null) {
+                    AnimatedVisibility(visible = hasMiniArtist) {
                         AnimatedContent(
-                            targetState = metadata?.artist?.toString().orEmpty(),
+                            targetState = miniArtist.orEmpty(),
                             label = "",
                             transitionSpec = { fadeIn() togetherWith fadeOut() }
                         ) { text ->
