@@ -199,6 +199,8 @@ internal class ClusterMaskCache(
         layoutOf: (Int) -> TextLayoutResult,
         glowBlurOf: (Int) -> Float,
     ) {
+        // Never stall frame 1 of opening lyrics with bitmap mask rasterization.
+        withFrameNanos { }
         var mark = TimeSource.Monotonic.markNow()
 
         suspend fun yieldIfOverBudget() {
@@ -260,7 +262,7 @@ internal class ClusterMaskCache(
 
 internal const val MASK_RASTER_SCALE = 1.25f
 internal const val GLOW_RASTER_SCALE = 0.5f
-internal val PREWARM_FRAME_BUDGET = 2.milliseconds
+internal val PREWARM_FRAME_BUDGET = 1.milliseconds
 
 internal const val WIPE_PAST = 0
 internal const val WIPE_UNLIT = 1

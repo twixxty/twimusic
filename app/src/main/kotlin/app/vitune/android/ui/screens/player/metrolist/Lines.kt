@@ -91,6 +91,20 @@ private const val MULTI_SINGER_PADDING_RATIO = 0.10f
 
 private const val AUTO_SIZE_STEP_SP = 0.25f
 
+private fun joinMainRomanizedWords(words: List<WordTimestamp>?): String? {
+    if (words.isNullOrEmpty()) return null
+    val sb = StringBuilder(words.size * 6)
+    var hasMain = false
+    for (i in 0 until words.size) {
+        val word = words[i]
+        if (!word.isBackground) {
+            hasMain = true
+            sb.append(romanizedSyllableText(word))
+        }
+    }
+    return if (hasMain) sb.toString().trim() else null
+}
+
 private fun TextStyle.forDisplayedText(text: String): TextStyle =
     copy(
         fontFeatureSettings = "liga 0",
@@ -355,11 +369,7 @@ internal fun InlineLyricsLine(
         }
     val origMainText =
         remember(entry.text, entry.words) {
-            entry.words
-                ?.filter { !it.isBackground }
-                ?.takeIf { it.isNotEmpty() }
-                ?.joinToString("") { romanizedSyllableText(it) }
-                ?.trim()
+            joinMainRomanizedWords(entry.words)
                 ?.takeIf { it.isNotEmpty() }
                 ?: entry.text
         }
@@ -371,12 +381,8 @@ internal fun InlineLyricsLine(
         }
     val cleanedRomanText =
         remember(entry.romanizedText, entry.romanizedWords) {
-            val allRomanMain = entry.romanizedWords?.filter { !it.isBackground }?.takeIf { it.isNotEmpty() }
-            if (allRomanMain != null) {
-                allRomanMain.joinToString("") { romanizedSyllableText(it) }.trim()
-            } else {
-                entry.romanizedText?.replace('\u00A0', ' ')?.trim()
-            }
+            joinMainRomanizedWords(entry.romanizedWords)
+                ?: entry.romanizedText?.replace('\u00A0', ' ')?.trim()
         }
     val roman =
         remember(cleanedRomanText, entry.text, origMainText, isRomanizationEnabled) {

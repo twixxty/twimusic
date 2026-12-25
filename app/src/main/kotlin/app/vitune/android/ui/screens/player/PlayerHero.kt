@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.abs
@@ -103,34 +102,30 @@ class CoverHeroState {
     private var lastHeaderRect: Rect? = null
     private var lastRootWidth: Float = 0f
     private var lastRootHeight: Float = 0f
-    /** Fallback viewport size (px) before `root` finishes its first layout pass after recreate. */
+    /** Fallback viewport size (px) and density before `root` finishes its first layout pass. */
     var fallbackRootWidth: Float = 0f
     var fallbackRootHeight: Float = 0f
+    var heroDensityPx: Float = 2.75f
 
     /** Bumped when any tracked node is re-positioned so draw-phase readers re-run. */
     private var layoutTick by mutableIntStateOf(0)
-
-    /** Bumped on resume so the flying cover overlay always re-measures its natural bounds. */
-    private var overlayMeasureTick by mutableIntStateOf(0)
-
-    internal fun observeOverlayMeasure() {
-        @Suppress("UNUSED_VARIABLE")
-        val ignored = overlayMeasureTick
-    }
-
-    internal fun requestOverlayRemeasure() {
-        overlayMeasureTick++
-    }
 
     internal fun onRoot(coordinates: LayoutCoordinates) {
         val sizeChanged = root?.size != coordinates.size
         val replaced = root !== coordinates
         root = coordinates
         if (coordinates.size.width > 1 && coordinates.size.height > 1) {
-            lastRootWidth = coordinates.size.width.toFloat()
-            lastRootHeight = coordinates.size.height.toFloat()
+            val newW = coordinates.size.width.toFloat()
+            val newH = coordinates.size.height.toFloat()
+            if (lastRootWidth > 1f && lastRootHeight > 1f && (lastRootWidth > lastRootHeight) != (newW > newH)) {
+                lastCoverRect = null
+                lastCanvasRect = null
+                lastHeaderRect = null
+                cachedHeader = null
+            }
+            lastRootWidth = newW
+            lastRootHeight = newH
         }
-        captureRestPosition()
         val newCover = boundsOf(cover)
         val newCanvas = boundsOf(canvas)
         val newHeader = boundsOf(header)
@@ -139,10 +134,9 @@ class CoverHeroState {
             (newHeader != null && newHeader != lastHeaderRect)
         if (newCover != null) lastCoverRect = newCover
         if (newCanvas != null) lastCanvasRect = newCanvas
-        if (newHeader != null) lastHeaderRect = newHeader
-        if (sizeChanged || replaced || (lastOverlayPlaced == null && rectsChanged)) {
-            // Re-measure overlay atomically instead of wiping overlayPlaced to null mid-resume.
-            overlayMeasureTick++
+        if (newHeader != null) {
+            lastHeaderRect = newHeader
+            cachedHeader = newHeader
         }
         if (replaced || sizeChanged || rectsChanged) {
             layoutTick++
@@ -154,10 +148,7 @@ class CoverHeroState {
         val r = boundsOf(coordinates)
         if (r != null && r != lastCoverRect) {
             lastCoverRect = r
-            if (lastOverlayPlaced == null) overlayMeasureTick++
             layoutTick++
-        } else if (r != null && lastOverlayPlaced == null) {
-            overlayMeasureTick++
         }
     }
 
@@ -166,10 +157,7 @@ class CoverHeroState {
         val r = boundsOf(coordinates)
         if (r != null && r != lastCanvasRect) {
             lastCanvasRect = r
-            if (lastOverlayPlaced == null) overlayMeasureTick++
             layoutTick++
-        } else if (r != null && lastOverlayPlaced == null) {
-            overlayMeasureTick++
         }
     }
 
@@ -178,61 +166,33 @@ class CoverHeroState {
         val r = boundsOf(coordinates)
         if (r != null && r != lastHeaderRect) {
             lastHeaderRect = r
-            if (lastOverlayPlaced == null) overlayMeasureTick++
+            cachedHeader = r
             layoutTick++
-        } else if (r != null && lastOverlayPlaced == null) {
-            overlayMeasureTick++
         }
     }
 
-    /**
-     * Window-space y of the root while the sheet was fully open. The sheet is carried down the
-     * screen by its own offset, so comparing the real on-screen position with the numbers the
-     * flight is computed from tells us when those numbers are stale (after a long time in the
-     * background) instead of flying the cover to a bogus spot such as the top-left corner.
-     */
-    private var restWindowY: Float? = null
-
-    /** Where the overlay cover was really laid out (root coordinates), or null while it isn't. */
-    private var overlayPlaced by mutableStateOf<Rect?>(null)
-    // Plain backing copy so reportOverlayPlacement never registers a layout-phase read on overlayPlaced.
-    private var lastOverlayPlaced: Rect? = null
-
-    /** Called by the overlay's layout pass with the rectangle it actually placed itself at. */
-    internal fun reportOverlayPlacement(rect: Rect?) {
-        val valid = rect?.takeIf { it.isFiniteRect() && it.width > 1f && it.height > 1f }
-        if (valid != null) {
-            if (lastOverlayPlaced != valid) {
-                lastOverlayPlaced = valid
-                overlayPlaced = valid
+    /** Deterministic geometric fallback when no slot has been measured yet (e.g. after Activity recreate). */
+    private fun fallbackStartRect(lyrics: Float, canvasProgress: Float): Rect? {
+        val w = rootWidthPx()
+        val h = rootHeightPx()
+        if (w <= 1f || h <= 1f) return null
+        val d = heroDensityPx.coerceAtLeast(1f)
+        return when {
+            lyrics > 0.5f -> {
+                val side = 52f * d
+                val left = 24f * d
+                val top = (64f * d).coerceAtMost(h * 0.14f)
+                Rect(left, top, left + side, top + side)
             }
-        } else if (root == null || root?.isAttached == false) {
-            if (lastOverlayPlaced != null) {
-                lastOverlayPlaced = null
-                overlayPlaced = null
+            canvasProgress > 0.5f -> Rect(0f, 0f, w, h * 0.60f)
+            else -> {
+                val pad = 32f * d
+                val side = min((w - pad * 2f).coerceAtLeast(1f), h * 0.52f)
+                val left = (w - side) / 2f
+                val top = ((h * 0.60f) - side) / 2f
+                Rect(left, top.coerceAtLeast(0f), left + side, top.coerceAtLeast(0f) + side)
             }
         }
-    }
-
-    private fun rootWindowY(): Float? {
-        val r = root ?: return null
-        if (!r.isAttached) return null
-        return r.positionInWindow().y.takeIf { it.isFinite() }
-    }
-
-    private fun captureRestPosition() {
-        val shift = miniShift()
-        if (!shift.isFinite() || shift > 0.5f || safeMini() > 0.0005f) return
-        val y = rootWindowY() ?: return
-        restWindowY = y
-    }
-
-    /** `true` when the sheet really sits where [shift] says it does (or when we can't tell). */
-    private fun isSheetPositionConsistent(shift: Float): Boolean {
-        val rest = restWindowY ?: return true
-        val y = rootWindowY() ?: return true
-        val tolerance = max(48f, rootHeightPx() * 0.08f)
-        return abs((y - rest) - shift) <= tolerance
     }
 
     /** [miniProgress] clamped to 0..1 and never NaN / infinite. */
@@ -274,9 +234,6 @@ class CoverHeroState {
             lastHeaderRect = freshHeader
             cachedHeader = freshHeader
         }
-        restWindowY = null
-        captureRestPosition()
-        overlayMeasureTick++
         layoutTick++
     }
 
@@ -369,11 +326,11 @@ class CoverHeroState {
      */
     fun isPlausibleMiniRect(rect: Rect): Boolean {
         val w = rootWidthPx()
-        val h = rootHeightPx()
+        val h = max(rootHeightPx(), fallbackRootHeight)
         if (w <= 1f || h <= 1f) return false
         if (rect.width <= 1f || rect.height <= 1f) return false
-        return rect.left >= -1f && rect.right <= w + 1f &&
-            rect.top >= h * 0.4f && rect.bottom <= h + 1f
+        return rect.left >= -1f && rect.right <= w + 2f &&
+            rect.top >= h * 0.35f && rect.bottom <= h + 2f
     }
 
     /** Side of the (square) lyrics header cover in px, or null when there is none. */
@@ -414,7 +371,7 @@ class CoverHeroState {
      */
     /** After the app sat in the background the layout can report a zero/unknown spot (top-left). */
     private fun isUsableMiniRect(r: Rect): Boolean =
-        r.width > 1f && r.height > 1f && r.left > 1f && r.top > 1f && rootWidthPx() > 1f
+        r.width > 1f && r.height > 1f && r.left >= 0f && r.top >= 0f && rootWidthPx() > 1f
 
     /**
      * The miniplayer cover spot, but only when everything the flight depends on is believable:
@@ -506,13 +463,12 @@ class CoverHeroState {
         headerRadius: Float
     ): Boolean {
         if (!morphEnabled || !overlayActive || !isMiniInFlight()) return false
-        if (!hasMiniMorphCover(lyrics, canvas, headerRect())) return false
-        if (validMiniTarget() == null) return false
-        val natural = overlayPlaced ?: return false
+        val target = validMiniTarget() ?: return false
         val frame = frameOf(lyrics, canvas, coverRadius, headerRadius, squareFlight = true) ?: return false
         val shift = miniShift().takeIf { it.isFinite() && it > 0f } ?: 0f
         val targetWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
-        return transformFor(natural, frame, targetWindow, false) != null
+        if (!targetWindow.isFiniteRect() || targetWindow.width <= 0f || targetWindow.height <= 0f) return false
+        return isNearRoot(targetWindow) && target.isFiniteRect()
     }
 
     private fun hasMiniMorphCover(
@@ -539,7 +495,9 @@ class CoverHeroState {
     ): Frame? {
         val canvasSlot = canvasRect()
         val headerBounds = headerRect()
-        val coverBounds = coverRect() ?: canvasSlot ?: headerBounds ?: return null
+        val coverBounds = coverRect() ?: canvasSlot ?: headerBounds
+            ?: fallbackStartRect(lyrics, canvasProgress)
+            ?: return null
         val canvasBounds = if (canvasProgress > 0f) canvasSlot else null
         val morph = headerBounds != null
         val canvasWeight = if (canvasBounds != null) canvasProgress else 0f
@@ -631,7 +589,7 @@ class CoverHeroState {
             },
             overlayAlpha = when {
                 !isMiniInFlight() -> 0f
-                lyricsHandedOff -> 1f
+                lyricsHandedOff || lyrics >= 0.99f -> 1f
                 canvasWeight <= 0.0005f -> 1f
                 else -> maxOf(miniCrossfade, lyricsCoverAlpha)
             },
@@ -831,34 +789,78 @@ class CoverHeroState {
         else -> coverRect() ?: canvasRect() ?: headerRect()
     }
 
-    /** Layer block of the overlay cover: morphs alongside the canvas and crossfades in midway. */
+    /**
+     * Layer block of the fixed-size overlay cover sitting at (0, 0) outside BottomSheet.
+     * Because it never depends on a separate layout/placement feedback loop, it maps directly onto
+     * screen-space coordinates on every frame with zero limbo or stale-measurement failure modes.
+     */
     fun applyOverlayLayer(
         scope: GraphicsLayerScope,
         lyricsProgress: Float,
         canvasProgress: Float,
         coverRadius: Float,
         headerRadius: Float,
+        coverScale: Float = 1f,
         addMiniShift: Boolean = false
     ) {
         if (!overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
             scope.alpha = 0f
             return
         }
-        // The overlay is measured against the rectangle it was really laid out at, so layout and
-        // transform can never disagree (a stale slot used to leave it pinned to the top-left).
-        val natural = overlayPlaced
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius, squareFlight = true)
-        if (natural == null || frame == null) {
+        if (frame == null) {
             scope.alpha = 0f
             return
         }
-        // When composed outside the shifting BottomSheet (so BottomSheet's progress*16 fade never
-        // dims the overlay), add the sheet's downward shift back to land in screen coordinates.
         val shift = if (addMiniShift) miniShift().takeIf { it.isFinite() && it > 0f } ?: 0f else 0f
-        val targetWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
-        if (!scope.applyWindow(natural = natural, frame = frame, alpha = frame.overlayAlpha, window = targetWindow)) {
+        val baseWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
+        val safeScale = if (coverScale.isFinite()) coverScale.coerceIn(0.5f, 1.5f) else 1f
+        val targetWindow = if (abs(safeScale - 1f) > 0.0005f) {
+            val w = baseWindow.width * safeScale
+            val h = baseWindow.height * safeScale
+            Rect(
+                left = baseWindow.center.x - w / 2f,
+                top = baseWindow.center.y - h / 2f,
+                right = baseWindow.center.x + w / 2f,
+                bottom = baseWindow.center.y + h / 2f
+            )
+        } else baseWindow
+        val baseW = scope.size.width
+        val baseH = scope.size.height
+        if (baseW <= 1f || baseH <= 1f || !baseW.isFinite() || !baseH.isFinite()) {
             scope.alpha = 0f
+            return
         }
+        val s = max(targetWindow.width / baseW, targetWindow.height / baseH)
+        if (!s.isFinite() || s <= 0f || s > MaxHeroScale) {
+            scope.alpha = 0f
+            return
+        }
+        val tx = targetWindow.center.x - (baseW * s) / 2f
+        val ty = targetWindow.center.y - (baseH * s) / 2f
+        if (!tx.isFinite() || !ty.isFinite()) {
+            scope.alpha = 0f
+            return
+        }
+        val safeRadius = if (frame.radius.isFinite()) frame.radius.coerceAtLeast(0f) else 0f
+        val localLeft = (targetWindow.left - tx) / s
+        val localTop = (targetWindow.top - ty) / s
+        val localRight = (targetWindow.right - tx) / s
+        val localBottom = (targetWindow.bottom - ty) / s
+        scope.alpha = if (frame.overlayAlpha.isFinite()) frame.overlayAlpha.coerceIn(0f, 1f) else 0f
+        scope.transformOrigin = TransformOrigin(0f, 0f)
+        scope.scaleX = s
+        scope.scaleY = s
+        scope.translationX = tx
+        scope.translationY = ty
+        scope.clip = true
+        scope.shape = cachedWindowShape(
+            left = min(localLeft, localRight),
+            top = min(localTop, localBottom),
+            right = max(localLeft, localRight),
+            bottom = max(localTop, localBottom),
+            radius = safeRadius / s
+        )
     }
 
     /** Scale and vertical translation of a layer inside a (cover -> canvas) zoom frame. */

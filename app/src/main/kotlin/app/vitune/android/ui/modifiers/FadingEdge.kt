@@ -1,7 +1,7 @@
 package app.vitune.android.ui.modifiers
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -15,20 +15,23 @@ private fun Modifier.fadingEdge(
     isHorizontal: Boolean
 ) = this
     .graphicsLayer(alpha = 0.99f)
-    .drawWithContent {
-        drawContent()
-        val gradient = buildList {
+    .drawWithCache {
+        val gradient = buildList(middle + 2) {
             val transparentColor = Color(red = 0f, green = 0f, blue = 0f, alpha = 1f - alpha)
 
             add(if (start) transparentColor else Color.Black)
             repeat(middle) { add(Color.Black) }
             add(if (end) transparentColor else Color.Black)
         }
-        drawRect(
-            brush = if (isHorizontal) Brush.horizontalGradient(gradient)
-            else Brush.verticalGradient(gradient),
-            blendMode = BlendMode.DstIn
-        )
+        val brush = if (isHorizontal) {
+            Brush.horizontalGradient(gradient)
+        } else {
+            Brush.verticalGradient(gradient)
+        }
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush = brush, blendMode = BlendMode.DstIn)
+        }
     }
 
 fun Modifier.verticalFadingEdge(

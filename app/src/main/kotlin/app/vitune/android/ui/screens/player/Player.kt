@@ -1133,6 +1133,7 @@ fun Player(
             hero.lastScreenCornerRadius = with(heroDensity) { resolvedPlayerCornerRadius.toPx() }
             hero.fallbackRootWidth = with(heroDensity) { screenWidthDp.dp.toPx() }
             hero.fallbackRootHeight = with(heroDensity) { layoutState.expandedBound.toPx() }
+            hero.heroDensityPx = heroDensity.density
             // Skip player <-> miniplayer morph in landscape when a Spotify Canvas is active so the
             // normal cover art never spawns in on top of the canvas.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
@@ -2608,7 +2609,8 @@ fun Player(
         // cover spawn happen on the exact same frame at full opacity.
         if (coverFlies && !hero.disableMiniMorph && !layoutState.dismissed) {
             val overlayContext = androidx.compose.ui.platform.LocalContext.current
-            val overlaySizePx = (Dimensions.thumbnails.player.song - 64.dp).px
+            val overlayBaseSideDp = Dimensions.thumbnails.player.song - 64.dp
+            val overlaySizePx = overlayBaseSideDp.px
             val overlayArtwork = metadata?.artworkUri
             val overlayRequest = remember(overlayArtwork, overlaySizePx) {
                 coil3.request.ImageRequest.Builder(overlayContext)
@@ -2622,51 +2624,24 @@ fun Player(
             }
             androidx.compose.runtime.DisposableEffect(hero) {
                 hero.overlayActive = true
-                hero.requestOverlayRemeasure()
                 onDispose { hero.overlayActive = false }
             }
+            // Fixed-size overlay at (0, 0): graphicsLayer maps it directly onto the target
+            // screen-space rect with zero layout/placement feedback loop.
             Box(
                 modifier = Modifier
-                    .layout { measurable, _ ->
-                        hero.observeOverlayMeasure()
-                        val bounds = hero.coverBounds()
-                        val rawW = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
-                        val rawH = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
-                        // Always lay out the overlay cover as a 1:1 square so ContentScale.Crop
-                        // never zooms the square album art in when bounds come from a tall Bleed slot.
-                        val side = minOf(rawW, rawH)
-                        val x = ((bounds?.left ?: 0f) + (rawW - side) / 2f).roundToInt()
-                        val y = ((bounds?.top ?: 0f) + (rawH - side) / 2f).roundToInt()
-                        // Tell the hero where this layer REALLY sits: the flight is computed
-                        // against that, never against a possibly newer / stale slot.
-                        hero.reportOverlayPlacement(
-                            if (bounds != null && side > 1) {
-                                androidx.compose.ui.geometry.Rect(
-                                    x.toFloat(),
-                                    y.toFloat(),
-                                    (x + side).toFloat(),
-                                    (y + side).toFloat()
-                                )
-                            } else null
-                        )
-                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(side, side))
-                        layout(side, side) {
-                            placeable.place(x, y)
-                        }
-                    }
+                    .size(overlayBaseSideDp)
                     .graphicsLayer {
+                        val coverMul = 1f + (hero.staticCoverScale() - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
                         hero.applyOverlayLayer(
                             scope = this,
                             lyricsProgress = hero.lyricsProgress(),
                             canvasProgress = hero.canvasProgress(),
                             coverRadius = hero.lastCoverRadius,
                             headerRadius = hero.lastHeaderRadius,
+                            coverScale = coverMul,
                             addMiniShift = true
                         )
-                        val targetCoverScale = hero.staticCoverScale()
-                        val coverMul = 1f + (targetCoverScale - 1f) * (1f - hero.miniProgress()).coerceIn(0f, 1f)
-                        scaleX *= coverMul
-                        scaleY *= coverMul
                     }
             ) {
                 AsyncImage(
