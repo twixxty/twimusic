@@ -290,21 +290,33 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = floatingMiniPlayer) {
-                val isCustomized = miniPlayerCornerRadiusCustomized
-                val effectiveMiniRadius = app.vitune.android.ui.screens.player.rememberFloatingPlayerCornerRadius().value
-                var cornerSlider by remember(miniPlayerCornerRadius, isCustomized, effectiveMiniRadius) {
-                    mutableFloatStateOf(if (isCustomized) miniPlayerCornerRadius.toFloat() else effectiveMiniRadius)
+                val matchesScreenCorners = miniPlayerMatchScreenCorners
+                val adaptedScreenCornerDp = when {
+                    playerCornerRadius >= 0f -> playerCornerRadius
+                    deviceCornerRadiusDp != null -> deviceCornerRadiusDp
+                    else -> null
                 }
-                val showReset = if (isCustomized) miniPlayerCornerRadius != 32 else kotlin.math.round(effectiveMiniRadius).toInt() != 32
+                val adaptedMiniRadiusDp = adaptedScreenCornerDp?.let { sr ->
+                    (sr - (sr * 0.32f).coerceIn(8f, 14f)).coerceIn(12f, 32f)
+                }
+                val effectiveMiniRadius = app.vitune.android.ui.screens.player.rememberFloatingPlayerCornerRadius().value
+                var cornerSlider by remember(miniPlayerCornerRadius, matchesScreenCorners, effectiveMiniRadius) {
+                    mutableFloatStateOf(if (matchesScreenCorners) effectiveMiniRadius else miniPlayerCornerRadius.toFloat())
+                }
+                val showReset = matchesScreenCorners || miniPlayerCornerRadius != 32
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SliderSettingsEntry(
                         title = stringResource(R.string.mini_player_corner_radius),
-                        text = stringResource(R.string.mini_player_corner_radius_description),
+                        text = if (matchesScreenCorners) {
+                            "Adapted from screen corners (updates automatically). Drag to set a custom radius."
+                        } else {
+                            stringResource(R.string.mini_player_corner_radius_description)
+                        },
                         state = cornerSlider,
                         onSlide = { cornerSlider = it },
                         onSlideComplete = {
                             miniPlayerCornerRadius = cornerSlider.toInt()
-                            miniPlayerCornerRadiusCustomized = true
+                            miniPlayerMatchScreenCorners = false
                         },
                         toDisplay = { "${it.toInt()} dp" },
                         range = 0f..32f,
@@ -318,7 +330,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
                                     color = colorPalette.text,
                                     onClick = {
                                         miniPlayerCornerRadius = 32
-                                        miniPlayerCornerRadiusCustomized = true
+                                        miniPlayerMatchScreenCorners = false
                                     },
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -326,13 +338,13 @@ fun PlayerSettings() = with(PlayerPreferences) {
                         } else null
                     )
 
-                    AnimatedVisibility(visible = isCustomized) {
+                    AnimatedVisibility(visible = !matchesScreenCorners && adaptedMiniRadiusDp != null) {
+                        val targetDp = adaptedMiniRadiusDp?.let { kotlin.math.round(it).toInt() } ?: 32
                         SettingsEntry(
-                            title = "Adjust to screen corners",
-                            text = "Sync miniplayer corner radius and padding with the screen corner radius",
+                            title = "Adapt to screen corners",
+                            text = "Use $targetDp dp adapted from your screen corner radius and update automatically",
                             onClick = {
-                                miniPlayerCornerRadius = 32
-                                miniPlayerCornerRadiusCustomized = false
+                                miniPlayerMatchScreenCorners = true
                             }
                         )
                     }

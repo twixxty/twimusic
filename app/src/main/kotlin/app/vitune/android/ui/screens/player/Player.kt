@@ -2622,6 +2622,12 @@ fun Player(
             LaunchedEffect(overlayRequest) {
                 coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
             }
+            SideEffect {
+                if (hero.overlayExpectedUri != overlayArtwork) {
+                    hero.overlayExpectedUri = overlayArtwork
+                    if (hero.overlayReadyUri != overlayArtwork) hero.overlayReadyUri = null
+                }
+            }
             androidx.compose.runtime.DisposableEffect(hero) {
                 hero.overlayActive = true
                 onDispose { hero.overlayActive = false }
@@ -2646,6 +2652,12 @@ fun Player(
             ) {
                 AsyncImage(
                     model = overlayRequest,
+                    onSuccess = {
+                        if (hero.overlayReadyUri != overlayArtwork) hero.overlayReadyUri = overlayArtwork
+                    },
+                    onError = {
+                        if (hero.overlayReadyUri == overlayArtwork) hero.overlayReadyUri = null
+                    },
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -2835,11 +2847,11 @@ internal fun rememberFloatingPlayerMargin(): Dp {
     return (screenRadius * 0.32f).coerceIn(8f, 14f).dp
 }
 
-/** Concentric floating miniplayer corner radius (outer screen radius minus margin) unless manually customized. */
+/** Floating miniplayer corner radius; adapts automatically from screen corners only when opted in. */
 @Composable
 internal fun rememberFloatingPlayerCornerRadius(): Dp {
     if (!PlayerPreferences.floatingMiniPlayer) return 0.dp
-    if (PlayerPreferences.miniPlayerCornerRadiusCustomized) {
+    if (!PlayerPreferences.miniPlayerMatchScreenCorners) {
         return PlayerPreferences.miniPlayerCornerRadius.dp
     }
     val deviceCornerDp = app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp()

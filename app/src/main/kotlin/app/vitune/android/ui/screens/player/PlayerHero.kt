@@ -208,7 +208,7 @@ class CoverHeroState {
     private fun isMiniInFlight(): Boolean {
         if (disableMiniMorph) return false
         val m = safeMini()
-        return m > 0.0005f && m < 0.9995f
+        return m > 0.002f && m < 0.998f
     }
 
     /** `true` strictly while the sheet is mid-drag between open and collapsed. */
@@ -344,6 +344,10 @@ class CoverHeroState {
     var headerReadyUri: Any? by mutableStateOf(null)
     private fun headerImageReady() = headerReadyUri == headerExpectedUri
 
+    var overlayExpectedUri: Any? by mutableStateOf(null)
+    var overlayReadyUri: Any? by mutableStateOf(null)
+    private fun overlayImageReady() = overlayExpectedUri != null && overlayReadyUri == overlayExpectedUri
+
     /** `true` when there is a lyrics header cover to fly to. */
     fun hasHeader() = headerRect() != null
 
@@ -462,9 +466,10 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ): Boolean {
-        if (!morphEnabled || !overlayActive || !isMiniInFlight()) return false
+        if (!morphEnabled || !overlayActive || !overlayImageReady() || !isMiniInFlight()) return false
         val target = validMiniTarget() ?: return false
         val frame = frameOf(lyrics, canvas, coverRadius, headerRadius, squareFlight = true) ?: return false
+        if (!frame.overlayAlpha.isFinite() || frame.overlayAlpha <= 0.01f) return false
         val shift = miniShift().takeIf { it.isFinite() && it > 0f } ?: 0f
         val targetWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
         if (!targetWindow.isFiniteRect() || targetWindow.width <= 0f || targetWindow.height <= 0f) return false
@@ -748,12 +753,12 @@ class CoverHeroState {
             scope.alpha = ((1f - eased) * (1f - lyricsProgress)).coerceIn(0f, 1f)
             return
         }
-        if (safeMini() >= 0.9995f) {
+        if (safeMini() >= 0.998f) {
             // Settled collapsed in the miniplayer: the real miniplayer cover owns the artwork.
             scope.alpha = 0f
             return
         }
-        if (lyricsProgress <= 0.0005f && canvasProgress <= 0.0005f && safeMini() <= 0.0005f) {
+        if (lyricsProgress <= 0.002f && canvasProgress <= 0.002f && safeMini() <= 0.002f) {
             // At rest the cover is exactly in its slot. Not depending on any measured rectangle
             // here keeps stale coordinates (after the app was in the background) from leaving
             // the cover stuck in a corner.
