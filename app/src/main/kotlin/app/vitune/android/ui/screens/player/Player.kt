@@ -1131,6 +1131,8 @@ fun Player(
             hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
             hero.lastHeaderRadius = with(heroDensity) { 12.dp.toPx() }
             hero.lastScreenCornerRadius = with(heroDensity) { resolvedPlayerCornerRadius.toPx() }
+            hero.fallbackRootWidth = with(heroDensity) { screenWidthDp.dp.toPx() }
+            hero.fallbackRootHeight = with(heroDensity) { layoutState.expandedBound.toPx() }
             // Skip player <-> miniplayer morph in landscape when a Spotify Canvas is active so the
             // normal cover art never spawns in on top of the canvas.
             val heroStart = horizontalBottomPaddingValues.calculateStartPadding(heroLayoutDirection) +
@@ -2620,6 +2622,7 @@ fun Player(
             }
             androidx.compose.runtime.DisposableEffect(hero) {
                 hero.overlayActive = true
+                hero.requestOverlayRemeasure()
                 onDispose { hero.overlayActive = false }
             }
             Box(

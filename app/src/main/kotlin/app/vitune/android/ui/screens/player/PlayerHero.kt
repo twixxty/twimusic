@@ -103,6 +103,9 @@ class CoverHeroState {
     private var lastHeaderRect: Rect? = null
     private var lastRootWidth: Float = 0f
     private var lastRootHeight: Float = 0f
+    /** Fallback viewport size (px) before `root` finishes its first layout pass after recreate. */
+    var fallbackRootWidth: Float = 0f
+    var fallbackRootHeight: Float = 0f
 
     /** Bumped when any tracked node is re-positioned so draw-phase readers re-run. */
     private var layoutTick by mutableIntStateOf(0)
@@ -113,6 +116,10 @@ class CoverHeroState {
     internal fun observeOverlayMeasure() {
         @Suppress("UNUSED_VARIABLE")
         val ignored = overlayMeasureTick
+    }
+
+    internal fun requestOverlayRemeasure() {
+        overlayMeasureTick++
     }
 
     internal fun onRoot(coordinates: LayoutCoordinates) {
@@ -133,7 +140,7 @@ class CoverHeroState {
         if (newCover != null) lastCoverRect = newCover
         if (newCanvas != null) lastCanvasRect = newCanvas
         if (newHeader != null) lastHeaderRect = newHeader
-        if (sizeChanged || (overlayPlaced == null && (replaced || rectsChanged))) {
+        if (sizeChanged || replaced || (lastOverlayPlaced == null && rectsChanged)) {
             // Re-measure overlay atomically instead of wiping overlayPlaced to null mid-resume.
             overlayMeasureTick++
         }
@@ -147,9 +154,9 @@ class CoverHeroState {
         val r = boundsOf(coordinates)
         if (r != null && r != lastCoverRect) {
             lastCoverRect = r
-            if (overlayPlaced == null) overlayMeasureTick++
+            if (lastOverlayPlaced == null) overlayMeasureTick++
             layoutTick++
-        } else if (r != null && overlayPlaced == null) {
+        } else if (r != null && lastOverlayPlaced == null) {
             overlayMeasureTick++
         }
     }
@@ -159,9 +166,9 @@ class CoverHeroState {
         val r = boundsOf(coordinates)
         if (r != null && r != lastCanvasRect) {
             lastCanvasRect = r
-            if (overlayPlaced == null) overlayMeasureTick++
+            if (lastOverlayPlaced == null) overlayMeasureTick++
             layoutTick++
-        } else if (r != null && overlayPlaced == null) {
+        } else if (r != null && lastOverlayPlaced == null) {
             overlayMeasureTick++
         }
     }
@@ -171,9 +178,9 @@ class CoverHeroState {
         val r = boundsOf(coordinates)
         if (r != null && r != lastHeaderRect) {
             lastHeaderRect = r
-            if (overlayPlaced == null) overlayMeasureTick++
+            if (lastOverlayPlaced == null) overlayMeasureTick++
             layoutTick++
-        } else if (r != null && overlayPlaced == null) {
+        } else if (r != null && lastOverlayPlaced == null) {
             overlayMeasureTick++
         }
     }
@@ -187,15 +194,23 @@ class CoverHeroState {
     private var restWindowY: Float? = null
 
     /** Where the overlay cover was really laid out (root coordinates), or null while it isn't. */
-    private var overlayPlaced: Rect? = null
+    private var overlayPlaced by mutableStateOf<Rect?>(null)
+    // Plain backing copy so reportOverlayPlacement never registers a layout-phase read on overlayPlaced.
+    private var lastOverlayPlaced: Rect? = null
 
     /** Called by the overlay's layout pass with the rectangle it actually placed itself at. */
     internal fun reportOverlayPlacement(rect: Rect?) {
         val valid = rect?.takeIf { it.isFiniteRect() && it.width > 1f && it.height > 1f }
         if (valid != null) {
-            overlayPlaced = valid
+            if (lastOverlayPlaced != valid) {
+                lastOverlayPlaced = valid
+                overlayPlaced = valid
+            }
         } else if (root == null || root?.isAttached == false) {
-            overlayPlaced = null
+            if (lastOverlayPlaced != null) {
+                lastOverlayPlaced = null
+                overlayPlaced = null
+            }
         }
     }
 
@@ -332,9 +347,19 @@ class CoverHeroState {
     var staticCoverScale: () -> Float = { 1f }
 
     /** Width of the node every tracked position is measured against (px), 0 when unknown. */
-    fun rootWidthPx(): Float = root?.size?.width?.takeIf { it > 1 }?.toFloat() ?: lastRootWidth
+    fun rootWidthPx(): Float {
+        observeLayout()
+        return root?.size?.width?.takeIf { it > 1 }?.toFloat()
+            ?: lastRootWidth.takeIf { it > 1f }
+            ?: fallbackRootWidth
+    }
 
-    fun rootHeightPx(): Float = root?.size?.height?.takeIf { it > 1 }?.toFloat() ?: lastRootHeight
+    fun rootHeightPx(): Float {
+        observeLayout()
+        return root?.size?.height?.takeIf { it > 1 }?.toFloat()
+            ?: lastRootHeight.takeIf { it > 1f }
+            ?: fallbackRootHeight
+    }
 
     /**
      * `true` when [rect] can really be the miniplayer cover. After a long time in the background the
@@ -369,7 +394,11 @@ class CoverHeroState {
 
     /** Alpha of the real cover in the lyrics / corner header: hard swap right before the flight lands. */
     fun headerArtAlpha(): Float {
-        if (!morphEnabled || !hasSourceSlot()) return 1f
+        if (!morphEnabled) return 1f
+        // Hide the resting header cover immediately whenever the flying overlay owns the artwork,
+        // even if the source cover/canvas slots are temporarily null after Activity recreation.
+        if (overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)) return 0f
+        if (!hasSourceSlot()) return 1f
         // Never draw the resting corner/lyrics cover while the sheet is collapsing or collapsed.
         if (safeMini() > 0.0005f) return 0f
         val c = canvasProgress()
@@ -478,9 +507,12 @@ class CoverHeroState {
     ): Boolean {
         if (!morphEnabled || !overlayActive || !isMiniInFlight()) return false
         if (!hasMiniMorphCover(lyrics, canvas, headerRect())) return false
+        if (validMiniTarget() == null) return false
         val natural = overlayPlaced ?: return false
         val frame = frameOf(lyrics, canvas, coverRadius, headerRadius, squareFlight = true) ?: return false
-        return transformFor(natural, frame, frame.window, false) != null
+        val shift = miniShift().takeIf { it.isFinite() && it > 0f } ?: 0f
+        val targetWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
+        return transformFor(natural, frame, targetWindow, false) != null
     }
 
     private fun hasMiniMorphCover(
@@ -490,7 +522,7 @@ class CoverHeroState {
     ): Boolean =
         // Static covers, Spotify corner/center covers, and Apple Music animated covers all morph
         // directly between the player and the miniplayer.
-        canvasWeight <= 0.0005f || canvasIsSeparateVideo || canvasRect() != null || (headerBounds != null && lyrics >= 0.5f)
+        canvasWeight <= 0.0005f || canvasIsSeparateVideo || canvasRect() != null || coverRect() != null || headerBounds != null
 
     /** Alpha of a canvas video that lives *inside* the cover (square canvas). It fades to the
      * static art while the cover flies to the header. Without a header the cover itself fades.
@@ -506,9 +538,9 @@ class CoverHeroState {
         squareFlight: Boolean = false
     ): Frame? {
         val canvasSlot = canvasRect()
-        val coverBounds = coverRect() ?: canvasSlot ?: return null
-        val canvasBounds = if (canvasProgress > 0f) canvasSlot else null
         val headerBounds = headerRect()
+        val coverBounds = coverRect() ?: canvasSlot ?: headerBounds ?: return null
+        val canvasBounds = if (canvasProgress > 0f) canvasSlot else null
         val morph = headerBounds != null
         val canvasWeight = if (canvasBounds != null) canvasProgress else 0f
 
@@ -791,7 +823,7 @@ class CoverHeroState {
     }
 
     /** `true` while the above-everything cover overlay is composed. */
-    var overlayActive: Boolean = false
+    var overlayActive: Boolean by mutableStateOf(false)
 
     /** Un-transformed cover slot in root coordinates (for the overlay's layout). */
     fun coverBounds(): Rect? = when {
