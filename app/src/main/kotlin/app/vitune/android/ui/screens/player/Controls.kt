@@ -204,7 +204,6 @@ fun Controls(
 }
 
 
-@Composable
 private object VerticalBoundsClipShape : Shape {
     override fun createOutline(
         size: Size,
