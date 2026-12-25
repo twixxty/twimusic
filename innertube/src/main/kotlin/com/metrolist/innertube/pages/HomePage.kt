@@ -122,6 +122,9 @@ data class HomePage(
                 // Quick picks uses musicResponsiveListItemRenderer for songs
                 if (!renderer.isSong) return null
 
+                val allSecondaryRuns = renderer.flexColumns
+                    .drop(1)
+                    .flatMap { it.musicResponsiveListItemFlexColumnRenderer.text?.runs.orEmpty() }
                 val secondaryLine = renderer.flexColumns
                     .getOrNull(1)
                     ?.musicResponsiveListItemFlexColumnRenderer
@@ -140,7 +143,10 @@ data class HomePage(
                             ?.runs
                             ?.firstOrNull()
                             ?.text ?: return null,
-                    artists = PageHelper.extractArtists(secondaryLine.getOrNull(0)),
+                    artists = PageHelper.extractSongArtists(
+                        primaryRuns = secondaryLine.getOrNull(0),
+                        allRuns = allSecondaryRuns,
+                    ),
                     album =
                         secondaryLine
                             .getOrNull(1)
@@ -197,7 +203,10 @@ data class HomePage(
                                 ?.firstOrNull()
                                 ?.text ?: return null
                         val videoId = renderer.navigationEndpoint.watchEndpoint?.videoId ?: return null
-                        val artists = PageHelper.extractArtists(subtitleRuns)
+                        val artists = PageHelper.extractSongArtists(
+                            primaryRuns = subtitleRuns.splitBySeparator().firstOrNull(),
+                            allRuns = subtitleRuns,
+                        )
 
                         SongItem(
                             id = videoId,

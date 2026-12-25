@@ -7,6 +7,7 @@ import com.metrolist.innertube.models.BrowseEndpoint.BrowseEndpointContextSuppor
 import com.metrolist.innertube.models.Menu
 import com.metrolist.innertube.models.MusicResponsiveListItemRenderer.FlexColumn
 import com.metrolist.innertube.models.Run
+import com.metrolist.innertube.models.splitBySeparator
 import com.metrolist.innertube.utils.parseTime
 
 object PageHelper {
@@ -147,6 +148,73 @@ object PageHelper {
                 Artist(run.text.trim(), endpoint.browseId)
             }
         }
+
+    private val NON_ARTIST_LABELS = setOf(
+        "song",
+        "video",
+        "single",
+        "ep",
+        "album",
+        "playlist",
+        "podcast",
+        "episode",
+        "explicit",
+        "canción",
+        "vídeo",
+        "vidéo",
+        "titel",
+        "brano",
+        "música",
+        "楽曲",
+        "歌曲",
+        "곡",
+    )
+
+    private val COUNT_METADATA_REGEX = Regex(
+        """^[\d.,\s\u00a0]+(?:[kmb]|万|億)?\s*(?:plays?|views?|streams?|listens?|songs?|tracks?|episodes?|subscribers?|likes?|reproducciones?|vues?|aufrufe?|visualizações?|visualizzazioni?|回再生|回視聴|회|次播放|次觀看)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val YEAR_METADATA_REGEX = Regex("""^\d{4}$""")
+
+    private val SEPARATOR_CHARS = setOf('•', '·', ',', '&', '|', '-')
+
+    fun extractSongArtists(
+        primaryRuns: List<Run>?,
+        allRuns: List<Run>? = primaryRuns,
+    ): List<Artist> {
+        extractArtists(primaryRuns).takeIf { it.isNotEmpty() }?.let { return it }
+        if (allRuns !== primaryRuns) {
+            extractArtists(allRuns).takeIf { it.isNotEmpty() }?.let { return it }
+        }
+
+        val candidateSegments = buildList {
+            primaryRuns?.splitBySeparator()?.let(::addAll)
+            if (allRuns !== primaryRuns) {
+                allRuns?.splitBySeparator()?.let(::addAll)
+            }
+        }
+
+        for (segment in candidateSegments) {
+            val unlinked = segment.mapNotNull { run ->
+                if (run.navigationEndpoint != null) return@mapNotNull null
+                val name = run.text.trim()
+                if (name.isEmpty() || name.isNonArtistMetadata()) return@mapNotNull null
+                Artist(name, null)
+            }
+            if (unlinked.isNotEmpty()) return unlinked
+        }
+
+        return emptyList()
+    }
+
+    private fun String.isNonArtistMetadata(): Boolean {
+        if (isDurationText() || YEAR_METADATA_REGEX.matches(this)) return true
+        if (contains('\u00a0') && any(Char::isDigit)) return true
+        if (all { it in SEPARATOR_CHARS || it.isWhitespace() }) return true
+        if (lowercase() in NON_ARTIST_LABELS) return true
+        return COUNT_METADATA_REGEX.matches(this)
+    }
 
     fun extractDuration(runs: List<Run>?): Int? =
         runs.orEmpty().firstNotNullOfOrNull { run ->

@@ -51,7 +51,13 @@ data class PlaylistPage(
                 Timber.w("PlaylistPage.fromMusicResponsiveListItemRenderer: Song '$title' - NO SECONDARY LINE (flexColumns[1] is null)")
             }
 
-            val artists = PageHelper.extractArtists(secondaryLineRuns)
+            val allSecondaryRuns = renderer.flexColumns
+                .drop(1)
+                .flatMap { it.musicResponsiveListItemFlexColumnRenderer.text?.runs.orEmpty() }
+            val artists = PageHelper.extractSongArtists(
+                primaryRuns = secondaryLineRuns?.splitBySeparator()?.firstOrNull(),
+                allRuns = allSecondaryRuns.ifEmpty { secondaryLineRuns },
+            )
 
             return SongItem(
                 id = renderer.videoId ?: return null,

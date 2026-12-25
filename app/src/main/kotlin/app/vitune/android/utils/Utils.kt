@@ -30,57 +30,68 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlin.time.Duration
 
+private fun List<Innertube.Info<*>>?.toArtistTextOrNull(): String? =
+    this?.joinToString("") { it.name.orEmpty() }
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+private fun List<Innertube.Info<app.vitune.providers.innertube.models.NavigationEndpoint.Endpoint.Browse>>?.toLinkedArtists(): List<Pair<String, String>> =
+    this?.mapNotNull { author ->
+        val name = author.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val id = author.endpoint?.browseId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        name to id
+    }.orEmpty()
+
 val Innertube.SongItem.asMediaItem: MediaItem
-    get() = MediaItem.Builder()
-        .setMediaId(key)
-        .setUri(key)
-        .setCustomCacheKey(key)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(info?.name)
-                .setArtist(authors?.joinToString("") { it.name.orEmpty() })
-                .setAlbumTitle(album?.name)
-                .setArtworkUri(thumbnail?.url?.toUri())
-                .setExtras(
-                    SongBundleAccessor.bundle {
-                        albumId = album?.endpoint?.browseId
-                        durationText = this@asMediaItem.durationText
-                        artistNames = authors
-                            ?.filter { it.endpoint != null }
-                            ?.mapNotNull { it.name }
-                        artistIds = authors?.mapNotNull { it.endpoint?.browseId }
-                        explicit = this@asMediaItem.explicit
-                    }
-                )
-                .build()
-        )
-        .build()
+    get() {
+        val linkedArtists = authors.toLinkedArtists()
+        return MediaItem.Builder()
+            .setMediaId(key)
+            .setUri(key)
+            .setCustomCacheKey(key)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(info?.name)
+                    .setArtist(authors.toArtistTextOrNull())
+                    .setAlbumTitle(album?.name)
+                    .setArtworkUri(thumbnail?.url?.toUri())
+                    .setExtras(
+                        SongBundleAccessor.bundle {
+                            albumId = album?.endpoint?.browseId
+                            durationText = this@asMediaItem.durationText
+                            artistNames = linkedArtists.map { it.first }.takeIf { it.isNotEmpty() }
+                            artistIds = linkedArtists.map { it.second }.takeIf { it.isNotEmpty() }
+                            explicit = this@asMediaItem.explicit
+                        }
+                    )
+                    .build()
+            )
+            .build()
+    }
 
 val Innertube.VideoItem.asMediaItem: MediaItem
-    get() = MediaItem.Builder()
-        .setMediaId(key)
-        .setUri(key)
-        .setCustomCacheKey(key)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(info?.name)
-                .setArtist(authors?.joinToString("") { it.name.orEmpty() })
-                .setArtworkUri(thumbnail?.url?.toUri())
-                .setExtras(
-                    SongBundleAccessor.bundle {
-                        durationText = this@asMediaItem.durationText
-                        artistNames = if (isOfficialMusicVideo) authors
-                            ?.filter { it.endpoint != null }
-                            ?.mapNotNull { it.name }
-                        else null
-                        artistIds = if (isOfficialMusicVideo) authors
-                            ?.mapNotNull { it.endpoint?.browseId }
-                        else null
-                    }
-                )
-                .build()
-        )
-        .build()
+    get() {
+        val linkedArtists = if (isOfficialMusicVideo) authors.toLinkedArtists() else emptyList()
+        return MediaItem.Builder()
+            .setMediaId(key)
+            .setUri(key)
+            .setCustomCacheKey(key)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(info?.name)
+                    .setArtist(authors.toArtistTextOrNull())
+                    .setArtworkUri(thumbnail?.url?.toUri())
+                    .setExtras(
+                        SongBundleAccessor.bundle {
+                            durationText = this@asMediaItem.durationText
+                            artistNames = linkedArtists.map { it.first }.takeIf { it.isNotEmpty() }
+                            artistIds = linkedArtists.map { it.second }.takeIf { it.isNotEmpty() }
+                        }
+                    )
+                    .build()
+            )
+            .build()
+    }
 
 val Playlist.Video.asMediaItem: MediaItem?
     get() {
@@ -117,7 +128,7 @@ val Song.asMediaItem: MediaItem
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle(title)
-                .setArtist(artistsText)
+                .setArtist(artistsText?.trim()?.takeIf { it.isNotEmpty() })
                 .setArtworkUri(thumbnailUrl?.toUri())
                 .setExtras(
                     SongBundleAccessor.bundle {

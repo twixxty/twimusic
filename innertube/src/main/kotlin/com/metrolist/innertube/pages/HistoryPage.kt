@@ -31,6 +31,9 @@ data class HistoryPage(
             val libraryTokens = PageHelper.extractLibraryTokensFromMenuItems(renderer.menu?.menuRenderer?.items)
 
             // Split the secondary line by bullet separator to separate artists from other metadata (like views)
+            val allSecondaryRuns = renderer.flexColumns
+                .drop(1)
+                .flatMap { it.musicResponsiveListItemFlexColumnRenderer.text?.runs.orEmpty() }
             val secondaryLineRuns = renderer.flexColumns
                 .getOrNull(1)
                 ?.musicResponsiveListItemFlexColumnRenderer
@@ -48,7 +51,10 @@ data class HistoryPage(
                         ?.runs
                         ?.firstOrNull()
                         ?.text ?: return null,
-                artists = PageHelper.extractArtists(secondaryLineRuns?.firstOrNull()),
+                artists = PageHelper.extractSongArtists(
+                    primaryRuns = secondaryLineRuns?.firstOrNull(),
+                    allRuns = allSecondaryRuns,
+                ),
                 album =
                     renderer.flexColumns.getOrNull(3)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.firstOrNull()?.let {
                         Album(

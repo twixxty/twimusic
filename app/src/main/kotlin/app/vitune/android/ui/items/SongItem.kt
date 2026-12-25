@@ -55,7 +55,7 @@ fun SongItem(
     modifier = modifier,
     thumbnailUrl = song.thumbnail?.size(thumbnailSize.px),
     title = song.info?.name,
-    authors = song.authors?.joinToString("") { it.name.orEmpty() },
+    authors = song.authors?.joinToString("") { it.name.orEmpty() }?.trim()?.takeIf { it.isNotEmpty() },
     duration = song.durationText,
     explicit = song.explicit,
     thumbnailSize = thumbnailSize,
@@ -232,6 +232,12 @@ private fun SongItem(
         )
 
         ItemInfoContainer {
+            val displayAuthors = authors?.trim()?.takeIf { it.isNotEmpty() }
+            val hasAuthors = displayAuthors != null
+            val showExplicitOnTitle = explicit && (AppearancePreferences.explicitBadgeOnTitle || !hasAuthors)
+            val showExplicitBelow = explicit && !AppearancePreferences.explicitBadgeOnTitle && hasAuthors
+            val showDurationBelow = showDuration && !alternative && !duration.isNullOrBlank()
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -252,7 +258,7 @@ private fun SongItem(
                         )
                     )
 
-                    if (explicit && AppearancePreferences.explicitBadgeOnTitle) Image(
+                    if (showExplicitOnTitle) Image(
                         painter = painterResource(R.drawable.explicit),
                         contentDescription = "Explicit",
                         colorFilter = ColorFilter.tint(colorPalette.text),
@@ -263,29 +269,27 @@ private fun SongItem(
                 trailingContent?.invoke()
             }
 
-            Row(
+            if (hasAuthors || showDurationBelow) Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
+                if (displayAuthors != null) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    authors?.let {
-                        BasicText(
-                            text = authors,
-                            style = typography.xs.semiBold.secondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(
-                                weight = 1f,
-                                fill = false
-                            )
+                    BasicText(
+                        text = displayAuthors,
+                        style = typography.xs.semiBold.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(
+                            weight = 1f,
+                            fill = false
                         )
-                    }
+                    )
 
-                    if (explicit && !AppearancePreferences.explicitBadgeOnTitle) Image(
+                    if (showExplicitBelow) Image(
                         painter = painterResource(R.drawable.explicit),
                         contentDescription = "Explicit",
                         colorFilter = ColorFilter.tint(colorPalette.text),
@@ -293,7 +297,7 @@ private fun SongItem(
                     )
                 }
 
-                if (showDuration && !alternative) duration?.let {
+                if (showDurationBelow) duration?.let {
                     BasicText(
                         text = duration,
                         style = typography.xxs.secondary.medium,

@@ -288,12 +288,15 @@ private suspend fun fetchYouTubeMusicHomeSectionsOnce(): List<DynamicHomeSection
                                 name = ytItem.title,
                                 endpoint = NavigationEndpoint.Endpoint.Watch(videoId = ytItem.id)
                             ),
-                            authors = ytItem.artists.map { artist ->
-                                Innertube.Info(
-                                    name = artist.name,
-                                    endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
-                                )
-                            },
+                            authors = ytItem.artists
+                                .filter { it.name.isNotBlank() }
+                                .map { artist ->
+                                    Innertube.Info(
+                                        name = artist.name.trim(),
+                                        endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
+                                    )
+                                }
+                                .takeIf { it.isNotEmpty() },
                             album = ytItem.album?.let { alb ->
                                 Innertube.Info(
                                     name = alb.name,

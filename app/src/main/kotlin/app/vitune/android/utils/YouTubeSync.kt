@@ -99,15 +99,25 @@ object YouTubeSync {
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(title)
-                    .setArtist(artists.joinToString(", ") { it.name })
+                    .setArtist(
+                        artists
+                            .mapNotNull { it.name.trim().takeIf(String::isNotEmpty) }
+                            .joinToString(", ")
+                            .takeIf(String::isNotEmpty)
+                    )
                     .setAlbumTitle(album?.name)
                     .setArtworkUri(thumbnail.toUri())
                     .setExtras(
                         SongBundleAccessor.bundle {
                             albumId = album?.id
                             durationText = duration?.let { DateUtils.formatElapsedTime(it.toLong()) }
-                            artistNames = artists.map { it.name }
-                            artistIds = artists.mapNotNull { it.id }
+                            val linkedArtists = artists.mapNotNull { artist ->
+                                val name = artist.name.trim().takeIf(String::isNotEmpty) ?: return@mapNotNull null
+                                val id = artist.id?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                                name to id
+                            }
+                            artistNames = linkedArtists.map { it.first }.takeIf { it.isNotEmpty() }
+                            artistIds = linkedArtists.map { it.second }.takeIf { it.isNotEmpty() }
                             explicit = this@asMediaItem.explicit
                         }
                     )
@@ -733,12 +743,15 @@ object YouTubeSync {
                                         name = ytItem.title,
                                         endpoint = NavigationEndpoint.Endpoint.Watch(videoId = ytItem.id)
                                     ),
-                                    authors = ytItem.artists.map { artist ->
-                                        Innertube.Info(
-                                            name = artist.name,
-                                            endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
-                                        )
-                                    },
+                                    authors = ytItem.artists
+                                        .filter { it.name.isNotBlank() }
+                                        .map { artist ->
+                                            Innertube.Info(
+                                                name = artist.name.trim(),
+                                                endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
+                                            )
+                                        }
+                                        .takeIf { it.isNotEmpty() },
                                     album = ytItem.album?.let { alb ->
                                         Innertube.Info(
                                             name = alb.name,

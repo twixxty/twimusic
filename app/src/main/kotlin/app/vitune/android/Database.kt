@@ -753,7 +753,7 @@ interface DatabaseAccessor {
         val song = Song(
             id = mediaItem.mediaId,
             title = mediaItem.mediaMetadata.title?.toString().orEmpty(),
-            artistsText = mediaItem.mediaMetadata.artist?.toString(),
+            artistsText = mediaItem.mediaMetadata.artist?.toString()?.trim()?.takeIf { it.isNotEmpty() },
             durationText = extras?.durationText,
             thumbnailUrl = mediaItem.mediaMetadata.artworkUri?.toString(),
             explicit = extras?.explicit == true

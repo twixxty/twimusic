@@ -1450,6 +1450,7 @@ internal fun MediaInfo(
         withContext(Dispatchers.IO) {
             artistInfo = Database
                 .songArtistInfo(media.id)
+                .filter { !it.name.isNullOrBlank() }
                 .takeIf { it.isNotEmpty() }
         }
     }
@@ -1459,7 +1460,8 @@ internal fun MediaInfo(
     val arrangement = if (isLeftAligned) Arrangement.Start else Arrangement.Center
     val contentAlignment = if (isLeftAligned) Alignment.CenterStart else Alignment.Center
 
-    val explicitOnTitle = AppearancePreferences.explicitBadgeOnTitle
+    val hasArtistRow = artistInfo != null || media.artist.isNotBlank()
+    val explicitOnTitle = AppearancePreferences.explicitBadgeOnTitle || !hasArtistRow
     val autoScrollText = PlayerPreferences.playerTextMarquee
 
     Column(
@@ -1504,16 +1506,16 @@ internal fun MediaInfo(
             contentAlignment = contentAlignment,
             label = "mediaArtist"
         ) { (media, state, onTitle) ->
-            state?.let { artists ->
+            val fallbackArtist = media.artist.trim().takeIf { it.isNotEmpty() }
+            if (state != null) {
                 FadingRow(
-                    modifier = rowModifier
-                        .heightIn(maxHeight.px.dp),
+                    modifier = if (maxHeight > 0) rowModifier.heightIn(maxHeight.px.dp) else rowModifier,
                     horizontalArrangement = arrangement,
                     verticalAlignment = Alignment.CenterVertically,
                     autoScroll = autoScrollText
                 ) {
-                    artists.fastForEachIndexed { i, artist ->
-                        if (i == artists.lastIndex && artists.size > 1) BasicText(
+                    state.fastForEachIndexed { i, artist ->
+                        if (i == state.lastIndex && state.size > 1) BasicText(
                             text = " & ",
                             style = typography.s.semiBold.secondary
                         )
@@ -1528,7 +1530,7 @@ internal fun MediaInfo(
                             }
                         )
 
-                        if (i != artists.lastIndex && i + 1 != artists.lastIndex) BasicText(
+                        if (i != state.lastIndex && i + 1 != state.lastIndex) BasicText(
                             text = ", ",
                             style = typography.s.semiBold.secondary
                         )
@@ -1545,31 +1547,33 @@ internal fun MediaInfo(
                         )
                     }
                 }
-            } ?: FadingRow(
-                modifier = rowModifier,
-                horizontalArrangement = arrangement,
-                verticalAlignment = Alignment.CenterVertically,
-                autoScroll = autoScrollText
-            ) {
-                BasicText(
-                    text = media.artist,
-                    style = typography.s.semiBold.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.onGloballyPositioned {
-                        maxHeight = it.size.height
-                    }
-                )
-
-                if (media.explicit && !onTitle) {
-                    Spacer(Modifier.width(4.dp))
-
-                    Image(
-                        painter = painterResource(R.drawable.explicit),
-                        contentDescription = "Explicit",
-                        colorFilter = ColorFilter.tint(colorPalette.text),
-                        modifier = Modifier.size(15.dp)
+            } else if (fallbackArtist != null) {
+                FadingRow(
+                    modifier = rowModifier,
+                    horizontalArrangement = arrangement,
+                    verticalAlignment = Alignment.CenterVertically,
+                    autoScroll = autoScrollText
+                ) {
+                    BasicText(
+                        text = fallbackArtist,
+                        style = typography.s.semiBold.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.onGloballyPositioned {
+                            maxHeight = it.size.height
+                        }
                     )
+
+                    if (media.explicit && !onTitle) {
+                        Spacer(Modifier.width(4.dp))
+
+                        Image(
+                            painter = painterResource(R.drawable.explicit),
+                            contentDescription = "Explicit",
+                            colorFilter = ColorFilter.tint(colorPalette.text),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
         }

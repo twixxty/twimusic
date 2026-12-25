@@ -600,12 +600,15 @@ private fun MetroSongItem.toInnertubeSong() = Innertube.SongItem(
         name = title,
         endpoint = NavigationEndpoint.Endpoint.Watch(videoId = id)
     ),
-    authors = artists.map { artist ->
-        Innertube.Info(
-            name = artist.name,
-            endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
-        )
-    },
+    authors = artists
+        .filter { it.name.isNotBlank() }
+        .map { artist ->
+            Innertube.Info(
+                name = artist.name.trim(),
+                endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
+            )
+        }
+        .takeIf { it.isNotEmpty() },
     album = album?.let { alb ->
         Innertube.Info(
             name = alb.name,
@@ -622,12 +625,15 @@ private fun MetroSongItem.toInnertubeVideo() = Innertube.VideoItem(
         name = title,
         endpoint = NavigationEndpoint.Endpoint.Watch(videoId = id)
     ),
-    authors = artists.map { artist ->
-        Innertube.Info(
-            name = artist.name,
-            endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
-        )
-    },
+    authors = artists
+        .filter { it.name.isNotBlank() }
+        .map { artist ->
+            Innertube.Info(
+                name = artist.name.trim(),
+                endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
+            )
+        }
+        .takeIf { it.isNotEmpty() },
     viewsText = null,
     durationText = duration?.let { DateUtils.formatElapsedTime(it.toLong()) },
     thumbnail = Thumbnail(url = thumbnail, height = null, width = null)
