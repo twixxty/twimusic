@@ -21,6 +21,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,9 +56,50 @@ import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDo
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeBreathingDotsDefaults
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsFade
 import com.mocharealm.accompanist.lyrics.ui.internal.effects.lyricsEdgeFade
+import android.util.LruCache
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.vitune.android.ui.screens.player.metrolist.LyricsTimelineItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private data class ActiveState(val anchorRow: Int, val activeRows: List<Int>)
+
+private val DefaultSelectionShape = RoundedCornerShape(12.dp)
+
+private class MetroPreparedLyrics(
+    val merged: List<app.vitune.android.ui.screens.player.metrolist.model.LyricsEntry>,
+    val hasMultipleSingers: Boolean,
+    val primaryAgent: String?,
+    val items: List<LyricsListItem>,
+    val timeline: List<LyricsTimelineItem>,
+    val timelineByRow: HashMap<Int, LyricsTimelineItem>,
+)
+
+private object MetroLyricsPrepCache {
+    private val cache = LruCache<String, MetroPreparedLyrics>(4)
+
+    fun key(entries: List<LyricsEntry>, revision: Any?, romanizedOnly: Boolean): String =
+        "${entries.size}|${entries.firstOrNull()?.time}|${entries.lastOrNull()?.text?.hashCode()}|$revision|$romanizedOnly"
+
+    fun get(key: String): MetroPreparedLyrics? = cache.get(key)
+    fun put(key: String, value: MetroPreparedLyrics) { cache.put(key, value) }
+}
+
+private fun prepareMetroLyrics(
+    entries: List<LyricsEntry>,
+    romanizedOnly: Boolean
+): MetroPreparedLyrics {
+    val merged = mergeBackgroundLyricsEntries(entries.toMetroEntries(romanizedOnly = romanizedOnly))
+    val distinctAgents = merged.mapNotNull { it.agent?.trim()?.lowercase()?.takeIf { a -> a.isNotEmpty() } }.distinct()
+    val hasMultipleSingers = distinctAgents.size > 1 || distinctAgents.any { it != "v1" }
+    val primaryAgent = merged.firstOrNull { !it.agent.isNullOrBlank() }?.agent?.trim()?.lowercase()
+    val items = buildLyricsListItems(merged)
+    val timeline = buildLyricsTimelineItems(items, merged)
+    val timelineByRow = HashMap<Int, LyricsTimelineItem>(timeline.size * 2)
+    for (t in timeline) timelineByRow[t.listIndex] = t
+    return MetroPreparedLyrics(merged, hasMultipleSingers, primaryAgent, items, timeline, timelineByRow)
+}
 
 /** Hands the scroller to the caller so it can drive the "Sync" button / desync state. */
 internal class LyricsViewHandle {
@@ -90,23 +132,31 @@ internal fun MetroLyricsView(
     val position by rememberUpdatedState(positionMs)
 
     val romanizedOnly = PlayerPreferences.lyricsRomanizedOnly
-    val merged = remember(entries, entriesRevision, romanizedOnly) {
-        mergeBackgroundLyricsEntries(entries.toMetroEntries(romanizedOnly = romanizedOnly))
+    val prepKey = remember(entries, entriesRevision, romanizedOnly) {
+        MetroLyricsPrepCache.key(entries, entriesRevision, romanizedOnly)
     }
-    val distinctAgents = remember(merged) {
-        merged.mapNotNull { it.agent?.trim()?.lowercase()?.takeIf { a -> a.isNotEmpty() } }.distinct()
+    val prepared by produceState(
+        initialValue = MetroLyricsPrepCache.get(prepKey),
+        key1 = prepKey
+    ) {
+        val cached = MetroLyricsPrepCache.get(prepKey)
+        if (cached != null) {
+            value = cached
+        } else {
+            val built = withContext(Dispatchers.Default) {
+                prepareMetroLyrics(entries, romanizedOnly)
+            }
+            MetroLyricsPrepCache.put(prepKey, built)
+            value = built
+        }
     }
-    val hasMultipleSingers = remember(distinctAgents) {
-        distinctAgents.size > 1 || distinctAgents.any { it != "v1" }
-    }
-    androidx.compose.runtime.LaunchedEffect(merged) {
-        android.util.Log.d(
-            "TwiLyrics",
-            "lines=${merged.size} agents=$distinctAgents multi=$hasMultipleSingers pos=${PlayerPreferences.lyricsTextPosition}"
-        )
-    }
-    val items = remember(merged) { buildLyricsListItems(merged) }
-    val timeline = remember(items, merged) { buildLyricsTimelineItems(items, merged) }
+    val ready = prepared ?: return
+    val merged = ready.merged
+    val hasMultipleSingers = ready.hasMultipleSingers
+    val primaryAgent = ready.primaryAgent
+    val items = ready.items
+    val timeline = ready.timeline
+    val timelineByRow = ready.timelineByRow
     val footerRow = items.size
 
     val center = PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center
@@ -122,7 +172,7 @@ internal fun MetroLyricsView(
         else -> 0f
     }
 
-    val active by remember(timeline) {
+    val active by remember(timeline, timelineByRow) {
         derivedStateOf {
             val p = position() + HIGHLIGHT_LOOK_AHEAD_MS
             var lastStarted = -1
@@ -142,7 +192,7 @@ internal fun MetroLyricsView(
             } else {
                 val newestIdx = rows.last()
                 rows.firstOrNull { rowIdx ->
-                    val item = timeline.firstOrNull { it.listIndex == rowIdx } ?: return@firstOrNull false
+                    val item = timelineByRow[rowIdx] ?: return@firstOrNull false
                     val dur = (item.sourceEndTimeMs - item.startTimeMs).coerceAtLeast(1L)
                     val rem = item.sourceEndTimeMs - p
                     rem > 650L && rem.toFloat() / dur > 0.30f
@@ -260,7 +310,7 @@ internal fun MetroLyricsView(
                         val isInBlurViewport = row in visibleBlurRange
                         when (val item = items[row]) {
                             is LyricsListItem.Line -> {
-                                val t = timeline.firstOrNull { it.listIndex == row }
+                                val t = timelineByRow[row]
                                 val isActive = row in st.activeRows
                                 val signed = if (st.anchorRow < 0) row else row - st.anchorRow
                                 val distance = kotlin.math.abs(signed)
@@ -268,17 +318,19 @@ internal fun MetroLyricsView(
                                 var wasActive by remember(item.entry) { mutableStateOf(isActive) }
                                 var colorSettled by remember(item.entry) { mutableStateOf(true) }
                                 val justDeactivated = wasActive && !isActive
-                                LaunchedEffect(isActive) {
-                                    if (isActive) {
-                                        wasActive = true
-                                        colorSettled = false
-                                    } else if (wasActive) {
-                                        colorSettled = false
-                                        // Let white -> grey/low-opacity (lineLook + word color springs)
-                                        // finish completely before applying blur or freezing the row.
-                                        delay(950L)
-                                        wasActive = false
-                                        colorSettled = true
+                                if (isActive || wasActive) {
+                                    LaunchedEffect(isActive) {
+                                        if (isActive) {
+                                            wasActive = true
+                                            colorSettled = false
+                                        } else if (wasActive) {
+                                            colorSettled = false
+                                            // Let white -> grey/low-opacity (lineLook + word color springs)
+                                            // finish completely before applying blur or freezing the row.
+                                            delay(950L)
+                                            wasActive = false
+                                            colorSettled = true
+                                        }
                                     }
                                 }
                                 val isRowStill = !isActive &&
@@ -310,12 +362,11 @@ internal fun MetroLyricsView(
                                         // without dropping blur or forcing a re-blur during scroll.
                                         translationY = scroller.stagger.lagOf(row)
                                     }
-                                val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, merged) {
+                                val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, primaryAgent) {
                                     val normalized = item.entry.agent?.trim()?.lowercase()
                                     if (!hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
                                         align
                                     } else {
-                                        val primaryAgent = merged.firstOrNull { !it.agent.isNullOrBlank() }?.agent?.trim()?.lowercase()
                                         when {
                                             normalized == "v1" -> TextAlign.Start
                                             normalized == "v2" || normalized == "v1000" -> TextAlign.End
@@ -344,12 +395,14 @@ internal fun MetroLyricsView(
                                     alignment = lineAlign,
                                     hasMultipleSingers = hasMultipleSingers,
                                     isSelected = isLineSelected(item.entry.time),
-                                    selectionShape = run {
+                                    selectionShape = if (!isLineSelected(item.entry.time)) {
+                                        DefaultSelectionShape
+                                    } else {
                                         val prevSelected = (items.getOrNull(row - 1) as? LyricsListItem.Line)
                                             ?.let { isLineSelected(it.entry.time) } == true
                                         val nextSelected = (items.getOrNull(row + 1) as? LyricsListItem.Line)
                                             ?.let { isLineSelected(it.entry.time) } == true
-                                        androidx.compose.foundation.shape.RoundedCornerShape(
+                                        if (!prevSelected && !nextSelected) DefaultSelectionShape else RoundedCornerShape(
                                             topStart = if (prevSelected) 0.dp else 12.dp,
                                             topEnd = if (prevSelected) 0.dp else 12.dp,
                                             bottomStart = if (nextSelected) 0.dp else 12.dp,

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -133,6 +134,7 @@ import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1215,7 +1217,7 @@ fun Player(
             heroLifecycleOwner.lifecycle.addObserver(observer)
             onDispose { heroLifecycleOwner.lifecycle.removeObserver(observer) }
         }
-        val isCoverInteractive by remember { derivedStateOf { canvasProgress.value < 0.5f } }
+        val isCoverInteractive by remember(canvasProgress) { derivedStateOf { canvasProgress.value < 0.5f } }
         val heroCoverRadius = with(LocalDensity.current) { thumbnailCornerSize.toPx() }
         val heroHeaderRadius = with(LocalDensity.current) { 12.dp.toPx() }
 
@@ -1267,8 +1269,11 @@ fun Player(
                 else it.padding(bottom = playerBottomSheetState.collapsedBound)
             }
 
-        val lyricsMorphRunning by remember {
+        val lyricsMorphRunning by remember(lyricsProgress) {
             derivedStateOf { lyricsProgress.value > 0.001f && lyricsProgress.value < 0.999f }
+        }
+        val isSheetNearExpanded by remember(layoutState) {
+            derivedStateOf { layoutState.progress > 0.95f }
         }
         val canvasContent: @Composable (modifier: Modifier, onFrame: ((ImageBitmap?) -> Unit)?) -> Unit = { innerModifier, onFrame ->
             val videoUrl = canvasVideoUrl
@@ -1286,7 +1291,7 @@ fun Player(
                         // and in landscape it is driven by canvasProgress / FullscreenThumbnailBackground.
                         fadeInDurationMillis = wideCanvasFadeMillis,
                         useSurfaceView = isTvInCanvas,
-                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && layoutState.progress > 0.95f && (isLandscapeInCanvas || !isShowingLyrics || lyricsMorphRunning),
+                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && isSheetNearExpanded && (isLandscapeInCanvas || !isShowingLyrics || lyricsMorphRunning),
                         onVideoReady = { isVideoReady = it },
                         onVideoSizeChanged = { width, height ->
                             if (width > 0 && height > 0) {
@@ -1502,8 +1507,6 @@ fun Player(
 
         val morphDensity = LocalDensity.current
         val morphLayoutDirection = LocalLayoutDirection.current
-        val morphProgress = layoutState.progress.coerceIn(0f, 1f)
-        val morphSheetHeightPx = with(morphDensity) { layoutState.value.toPx() }
         val morphStartPx = with(morphDensity) {
             (horizontalBottomPaddingValues.calculateStartPadding(morphLayoutDirection) + floatingPlayerMargin).toPx()
         }
@@ -1516,7 +1519,7 @@ fun Player(
         // Square corners once the player is fully open; device corners again as soon as it moves.
         // Only once it has actually stopped on the top (not merely close to it), so it reaches the
         // device corner radius at the end of the travel and then turns square.
-        val sheetFullyOpen by remember {
+        val sheetFullyOpen by remember(layoutState) {
             derivedStateOf { layoutState.expanded || layoutState.progress >= 0.9995f }
         }
         val effectivePlayerShape = RoundedCornerShape(
@@ -1540,16 +1543,31 @@ fun Player(
         }
         var revealBlurCloseEntry by remember { mutableStateOf<RevealBlurEntry?>(null) }
         var revealBlurCloseCaptured by remember { mutableStateOf(false) }
-        var revealWasExpanded by remember(isLandscape) { mutableStateOf(layoutState.expanded) }
-        LaunchedEffect(layoutState.collapsed, layoutState.dismissed, layoutState.expanded, layoutState.progress) {
-            if (layoutState.collapsed || layoutState.dismissed) {
-                revealBlurCloseEntry = null
-                revealBlurCloseCaptured = false
-                revealWasExpanded = false
-            } else if (layoutState.expanded || layoutState.progress >= 0.985f) {
-                revealWasExpanded = true
-                revealBlurCloseEntry = null
-                revealBlurCloseCaptured = false
+        var revealWasExpanded by remember(isLandscape, miniTransition) { mutableStateOf(layoutState.expanded) }
+        LaunchedEffect(miniTransition) {
+            revealBlurCloseEntry = null
+            revealBlurCloseCaptured = false
+            revealWasExpanded = layoutState.expanded
+            hero.resetAfterBackground()
+            layoutState.settleAfterResume()
+        }
+        LaunchedEffect(layoutState) {
+            snapshotFlow {
+                when {
+                    layoutState.collapsed || layoutState.dismissed -> 0
+                    layoutState.expanded || layoutState.progress >= 0.985f -> 2
+                    else -> 1
+                }
+            }.distinctUntilChanged().collect { phase ->
+                if (phase == 0) {
+                    revealBlurCloseEntry = null
+                    revealBlurCloseCaptured = false
+                    revealWasExpanded = false
+                } else if (phase == 2) {
+                    revealWasExpanded = true
+                    revealBlurCloseEntry = null
+                    revealBlurCloseCaptured = false
+                }
             }
         }
         // Pre-capture 1 hardware compositor snapshot via PixelCopy once settled while expanded so
@@ -1611,7 +1629,7 @@ fun Player(
                                 clip = true
                                 this.shape = FloatingMorphShape(
                                     progress = p,
-                                    sheetHeightPx = morphSheetHeightPx,
+                                    sheetHeightPx = layoutState.value.toPx(),
                                     startInsetPx = morphStartPx,
                                     endInsetPx = morphEndPx,
                                     bottomInsetPx = morphBottomPx,
@@ -1631,25 +1649,60 @@ fun Player(
                 .let { base ->
                     // Reveal: the player opens blurred and sharpens as it grows out of the bar.
                     if (revealBlurLive) {
+                        val revealBlurCache = remember {
+                            HashMap<Int, androidx.compose.ui.graphics.BlurEffect>()
+                        }
                         base.graphicsLayer {
                             val raw = (1f - layoutState.progress).coerceIn(0f, 1f)
                             val amount = raw * raw * (3f - 2f * raw)
                             val radius = PlayerPreferences.miniPlayerRevealBlurRadius * amount
-                            if (radius >= 0.4f) {
-                                renderEffect = androidx.compose.ui.graphics.BlurEffect(
-                                    radius,
-                                    radius,
-                                    androidx.compose.ui.graphics.TileMode.Clamp
-                                )
+                            renderEffect = if (radius >= 0.4f) {
+                                val q = radius.toInt().coerceAtLeast(1)
+                                revealBlurCache.getOrPut(q) {
+                                    androidx.compose.ui.graphics.BlurEffect(
+                                        q.toFloat(),
+                                        q.toFloat(),
+                                        androidx.compose.ui.graphics.TileMode.Clamp
+                                    )
+                                }
+                            } else {
+                                null
                             }
                         }
                     } else if (revealBlurFrost) {
                         val revealBackdropColor = colorPalette.background0
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                             // Optimised blur on Android 12+ via 3 pre-baked PixelCopy blur levels:
-                            // sharp drawContent() is skipped below 0.80 progress so high-contrast bottom bar
-                            // buttons never peek sharply through partially transparent blur.
-                            base.drawWithContent {
+                            // when no snapshot is ready yet (e.g. immediately after switching to Reveal
+                            // or on a fresh track), fall back cleanly to live hardware BlurEffect instead
+                            // of fading a stretched 48px album image over the player.
+                            val revealFallbackBlurCache = remember {
+                                HashMap<Int, androidx.compose.ui.graphics.BlurEffect>()
+                            }
+                            base.graphicsLayer {
+                                val p = layoutState.progress.coerceIn(0f, 1f)
+                                val closing = layoutState.collapsing || revealWasExpanded
+                                val activeEntry = if (closing) revealBlurCloseEntry ?: cachedRevealEntry else cachedRevealEntry
+                                renderEffect = if (p < 0.999f && activeEntry == null) {
+                                    val raw = 1f - p
+                                    val amount = raw * raw * (3f - 2f * raw)
+                                    val radius = PlayerPreferences.miniPlayerRevealBlurRadius * amount
+                                    if (radius >= 0.4f) {
+                                        val q = radius.toInt().coerceAtLeast(1)
+                                        revealFallbackBlurCache.getOrPut(q) {
+                                            androidx.compose.ui.graphics.BlurEffect(
+                                                q.toFloat(),
+                                                q.toFloat(),
+                                                androidx.compose.ui.graphics.TileMode.Clamp
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                } else {
+                                    null
+                                }
+                            }.drawWithContent {
                                 val p = layoutState.progress.coerceIn(0f, 1f)
                                 if (p >= 0.999f) {
                                     drawContent()
@@ -1722,10 +1775,6 @@ fun Player(
                                             }
                                         } else {
                                             drawContent()
-                                            val amount = ((0.95f - p) / 0.65f).coerceIn(0f, 1f)
-                                            if (amount > 0.01f) {
-                                                with(revealFrostPainter) { draw(size, alpha = amount) }
-                                            }
                                         }
                                     } else {
                                         val entry = cachedRevealEntry
@@ -1784,11 +1833,7 @@ fun Player(
                                                 }
                                             }
                                         } else {
-                                            val amount = (1f - ((p - 0.25f) / 0.75f)).coerceIn(0f, 1f)
                                             drawContent()
-                                            if (amount > 0.01f) {
-                                                with(revealFrostPainter) { draw(size, alpha = amount) }
-                                            }
                                         }
                                     }
                                 }
@@ -1842,7 +1887,7 @@ fun Player(
                     bleedPresence.value
                 }
             }
-            val canvasHiddenByLyrics by remember { derivedStateOf { !isLandscapeMode && isShowingLyrics } }
+            val canvasHiddenByLyrics by remember(isLandscapeMode) { derivedStateOf { !isLandscapeMode && isShowingLyrics } }
 
             // The Bleed background is fully opaque, so while it is shown the (animated, shader
             // based) player background underneath would only burn GPU time: hide it, but keep it
@@ -2179,7 +2224,7 @@ fun Player(
                     animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                     label = "playerControlsAlpha"
                 )
-                val controlsMounted by remember(controlsVisible) {
+                val controlsMounted by remember(controlsVisible, controlsAlphaState) {
                     derivedStateOf { controlsVisible || controlsAlphaState.value > 0.001f }
                 }
 
@@ -2203,17 +2248,17 @@ fun Player(
                     LaunchedEffect(isShowingLyrics) {
                         if (isShowingLyrics) {
                             if (!lyricsReadyToMount) {
-                                kotlinx.coroutines.delay(56L)
+                                kotlinx.coroutines.delay(16L)
                                 lyricsReadyToMount = true
                             }
                         } else {
                             lyricsReadyToMount = false
                         }
                     }
-                    val lyricsMounted by remember {
+                    val lyricsMounted by remember(lyricsAlphaState) {
                         derivedStateOf { lyricsReadyToMount || lyricsAlphaState.value > 0.001f }
                     }
-                    val showCoverSlot by remember(isBleedVisible, isBleedHero) {
+                    val showCoverSlot by remember(isBleedVisible, isBleedHero, canvasProgress) {
                         derivedStateOf { !isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f) }
                     }
 
@@ -2326,20 +2371,26 @@ fun Player(
                                 }
                                 .then(
                                     if (isExpressive) {
-                                        Modifier.drawWithContent {
-                                            drawContent()
+                                        Modifier.drawWithCache {
                                             val fadeH = minOf(88.dp.toPx(), size.height * 0.28f)
-                                            drawRect(
-                                                brush = Brush.verticalGradient(
-                                                    0f to Color.Black,
-                                                    1f to Color.Transparent,
-                                                    startY = size.height - fadeH,
-                                                    endY = size.height
-                                                ),
-                                                topLeft = Offset(0f, size.height - fadeH),
-                                                size = androidx.compose.ui.geometry.Size(size.width, fadeH),
-                                                blendMode = BlendMode.DstIn
+                                            val fadeTop = size.height - fadeH
+                                            val fadeBrush = Brush.verticalGradient(
+                                                0f to Color.Black,
+                                                1f to Color.Transparent,
+                                                startY = fadeTop,
+                                                endY = size.height
                                             )
+                                            val fadeOffset = Offset(0f, fadeTop)
+                                            val fadeSize = androidx.compose.ui.geometry.Size(size.width, fadeH)
+                                            onDrawWithContent {
+                                                drawContent()
+                                                drawRect(
+                                                    brush = fadeBrush,
+                                                    topLeft = fadeOffset,
+                                                    size = fadeSize,
+                                                    blendMode = BlendMode.DstIn
+                                                )
+                                            }
                                         }
                                     } else Modifier
                                 )

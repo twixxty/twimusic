@@ -85,6 +85,77 @@ fun AppearanceSettings(
     val deviceCornerRadiusDp = rememberDeviceCornerRadiusDp()
 
     SettingsCategoryScreen(title = stringResource(R.string.appearance)) {
+        if (showExpressiveElementsDialog && themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
+            ExpressiveElementsDialog(onDismiss = { showExpressiveElementsDialog = false })
+        }
+        if (showCornerCalibration) {
+            CornerRadiusCalibrationDialog(onDismiss = { showCornerCalibration = false })
+        }
+        var showAppIconDialog by rememberSaveable { mutableStateOf(false) }
+        if (showAppIconDialog) {
+            DefaultDialog(
+                onDismiss = { showAppIconDialog = false },
+                horizontalPadding = 0.dp
+            ) {
+                val (dialogPalette, dialogTypography) = LocalAppearance.current
+                BasicText(
+                    text = stringResource(R.string.app_icon),
+                    style = dialogTypography.s.semiBold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                AppearancePreferences.AppLogo.entries.forEach { logo ->
+                    val selected = logo == appLogo
+                    Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                appLogo = logo
+                                updateAppIcon(context, logo)
+                                showAppIconDialog = false
+                            }
+                            .padding(horizontal = 24.dp, vertical = 10.dp)
+                    ) {
+                        androidx.compose.material3.RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                                selectedColor = dialogPalette.accent,
+                                unselectedColor = dialogPalette.textSecondary
+                            )
+                        )
+
+                        AppLogoPreview(
+                            logo = logo,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+
+                        BasicText(
+                            text = stringResource(logo.displayNameRes),
+                            style = dialogTypography.xs.let { if (selected) it.semiBold else it },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 4.dp)
+                ) {
+                    DialogTextButton(
+                        text = stringResource(R.string.cancel),
+                        onClick = { showAppIconDialog = false },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                    )
+                }
+            }
+        }
+
         SettingsGroup(title = stringResource(R.string.theme)) {
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.theme_style),
@@ -99,14 +170,86 @@ fun AppearanceSettings(
                     onClick = { showExpressiveElementsDialog = true }
                 )
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SwitchSettingsEntry(
-                    title = stringResource(R.string.lyrics_optimized_android_12),
-                    text = stringResource(R.string.lyrics_optimized_android_12_description),
-                    isChecked = PlayerPreferences.lyricsOptimizedAndroid12,
-                    onCheckedChange = { PlayerPreferences.lyricsOptimizedAndroid12 = it }
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(R.string.color_source),
+                selectedValue = colorSource,
+                onValueSelect = { colorSource = it },
+                valueText = { it.nameLocalized }
+            )
+            AnimatedVisibility(visible = colorSource != ColorSource.Default) {
+                EnumValueSelectorSettingsEntry(
+                    title = "Color style",
+                    selectedValue = materialYouColorStyle,
+                    onValueSelect = { materialYouColorStyle = it },
+                    valueText = { it.displayName }
                 )
             }
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(R.string.color_mode),
+                selectedValue = colorMode,
+                onValueSelect = { colorMode = it },
+                valueText = { it.nameLocalized }
+            )
+            AnimatedVisibility(visible = colorMode == ColorMode.Dark || (colorMode == ColorMode.System && isDark)) {
+                EnumValueSelectorSettingsEntry(
+                    title = stringResource(R.string.darkness),
+                    selectedValue = darkness,
+                    onValueSelect = { darkness = it },
+                    valueText = { it.nameLocalized }
+                )
+            }
+        }
+
+        SettingsGroup(title = stringResource(R.string.shapes)) {
+            EnumValueSelectorSettingsEntry(
+                title = stringResource(R.string.thumbnail_roundness),
+                selectedValue = thumbnailRoundness,
+                onValueSelect = { thumbnailRoundness = it },
+                trailingContent = {
+                    Spacer(
+                        modifier = Modifier
+                            .border(
+                                width = 1.dp,
+                                color = colorPalette.accent,
+                                shape = thumbnailRoundness.shape
+                            )
+                            .background(
+                                color = colorPalette.background1,
+                                shape = thumbnailRoundness.shape
+                            )
+                            .size(36.dp)
+                    )
+                },
+                valueText = { it.nameLocalized }
+            )
+            SettingsEntry(
+                title = stringResource(R.string.player_corner_radius),
+                text = when {
+                    PlayerPreferences.playerCornerRadius >= 0f -> stringResource(
+                        R.string.player_corner_radius_calibrated,
+                        kotlin.math.round(PlayerPreferences.playerCornerRadius).toInt()
+                    )
+                    deviceCornerRadiusDp != null -> stringResource(
+                        R.string.player_corner_radius_calibrated_auto,
+                        kotlin.math.round(deviceCornerRadiusDp).toInt()
+                    )
+                    else -> stringResource(R.string.player_corner_radius_requires_calibration)
+                },
+                onClick = { showCornerCalibration = true }
+            )
+            SettingsEntry(
+                title = stringResource(R.string.app_icon),
+                text = stringResource(appLogo.displayNameRes),
+                onClick = { showAppIconDialog = true },
+                trailingContent = {
+                    AppLogoPreview(
+                        logo = appLogo,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
+                }
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.navigation)) {
@@ -115,16 +258,6 @@ fun AppearanceSettings(
                 text = stringResource(R.string.drawer_mode_desc),
                 isChecked = AppearancePreferences.drawerMode,
                 onCheckedChange = { AppearancePreferences.drawerMode = it }
-            )
-            SwitchSettingsEntry(
-                title = if (AppearancePreferences.drawerMode) "Drawer on right" else stringResource(R.string.nav_rail_on_right),
-                text = if (AppearancePreferences.drawerMode) {
-                    "Show the drawer on the right side. Caution: only psychopaths like using this option"
-                } else {
-                    "${stringResource(R.string.nav_rail_on_right_desc)}. Caution: only psychopaths like using this option"
-                },
-                isChecked = AppearancePreferences.navRailOnRight,
-                onCheckedChange = { AppearancePreferences.navRailOnRight = it }
             )
             AnimatedVisibility(visible = AppearancePreferences.drawerMode) {
                 SwitchSettingsEntry(
@@ -135,16 +268,26 @@ fun AppearanceSettings(
                 )
             }
             SwitchSettingsEntry(
-                title = "Menu buttons at bottom",
-                text = "Move the Settings and quick toggle buttons from the top of the home menu to the bottom",
-                isChecked = AppearancePreferences.navButtonsAtBottom,
-                onCheckedChange = { AppearancePreferences.navButtonsAtBottom = it }
+                title = if (AppearancePreferences.drawerMode) "Drawer on right" else stringResource(R.string.nav_rail_on_right),
+                text = if (AppearancePreferences.drawerMode) {
+                    "Show the drawer on the right side. Caution: only psychopaths like using this option"
+                } else {
+                    "${stringResource(R.string.nav_rail_on_right_desc)}. Caution: only psychopaths like using this option"
+                },
+                isChecked = AppearancePreferences.navRailOnRight,
+                onCheckedChange = { AppearancePreferences.navRailOnRight = it }
             )
             EnumValueSelectorSettingsEntry(
                 title = "Navigation alignment",
                 selectedValue = AppearancePreferences.navAlignment,
                 onValueSelect = { AppearancePreferences.navAlignment = it },
                 valueText = { it.displayName }
+            )
+            SwitchSettingsEntry(
+                title = "Menu buttons at bottom",
+                text = "Move the Settings and quick toggle buttons from the top of the home menu to the bottom",
+                isChecked = AppearancePreferences.navButtonsAtBottom,
+                onCheckedChange = { AppearancePreferences.navButtonsAtBottom = it }
             )
             SwitchSettingsEntry(
                 title = "Buttons follow tab alignment",
@@ -160,6 +303,15 @@ fun AppearanceSettings(
                     valueText = { it.displayName }
                 )
             }
+            SwitchSettingsEntry(
+                title = stringResource(R.string.back_to_quick_picks),
+                text = stringResource(R.string.back_to_quick_picks_desc),
+                isChecked = AppearancePreferences.backToQuickPicks,
+                onCheckedChange = { AppearancePreferences.backToQuickPicks = it }
+            )
+        }
+
+        SettingsGroup(title = "Header") {
             var titleScaleSlider by remember(AppearancePreferences.headerTitleScale) {
                 androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.headerTitleScale)
             }
@@ -203,87 +355,8 @@ fun AppearanceSettings(
                     onClick = { showQuickPicksTitleEditor = true }
                 )
             }
-            SwitchSettingsEntry(
-                title = stringResource(R.string.back_to_quick_picks),
-                text = stringResource(R.string.back_to_quick_picks_desc),
-                isChecked = AppearancePreferences.backToQuickPicks,
-                onCheckedChange = { AppearancePreferences.backToQuickPicks = it }
-            )
-            SettingsEntry(
-                title = stringResource(R.string.player_corner_radius),
-                text = when {
-                    PlayerPreferences.playerCornerRadius >= 0f -> stringResource(
-                        R.string.player_corner_radius_calibrated,
-                        kotlin.math.round(PlayerPreferences.playerCornerRadius).toInt()
-                    )
-                    deviceCornerRadiusDp != null -> stringResource(
-                        R.string.player_corner_radius_calibrated_auto,
-                        kotlin.math.round(deviceCornerRadiusDp).toInt()
-                    )
-                    else -> stringResource(R.string.player_corner_radius_requires_calibration)
-                },
-                onClick = { showCornerCalibration = true }
-            )
         }
-        if (showExpressiveElementsDialog && themeMode == AppearancePreferences.ThemeMode.Material3Expressive) {
-            ExpressiveElementsDialog(onDismiss = { showExpressiveElementsDialog = false })
-        }
-        if (showCornerCalibration) {
-            CornerRadiusCalibrationDialog(onDismiss = { showCornerCalibration = false })
-        }
-        SettingsGroup(title = stringResource(R.string.colors)) {
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.color_source),
-                selectedValue = colorSource,
-                onValueSelect = { colorSource = it },
-                valueText = { it.nameLocalized }
-            )
-            AnimatedVisibility(visible = colorSource != ColorSource.Default) {
-                EnumValueSelectorSettingsEntry(
-                    title = "Color style",
-                    selectedValue = materialYouColorStyle,
-                    onValueSelect = { materialYouColorStyle = it },
-                    valueText = { it.displayName }
-                )
-            }
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.color_mode),
-                selectedValue = colorMode,
-                onValueSelect = { colorMode = it },
-                valueText = { it.nameLocalized }
-            )
-            AnimatedVisibility(visible = colorMode == ColorMode.Dark || (colorMode == ColorMode.System && isDark)) {
-                EnumValueSelectorSettingsEntry(
-                    title = stringResource(R.string.darkness),
-                    selectedValue = darkness,
-                    onValueSelect = { darkness = it },
-                    valueText = { it.nameLocalized }
-                )
-            }
-        }
-        SettingsGroup(title = stringResource(R.string.shapes)) {
-            EnumValueSelectorSettingsEntry(
-                title = stringResource(R.string.thumbnail_roundness),
-                selectedValue = thumbnailRoundness,
-                onValueSelect = { thumbnailRoundness = it },
-                trailingContent = {
-                    Spacer(
-                        modifier = Modifier
-                            .border(
-                                width = 1.dp,
-                                color = colorPalette.accent,
-                                shape = thumbnailRoundness.shape
-                            )
-                            .background(
-                                color = colorPalette.background1,
-                                shape = thumbnailRoundness.shape
-                            )
-                            .size(36.dp)
-                    )
-                },
-                valueText = { it.nameLocalized }
-            )
-        }
+
         SettingsGroup(title = stringResource(R.string.text)) {
             if (isAtLeastAndroid13) SettingsEntry(
                 title = stringResource(R.string.language),
@@ -321,87 +394,16 @@ fun AppearanceSettings(
                 onCheckedChange = { applyFontPadding = it }
             )
         }
-        SettingsGroup(title = stringResource(R.string.app_icon)) {
-            var showAppIconDialog by remember { mutableStateOf(false) }
 
-            if (showAppIconDialog) {
-                app.vitune.android.ui.components.themed.DefaultDialog(
-                    onDismiss = { showAppIconDialog = false },
-                    horizontalPadding = 0.dp
-                ) {
-                    val (colorPalette, typography) = LocalAppearance.current
-                    androidx.compose.foundation.text.BasicText(
-                        text = stringResource(R.string.app_icon),
-                        style = typography.s.semiBold,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    AppearancePreferences.AppLogo.entries.forEach { logo ->
-                        val selected = logo == appLogo
-                        androidx.compose.foundation.layout.Row(
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    appLogo = logo
-                                    updateAppIcon(context, logo)
-                                    showAppIconDialog = false
-                                }
-                                .padding(horizontal = 24.dp, vertical = 10.dp)
-                        ) {
-                            androidx.compose.material3.RadioButton(
-                                selected = selected,
-                                onClick = null,
-                                colors = androidx.compose.material3.RadioButtonDefaults.colors(
-                                    selectedColor = colorPalette.accent,
-                                    unselectedColor = colorPalette.textSecondary
-                                )
-                            )
-
-                            AppLogoPreview(
-                                logo = logo,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-
-                            androidx.compose.foundation.text.BasicText(
-                                text = stringResource(logo.displayNameRes),
-                                style = typography.xs.let { if (selected) it.semiBold else it },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 4.dp)
-                    ) {
-                        app.vitune.android.ui.components.themed.DialogTextButton(
-                            text = stringResource(R.string.cancel),
-                            onClick = { showAppIconDialog = false },
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                        )
-                    }
-                }
-            }
-
-            SettingsEntry(
-                title = stringResource(R.string.app_icon),
-                text = stringResource(appLogo.displayNameRes),
-                onClick = { showAppIconDialog = true },
-                trailingContent = {
-                    AppLogoPreview(
-                        logo = appLogo,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                    )
-                }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SettingsGroup(title = "Performance") {
+            SwitchSettingsEntry(
+                title = stringResource(R.string.lyrics_optimized_android_12),
+                text = stringResource(R.string.lyrics_optimized_android_12_description),
+                isChecked = PlayerPreferences.lyricsOptimizedAndroid12,
+                onCheckedChange = { PlayerPreferences.lyricsOptimizedAndroid12 = it }
             )
         }
+
         if (!isAtLeastAndroid13) SettingsGroup(title = stringResource(R.string.lockscreen)) {
             SwitchSettingsEntry(
                 title = stringResource(R.string.show_song_cover),

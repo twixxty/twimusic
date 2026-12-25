@@ -541,14 +541,17 @@ fun Lyrics(
         }
 
         val parsedSyncState by androidx.compose.runtime.produceState<Pair<String?, List<LyricsEntry>>?>(
-            initialValue = null,
+            initialValue = lyrics?.synced?.let { s ->
+                SyncedLyricsParseCache.get(s)?.let { s to it }
+            },
             key1 = lyrics?.synced
         ) {
             val synced = lyrics?.synced
             value = if (!synced.isNullOrBlank()) {
-                val parsed = withContext(Dispatchers.Default) {
+                val cached = SyncedLyricsParseCache.get(synced)
+                val parsed = cached ?: withContext(Dispatchers.Default) {
                     LyricsUtils.parseLyrics(synced)
-                }
+                }.also { SyncedLyricsParseCache.put(synced, it) }
                 synced to parsed
             } else {
                 synced to emptyList()
@@ -630,9 +633,20 @@ fun Lyrics(
             }
         }
 
-        val lyricsCredits = remember(lyrics?.synced, lyrics?.fixed, showSynchronizedLyrics) {
-            val source = if (showSynchronizedLyrics) lyrics?.synced ?: lyrics?.fixed else lyrics?.fixed ?: lyrics?.synced
-            source?.let(LyricsUtils::extractMetadata) ?: app.vitune.android.lyrics.LyricsCredits()
+        val creditsSource = if (showSynchronizedLyrics) lyrics?.synced ?: lyrics?.fixed else lyrics?.fixed ?: lyrics?.synced
+        val lyricsCredits by androidx.compose.runtime.produceState(
+            initialValue = creditsSource?.let { SyncedLyricsParseCache.getCredits(it) }
+                ?: app.vitune.android.lyrics.LyricsCredits(),
+            key1 = creditsSource
+        ) {
+            val src = creditsSource
+            value = if (src.isNullOrBlank()) {
+                app.vitune.android.lyrics.LyricsCredits()
+            } else {
+                SyncedLyricsParseCache.getCredits(src) ?: withContext(Dispatchers.Default) {
+                    LyricsUtils.extractMetadata(src)
+                }.also { SyncedLyricsParseCache.putCredits(src, it) }
+            }
         }
 
         var metadataRevision by remember(parsedEntries) { mutableIntStateOf(0) }
@@ -1691,4 +1705,16 @@ private fun LyricsCreditsFooter(
             )
         }
     }
+}
+
+
+private object SyncedLyricsParseCache {
+    private val entriesCache = android.util.LruCache<String, List<LyricsEntry>>(4)
+    private val creditsCache = android.util.LruCache<String, app.vitune.android.lyrics.LyricsCredits>(4)
+
+    fun get(raw: String): List<LyricsEntry>? = entriesCache.get(raw)
+    fun put(raw: String, entries: List<LyricsEntry>) { entriesCache.put(raw, entries) }
+
+    fun getCredits(raw: String): app.vitune.android.lyrics.LyricsCredits? = creditsCache.get(raw)
+    fun putCredits(raw: String, credits: app.vitune.android.lyrics.LyricsCredits) { creditsCache.put(raw, credits) }
 }

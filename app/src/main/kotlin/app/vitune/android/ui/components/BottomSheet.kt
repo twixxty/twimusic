@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
@@ -103,8 +104,11 @@ fun BottomSheet(
 ) = Box(
     modifier = modifier
         .let {
-            if (verticalSlide) it.offset(y = (state.expandedBound - state.value).coerceAtLeast(0.dp))
-            else it
+            if (verticalSlide) {
+                it.offset {
+                    IntOffset(0, (state.expandedBound - state.value).coerceAtLeast(0.dp).roundToPx())
+                }
+            } else it
         }
         .then(
             if (verticalSlide && (collapsedInteractionEnabled || state.value > state.collapsedBound)) {
@@ -260,7 +264,7 @@ internal constructor(
     val dismissed by derivedStateOf { value == dismissedBound }
     // A little tolerance: the collapsed bound may move a frame ahead of the sheet.
     val collapsed by derivedStateOf { (value - collapsedBound).value.let { it < 16f && it > -16f } }
-    val expanded by derivedStateOf { value == expandedBound }
+    val expanded by derivedStateOf { (value - expandedBound).value.let { it > -0.5f && it < 0.5f } }
     val isExpanding: Boolean get() = settlingTo == expandedBound || animatable.targetValue == expandedBound
     val collapsing by derivedStateOf {
         animatable.targetValue == collapsedBound || animatable.targetValue == dismissedBound
@@ -417,7 +421,7 @@ internal constructor(
      */
     fun settleAfterResume() {
         isUserDragging = false
-        if (animatable.isRunning) return
+        if (animatable.isRunning && !isSettleStale()) return
         settlingTo = null
         lastIdleValue = null
         if (!bounce.isRunning && bounce.value != 0.dp) coroutineScope.launch { bounce.snapTo(0.dp) }

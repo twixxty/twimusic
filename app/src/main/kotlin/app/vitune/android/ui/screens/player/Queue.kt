@@ -274,10 +274,14 @@ fun Queue(
                     .clip(effectiveShape)
                     .let { barMod ->
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            val barBlurCache = remember { HashMap<Int, BlurEffect>() }
                             barMod.graphicsLayer {
                                 val r = collapsedBlurRadius()
-                                if (r >= 0.4f) {
-                                    renderEffect = BlurEffect(r, r, TileMode.Clamp)
+                                renderEffect = if (r >= 0.4f) {
+                                    val q = r.toInt().coerceAtLeast(1)
+                                    barBlurCache.getOrPut(q) { BlurEffect(q.toFloat(), q.toFloat(), TileMode.Clamp) }
+                                } else {
+                                    null
                                 }
                             }
                         } else {

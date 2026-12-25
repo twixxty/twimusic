@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.setValue
@@ -452,10 +453,17 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                 Dimensions.items.tvCollapsedPlayerHeight + 18.dp
             } else 0.dp
 
+            val clampedPlayerInsetBottom by remember(playerBottomSheetState, animatedBottomDp) {
+                derivedStateOf {
+                    playerBottomSheetState.value.coerceIn(
+                        animatedBottomDp..playerBottomSheetState.collapsedBound
+                    )
+                }
+            }
             val playerAwareWindowInsets = remember(
                 bottomDp,
                 animatedBottomDp,
-                playerBottomSheetState.value,
+                clampedPlayerInsetBottom,
                 imeVisible,
                 imeBottomDp,
                 isTelevision,
@@ -463,12 +471,10 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             ) {
                 val bottom = when {
                     imeVisible -> imeBottomDp.coerceAtLeast(
-                        if (isTelevision) animatedBottomDp else playerBottomSheetState.value
+                        if (isTelevision) animatedBottomDp else clampedPlayerInsetBottom
                     )
                     isTelevision -> animatedBottomDp
-                    else -> playerBottomSheetState.value.coerceIn(
-                        animatedBottomDp..playerBottomSheetState.collapsedBound
-                    )
+                    else -> clampedPlayerInsetBottom
                 }
 
                 windowInsets

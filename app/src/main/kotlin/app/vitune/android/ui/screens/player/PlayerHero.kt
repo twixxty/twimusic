@@ -101,6 +101,8 @@ class CoverHeroState {
     private var lastCoverRect: Rect? = null
     private var lastCanvasRect: Rect? = null
     private var lastHeaderRect: Rect? = null
+    private var lastRootWidth: Float = 0f
+    private var lastRootHeight: Float = 0f
 
     /** Bumped when any tracked node is re-positioned so draw-phase readers re-run. */
     private var layoutTick by mutableIntStateOf(0)
@@ -117,6 +119,10 @@ class CoverHeroState {
         val sizeChanged = root?.size != coordinates.size
         val replaced = root !== coordinates
         root = coordinates
+        if (coordinates.size.width > 1 && coordinates.size.height > 1) {
+            lastRootWidth = coordinates.size.width.toFloat()
+            lastRootHeight = coordinates.size.height.toFloat()
+        }
         captureRestPosition()
         val newCover = boundsOf(cover)
         val newCanvas = boundsOf(canvas)
@@ -127,8 +133,8 @@ class CoverHeroState {
         if (newCover != null) lastCoverRect = newCover
         if (newCanvas != null) lastCanvasRect = newCanvas
         if (newHeader != null) lastHeaderRect = newHeader
-        if (sizeChanged) {
-            overlayPlaced = null
+        if (sizeChanged || (overlayPlaced == null && (replaced || rectsChanged))) {
+            // Re-measure overlay atomically instead of wiping overlayPlaced to null mid-resume.
             overlayMeasureTick++
         }
         if (replaced || sizeChanged || rectsChanged) {
@@ -139,27 +145,36 @@ class CoverHeroState {
     internal fun onCover(coordinates: LayoutCoordinates) {
         cover = coordinates
         val r = boundsOf(coordinates)
-        if (r != lastCoverRect) {
+        if (r != null && r != lastCoverRect) {
             lastCoverRect = r
+            if (overlayPlaced == null) overlayMeasureTick++
             layoutTick++
+        } else if (r != null && overlayPlaced == null) {
+            overlayMeasureTick++
         }
     }
 
     internal fun onCanvas(coordinates: LayoutCoordinates) {
         canvas = coordinates
         val r = boundsOf(coordinates)
-        if (r != lastCanvasRect) {
+        if (r != null && r != lastCanvasRect) {
             lastCanvasRect = r
+            if (overlayPlaced == null) overlayMeasureTick++
             layoutTick++
+        } else if (r != null && overlayPlaced == null) {
+            overlayMeasureTick++
         }
     }
 
     internal fun onHeader(coordinates: LayoutCoordinates) {
         header = coordinates
         val r = boundsOf(coordinates)
-        if (r != lastHeaderRect) {
+        if (r != null && r != lastHeaderRect) {
             lastHeaderRect = r
+            if (overlayPlaced == null) overlayMeasureTick++
             layoutTick++
+        } else if (r != null && overlayPlaced == null) {
+            overlayMeasureTick++
         }
     }
 
@@ -233,17 +248,16 @@ class CoverHeroState {
      * position may be stale, so forget them and let the next layout pass re-measure.
      */
     fun resetAfterBackground() {
-        // Re-query attached coordinates instead of blindly wiping them to null so a resume that
-        // doesn't trigger a full re-layout keeps morphing smoothly (never killing overlayPlaced).
+        // Re-query attached coordinates and preserve last valid rects across transient detaches
+        // (e.g. screen off/on or long background) so morphs never drop into a limbo state.
         val freshCover = boundsOf(cover)
         val freshCanvas = boundsOf(canvas)
         val freshHeader = boundsOf(header)
-        lastCoverRect = freshCover ?: lastCoverRect?.takeIf { cover?.isAttached == true }
-        lastCanvasRect = freshCanvas ?: lastCanvasRect?.takeIf { canvas?.isAttached == true }
-        lastHeaderRect = freshHeader ?: lastHeaderRect?.takeIf { header?.isAttached == true }
-        cachedHeader = freshHeader ?: cachedHeader?.takeIf { header?.isAttached == true }
-        if (overlayPlaced != null && (root == null || root?.isAttached == false)) {
-            overlayPlaced = null
+        if (freshCover != null) lastCoverRect = freshCover
+        if (freshCanvas != null) lastCanvasRect = freshCanvas
+        if (freshHeader != null) {
+            lastHeaderRect = freshHeader
+            cachedHeader = freshHeader
         }
         restWindowY = null
         captureRestPosition()
@@ -274,13 +288,13 @@ class CoverHeroState {
 
     private fun coverRect(): Rect? {
         observeLayout()
-        // Keep the last good bounds if the coordinates are briefly detached (screen off / on).
-        return boundsOf(cover) ?: lastCoverRect?.takeIf { cover?.isAttached == false }
+        // Keep the last good bounds if root or cover is briefly detached / 0-sized (screen off / on).
+        return boundsOf(cover) ?: lastCoverRect
     }
 
     private fun canvasRect(): Rect? {
         observeLayout()
-        return boundsOf(canvas) ?: lastCanvasRect?.takeIf { canvas?.isAttached == false }
+        return boundsOf(canvas) ?: lastCanvasRect
     }
 
     /**
@@ -318,9 +332,9 @@ class CoverHeroState {
     var staticCoverScale: () -> Float = { 1f }
 
     /** Width of the node every tracked position is measured against (px), 0 when unknown. */
-    fun rootWidthPx(): Float = root?.size?.width?.toFloat() ?: 0f
+    fun rootWidthPx(): Float = root?.size?.width?.takeIf { it > 1 }?.toFloat() ?: lastRootWidth
 
-    fun rootHeightPx(): Float = root?.size?.height?.toFloat() ?: 0f
+    fun rootHeightPx(): Float = root?.size?.height?.takeIf { it > 1 }?.toFloat() ?: lastRootHeight
 
     /**
      * `true` when [rect] can really be the miniplayer cover. After a long time in the background the
