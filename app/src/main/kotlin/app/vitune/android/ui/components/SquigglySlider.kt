@@ -203,12 +203,14 @@ fun SquigglySlider(
                 }
             }
 
-            // 2. Draw unplayed straight line segment from progress to end
-            if (totalProgressPx < totalWidth) {
+            // 2. Draw unplayed straight line segment with its rounded end cap fully inside bounds.
+            val capInset = strokeWidth / 2f
+            val lineEndX = (totalWidth - capInset).coerceAtLeast(0f)
+            if (totalProgressPx < lineEndX) {
                 drawLine(
                     color = inactiveColor,
                     start = Offset(totalProgressPx, centerY),
-                    end = Offset(totalWidth, centerY),
+                    end = Offset(lineEndX, centerY),
                     strokeWidth = strokeWidth,
                     cap = StrokeCap.Round
                 )
@@ -217,11 +219,13 @@ fun SquigglySlider(
             // 3. Vertical Bar Thumb `|` matching Metrolist and screenshot
             val barHalfHeight = (lineAmplitude + strokeWidth + 4.dp.toPx())
             val barWidth = 4.dp.toPx()
+            val thumbHalf = barWidth / 2f
+            val thumbX = totalProgressPx.coerceIn(thumbHalf, (totalWidth - thumbHalf).coerceAtLeast(thumbHalf))
 
             drawLine(
                 color = activeColor,
-                start = Offset(totalProgressPx, centerY - barHalfHeight),
-                end = Offset(totalProgressPx, centerY + barHalfHeight),
+                start = Offset(thumbX, centerY - barHalfHeight),
+                end = Offset(thumbX, centerY + barHalfHeight),
                 strokeWidth = barWidth,
                 cap = StrokeCap.Round,
             )
@@ -381,31 +385,36 @@ fun TaperedWaveSlider(
                 )
             }
 
-            // 2. Draw unplayed straight line segment from progress to end
-            if (totalProgressPx < totalWidth) {
+            // 2. Draw unplayed straight line segment with rounded cap and terminal dot kept inside bounds.
+            val capInset = strokeWidth / 2f
+            val dotRadius = strokeWidth * 0.9f
+            val lineEndX = (totalWidth - capInset).coerceAtLeast(0f)
+            if (totalProgressPx < lineEndX) {
                 drawLine(
                     color = inactiveColor,
                     start = Offset(totalProgressPx, centerY),
-                    end = Offset(totalWidth, centerY),
+                    end = Offset(lineEndX, centerY),
                     strokeWidth = strokeWidth,
                     cap = StrokeCap.Round
                 )
                 // Terminal subtle dot at the end matching screenshot
                 drawCircle(
                     color = inactiveColor,
-                    radius = strokeWidth * 0.9f,
-                    center = Offset(totalWidth - strokeWidth / 2f, centerY)
+                    radius = dotRadius,
+                    center = Offset((totalWidth - dotRadius).coerceAtLeast(capInset), centerY)
                 )
             }
 
             // 3. Vertical Bar Thumb `|` matching Metrolist and screenshot
             val barHalfHeight = 11.dp.toPx()
             val barWidth = 4.dp.toPx()
+            val thumbHalf = barWidth / 2f
+            val thumbX = totalProgressPx.coerceIn(thumbHalf, (totalWidth - thumbHalf).coerceAtLeast(thumbHalf))
 
             drawLine(
                 color = activeColor,
-                start = Offset(totalProgressPx, centerY - barHalfHeight),
-                end = Offset(totalProgressPx, centerY + barHalfHeight),
+                start = Offset(thumbX, centerY - barHalfHeight),
+                end = Offset(thumbX, centerY + barHalfHeight),
                 strokeWidth = barWidth,
                 cap = StrokeCap.Round,
             )

@@ -105,6 +105,14 @@ class CoverHeroState {
     /** Bumped when any tracked node is re-positioned so draw-phase readers re-run. */
     private var layoutTick by mutableIntStateOf(0)
 
+    /** Bumped on resume so the flying cover overlay always re-measures its natural bounds. */
+    private var overlayMeasureTick by mutableIntStateOf(0)
+
+    internal fun observeOverlayMeasure() {
+        @Suppress("UNUSED_VARIABLE")
+        val ignored = overlayMeasureTick
+    }
+
     internal fun onRoot(coordinates: LayoutCoordinates) {
         val sizeChanged = root?.size != coordinates.size
         val replaced = root !== coordinates
@@ -119,6 +127,10 @@ class CoverHeroState {
         if (newCover != null) lastCoverRect = newCover
         if (newCanvas != null) lastCanvasRect = newCanvas
         if (newHeader != null) lastHeaderRect = newHeader
+        if (sizeChanged) {
+            overlayPlaced = null
+            overlayMeasureTick++
+        }
         if (replaced || sizeChanged || rectsChanged) {
             layoutTick++
         }
@@ -164,7 +176,12 @@ class CoverHeroState {
 
     /** Called by the overlay's layout pass with the rectangle it actually placed itself at. */
     internal fun reportOverlayPlacement(rect: Rect?) {
-        overlayPlaced = rect?.takeIf { it.isFiniteRect() && it.width > 1f && it.height > 1f }
+        val valid = rect?.takeIf { it.isFiniteRect() && it.width > 1f && it.height > 1f }
+        if (valid != null) {
+            overlayPlaced = valid
+        } else if (root == null || root?.isAttached == false) {
+            overlayPlaced = null
+        }
     }
 
     private fun rootWindowY(): Float? {
@@ -216,13 +233,21 @@ class CoverHeroState {
      * position may be stale, so forget them and let the next layout pass re-measure.
      */
     fun resetAfterBackground() {
-        lastCoverRect = null
-        lastCanvasRect = null
-        lastHeaderRect = null
-        cachedHeader = null
-        overlayPlaced = null
+        // Re-query attached coordinates instead of blindly wiping them to null so a resume that
+        // doesn't trigger a full re-layout keeps morphing smoothly (never killing overlayPlaced).
+        val freshCover = boundsOf(cover)
+        val freshCanvas = boundsOf(canvas)
+        val freshHeader = boundsOf(header)
+        lastCoverRect = freshCover ?: lastCoverRect?.takeIf { cover?.isAttached == true }
+        lastCanvasRect = freshCanvas ?: lastCanvasRect?.takeIf { canvas?.isAttached == true }
+        lastHeaderRect = freshHeader ?: lastHeaderRect?.takeIf { header?.isAttached == true }
+        cachedHeader = freshHeader ?: cachedHeader?.takeIf { header?.isAttached == true }
+        if (overlayPlaced != null && (root == null || root?.isAttached == false)) {
+            overlayPlaced = null
+        }
         restWindowY = null
         captureRestPosition()
+        overlayMeasureTick++
         layoutTick++
     }
 
@@ -255,7 +280,7 @@ class CoverHeroState {
 
     private fun canvasRect(): Rect? {
         observeLayout()
-        return boundsOf(canvas)
+        return boundsOf(canvas) ?: lastCanvasRect?.takeIf { canvas?.isAttached == false }
     }
 
     /**

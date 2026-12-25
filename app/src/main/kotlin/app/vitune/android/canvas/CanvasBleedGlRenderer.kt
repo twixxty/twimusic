@@ -71,8 +71,8 @@ internal class CanvasBleedGlRenderer(
     private var videoSurfaceTexture: SurfaceTexture? = null
     private var videoSurface: Surface? = null
     private val texMatrix = FloatArray(16).apply { android.opengl.Matrix.setIdentityM(this, 0) }
-    private var hasFrame = false
-    private var released = false
+    @Volatile private var hasFrame = false
+    @Volatile private var released = false
 
     private var stitchProgram = 0
     private var blurProgram = 0
@@ -223,6 +223,7 @@ internal class CanvasBleedGlRenderer(
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
 
+        hasFrame = false
         val st = SurfaceTexture(videoTexId)
         st.setOnFrameAvailableListener({
             if (!released) drawCurrentFrame(updateTexImage = true)
@@ -301,11 +302,11 @@ internal class CanvasBleedGlRenderer(
         if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) return
         val st = videoSurfaceTexture ?: return
         if (updateTexImage) {
-            runCatching {
+            val updated = runCatching {
                 st.updateTexImage()
                 st.getTransformMatrix(texMatrix)
-                hasFrame = true
-            }
+            }.isSuccess
+            if (updated) hasFrame = true
         }
         if (!hasFrame) return
 
@@ -424,6 +425,7 @@ internal class CanvasBleedGlRenderer(
     }
 
     private fun releaseGl() {
+        hasFrame = false
         runCatching { videoSurface?.release() }
         videoSurface = null
         runCatching { videoSurfaceTexture?.setOnFrameAvailableListener(null) }

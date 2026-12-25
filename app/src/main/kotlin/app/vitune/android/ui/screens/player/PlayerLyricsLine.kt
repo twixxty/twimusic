@@ -1426,8 +1426,19 @@ private fun LyricsLane(
             if (widthPx <= 0 || positionedKey != chunk.key) return@Canvas
             val x = offsetX.value
             val top = (size.height - layout.size.height) / 2f
-            val overflowLeft = x < -0.5f
-            val overflowRight = x + layout.size.width > size.width + 0.5f
+            val rtl = layout.isRtl()
+            val nowClock = playbackClockMs.longValue
+            var liveRevealed = 0
+            if (!chunk.lineSynced) {
+                for (time in chunk.wordTimeMs) if (time <= nowClock) liveRevealed++ else break
+            }
+            val count = if (!chunk.lineSynced && chunk.wordCount > 0) {
+                if (liveRevealed > 0) liveRevealed.coerceIn(1, chunk.wordCount) else revealed.coerceIn(1, chunk.wordCount)
+            } else 1
+            val newest = count - 1
+            val isLastWord = !chunk.lineSynced && chunk.wordCount > 0 && newest == chunk.wordCount - 1
+            val overflowLeft = x < -1.5f && !(rtl && isLastWord)
+            val overflowRight = (x + layout.size.width > size.width + 1.5f) && !(!rtl && isLastWord)
             val activeFadeBrush = when {
                 overflowLeft && overflowRight -> bothEdgeFade
                 overflowLeft -> leftEdgeFade
@@ -1464,12 +1475,6 @@ private fun LyricsLane(
                 )
             }
 
-            val rtl = layout.isRtl()
-            val nowClock = playbackClockMs.longValue
-            var liveRevealed = 0
-            for (time in chunk.wordTimeMs) if (time <= nowClock) liveRevealed++ else break
-            val count = if (liveRevealed > 0) liveRevealed.coerceIn(1, chunk.wordCount) else revealed.coerceIn(1, chunk.wordCount)
-            val newest = count - 1
             val (wordL, wordR) = layout.wordSpan(chunk, newest)
             val newLeft = x + wordL
             val newRight = x + wordR
@@ -1679,8 +1684,8 @@ private fun GhostLineCanvas(
         val top = (size.height - layout.size.height) / 2f
         val shift = FastOutSlowInEasing.transform((p / 0.6f).coerceIn(0f, 1f))
         val left = ghost.fromX + (ghost.toX - ghost.fromX) * shift
-        val overflowLeft = left < -0.5f
-        val overflowRight = left + layout.size.width > size.width + 0.5f
+        val overflowLeft = left < -1.5f
+        val overflowRight = left + layout.size.width > size.width + 1.5f
         val fadeBrush = when {
             overflowLeft && overflowRight -> bothEdgeFade
             overflowLeft -> leftEdgeFade

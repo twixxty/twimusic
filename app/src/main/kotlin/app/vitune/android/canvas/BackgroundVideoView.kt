@@ -324,6 +324,44 @@ fun BackgroundVideoView(
         }
     }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, exoPlayer, videoUrl) {
+        var wasStopped = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    wasStopped = true
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START,
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    if (wasStopped) {
+                        wasStopped = false
+                        val needsPrepare =
+                            exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playerError != null
+                        if (needsPrepare && videoUrl.isNotBlank()) {
+                            val resumePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                            val mediaItem = MediaItem.Builder()
+                                .setUri(videoUrl)
+                                .setMimeType(if (isHls) MimeTypes.APPLICATION_M3U8 else MimeTypes.VIDEO_MP4)
+                                .build()
+                            exoPlayer.setMediaItem(mediaItem)
+                            if (resumePos > 0L) exoPlayer.seekTo(resumePos)
+                            exoPlayer.prepare()
+                        } else if (exoPlayer.playbackState == Player.STATE_READY) {
+                            // Ensure a fresh frame is rendered onto the TextureView/GL surface after background.
+                            if (!exoPlayer.isPlaying) {
+                                exoPlayer.seekTo(exoPlayer.currentPosition.coerceAtLeast(0L))
+                            }
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     DisposableEffect(exoPlayer) {
         onDispose {
             latestOnFrame?.invoke(null)
@@ -379,7 +417,16 @@ fun BackgroundVideoView(
         key(exoPlayer) {
             val glRenderer = remember(exoPlayer) {
                 CanvasBleedGlRenderer(
-                    onVideoSurfaceReady = { surface -> runCatching { exoPlayer.setVideoSurface(surface) } },
+                    onVideoSurfaceReady = { surface ->
+                        runCatching {
+                            exoPlayer.setVideoSurface(surface)
+                            if (exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playerError != null) {
+                                exoPlayer.prepare()
+                            } else if (exoPlayer.playbackState == Player.STATE_READY && !exoPlayer.isPlaying) {
+                                exoPlayer.seekTo(exoPlayer.currentPosition.coerceAtLeast(0L))
+                            }
+                        }
+                    },
                     onVideoSurfaceDestroyed = { surface -> runCatching { exoPlayer.clearVideoSurface(surface) } },
                 )
             }

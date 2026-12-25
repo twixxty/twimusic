@@ -65,7 +65,10 @@ import androidx.compose.material3.ripple
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
@@ -202,12 +205,25 @@ fun Controls(
 
 
 @Composable
+private object VerticalBoundsClipShape : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): Outline {
+        val bleedX = with(density) { 24.dp.toPx() }
+        return Outline.Rectangle(Rect(-bleedX, 0f, size.width + bleedX, size.height))
+    }
+}
+
+@Composable
 private fun LyricsHeaderArtworkSlot(
     binder: PlayerService.Binder,
     hero: CoverHeroState?,
     visible: Boolean,
     revealProgress: Float,
     onToggleLyrics: (() -> Unit)?,
+    interactive: Boolean = visible,
     modifier: Modifier = Modifier
 ) {
     val headerContext = androidx.compose.ui.platform.LocalContext.current
@@ -236,6 +252,7 @@ private fun LyricsHeaderArtworkSlot(
             .let { if (hero != null) it.heroHeaderSlot(hero) else it }
             .clip(RoundedCornerShape(12.dp))
             .clickable(
+                enabled = interactive,
                 indication = ripple(),
                 interactionSource = remember { MutableInteractionSource() }
             ) {
@@ -285,7 +302,14 @@ private fun SmoothSeekBarSlot(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clipToBounds()
+            .graphicsLayer {
+                if (progress < 0.999f) {
+                    clip = true
+                    shape = VerticalBoundsClipShape
+                } else {
+                    clip = false
+                }
+            }
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints.copy(minHeight = 0))
                 val p = progress
@@ -364,7 +388,8 @@ private fun ClassicControls(
             LyricsHeaderArtworkSlot(
                 binder = binder,
                 hero = hero,
-                visible = showHeaderThumb,
+                visible = keepHeaderOffset,
+                interactive = showHeaderThumb,
                 revealProgress = headerReveal,
                 onToggleLyrics = onToggleLyrics,
                 modifier = Modifier.align(Alignment.CenterStart)
@@ -606,7 +631,8 @@ private fun ModernControls(
             LyricsHeaderArtworkSlot(
                 binder = binder,
                 hero = hero,
-                visible = showHeaderThumb,
+                visible = keepHeaderOffset,
+                interactive = showHeaderThumb,
                 revealProgress = headerReveal,
                 onToggleLyrics = onToggleLyrics,
                 modifier = Modifier.align(Alignment.CenterStart)
@@ -875,6 +901,7 @@ private fun ExpressiveControls(
             animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
             label = "expressiveHeaderReveal"
         )
+        val keepHeaderOffset = showHeaderThumb || headerReveal > 0.001f
 
         // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with stable 52dp header slot for morphs
         Row(
@@ -895,7 +922,8 @@ private fun ExpressiveControls(
                 LyricsHeaderArtworkSlot(
                     binder = binder,
                     hero = hero,
-                    visible = showHeaderThumb,
+                    visible = keepHeaderOffset,
+                    interactive = showHeaderThumb,
                     revealProgress = headerReveal,
                     onToggleLyrics = onToggleLyrics,
                     modifier = Modifier.align(Alignment.CenterStart)

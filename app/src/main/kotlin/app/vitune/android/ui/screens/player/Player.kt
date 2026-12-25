@@ -126,6 +126,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
@@ -1011,6 +1012,7 @@ fun Player(
         }
 
         var canvasFailed by remember(rawCanvasVideoUrl) { mutableStateOf(false) }
+        var canvasBgRetries by remember(rawCanvasVideoUrl) { mutableIntStateOf(0) }
         val canvasVideoUrl = if (canvasFailed) null else rawCanvasVideoUrl
 
         val isCanvasActive = !canvasVideoUrl.isNullOrBlank()
@@ -1191,11 +1193,21 @@ fun Player(
         // Safety net: after the app sat in the background every measured position and the sheet's
         // own state may be stale. Forget the cached bounds and let the sheet settle on an anchor.
         val heroLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        androidx.compose.runtime.DisposableEffect(heroLifecycleOwner, hero, layoutState) {
+        androidx.compose.runtime.DisposableEffect(heroLifecycleOwner, hero, layoutState, rawCanvasVideoUrl) {
+            var wasStopped = false
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_START ||
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                    wasStopped = true
+                } else if (event == androidx.lifecycle.Lifecycle.Event.ON_START ||
                     event == androidx.lifecycle.Lifecycle.Event.ON_RESUME
                 ) {
+                    if (wasStopped) {
+                        wasStopped = false
+                        if (canvasFailed && !rawCanvasVideoUrl.isNullOrBlank() && canvasBgRetries < 3) {
+                            canvasBgRetries++
+                            canvasFailed = false
+                        }
+                    }
                     hero.resetAfterBackground()
                     layoutState.settleAfterResume()
                 }
@@ -2562,6 +2574,7 @@ fun Player(
             Box(
                 modifier = Modifier
                     .layout { measurable, _ ->
+                        hero.observeOverlayMeasure()
                         val bounds = hero.coverBounds()
                         val rawW = (bounds?.width?.roundToInt() ?: 0).coerceAtLeast(0)
                         val rawH = (bounds?.height?.roundToInt() ?: 0).coerceAtLeast(0)
