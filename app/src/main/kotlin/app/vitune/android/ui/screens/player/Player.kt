@@ -1127,6 +1127,7 @@ fun Player(
             hero.staticCoverScale = { staticCoverScale }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
+            if (!isLandscape) hero.canvasIsStaticCover = isWideStaticLayer && !isWideCanvasActive
             hero.disableMiniMorph = blockLandscapeSpotifyMiniMorph
             hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
             hero.lastHeaderRadius = with(heroDensity) { 12.dp.toPx() }
@@ -2021,7 +2022,8 @@ fun Player(
                                         lyricsProgress = lyricsProgress.value,
                                         canvasProgress = canvasProgress.value,
                                         coverRadius = heroCoverRadius,
-                                        headerRadius = heroHeaderRadius
+                                        headerRadius = heroHeaderRadius,
+                                        isStaticCover = isWideStaticLayer && !isWideCanvasActive
                                     )
                                     compositingStrategy = CompositingStrategy.Offscreen
                                 }

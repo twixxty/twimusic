@@ -92,6 +92,8 @@ class CoverHeroState {
      * to the lyrics header; an animated cover instead shrinks into the header as it is.
      */
     var canvasIsSeparateVideo: Boolean = false
+    /** `true` when the active canvas slot is showing a static cover (no live video). */
+    var canvasIsStaticCover: Boolean by mutableStateOf(false)
     private var root: LayoutCoordinates? = null
     private var cover: LayoutCoordinates? = null
     private var canvas: LayoutCoordinates? = null
@@ -579,6 +581,7 @@ class CoverHeroState {
             lerp(1f, miniOverlayCrossfade(mini), canvasWeight)
         } else 0f
         val canvasMiniHidden = miniTarget != null && mini >= MiniCanvasHideThreshold
+        val staticCanvasHandedOff = canvasIsStaticCover && miniTarget != null && isMiniInFlight() && overlayActive && overlayImageReady()
 
         return Frame(
             zoom = false,
@@ -595,12 +598,14 @@ class CoverHeroState {
                 canvasWeight <= 0.0005f -> 0f
                 lyricsHandedOff -> 0f
                 canvasMiniHidden -> 0f
+                staticCanvasHandedOff -> 0f
                 else -> 1f
             },
             overlayAlpha = when {
                 !isMiniInFlight() -> 0f
                 lyricsHandedOff || lyrics >= 0.99f -> 1f
                 canvasWeight <= 0.0005f -> 1f
+                staticCanvasHandedOff -> 1f
                 else -> maxOf(miniCrossfade, lyricsCoverAlpha)
             },
             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
@@ -993,7 +998,8 @@ class CoverHeroState {
         canvasProgress: Float,
         coverRadius: Float,
         headerRadius: Float,
-        squareFlight: Boolean = false
+        squareFlight: Boolean = false,
+        isStaticCover: Boolean = false
     ) {
         if (!morphEnabled) {
             val c = canvasProgress.coerceIn(0f, 1f)
@@ -1006,13 +1012,20 @@ class CoverHeroState {
             scope.alpha = if (c > 0f) (eased * (1f - lyricsProgress)).coerceIn(0f, 1f) else 0f
             return
         }
+        if (safeMini() >= 0.998f) {
+            scope.alpha = 0f
+            return
+        }
+        if (isStaticCover && overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
+            scope.alpha = 0f
+            return
+        }
         val frame = frameOf(lyricsProgress, canvasProgress, coverRadius, headerRadius, squareFlight)
         val natural = frame?.canvas
         if (frame == null || natural == null) {
-            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
+            scope.alpha = if (safeMini() > 0.0005f) 0f else if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
             return
         }
-
         val applied = scope.applyWindow(
             natural = natural,
             frame = frame,
@@ -1022,7 +1035,7 @@ class CoverHeroState {
         )
         if (!applied) {
             scope.resetTransform()
-            scope.alpha = if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
+            scope.alpha = if (safeMini() > 0.0005f) 0f else if (canvasProgress > 0f) (1f - lyricsProgress).coerceIn(0f, 1f) else 0f
         }
     }
 

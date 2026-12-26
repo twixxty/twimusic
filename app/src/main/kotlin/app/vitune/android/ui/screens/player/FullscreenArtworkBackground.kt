@@ -427,6 +427,7 @@ internal fun FullscreenThumbnailBackground(
                                 coverRadius = 0f,
                                 headerRadius = headerRadiusPx,
                                 squareFlight = true,
+                                isStaticCover = !hasVideo,
                             )
                         },
                 ) {

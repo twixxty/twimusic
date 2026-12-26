@@ -476,6 +476,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun setFavouriteLoop(startMs: Long, endMs: Long) {
+        if (listenTogetherManager.isInRoom.value) return
         val mediaId = player.currentMediaItem?.mediaId ?: return
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
         // Stay clear of the very end so the clip boundary is always reachable.
@@ -621,7 +622,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
 
         mainScope.launch {
-            listenTogetherManager.isInRoom.collectLatest {
+            listenTogetherManager.isInRoom.collectLatest { inRoom ->
+                if (inRoom) clearFavouriteLoop()
                 updateNotification()
             }
         }

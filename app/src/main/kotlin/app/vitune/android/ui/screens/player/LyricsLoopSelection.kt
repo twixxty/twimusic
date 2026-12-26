@@ -77,7 +77,7 @@ class LyricLoopSelection {
     }
 
     fun startLoop(binder: PlayerService.Binder?) {
-        if (!isActive) return
+        if (!isActive || binder?.listenTogether?.isInRoom?.value == true) return
         val start = (startMs - LoopStartPaddingMs).coerceAtLeast(0L)
         val end = (endMs - LoopEndTrimMs).coerceAtLeast(start + 1L)
         binder?.startFavouriteLoop(start, end)
@@ -91,14 +91,15 @@ fun BoxScope.LyricLoopBar(
     selection: LyricLoopSelection,
     binder: PlayerService.Binder?,
     modifier: Modifier = Modifier,
+    disableLoop: Boolean = false,
     onShare: (() -> Unit)? = null
 ) {
     val colorPalette = LocalAppearance.current.colorPalette
-    val loop = binder?.favouriteLoop
+    val loop = if (disableLoop) null else binder?.favouriteLoop
     val selecting = selection.isActive
-
+    val canShow = if (disableLoop) (selecting && onShare != null) else (selecting || loop != null)
     AnimatedVisibility(
-        visible = selecting || loop != null,
+        visible = canShow,
         enter = fadeIn() + slideInVertically { it },
         exit = fadeOut() + slideOutVertically { it },
         modifier = modifier
@@ -117,23 +118,30 @@ fun BoxScope.LyricLoopBar(
                 .clip(RoundedCornerShape(50))
                 .background(colorPalette.accent)
         ) {
-            val from = if (selecting) selection.startMs else loop?.startMs ?: 0L
-            val to = if (selecting) selection.endMs else loop?.endMs ?: 0L
-            BasicText(
-                text = (if (selecting) "∞  Loop" else "∞  Looping") +
-                    "  ${formatAsDuration(from)} – ${formatAsDuration(to)}",
-                style = textStyle,
-                modifier = Modifier
-                    .clickable(enabled = selecting) { selection.startLoop(binder) }
-                    .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
-            )
+            if (!disableLoop) {
+                val from = if (selecting) selection.startMs else loop?.startMs ?: 0L
+                val to = if (selecting) selection.endMs else loop?.endMs ?: 0L
+                BasicText(
+                    text = (if (selecting) "∞  Loop" else "∞  Looping") +
+                        "  ${formatAsDuration(from)} – ${formatAsDuration(to)}",
+                    style = textStyle,
+                    modifier = Modifier
+                        .clickable(enabled = selecting) { selection.startLoop(binder) }
+                        .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
+                )
+            }
             if (selecting && onShare != null) {
                 BasicText(
                     text = "Share",
                     style = textStyle,
                     modifier = Modifier
                         .clickable { onShare() }
-                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                        .padding(
+                            start = if (disableLoop) 18.dp else 8.dp,
+                            end = 8.dp,
+                            top = 12.dp,
+                            bottom = 12.dp
+                        )
                 )
             }
             BasicText(

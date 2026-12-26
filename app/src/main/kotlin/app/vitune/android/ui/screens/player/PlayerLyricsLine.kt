@@ -129,6 +129,7 @@ private class GhostLine(
     val durMs: Int,
     val fromScale: Float = 0.98f,
     val slideDir: Float = 1f,
+    val hideTrailingFade: Boolean = false,
     val blurCache: CaptionBlurCache = CaptionBlurCache()
 )
 
@@ -915,6 +916,7 @@ private fun LyricsLane(
     val dotsExit = remember { Animatable(1f) }
     val lastDotScale = remember(mediaId, lines) { floatArrayOf(0f) }
     val lastDotAlpha = remember(mediaId, lines) { floatArrayOf(0f) }
+    val lastHideTrailingKey = remember(mediaId, lines) { intArrayOf(-1) }
     val layerPaint = remember { Paint() }
     val wipeShaderMatrix = remember { android.graphics.Matrix() }
     val ltrWipePaint = remember {
@@ -1017,10 +1019,20 @@ private fun LyricsLane(
             prev?.let {
                 retireCurrentGhost()
                 val layout = measureChunk(it)
+                val prevRtl = layout.isRtl()
+                val nowClock = playbackClockMs.longValue
+                var livePrevCount = 0
+                if (!it.lineSynced) {
+                    for (time in it.wordTimeMs) if (time <= nowClock) livePrevCount++ else break
+                }
+                val prevHideTrailing = it.key == lastHideTrailingKey[0] ||
+                    (!it.lineSynced && it.wordCount > 0 && (revealed >= it.wordCount || livePrevCount >= it.wordCount)) ||
+                    (if (prevRtl) offsetX.value >= edgePad - 1.5f else offsetX.value + layout.size.width <= widthPx + 1.5f)
                 val ghostDur = if (useCleanStyle) CLEAN_SLIDE_MS else 320
                 ghost = GhostLine(
                     it, layout, offsetX.value, restingOffset(it, layout), ghostDur,
-                    if (useCleanStyle) 1f else activeScale.value, slideDirection
+                    if (useCleanStyle) 1f else activeScale.value, slideDirection,
+                    hideTrailingFade = prevHideTrailing
                 )
             }
             shown = chunk
@@ -1048,7 +1060,8 @@ private fun LyricsLane(
             val layout = measureChunk(chunk)
             ghost = GhostLine(
                 chunk, layout, offsetX.value, restingOffset(chunk, layout), duration,
-                if (useCleanStyle) 1f else activeScale.value, 1f
+                if (useCleanStyle) 1f else activeScale.value, 1f,
+                hideTrailingFade = true
             )
             retired = chunk.key
             shown = null
@@ -1437,6 +1450,9 @@ private fun LyricsLane(
             } else 1
             val newest = count - 1
             val isLastWord = !chunk.lineSynced && chunk.wordCount > 0 && newest == chunk.wordCount - 1
+            val trailingVisible = isLastWord ||
+                (chunk.lineSynced && (if (rtl) x >= edgePad - 1.5f else x + layout.size.width <= size.width + 1.5f))
+            if (trailingVisible) lastHideTrailingKey[0] = chunk.key
             val overflowLeft = x < -1.5f && !(rtl && isLastWord)
             val overflowRight = (x + layout.size.width > size.width + 1.5f) && !(!rtl && isLastWord)
             val activeFadeBrush = when {
@@ -1684,8 +1700,9 @@ private fun GhostLineCanvas(
         val top = (size.height - layout.size.height) / 2f
         val shift = FastOutSlowInEasing.transform((p / 0.6f).coerceIn(0f, 1f))
         val left = ghost.fromX + (ghost.toX - ghost.fromX) * shift
-        val overflowLeft = left < -1.5f
-        val overflowRight = left + layout.size.width > size.width + 1.5f
+        val rtl = layout.isRtl()
+        val overflowLeft = left < -1.5f && !(rtl && ghost.hideTrailingFade)
+        val overflowRight = (left + layout.size.width > size.width + 1.5f) && !(!rtl && ghost.hideTrailingFade)
         val fadeBrush = when {
             overflowLeft && overflowRight -> bothEdgeFade
             overflowLeft -> leftEdgeFade

@@ -677,6 +677,10 @@ internal fun LandscapePlayerContent(
 
         val isWideLandscapeLayer = isWideStyle && !isBleedActive && staticUsesCanvasStyle
         val isWideCanvasActive = !isBleedActive && isCanvasActive && !isSquareCanvas
+        val isWideLandscapeStaticOnly = isWideLandscapeLayer && !(isWideCanvasActive && isVideoReady)
+        androidx.compose.runtime.SideEffect {
+            hero.canvasIsStaticCover = isWideLandscapeStaticOnly
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -715,7 +719,8 @@ internal fun LandscapePlayerContent(
                                             lyricsProgress = lyricsProgress,
                                             canvasProgress = canvasProgress,
                                             coverRadius = heroCoverRadius,
-                                            headerRadius = heroHeaderRadius
+                                            headerRadius = heroHeaderRadius,
+                                            isStaticCover = isWideLandscapeStaticOnly
                                         )
                                         compositingStrategy = CompositingStrategy.Offscreen
                                     }

@@ -610,6 +610,10 @@ fun Lyrics(
             }
         }
 
+        val isInListenTogether = binder?.listenTogether?.isInRoom?.collectAsState()?.value == true
+        LaunchedEffect(isInListenTogether, binder) {
+            if (isInListenTogether && binder?.favouriteLoop != null) binder.stopFavouriteLoop()
+        }
         val loopSelection = remember(lyrics?.synced) { LyricLoopSelection() }
         var pendingShareText by remember(lyrics?.synced) { mutableStateOf<String?>(null) }
         val loopHaptics = androidx.compose.ui.platform.LocalView.current
@@ -958,6 +962,7 @@ fun Lyrics(
                     LyricLoopBar(
                         selection = loopSelection,
                         binder = binder,
+                        disableLoop = isInListenTogether,
                         modifier = Modifier.padding(bottom = syncControlsLift),
                         onShare = {
                             val shareOffset = lyrics?.startTime ?: 0L
