@@ -54,6 +54,7 @@ fun BuiltInPlaylistScreen(builtInPlaylist: BuiltInPlaylist) {
                 onTopIconButtonClick = pop,
                 tabIndex = tabIndex,
                 onTabChange = onTabIndexChanged,
+                backToFirstTab = false,
                 tabColumnContent = {
                     tab(0, R.string.favorites, R.drawable.heart)
                     tab(1, R.string.offline, R.drawable.airplane)

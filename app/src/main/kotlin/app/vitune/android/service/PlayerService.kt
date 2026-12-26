@@ -1108,10 +1108,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
+    @Volatile
+    private var isRestoringQueue = false
+
+    @Volatile
+    private var hasAttemptedQueueRestore = false
+
     private fun maybeSavePlayerQueue() {
-        if (!PlayerPreferences.persistentQueue || DataPreferences.incognitoMode) return
+        if (!PlayerPreferences.persistentQueue || DataPreferences.incognitoMode || isRestoringQueue) return
 
         val mediaItems = player.currentTimeline.mediaItems
+        if (mediaItems.isEmpty() && !hasAttemptedQueueRestore) return
         val mediaItemIndex = player.currentMediaItemIndex
         val mediaItemPosition = player.currentPosition
 
@@ -1131,42 +1138,57 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeRestorePlayerQueue() {
-        if (!PlayerPreferences.persistentQueue) return
+        if (!PlayerPreferences.persistentQueue) {
+            hasAttemptedQueueRestore = true
+            return
+        }
 
         transaction {
             val queue = Database.queue()
-            if (queue.isEmpty()) return@transaction
-            Database.clearQueue()
+            if (queue.isEmpty()) {
+                hasAttemptedQueueRestore = true
+                return@transaction
+            }
 
             val index = queue
                 .indexOfFirst { it.position != null }
                 .coerceAtLeast(0)
 
             handler.post {
-                runCatching {
-                    player.setMediaItems(
-                        /* mediaItems = */
-                        queue.map { item ->
-                            item.mediaItem.buildUpon()
-                                .setUri(item.mediaItem.mediaId)
-                                .setCustomCacheKey(item.mediaItem.mediaId)
-                                .build()
-                                .apply {
-                                    mediaMetadata.extras?.songBundle?.apply {
-                                        isFromPersistentQueue = true
+                if (player.mediaItemCount > 0) {
+                    hasAttemptedQueueRestore = true
+                    return@post
+                }
+                isRestoringQueue = true
+                try {
+                    runCatching {
+                        player.setMediaItems(
+                            /* mediaItems = */
+                            queue.map { item ->
+                                item.mediaItem.buildUpon()
+                                    .setUri(item.mediaItem.mediaId)
+                                    .setCustomCacheKey(item.mediaItem.mediaId)
+                                    .build()
+                                    .apply {
+                                        mediaMetadata.extras?.songBundle?.apply {
+                                            isFromPersistentQueue = true
+                                        }
                                     }
-                                }
-                        },
-                        /* startIndex = */
-                        index,
-                        /* startPositionMs = */
-                        queue[index].position ?: C.TIME_UNSET
-                    )
-                    player.prepare()
+                            },
+                            /* startIndex = */
+                            index,
+                            /* startPositionMs = */
+                            queue[index].position ?: C.TIME_UNSET
+                        )
+                        player.prepare()
 
-                    isNotificationStarted = true
-                    startForegroundService(this@PlayerService, intent<PlayerService>())
-                    startForeground()
+                        isNotificationStarted = true
+                        startForegroundService(this@PlayerService, intent<PlayerService>())
+                        startForeground()
+                    }
+                } finally {
+                    isRestoringQueue = false
+                    hasAttemptedQueueRestore = true
                 }
             }
         }

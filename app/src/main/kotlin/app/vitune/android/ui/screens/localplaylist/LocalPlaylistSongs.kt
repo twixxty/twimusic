@@ -48,6 +48,7 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.Header
+import app.vitune.android.ui.components.themed.LocalHeaderActionsWidth
 import app.vitune.android.ui.components.themed.HeaderIconButton
 import app.vitune.android.ui.components.themed.InPlaylistMediaItemMenu
 import app.vitune.android.ui.components.themed.LayoutWithAdaptiveThumbnail
@@ -189,13 +190,24 @@ fun LocalPlaylistSongs(
                             title = playlist.name,
                             modifier = Modifier.padding(bottom = 8.dp)
                         ) {
-                            SecondaryTextButton(
-                                text = stringResource(R.string.enqueue),
-                                enabled = songs.isNotEmpty(),
-                                onClick = {
-                                    binder?.player?.enqueue(songs.map { it.asMediaItem })
-                                }
-                            )
+                            if (LocalHeaderActionsWidth.current < 260.dp) {
+                                HeaderIconButton(
+                                    icon = R.drawable.enqueue,
+                                    color = colorPalette.text,
+                                    enabled = songs.isNotEmpty(),
+                                    onClick = {
+                                        binder?.player?.enqueue(songs.map { it.asMediaItem })
+                                    }
+                                )
+                            } else {
+                                SecondaryTextButton(
+                                    text = stringResource(R.string.enqueue),
+                                    enabled = songs.isNotEmpty(),
+                                    onClick = {
+                                        binder?.player?.enqueue(songs.map { it.asMediaItem })
+                                    }
+                                )
+                            }
 
                             Spacer(modifier = Modifier.weight(1f))
 

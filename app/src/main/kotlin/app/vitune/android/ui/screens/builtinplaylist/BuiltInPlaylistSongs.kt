@@ -35,6 +35,8 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.Header
+import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.LocalHeaderActionsWidth
 import app.vitune.android.ui.components.themed.InHistoryMediaItemMenu
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
 import app.vitune.android.ui.components.themed.RemoveFromHistoryDialog
@@ -168,13 +170,25 @@ fun BuiltInPlaylistSongs(
                     },
                     modifier = Modifier.padding(bottom = 8.dp)
                 ) {
-                    SecondaryTextButton(
-                        text = stringResource(R.string.enqueue),
-                        enabled = songs.isNotEmpty(),
-                        onClick = {
-                            binder?.player?.enqueue(songs.map(Song::asMediaItem))
-                        }
-                    )
+                    val compactEnqueueThreshold = if (builtInPlaylist == BuiltInPlaylist.Top) 380.dp else 300.dp
+                    if (LocalHeaderActionsWidth.current < compactEnqueueThreshold) {
+                        HeaderIconButton(
+                            icon = R.drawable.enqueue,
+                            color = colorPalette.text,
+                            enabled = songs.isNotEmpty(),
+                            onClick = {
+                                binder?.player?.enqueue(songs.map(Song::asMediaItem))
+                            }
+                        )
+                    } else {
+                        SecondaryTextButton(
+                            text = stringResource(R.string.enqueue),
+                            enabled = songs.isNotEmpty(),
+                            onClick = {
+                                binder?.player?.enqueue(songs.map(Song::asMediaItem))
+                            }
+                        )
+                    }
 
                     Spacer(modifier = Modifier.weight(1f))
 

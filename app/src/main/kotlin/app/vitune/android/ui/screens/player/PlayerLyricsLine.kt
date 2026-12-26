@@ -454,7 +454,7 @@ fun PlayerLyricsLine(
     val isCleanLineStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
     val staticMode = false
     val startTime = lyrics?.startTime ?: 0L
-    val parsed by produceState<ParsedPair?>(initialValue = null, synced, syncMode, useRomanized, isCleanLineStyle) {
+    val parsed by produceState<ParsedPair?>(initialValue = null, mediaId, synced, syncMode, useRomanized, isCleanLineStyle) {
         value = withContext(Dispatchers.Default) {
             val rawEntries = synced
                 ?.takeIf { it.isNotBlank() }
@@ -798,7 +798,7 @@ private fun LyricsLane(
             }
             if (!visible) {
                 anchored = false
-                delay(1000L)
+                delay(150L)
                 continue
             }
             if (playing) {
@@ -903,7 +903,7 @@ private fun LyricsLane(
     val ghostFade = remember { Animatable(1f) }
     val ghostBlurProgress = remember { Animatable(0f) }
     // Set by the draw pass once the CPU-blurred copy of the finished line is ready to show.
-    val blurReady = remember { BooleanArray(1) }
+    val blurReady = remember(mediaId, lines) { BooleanArray(1) }
     var ghostAnimFor by remember(mediaId, lines) { mutableStateOf<GhostLine?>(null) }
     val glow = remember { Animatable(0f) }
     var glowWord by remember(mediaId, lines) { mutableIntStateOf(-1) }
@@ -921,7 +921,7 @@ private fun LyricsLane(
     var animId by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var positionedKey by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var retired by remember(mediaId, lines) { mutableIntStateOf(-1) }
-    val lastKey = remember { intArrayOf(-1) }
+    val lastKey = remember(mediaId, lines) { intArrayOf(-1) }
 
     // Where the line sits: by the chosen alignment while it fits, and with its newest word kept
     // in view once it is wider than the lane. `shownEdge` is the active frontier inside `layout`
@@ -1045,10 +1045,10 @@ private fun LyricsLane(
         }
     }
 
-    val currentLayout = remember(shown?.key, style) { shown?.let(measureChunk) }
+    val currentLayout = remember(mediaId, lines, shown?.key, style) { shown?.let(measureChunk) }
     val ghostLayout = ghost?.layout
 
-    LaunchedEffect(shown?.key, isPlaying, zoomOutEnabled) {
+    LaunchedEffect(mediaId, lines, shown?.key, isPlaying, zoomOutEnabled) {
         val chunk = shown ?: return@LaunchedEffect
         if (!zoomOutEnabled) {
             activeScale.snapTo(1f)
@@ -1068,7 +1068,7 @@ private fun LyricsLane(
         }
     }
 
-    LaunchedEffect(shown?.key) {
+    LaunchedEffect(mediaId, lines, shown?.key) {
         if (shown == null) return@LaunchedEffect
         if (instantLines) {
             lineEnterFade.snapTo(1f)
@@ -1092,7 +1092,7 @@ private fun LyricsLane(
     }
 
     // Scroll / re-centre as words arrive and wipe the newest word in.
-    LaunchedEffect(shown?.key, revealed, widthPx, currentLayout, edgePad, isPlaying, alignment) {
+    LaunchedEffect(mediaId, lines, shown?.key, revealed, widthPx, currentLayout, edgePad, isPlaying, alignment) {
         val chunk = shown ?: return@LaunchedEffect
         val layout = currentLayout ?: return@LaunchedEffect
         if (widthPx <= 0) return@LaunchedEffect
@@ -1207,7 +1207,7 @@ private fun LyricsLane(
     LaunchedEffect(shown, ghostVisible, fadingGhosts.size) {
         onActiveChanged?.invoke(shown != null || ghostVisible || fadingGhosts.isNotEmpty())
     }
-    LaunchedEffect(shown?.key) { onShownChanged?.invoke(shown != null) }
+    LaunchedEffect(mediaId, lines, shown?.key) { onShownChanged?.invoke(shown != null) }
 
     fadingGhosts.forEach { entry ->
         key(entry) {

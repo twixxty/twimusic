@@ -228,6 +228,7 @@ fun Lyrics(
     var lyrics by remember(mediaId) { mutableStateOf<Lyrics?>(null) }
     var lastFetchedTrackKey by remember { mutableStateOf<String?>(null) }
     var displayedTrackKey by remember { mutableStateOf<String?>(null) }
+    var refetchTrigger by remember(mediaId) { mutableIntStateOf(0) }
     var isFetchingOnline by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
 
     val showSynchronizedLyrics = remember(shouldShowSynchronizedLyrics, lyrics) {
@@ -291,19 +292,21 @@ fun Lyrics(
         }
     }
 
-    LaunchedEffect(mediaId, shouldShowSynchronizedLyrics) {
+    LaunchedEffect(mediaId, shouldShowSynchronizedLyrics, refetchTrigger) {
         val meta = currentMediaMetadataProvider()
         val trackTitle = meta.title?.toString()?.trim().orEmpty()
         val trackArtist = meta.artist?.toString()?.trim().orEmpty()
         val trackAlbum = meta.albumTitle?.toString()?.trim().orEmpty()
         val trackKey = if (trackTitle.isNotBlank()) "$trackTitle|$trackArtist|$trackAlbum" else mediaId
-        if (trackKey == lastFetchedTrackKey && trackKey == displayedTrackKey && lyrics != null) {
+        val isManualRefetch = refetchTrigger > 0
+        if (!isManualRefetch && trackKey == lastFetchedTrackKey && trackKey == displayedTrackKey && lyrics != null) {
             return@LaunchedEffect
         }
+        var needsRefetch = isManualRefetch
         lastFetchedTrackKey = trackKey
-        lyrics = null
+        if (!isManualRefetch) lyrics = null
         error = false
-        isFetchingOnline = shouldShowSynchronizedLyrics
+        isFetchingOnline = shouldShowSynchronizedLyrics || isManualRefetch
         runCatching {
             withContext(Dispatchers.IO) {
                 Database
@@ -311,20 +314,22 @@ fun Lyrics(
                     .distinctUntilChanged()
                     .cancellable()
                     .collect { currentLyrics ->
-                        val hasSufficientLyrics = currentLyrics != null && (
+                        val hasSufficientLyrics = !needsRefetch && currentLyrics != null && (
                             (!shouldShowSynchronizedLyrics && currentLyrics.fixed?.isNotBlank() == true) ||
                             (shouldShowSynchronizedLyrics && currentLyrics.synced?.isNotBlank() == true)
                         )
 
-                        if (!shouldUpdateLyrics || hasSufficientLyrics) {
+                        if ((!shouldUpdateLyrics && !needsRefetch) || hasSufficientLyrics) {
                             if (lastFetchedTrackKey == trackKey) {
                                 lyrics = currentLyrics
                                 displayedTrackKey = trackKey
                             }
                             isFetchingOnline = false
                         } else {
+                            val wasManualRefetch = needsRefetch
+                            needsRefetch = false
                             isFetchingOnline = true
-                            lyrics = null
+                            if (!wasManualRefetch) lyrics = null
                             error = false
                             val mediaMetadata = currentMediaMetadataProvider()
                             var duration =
@@ -1194,24 +1199,7 @@ fun Lyrics(
                             enabled = lyrics != null,
                             onClick = {
                                 menuState.hide()
-
-                                transaction {
-                                    runCatching {
-                                        currentEnsureSongInserted()
-
-                                        Database.upsert(
-                                            if (shouldShowSynchronizedLyrics) Lyrics(
-                                                songId = mediaId,
-                                                fixed = lyrics?.fixed,
-                                                synced = null
-                                            ) else Lyrics(
-                                                songId = mediaId,
-                                                fixed = null,
-                                                synced = lyrics?.synced
-                                            )
-                                        )
-                                    }
-                                }
+                                refetchTrigger++
                             }
                         )
                     }

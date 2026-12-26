@@ -358,7 +358,12 @@ class CoverHeroState {
 
     /** Alpha of the real cover in the lyrics / corner header: hard swap right before the flight lands. */
     fun headerArtAlpha(): Float {
-        if (!morphEnabled) return 1f
+        if (!morphEnabled) {
+            if (safeMini() > 0.0005f) return 0f
+            val l = lyricsProgress().coerceIn(0f, 1f)
+            val c = canvasProgress().coerceIn(0f, 1f)
+            return if (canvasIsSeparateVideo) maxOf(l, c) else l
+        }
         // Hide the resting header cover immediately whenever the flying overlay owns the artwork,
         // even if the source cover/canvas slots are temporarily null after Activity recreation.
         if (overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)) return 0f
@@ -753,14 +758,10 @@ class CoverHeroState {
         headerRadius: Float
     ) {
         if (!morphEnabled) {
+            scope.resetTransform()
             val c = canvasProgress.coerceIn(0f, 1f)
-            val eased = c * c * (3f - 2f * c)
-            val scale = 1f + 0.14f * eased
-            scope.scaleX = scale
-            scope.scaleY = scale
-            scope.translationX = 0f
-            scope.translationY = -28f * scope.density * eased
-            scope.alpha = ((1f - eased) * (1f - lyricsProgress)).coerceIn(0f, 1f)
+            val l = lyricsProgress.coerceIn(0f, 1f)
+            scope.alpha = if (safeMini() >= 0.998f) 0f else ((1f - c) * (1f - l)).coerceIn(0f, 1f)
             return
         }
         if (safeMini() >= 0.998f) {
@@ -1002,14 +1003,10 @@ class CoverHeroState {
         isStaticCover: Boolean = false
     ) {
         if (!morphEnabled) {
+            scope.resetTransform()
             val c = canvasProgress.coerceIn(0f, 1f)
-            val eased = c * c * (3f - 2f * c)
-            val scale = 0.92f + 0.08f * eased
-            scope.scaleX = scale
-            scope.scaleY = scale
-            scope.translationX = 0f
-            scope.translationY = 0f
-            scope.alpha = if (c > 0f) (eased * (1f - lyricsProgress)).coerceIn(0f, 1f) else 0f
+            val l = lyricsProgress.coerceIn(0f, 1f)
+            scope.alpha = if (safeMini() >= 0.998f) 0f else if (c > 0f) (c * (1f - l)).coerceIn(0f, 1f) else 0f
             return
         }
         if (safeMini() >= 0.998f) {
@@ -1062,7 +1059,7 @@ class CoverHeroState {
         if (!morphEnabled || (lyricsProgress <= 0.0005f && (mini <= 0.0005f || canvasIsSeparateVideo))) {
             val c = canvasProgress.coerceIn(0f, 1f)
             val eased = c * c * (3f - 2f * c)
-            val s = if (canvasIsSeparateVideo) 0.94f + 0.06f * eased else 1f
+            val s = if (morphEnabled && canvasIsSeparateVideo) 0.94f + 0.06f * eased else 1f
             scope.transformOrigin = TransformOrigin.Center
             scope.scaleX = s
             scope.scaleY = s

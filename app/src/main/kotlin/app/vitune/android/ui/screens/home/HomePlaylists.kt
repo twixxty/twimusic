@@ -7,6 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -29,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,6 +58,7 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.Header
+import app.vitune.android.ui.components.themed.LocalHeaderActionsWidth
 import app.vitune.android.ui.components.themed.HeaderIconButton
 import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
 import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
@@ -133,6 +142,18 @@ fun HomePlaylists(
     val builtInPlaylists by BuiltInPlaylistScreen.shownPlaylistsAsState()
     val isSyncing by YouTubeSync.isSyncing.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val layoutDirection = LocalLayoutDirection.current
+    val baseContentPadding = LocalPlayerAwareWindowInsets.current
+        .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+        .asPaddingValues()
+        .withFabClearanceClippedToNavBar()
+    val gridSidePadding = if (UIStatePreferences.playlistsAsGrid) 12.dp else 0.dp
+    val gridContentPadding = PaddingValues(
+        start = baseContentPadding.calculateStartPadding(layoutDirection) + gridSidePadding,
+        end = baseContentPadding.calculateEndPadding(layoutDirection) + gridSidePadding,
+        top = baseContentPadding.calculateTopPadding(),
+        bottom = baseContentPadding.calculateBottomPadding()
+    )
 
     app.vitune.android.ui.components.themed.PullToRefreshContainer(
         isRefreshing = isSyncing,
@@ -147,9 +168,7 @@ fun HomePlaylists(
             columns = if (UIStatePreferences.playlistsAsGrid)
                 GridCells.Adaptive(Dimensions.thumbnails.playlist + 16.dp)
             else GridCells.Fixed(1),
-            contentPadding = LocalPlayerAwareWindowInsets.current
-                .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                .asPaddingValues().withFabClearanceClippedToNavBar(),
+            contentPadding = gridContentPadding,
             horizontalArrangement = Arrangement.Start,
             verticalArrangement = Arrangement.Top,
             modifier = Modifier
@@ -158,11 +177,22 @@ fun HomePlaylists(
                 .navigationBarsPadding()
         ) {
             item(key = "header", contentType = 0, span = { GridItemSpan(maxLineSpan) }) {
-                Header(title = stringResource(R.string.playlists)) {
-                    SecondaryTextButton(
-                        text = stringResource(R.string.new_playlist),
-                        onClick = { isCreatingANewPlaylist = true }
-                    )
+                Header(
+                    title = stringResource(R.string.playlists),
+                    horizontalPadding = if (UIStatePreferences.playlistsAsGrid) 4.dp else 16.dp
+                ) {
+                    if (LocalHeaderActionsWidth.current < 360.dp) {
+                        HeaderIconButton(
+                            icon = R.drawable.add,
+                            color = colorPalette.text,
+                            onClick = { isCreatingANewPlaylist = true }
+                        )
+                    } else {
+                        SecondaryTextButton(
+                            text = stringResource(R.string.new_playlist),
+                            onClick = { isCreatingANewPlaylist = true }
+                        )
+                    }
 
                     Spacer(modifier = Modifier.weight(1f))
 

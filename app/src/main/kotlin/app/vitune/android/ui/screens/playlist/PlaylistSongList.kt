@@ -39,6 +39,7 @@ import app.vitune.android.ui.components.ShimmerHost
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.Header
+import app.vitune.android.ui.components.themed.LocalHeaderActionsWidth
 import app.vitune.android.ui.components.themed.HeaderIconButton
 import app.vitune.android.ui.components.themed.HeaderIconButtonGroup
 import app.vitune.android.ui.components.themed.segmentedHeaderIconShape
@@ -151,16 +152,28 @@ fun PlaylistSongList(
     val headerContent: @Composable () -> Unit = {
         if (playlistPage == null) HeaderPlaceholder(modifier = Modifier.shimmer())
         else Header(title = playlistPage?.title ?: stringResource(R.string.unknown)) {
-            SecondaryTextButton(
-                text = stringResource(R.string.enqueue),
-                enabled = playlistPage?.songsPage?.items?.isNotEmpty() == true,
-                onClick = {
-                    playlistPage?.songsPage?.items?.map(Innertube.SongItem::asMediaItem)
-                        ?.let { mediaItems ->
-                            binder?.player?.enqueue(mediaItems)
-                        }
-                }
-            )
+            val enqueueEnabled = playlistPage?.songsPage?.items?.isNotEmpty() == true
+            val onEnqueueClick = {
+                playlistPage?.songsPage?.items?.map(Innertube.SongItem::asMediaItem)
+                    ?.let { mediaItems ->
+                        binder?.player?.enqueue(mediaItems)
+                    }
+                Unit
+            }
+            if (LocalHeaderActionsWidth.current < 300.dp) {
+                HeaderIconButton(
+                    icon = R.drawable.enqueue,
+                    color = colorPalette.text,
+                    enabled = enqueueEnabled,
+                    onClick = onEnqueueClick
+                )
+            } else {
+                SecondaryTextButton(
+                    text = stringResource(R.string.enqueue),
+                    enabled = enqueueEnabled,
+                    onClick = onEnqueueClick
+                )
+            }
 
             Spacer(modifier = Modifier.weight(1f))
 

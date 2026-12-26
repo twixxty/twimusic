@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,11 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vitune.android.R
 import app.vitune.android.ui.components.FadingRow
@@ -28,11 +32,14 @@ import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.shimmer
 import kotlin.random.Random
 
+val LocalHeaderActionsWidth = compositionLocalOf<Dp> { Dp.Infinity }
+
 @Composable
 fun Header(
     title: String,
     modifier: Modifier = Modifier,
     onTitleClick: (() -> Unit)? = null,
+    horizontalPadding: Dp = 16.dp,
     actionsContent: @Composable RowScope.() -> Unit = {}
 ) {
     val openDrawer = LocalOpenDrawer.current
@@ -40,6 +47,7 @@ fun Header(
 
     Header(
         modifier = modifier,
+        horizontalPadding = horizontalPadding,
         titleContent = {
             FadingRow(
                 modifier = if (titleAction != null) {
@@ -69,7 +77,8 @@ fun Header(
 fun Header(
     titleContent: @Composable () -> Unit,
     actionsContent: @Composable RowScope.() -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 16.dp
 ) {
     val openDrawer = LocalOpenDrawer.current
     val backAction = LocalDrawerBackAction.current
@@ -82,7 +91,7 @@ fun Header(
     Box(
         contentAlignment = titleAlign,
         modifier = modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = horizontalPadding)
             .height(Dimensions.items.headerHeight)
             .fillMaxWidth()
     ) {
@@ -113,14 +122,22 @@ fun Header(
             titleContent()
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        BoxWithConstraints(
+            contentAlignment = Alignment.BottomEnd,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .heightIn(min = 48.dp),
-            content = actionsContent
-        )
+                .fillMaxWidth()
+        ) {
+            CompositionLocalProvider(LocalHeaderActionsWidth provides maxWidth) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp),
+                    content = actionsContent
+                )
+            }
+        }
     }
 }
 

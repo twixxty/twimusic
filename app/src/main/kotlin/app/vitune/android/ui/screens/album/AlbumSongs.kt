@@ -27,6 +27,8 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.withFabClearance
 import app.vitune.android.ui.components.themed.LayoutWithAdaptiveThumbnail
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
+import app.vitune.android.ui.components.themed.HeaderIconButton
+import app.vitune.android.ui.components.themed.LocalHeaderActionsWidth
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.items.SongItem
 import app.vitune.android.ui.items.SongItemPlaceholder
@@ -90,13 +92,24 @@ fun AlbumSongs(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     headerContent(
                         {
-                            SecondaryTextButton(
-                                text = stringResource(R.string.enqueue),
-                                enabled = songs.isNotEmpty(),
-                                onClick = {
-                                    binder?.player?.enqueue(songs.map(Song::asMediaItem))
-                                }
-                            )
+                            if (LocalHeaderActionsWidth.current < 300.dp) {
+                                HeaderIconButton(
+                                    icon = R.drawable.enqueue,
+                                    color = colorPalette.text,
+                                    enabled = songs.isNotEmpty(),
+                                    onClick = {
+                                        binder?.player?.enqueue(songs.map(Song::asMediaItem))
+                                    }
+                                )
+                            } else {
+                                SecondaryTextButton(
+                                    text = stringResource(R.string.enqueue),
+                                    enabled = songs.isNotEmpty(),
+                                    onClick = {
+                                        binder?.player?.enqueue(songs.map(Song::asMediaItem))
+                                    }
+                                )
+                            }
                         },
                         {
                             PlaylistDownloadIcon(
