@@ -56,7 +56,9 @@ fun SongItem(
     clip: Boolean = true,
     isPlaying: Boolean = false,
     alternative: Boolean = false,
-    hideExplicit: Boolean = AppearancePreferences.hideExplicit
+    hideExplicit: Boolean = AppearancePreferences.hideExplicit,
+    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    verticalPadding: Dp = Dimensions.items.verticalPadding
 ) = SongItem(
     modifier = modifier,
     thumbnailUrl = song.thumbnail?.size(thumbnailSize.px),
@@ -69,7 +71,9 @@ fun SongItem(
     clip = clip,
     isPlaying = isPlaying,
     alternative = alternative,
-    hideExplicit = hideExplicit
+    hideExplicit = hideExplicit,
+    horizontalPadding = horizontalPadding,
+    verticalPadding = verticalPadding
 )
 
 @Composable
@@ -114,7 +118,9 @@ fun SongItem(
     showDuration: Boolean = true,
     clip: Boolean = true,
     isPlaying: Boolean = false,
-    hideExplicit: Boolean = AppearancePreferences.hideExplicit
+    hideExplicit: Boolean = AppearancePreferences.hideExplicit,
+    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    verticalPadding: Dp = Dimensions.items.verticalPadding
 ) = SongItem(
     modifier = modifier,
     index = index,
@@ -129,7 +135,9 @@ fun SongItem(
     showDuration = showDuration,
     clip = clip,
     isPlaying = isPlaying,
-    hideExplicit = hideExplicit
+    hideExplicit = hideExplicit,
+    horizontalPadding = horizontalPadding,
+    verticalPadding = verticalPadding
 )
 
 @Composable
@@ -148,7 +156,9 @@ private fun SongItem(
     clip: Boolean = true,
     isPlaying: Boolean = false,
     alternative: Boolean = false,
-    hideExplicit: Boolean = AppearancePreferences.hideExplicit
+    hideExplicit: Boolean = AppearancePreferences.hideExplicit,
+    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    verticalPadding: Dp = Dimensions.items.verticalPadding
 ) {
     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
 
@@ -195,7 +205,9 @@ private fun SongItem(
         clip = clip,
         isPlaying = isPlaying,
         alternative = alternative,
-        hideExplicit = hideExplicit
+        hideExplicit = hideExplicit,
+        horizontalPadding = horizontalPadding,
+        verticalPadding = verticalPadding
     )
 }
 
@@ -213,7 +225,9 @@ private fun SongItem(
     clip: Boolean = true,
     isPlaying: Boolean = false,
     alternative: Boolean = false,
-    hideExplicit: Boolean = AppearancePreferences.hideExplicit
+    hideExplicit: Boolean = AppearancePreferences.hideExplicit,
+    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    verticalPadding: Dp = Dimensions.items.verticalPadding
 ) {
     val (colorPalette, typography, thumbnailShapeCorners) = LocalAppearance.current
 
@@ -225,13 +239,15 @@ private fun SongItem(
     if (!(hideExplicit && explicit)) ItemContainer(
         alternative = alternative,
         thumbnailSize = thumbnailSize,
+        horizontalPadding = horizontalPadding,
+        verticalPadding = verticalPadding,
         modifier = modifier
             .let { base ->
-                if (alternative) {
+                if (alternative || horizontalPadding != Dimensions.items.horizontalPadding) {
                     base.background(backgroundColor)
                 } else {
-                    val horizontalInset = Dimensions.items.horizontalPadding
-                    val verticalInset = (Dimensions.items.verticalPadding / 2).coerceAtLeast(2.dp)
+                    val horizontalInset = (Dimensions.items.horizontalPadding / 2).coerceAtLeast(8.dp)
+                    val verticalInset = 2.dp
                     base.drawBehind {
                         if (backgroundColor != Color.Transparent) {
                             val hPx = horizontalInset.toPx()

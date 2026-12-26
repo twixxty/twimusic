@@ -23,6 +23,8 @@ fun ItemContainer(
     modifier: Modifier = Modifier,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    verticalPadding: Dp = Dimensions.items.verticalPadding,
     content: @Composable (centeredModifier: Modifier) -> Unit
 ) {
     val content = remember { movableContentOf(content) }
@@ -39,8 +41,8 @@ fun ItemContainer(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .padding(
-                vertical = Dimensions.items.verticalPadding,
-                horizontal = Dimensions.items.horizontalPadding
+                vertical = verticalPadding,
+                horizontal = horizontalPadding
             )
             .fillMaxWidth()
     ) { content(Modifier.align(Alignment.CenterVertically)) }

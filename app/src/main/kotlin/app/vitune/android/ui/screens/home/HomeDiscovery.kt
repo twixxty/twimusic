@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
@@ -94,7 +95,7 @@ fun HomeDiscovery(
     onMoreAlbumsClick: () -> Unit,
     onPlaylistClick: (browseId: String) -> Unit
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
     val windowInsets = LocalPlayerAwareWindowInsets.current
     val menuState = LocalMenuState.current
     val binder = LocalPlayerServiceBinder.current
@@ -315,6 +316,10 @@ fun HomeDiscovery(
                                 song = song,
                                 thumbnailSize = Dimensions.thumbnails.song,
                                 modifier = Modifier
+                                    .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                                    .width(itemWidth)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .clip(thumbnailShape)
                                     .combinedClickable(
                                         onLongClick = {
                                             menuState.display {
@@ -334,10 +339,11 @@ fun HomeDiscovery(
                                                 )
                                             }
                                         }
-                                    )
-                                    .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                    .width(itemWidth),
+                                    ),
                                 showDuration = false,
+                                clip = false,
+                                horizontalPadding = 8.dp,
+                                verticalPadding = (Dimensions.items.verticalPadding - 2.dp).coerceAtLeast(0.dp),
                                 isPlaying = playing && currentMediaId == song.key
                             )
                         }

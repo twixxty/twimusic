@@ -121,6 +121,7 @@ fun Header(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .padding(start = if (openDrawer != null || backAction != null) 8.dp else 0.dp)
                 .heightIn(min = 48.dp),
             content = actionsContent
         )

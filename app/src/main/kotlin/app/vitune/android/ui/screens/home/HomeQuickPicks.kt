@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.vitune.android.utils.stableRowHeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -375,7 +376,7 @@ fun QuickPicks(
     onPlaylistClick: (Innertube.PlaylistItem) -> Unit,
     onSearchClick: () -> Unit
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
+    val (colorPalette, typography, _, thumbnailShape) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
     val menuState = LocalMenuState.current
     val windowInsets = LocalPlayerAwareWindowInsets.current
@@ -638,6 +639,10 @@ fun QuickPicks(
                                     item(key = "trending_${song.id}") {
                                         SongItem(
                                             modifier = Modifier
+                                                .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                                                .width(itemInHorizontalGridWidth)
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                .clip(thumbnailShape)
                                                 .combinedClickable(
                                                     onLongClick = {
                                                         menuState.display {
@@ -660,9 +665,7 @@ fun QuickPicks(
                                                             )
                                                         }
                                                     }
-                                                )
-                                                .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                                .width(itemInHorizontalGridWidth),
+                                                ),
                                             song = song,
                                             thumbnailSize = Dimensions.thumbnails.song,
                                             trailingContent = {
@@ -674,6 +677,9 @@ fun QuickPicks(
                                                 )
                                             },
                                             showDuration = false,
+                                            clip = false,
+                                            horizontalPadding = 8.dp,
+                                            verticalPadding = (Dimensions.items.verticalPadding - 2.dp).coerceAtLeast(0.dp),
                                             isPlaying = playing && currentMediaId == song.id
                                         )
                                     }
@@ -688,6 +694,10 @@ fun QuickPicks(
                                         song = song,
                                         thumbnailSize = Dimensions.thumbnails.song,
                                         modifier = Modifier
+                                            .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                                            .width(itemInHorizontalGridWidth)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            .clip(thumbnailShape)
                                             .combinedClickable(
                                                 onLongClick = {
                                                     menuState.display {
@@ -707,10 +717,11 @@ fun QuickPicks(
                                                         )
                                                     }
                                                 }
-                                            )
-                                            .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                            .width(itemInHorizontalGridWidth),
+                                            ),
                                         showDuration = false,
+                                        clip = false,
+                                        horizontalPadding = 8.dp,
+                                        verticalPadding = (Dimensions.items.verticalPadding - 2.dp).coerceAtLeast(0.dp),
                                         isPlaying = playing && currentMediaId == song.key
                                     )
                                 }
