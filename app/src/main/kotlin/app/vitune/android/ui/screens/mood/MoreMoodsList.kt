@@ -143,13 +143,19 @@ fun MoreMoodsList(
                 itemsIndexed(
                     items = moods,
                     key = { j, item -> "item:$j,${item.key}" }
-                ) { _, mood ->
+                ) { j, mood ->
+                    val col = j % columns
                     MoodItem(
                         mood = mood,
                         onClick = { mood.endpoint.browseId?.let { _ -> onMoodClick(mood) } },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(4.dp)
+                            .padding(
+                                start = if (col == 0) 16.dp else 4.dp,
+                                end = if (col == columns - 1) 16.dp else 4.dp,
+                                top = 4.dp,
+                                bottom = 4.dp
+                            )
                     )
                 }
             }

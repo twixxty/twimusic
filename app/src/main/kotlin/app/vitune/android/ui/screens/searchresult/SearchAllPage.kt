@@ -241,7 +241,7 @@ fun SearchAllPage(
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
 
@@ -325,7 +325,7 @@ private fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, end = 8.dp, top = 16.dp, bottom = 6.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 6.dp)
     ) {
         BasicText(
             text = title,

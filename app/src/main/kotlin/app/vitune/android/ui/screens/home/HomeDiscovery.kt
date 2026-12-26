@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -44,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
@@ -103,14 +107,17 @@ fun HomeDiscovery(
     val scrollState = rememberScrollState()
     val moodGridState = rememberLazyGridState()
 
+    val layoutDirection = LocalLayoutDirection.current
     val endPaddingValues = windowInsets
         .only(WindowInsetsSides.End)
         .asPaddingValues()
+    val endInset = endPaddingValues.calculateEndPadding(layoutDirection)
+    val moodCarouselPadding = PaddingValues(start = 12.dp, end = 12.dp + endInset)
+    val songCarouselPadding = PaddingValues(start = 8.dp, end = 8.dp + endInset)
 
     val sectionTextModifier = Modifier
         .padding(horizontal = 16.dp)
         .padding(top = 24.dp, bottom = 8.dp)
-        .padding(endPaddingValues)
 
     var discoverPage by persist<Result<Innertube.DiscoverPage>>("home/discovery")
     var refreshNonce by remember { mutableStateOf(0) }
@@ -175,7 +182,9 @@ fun HomeDiscovery(
 
                 if (page.moods.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(endPaddingValues),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -203,10 +212,10 @@ fun HomeDiscovery(
                         state = moodGridState,
                         rows = GridCells.Fixed(4),
                         flingBehavior = rememberSnapFlingBehavior(moodSnapLayoutInfoProvider),
-                        contentPadding = endPaddingValues,
+                        contentPadding = moodCarouselPadding,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height((4 * (64 + 4)).dp)
+                            .height(4 * (Dimensions.items.moodHeight + 8.dp))
                     ) {
                         items(
                             items = page.moods.sortedBy { it.title },
@@ -225,7 +234,9 @@ fun HomeDiscovery(
 
                 if (page.newReleaseAlbums.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(endPaddingValues),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -263,7 +274,9 @@ fun HomeDiscovery(
 
                 if (page.trending.songs.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(endPaddingValues),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -303,7 +316,8 @@ fun HomeDiscovery(
                         state = trendingGridState,
                         rows = GridCells.Fixed(4),
                         flingBehavior = rememberSnapFlingBehavior(trendingSnapLayoutInfoProvider),
-                        contentPadding = endPaddingValues,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = songCarouselPadding,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height((Dimensions.thumbnails.song + Dimensions.items.verticalPadding * 2) * 4)
@@ -318,7 +332,7 @@ fun HomeDiscovery(
                                 modifier = Modifier
                                     .animateItem(fadeInSpec = null, fadeOutSpec = null)
                                     .width(itemWidth)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .padding(vertical = 2.dp)
                                     .clip(thumbnailShape)
                                     .combinedClickable(
                                         onLongClick = {
@@ -363,10 +377,10 @@ fun HomeDiscovery(
                     state = moodGridState,
                     rows = GridCells.Fixed(4),
                     flingBehavior = rememberSnapFlingBehavior(moodSnapLayoutInfoProvider),
-                    contentPadding = endPaddingValues,
+                    contentPadding = moodCarouselPadding,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4 * (Dimensions.items.moodHeight + 4.dp))
+                        .height(4 * (Dimensions.items.moodHeight + 8.dp))
                 ) {
                     items(16) {
                         MoodItemPlaceholder(
@@ -423,7 +437,9 @@ fun MoodItem(
                 style = typography.xs.semiBold.color(
                     if (color.luminance() > 0.179f) Color.Black else Color.White
                 ),
-                modifier = Modifier.padding(start = 24.dp)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 20.dp)
             )
         }
     }

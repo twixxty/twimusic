@@ -139,7 +139,7 @@ fun MoodList(
                     )
                 }
                 item {
-                    LazyRow {
+                    LazyRow(contentPadding = endPaddingValues) {
                         items(
                             items = item.items,
                             key = { it.key }

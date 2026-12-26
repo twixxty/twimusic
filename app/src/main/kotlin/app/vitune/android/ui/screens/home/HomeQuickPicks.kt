@@ -8,9 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -41,6 +44,7 @@ import androidx.compose.ui.Modifier
 import app.vitune.android.utils.stableRowHeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -536,7 +540,10 @@ fun QuickPicks(
     }
 
     val lazyListState = rememberLazyListState()
+    val layoutDirection = LocalLayoutDirection.current
     val endPaddingValues = windowInsets.only(WindowInsetsSides.End).asPaddingValues()
+    val endInset = endPaddingValues.calculateEndPadding(layoutDirection)
+    val songCarouselPadding = PaddingValues(start = 8.dp, end = 8.dp + endInset)
 
     val sectionTextModifier = Modifier
         .padding(horizontal = 16.dp)
@@ -629,7 +636,8 @@ fun QuickPicks(
                                 state = songGridState,
                                 rows = GridCells.Fixed(4),
                                 flingBehavior = rememberSnapFlingBehavior(snapLayoutInfo),
-                                contentPadding = endPaddingValues,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = songCarouselPadding,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height((Dimensions.thumbnails.song + Dimensions.items.verticalPadding * 2) * 4)
@@ -641,7 +649,7 @@ fun QuickPicks(
                                             modifier = Modifier
                                                 .animateItem(fadeInSpec = null, fadeOutSpec = null)
                                                 .width(itemInHorizontalGridWidth)
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                .padding(vertical = 2.dp)
                                                 .clip(thumbnailShape)
                                                 .combinedClickable(
                                                     onLongClick = {
@@ -696,7 +704,7 @@ fun QuickPicks(
                                         modifier = Modifier
                                             .animateItem(fadeInSpec = null, fadeOutSpec = null)
                                             .width(itemInHorizontalGridWidth)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            .padding(vertical = 2.dp)
                                             .clip(thumbnailShape)
                                             .combinedClickable(
                                                 onLongClick = {

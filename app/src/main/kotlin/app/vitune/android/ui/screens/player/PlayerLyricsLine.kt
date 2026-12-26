@@ -42,13 +42,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -918,29 +918,6 @@ private fun LyricsLane(
     val lastDotAlpha = remember(mediaId, lines) { floatArrayOf(0f) }
     val lastHideTrailingKey = remember(mediaId, lines) { intArrayOf(-1) }
     val layerPaint = remember { Paint() }
-    val wipeShaderMatrix = remember { android.graphics.Matrix() }
-    val ltrWipePaint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-            shader = android.graphics.LinearGradient(
-                0f, 0f, 1f, 0f,
-                android.graphics.Color.BLACK,
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        }
-    }
-    val rtlWipePaint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-            shader = android.graphics.LinearGradient(
-                0f, 0f, 1f, 0f,
-                android.graphics.Color.TRANSPARENT,
-                android.graphics.Color.BLACK,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        }
-    }
     var animId by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var positionedKey by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var retired by remember(mediaId, lines) { mutableIntStateOf(-1) }
@@ -1450,11 +1427,11 @@ private fun LyricsLane(
             } else 1
             val newest = count - 1
             val isLastWord = !chunk.lineSynced && chunk.wordCount > 0 && newest == chunk.wordCount - 1
-            val trailingVisible = isLastWord ||
-                (chunk.lineSynced && (if (rtl) x >= edgePad - 1.5f else x + layout.size.width <= size.width + 1.5f))
-            if (trailingVisible) lastHideTrailingKey[0] = chunk.key
-            val overflowLeft = x < -1.5f && !(rtl && isLastWord)
-            val overflowRight = (x + layout.size.width > size.width + 1.5f) && !(!rtl && isLastWord)
+            val trailingEdgeVisible = if (rtl) x >= edgePad - 1.5f else x + layout.size.width <= size.width + 1.5f
+            val hideTrailing = isLastWord || trailingEdgeVisible || (chunk.lineSynced && lastHideTrailingKey[0] == chunk.key)
+            if (isLastWord || trailingEdgeVisible) lastHideTrailingKey[0] = chunk.key
+            val overflowLeft = x < -1.5f && !(rtl && hideTrailing)
+            val overflowRight = (x + layout.size.width > size.width + 1.5f) && !(!rtl && hideTrailing)
             val activeFadeBrush = when {
                 overflowLeft && overflowRight -> bothEdgeFade
                 overflowLeft -> leftEdgeFade
@@ -1506,12 +1483,13 @@ private fun LyricsLane(
             // Words that are already lit (to the left in LTR, to the right in RTL).
             if (count > 1) {
                 if (rtl) {
-                    val clipRight = maxOf(size.width, x + layout.size.width) + size.width
+                    val clipRight = maxOf(size.width, x + layout.size.width) + 16f
                     clipRect(left = newRight, top = 0f, right = clipRight, bottom = size.height) {
                         drawText(layout, color = textColor, topLeft = Offset(x, top))
                     }
                 } else {
-                    clipRect(left = -size.width, top = 0f, right = newLeft, bottom = size.height) {
+                    val clipLeft = minOf(0f, x) - 16f
+                    clipRect(left = clipLeft, top = 0f, right = newLeft, bottom = size.height) {
                         drawText(layout, color = textColor, topLeft = Offset(x, top))
                     }
                 }
@@ -1536,37 +1514,71 @@ private fun LyricsLane(
 
             if (p > 0f && newRight > newLeft) {
                 val isGlowing = glowEnabled && chunk.wordLong[newest]
-                val edge = if (isGlowing) 4f else 0f
                 val wordW = newRight - newLeft
-                val soft = if (useCleanStyle) {
-                    min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
-                } else {
-                    min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
-                }
-                val boundsLeft = newLeft - edge
-                val boundsRight = newRight + edge
                 val wordBounce = if (!useCleanStyle && bounceEnabled && chunk.wordLong[newest]) {
                     1f + 0.12f * (4f * p * (1f - p))
                 } else 1f
-                // Keep the 50% feather edge locked to the exact word span [newLeft, newRight]
-                // and reuse a cached LinearGradient + Matrix so draw frames allocate zero objects.
-                val wipeStartX = if (rtl) {
-                    newRight - (wordW + soft) * p
+                if (p >= 0.999f) {
+                    val clipPad = if (isGlowing) 8f else 1f
+                    scale(
+                        scaleX = wordBounce,
+                        scaleY = wordBounce,
+                        pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
+                    ) {
+                        clipRect(
+                            left = newLeft - clipPad,
+                            top = 0f,
+                            right = newRight + clipPad,
+                            bottom = size.height
+                        ) {
+                            drawText(
+                                layout,
+                                color = textColor,
+                                topLeft = Offset(x, top),
+                                shadow = if (isGlowing) {
+                                    Shadow(textColor.copy(alpha = 0.55f * glow.value), Offset.Zero, 22f * glow.value)
+                                } else null
+                            )
+                        }
+                    }
                 } else {
-                    (newLeft - soft) + (wordW + soft) * p
-                }
-                val wipePaint = if (rtl) rtlWipePaint else ltrWipePaint
-                wipeShaderMatrix.setScale(soft, 1f)
-                wipeShaderMatrix.postTranslate(wipeStartX, 0f)
-                wipePaint.shader?.setLocalMatrix(wipeShaderMatrix)
+                    val edge = if (isGlowing) 4f else 0f
+                    val soft = if (useCleanStyle) {
+                        min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
+                    } else {
+                        min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
+                    }
+                    val boundsLeft = newLeft - edge
+                    val boundsRight = newRight + edge
+                    // Build an immutable gradient per draw frame so HWUI never mutates a shared
+                    // shader matrix between display-list frames (which caused wipe stutter/ghosting).
+                    val wipeStartX = if (rtl) {
+                        newRight - (wordW + soft) * p
+                    } else {
+                        (newLeft - soft) + (wordW + soft) * p
+                    }
+                    val wipeBrush = if (rtl) {
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            1f to Color.Black,
+                            startX = wipeStartX,
+                            endX = wipeStartX + soft
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            0f to Color.Black,
+                            1f to Color.Transparent,
+                            startX = wipeStartX,
+                            endX = wipeStartX + soft
+                        )
+                    }
 
-                scale(
-                    scaleX = wordBounce,
-                    scaleY = wordBounce,
-                    pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
-                ) {
-                    drawIntoCanvas { canvas ->
-                        canvas.saveLayer(Rect(boundsLeft, 0f, boundsRight, size.height), layerPaint)
+                    scale(
+                        scaleX = wordBounce,
+                        scaleY = wordBounce,
+                        pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
+                    ) {
+                        drawIntoCanvas { it.saveLayer(Rect(boundsLeft, 0f, boundsRight, size.height), layerPaint) }
                         clipRect(left = boundsLeft, top = 0f, right = boundsRight, bottom = size.height) {
                             drawText(
                                 layout,
@@ -1577,8 +1589,13 @@ private fun LyricsLane(
                                 } else null
                             )
                         }
-                        canvas.nativeCanvas.drawRect(boundsLeft, 0f, boundsRight, size.height, wipePaint)
-                        canvas.restore()
+                        drawRect(
+                            brush = wipeBrush,
+                            topLeft = Offset(boundsLeft, 0f),
+                            size = Size(boundsRight - boundsLeft, size.height),
+                            blendMode = BlendMode.DstIn
+                        )
+                        drawIntoCanvas { it.restore() }
                     }
                 }
             }
@@ -1701,8 +1718,10 @@ private fun GhostLineCanvas(
         val shift = FastOutSlowInEasing.transform((p / 0.6f).coerceIn(0f, 1f))
         val left = ghost.fromX + (ghost.toX - ghost.fromX) * shift
         val rtl = layout.isRtl()
-        val overflowLeft = left < -1.5f && !(rtl && ghost.hideTrailingFade)
-        val overflowRight = (left + layout.size.width > size.width + 1.5f) && !(!rtl && ghost.hideTrailingFade)
+        val trailingEdgeVisible = if (rtl) left >= -1.5f else left + layout.size.width <= size.width + 1.5f
+        val hideTrailing = ghost.hideTrailingFade || trailingEdgeVisible
+        val overflowLeft = left < -1.5f && !(rtl && hideTrailing)
+        val overflowRight = (left + layout.size.width > size.width + 1.5f) && !(!rtl && hideTrailing)
         val fadeBrush = when {
             overflowLeft && overflowRight -> bothEdgeFade
             overflowLeft -> leftEdgeFade

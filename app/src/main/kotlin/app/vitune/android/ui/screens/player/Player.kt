@@ -1121,13 +1121,14 @@ fun Player(
         val heroLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         val blockLandscapeSpotifyMiniMorph = isLandscape && spotifyActive
         val effectiveCoverFlies = coverFlies && !blockLandscapeSpotifyMiniMorph
+        val isPortraitWideStaticOnly = !isLandscapeMode && isWideStaticLayer && !isWideCanvasActive
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.canvasProgress = { canvasProgress.value }
             hero.staticCoverScale = { staticCoverScale }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
-            if (!isLandscape) hero.canvasIsStaticCover = isWideStaticLayer && !isWideCanvasActive
+            if (!isLandscapeMode) hero.canvasIsStaticCover = isPortraitWideStaticOnly
             hero.disableMiniMorph = blockLandscapeSpotifyMiniMorph
             hero.lastCoverRadius = with(heroDensity) { thumbnailCornerSize.toPx() }
             hero.lastHeaderRadius = with(heroDensity) { 12.dp.toPx() }

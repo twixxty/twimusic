@@ -1,5 +1,6 @@
 package app.vitune.android.ui.screens.home
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +29,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,6 +45,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
@@ -174,7 +179,14 @@ fun HomeSongs(
                 contentType = 0
             ) {
                 Header(title = title) {
-                    var searching by rememberSaveable { mutableStateOf(false) }
+                    var searching by remember { mutableStateOf(!filter.isNullOrBlank()) }
+                    var requestFocusOnOpen by remember { mutableStateOf(false) }
+                    val closeIfBlank = {
+                        if (filter.isNullOrBlank()) {
+                            filter = null
+                            searching = false
+                        }
+                    }
 
                     AnimatedContent(
                         targetState = searching,
@@ -182,9 +194,42 @@ fun HomeSongs(
                     ) { state ->
                         if (state) {
                             val focusRequester = remember { FocusRequester() }
+                            val density = LocalDensity.current
+                            val imeVisible = WindowInsets.ime.getBottom(density) > 0
+                            var imeWasVisible by remember { mutableStateOf(false) }
+                            var hasEverFocused by remember { mutableStateOf(false) }
 
-                            LaunchedEffect(Unit) {
-                                focusRequester.requestFocus()
+                            BackHandler(enabled = searching) {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                requestFocusOnOpen = false
+                                closeIfBlank()
+                            }
+
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
+                                    requestFocusOnOpen = false
+                                    closeIfBlank()
+                                }
+                            }
+
+                            LaunchedEffect(requestFocusOnOpen) {
+                                if (requestFocusOnOpen) {
+                                    requestFocusOnOpen = false
+                                    runCatching { focusRequester.requestFocus() }
+                                }
+                            }
+
+                            LaunchedEffect(imeVisible) {
+                                if (imeVisible) {
+                                    imeWasVisible = true
+                                } else if (imeWasVisible) {
+                                    imeWasVisible = false
+                                    focusManager.clearFocus()
+                                    closeIfBlank()
+                                }
                             }
 
                             TextField(
@@ -193,26 +238,29 @@ fun HomeSongs(
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = KeyboardActions(onSearch = {
-                                    if (filter.isNullOrBlank()) filter = ""
+                                    keyboardController?.hide()
                                     focusManager.clearFocus()
+                                    closeIfBlank()
                                 }),
                                 hintText = stringResource(R.string.filter_placeholder),
                                 modifier = Modifier
                                     .focusRequester(focusRequester)
                                     .onFocusChanged {
-                                        if (!it.hasFocus) {
+                                        if (it.hasFocus) {
+                                            hasEverFocused = true
+                                        } else if (hasEverFocused) {
                                             keyboardController?.hide()
-                                            if (filter?.isBlank() == true) {
-                                                filter = null
-                                                searching = false
-                                            }
+                                            closeIfBlank()
                                         }
                                     }
                             )
                         } else Row(verticalAlignment = Alignment.CenterVertically) {
                             if (!app.vitune.core.ui.LocalIsTelevision.current) {
                                 HeaderIconButton(
-                                    onClick = { searching = true },
+                                    onClick = {
+                                        requestFocusOnOpen = true
+                                        searching = true
+                                    },
                                     icon = R.drawable.filter,
                                     color = colorPalette.text
                                 )
