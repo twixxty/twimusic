@@ -22,6 +22,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,7 +81,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -88,18 +92,24 @@ import androidx.media3.common.Player
 import app.vitune.android.Database
 import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.R
-import app.vitune.android.models.Info
+import app.vitune.android.models.Album
+import app.vitune.android.models.Artist
 import app.vitune.android.models.ui.UiMedia
 import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.preferences.PlayerPreferences
+import app.vitune.android.service.LOCAL_KEY_PREFIX
 import app.vitune.android.service.PlayerService
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.ui.components.FadingRow
+import app.vitune.android.ui.components.LocalMenuState
 import app.vitune.android.ui.components.SeekBar
 import app.vitune.android.ui.components.themed.BigIconButton
 import app.vitune.android.ui.components.themed.IconButton
+import app.vitune.android.ui.components.themed.Menu
+import app.vitune.android.ui.screens.albumRoute
 import app.vitune.android.ui.screens.artistRoute
 import app.vitune.android.utils.bold
+import app.vitune.android.utils.color
 import app.vitune.android.utils.forceSeekToNext
 import app.vitune.android.utils.forceSeekToPrevious
 import app.vitune.android.utils.secondary
@@ -108,6 +118,10 @@ import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.favoritesIcon
 import app.vitune.core.ui.utils.px
 import app.vitune.core.ui.utils.roundedShape
+import app.vitune.core.ui.utils.songBundle
+import app.vitune.providers.innertube.Innertube
+import app.vitune.providers.innertube.models.bodies.BrowseBody
+import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -1462,17 +1476,39 @@ internal fun MediaInfo(
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally
 ) {
     val (colorPalette, typography) = LocalAppearance.current
+    val menuState = LocalMenuState.current
+    val binder = LocalPlayerServiceBinder.current
 
-    var artistInfo: List<Info>? by remember { mutableStateOf(null) }
+    var artistsInfo: List<Artist>? by remember { mutableStateOf(null) }
+    var albumInfo: Album? by remember { mutableStateOf(null) }
     var maxHeight by rememberSaveable { mutableIntStateOf(0) }
 
-    LaunchedEffect(media) {
-        withContext(Dispatchers.IO) {
-            artistInfo = Database
-                .songArtistInfo(media.id)
+    LaunchedEffect(media.id) {
+        val currentMeta = binder?.player?.currentMediaItem
+            ?.takeIf { it.mediaId == media.id }
+            ?.mediaMetadata
+        val extraAlbumId = currentMeta?.extras?.songBundle?.albumId?.takeIf { it.isNotBlank() }
+        val metaAlbumTitle = currentMeta?.albumTitle?.toString()?.takeIf { it.isNotBlank() }
+        val metaArtworkUrl = currentMeta?.artworkUri?.toString()?.takeIf { it.isNotBlank() }
+
+        val (loadedArtists, loadedAlbum) = withContext(Dispatchers.IO) {
+            val artists = Database
+                .songArtists(media.id)
                 .filter { !it.name.isNullOrBlank() }
+                .distinctBy { it.id }
                 .takeIf { it.isNotEmpty() }
+            val dbAlbum = Database.songAlbum(media.id)
+                ?: extraAlbumId?.let {
+                    Album(id = it, title = metaAlbumTitle, thumbnailUrl = metaArtworkUrl)
+                }
+            val resolvedAlbum = dbAlbum?.copy(
+                title = dbAlbum.title?.takeIf { it.isNotBlank() } ?: metaAlbumTitle,
+                thumbnailUrl = dbAlbum.thumbnailUrl?.takeIf { it.isNotBlank() } ?: metaArtworkUrl
+            )
+            artists to resolvedAlbum
         }
+        artistsInfo = loadedArtists
+        albumInfo = loadedAlbum
     }
 
     val isLeftAligned = horizontalAlignment == Alignment.Start
@@ -1480,9 +1516,39 @@ internal fun MediaInfo(
     val arrangement = if (isLeftAligned) Arrangement.Start else Arrangement.Center
     val contentAlignment = if (isLeftAligned) Alignment.CenterStart else Alignment.Center
 
-    val hasArtistRow = artistInfo != null || media.artist.isNotBlank()
+    val isLocalMedia = media.id.startsWith(LOCAL_KEY_PREFIX)
+    val hasArtistRow = artistsInfo != null || media.artist.isNotBlank()
     val explicitOnTitle = AppearancePreferences.explicitBadgeOnTitle || !hasArtistRow
     val autoScrollText = PlayerPreferences.playerTextMarquee
+
+    val openArtistOrAlbum: (clickedArtistId: String?) -> Unit = { clickedArtistId ->
+        val artists = artistsInfo.orEmpty()
+        val album = albumInfo
+        val showSheet = artists.size > 1 || (artists.isNotEmpty() && album != null)
+        if (showSheet) {
+            menuState.display {
+                ArtistAlbumSheet(
+                    artists = artists,
+                    album = album,
+                    isLocal = isLocalMedia,
+                    onArtistClick = { artistId ->
+                        menuState.hide()
+                        artistRoute.global(artistId)
+                    },
+                    onAlbumClick = { albumId ->
+                        menuState.hide()
+                        albumRoute.global(albumId)
+                    }
+                )
+            }
+        } else if (clickedArtistId != null) {
+            artistRoute.global(clickedArtistId)
+        } else if (artists.size == 1) {
+            artistRoute.global(artists.first().id)
+        } else if (album != null) {
+            albumRoute.global(album.id)
+        }
+    }
 
     Column(
         horizontalAlignment = horizontalAlignment,
@@ -1521,7 +1587,7 @@ internal fun MediaInfo(
         }
 
         AnimatedContent(
-            targetState = Triple(media, artistInfo, explicitOnTitle),
+            targetState = Triple(media, artistsInfo, explicitOnTitle),
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             contentAlignment = contentAlignment,
             label = "mediaArtist"
@@ -1546,7 +1612,7 @@ internal fun MediaInfo(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable {
-                                artistRoute.global(artist.id)
+                                openArtistOrAlbum(artist.id)
                             }
                         )
 
@@ -1568,6 +1634,7 @@ internal fun MediaInfo(
                     }
                 }
             } else if (fallbackArtist != null) {
+                val canOpenAlbum = albumInfo != null
                 FadingRow(
                     modifier = rowModifier,
                     horizontalArrangement = arrangement,
@@ -1579,9 +1646,13 @@ internal fun MediaInfo(
                         style = typography.s.semiBold.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.onGloballyPositioned {
-                            maxHeight = it.size.height
-                        }
+                        modifier = Modifier
+                            .onGloballyPositioned {
+                                maxHeight = it.size.height
+                            }
+                            .let { mod ->
+                                if (canOpenAlbum) mod.clickable { openArtistOrAlbum(null) } else mod
+                            }
                     )
 
                     if (media.explicit && !onTitle) {
@@ -1592,6 +1663,160 @@ internal fun MediaInfo(
                             contentDescription = "Explicit",
                             colorFilter = ColorFilter.tint(colorPalette.text),
                             modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistAlbumSheet(
+    artists: List<Artist>,
+    album: Album?,
+    isLocal: Boolean,
+    onArtistClick: (String) -> Unit,
+    onAlbumClick: (String) -> Unit
+) {
+    val (colorPalette, typography) = LocalAppearance.current
+    val context = LocalContext.current
+    val thumbSizePx = 48.dp.px
+    val fetchedThumbs = remember(artists) { mutableStateMapOf<String, String>() }
+
+    LaunchedEffect(artists, isLocal) {
+        if (isLocal) return@LaunchedEffect
+        artists.forEach { artist ->
+            if (!artist.thumbnailUrl.isNullOrBlank() || artist.id.startsWith(LOCAL_KEY_PREFIX)) return@forEach
+            val url = withContext(Dispatchers.IO) {
+                runCatching {
+                    Innertube.artistPage(BrowseBody(browseId = artist.id))
+                        ?.getOrNull()
+                        ?.thumbnail
+                        ?.url
+                        ?.takeIf { it.isNotBlank() }
+                        ?.also { resolvedUrl ->
+                            Database.upsert(artist.copy(thumbnailUrl = resolvedUrl))
+                        }
+                }.getOrNull()
+            }
+            if (url != null) {
+                fetchedThumbs[artist.id] = url
+            }
+        }
+    }
+
+    Menu {
+        artists.forEach { artist ->
+            val thumbUrl = artist.thumbnailUrl?.takeIf { it.isNotBlank() } ?: fetchedThumbs[artist.id]
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = { onArtistClick(artist.id) })
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(colorPalette.background2)
+                ) {
+                    if (thumbUrl != null) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(thumbUrl.thumbnail(thumbSizePx))
+                                .size(thumbSizePx)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = artist.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(R.drawable.person),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        text = stringResource(R.string.go_to_artist),
+                        style = typography.m.semiBold.color(colorPalette.text),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    artist.name?.takeIf { it.isNotBlank() }?.let { name ->
+                        BasicText(
+                            text = name,
+                            style = typography.s.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        if (album != null) {
+            val albumThumb = album.thumbnailUrl?.takeIf { it.isNotBlank() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = { onAlbumClick(album.id) })
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colorPalette.background2)
+                ) {
+                    if (albumThumb != null) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(albumThumb.thumbnail(thumbSizePx))
+                                .size(thumbSizePx)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = album.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(R.drawable.disc),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        text = stringResource(R.string.player_go_to_album),
+                        style = typography.m.semiBold.color(colorPalette.text),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    album.title?.takeIf { it.isNotBlank() }?.let { title ->
+                        BasicText(
+                            text = title,
+                            style = typography.s.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

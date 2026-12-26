@@ -1251,20 +1251,26 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 val remainingRealMs = (remainingContentMs / speed).toLong()
                 pollDelayMs = if (remainingRealMs in 1L..(fadeDurationMs + 2_500L)) 50L else 200L
 
-                if (remainingRealMs in 1L..(fadeDurationMs + 5_000L)) {
+                if (remainingRealMs in 1L..(fadeDurationMs + 8_000L)) {
                     if (preloadedCrossfadeIndex != nextIndex || preloadedCrossfadeMediaId != nextItem.mediaId) {
                         val cfPlayer = ensureCrossfadePlayer()
                         cfPlayer.stop()
                         cfPlayer.clearMediaItems()
                         cfPlayer.volume = 0f
+                        cfPlayer.skipSilenceEnabled = PlayerPreferences.skipSilence
                         cfPlayer.playbackParameters = player.playbackParameters
                         cfPlayer.playWhenReady = false
-                        cfPlayer.setMediaItem(nextItem)
+                        // Strip heavy MediaMetadata/extras on the silent preload player so
+                        // ExoPlayerImpl.buildUpdatedMediaMetadata does not stall the main thread.
+                        val preloadItem = nextItem.buildUpon()
+                            .setMediaMetadata(androidx.media3.common.MediaMetadata.EMPTY)
+                            .build()
+                        cfPlayer.setMediaItem(preloadItem)
                         cfPlayer.prepare()
                         preloadedCrossfadeIndex = nextIndex
                         preloadedCrossfadeMediaId = nextItem.mediaId
                     }
-                } else if (preloadedCrossfadeIndex != C.INDEX_UNSET && remainingRealMs > fadeDurationMs + 8_000L) {
+                } else if (preloadedCrossfadeIndex != C.INDEX_UNSET && remainingRealMs > fadeDurationMs + 12_000L) {
                     cancelCrossfade()
                 }
 
@@ -1377,6 +1383,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     (
                         player.currentMediaItemIndex != nextIndex ||
                             player.playbackState != Player.STATE_READY ||
+                            !player.isPlaying ||
                             kotlin.math.abs(player.currentPosition - initialTargetPos) > 1_200L
                         ) &&
                     settleElapsed < 2_500L
@@ -1414,6 +1421,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     }
 
                     var lockElapsed = 0L
+                    var lastSpeedUpdateMs = -64L
                     while (
                         isActive &&
                         player.playWhenReady &&
@@ -1422,12 +1430,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         lockElapsed < 1_500L
                     ) {
                         val drift = cfPlayer.currentPosition - player.currentPosition // >0: main is behind
-                        if (kotlin.math.abs(drift) <= 12L) break
-                        val adjustment = (drift / 180f).coerceIn(-0.35f, 0.35f)
-                        val targetSpeed = (baseParams.speed * (1f + adjustment)).coerceIn(0.5f, 2.0f)
-                        if (kotlin.math.abs(player.playbackParameters.speed - targetSpeed) > 0.005f) {
-                            handoffAdjustedSpeed = true
-                            player.playbackParameters = PlaybackParameters(targetSpeed, baseParams.pitch)
+                        if (kotlin.math.abs(drift) <= 20L) break
+                        if (lockElapsed - lastSpeedUpdateMs >= 64L) {
+                            val adjustment = (drift / 300f).coerceIn(-0.20f, 0.20f)
+                            val targetSpeed = (baseParams.speed * (1f + adjustment)).coerceIn(0.5f, 2.0f)
+                            if (kotlin.math.abs(player.playbackParameters.speed - targetSpeed) > 0.02f) {
+                                handoffAdjustedSpeed = true
+                                player.playbackParameters = PlaybackParameters(targetSpeed, baseParams.pitch)
+                                lastSpeedUpdateMs = lockElapsed
+                            }
                         }
                         delay(16L)
                         lockElapsed += 16L

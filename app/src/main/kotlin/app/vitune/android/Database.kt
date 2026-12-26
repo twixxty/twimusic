@@ -664,6 +664,12 @@ interface DatabaseAccessor {
     @Query("SELECT id, name FROM Artist LEFT JOIN SongArtistMap ON id = artistId WHERE songId = :songId")
     suspend fun songArtistInfo(songId: String): List<Info>
 
+    @Query("SELECT Artist.* FROM Artist INNER JOIN SongArtistMap ON Artist.id = SongArtistMap.artistId WHERE SongArtistMap.songId = :songId")
+    suspend fun songArtists(songId: String): List<Artist>
+
+    @Query("SELECT Album.* FROM Album INNER JOIN SongAlbumMap ON Album.id = SongAlbumMap.albumId WHERE SongAlbumMap.songId = :songId LIMIT 1")
+    suspend fun songAlbum(songId: String): Album?
+
     @Transaction
     @Query(
         """

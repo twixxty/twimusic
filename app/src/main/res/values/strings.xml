@@ -785,4 +785,6 @@
     <string name="accounts_and_sync_description">Manage your YouTube Music and Piped accounts.</string>
     <string name="lyrics_prioritize_word_sync">Prioritise word-synced lyrics</string>
     <string name="lyrics_prioritize_word_sync_description">On: word-synced lyrics are chosen over line-synced ones. Off: both count the same and the provider order decides.</string>
+    <string name="go_to_artist">Go to Artist</string>
+    <string name="player_go_to_album">Go to Album</string>
 </resources>
