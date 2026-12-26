@@ -20,7 +20,8 @@ fun Slider(
     range: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
     @IntRange(from = 0) steps: Int = 0,
-    showTicks: Boolean = steps != 0
+    showTicks: Boolean = steps != 0,
+    enabled: Boolean = true
 ) {
     val (colorPalette) = LocalAppearance.current
     val haptic = LocalHapticFeedback.current
@@ -30,6 +31,7 @@ fun Slider(
 
     androidx.compose.material3.Slider(
         value = state,
+        enabled = enabled,
         onValueChange = { next ->
             if (kotlin.math.abs(next - lastHapticValue.floatValue) >= stepDelta ||
                 (next == range.start && lastHapticValue.floatValue != range.start) ||

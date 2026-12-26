@@ -206,7 +206,7 @@ fun SyncSettings(
                                 }.getOrNull() ?: runCatching {
                                     Url("https://$it")
                                 }.getOrNull()
-                            } ?: selectedInstance?.let { instances[it].apiBaseUrl })?.let { url ->
+                            } ?: selectedInstance?.let { instances.getOrNull(it)?.apiBaseUrl })?.let { url ->
                                 coroutineScope.launch {
                                     isLoading = true
                                     val session = Piped.login(
@@ -240,6 +240,7 @@ fun SyncSettings(
                                         )
                                     }
 
+                                    kotlinx.coroutines.delay(1200L)
                                     linkingPiped = false
                                 }
                             }
@@ -258,8 +259,10 @@ fun SyncSettings(
             deletingPipedSession = null
         },
         onConfirm = {
-            deletingPipedSession?.let {
-                transaction { Database.delete(pipedSessions[it]) }
+            deletingPipedSession?.let { index ->
+                pipedSessions.getOrNull(index)?.let { session ->
+                    transaction { Database.delete(session) }
+                }
             }
         }
     )
@@ -282,7 +285,7 @@ fun SyncSettings(
             SettingsEntry(
                 title = stringResource(R.string.learn_more),
                 text = stringResource(R.string.learn_more_description),
-                onClick = { uriHandler.openUri("https://github.com/TeamPiped/Piped/blob/master/README.md") }
+                onClick = { runCatching { uriHandler.openUri("https://github.com/TeamPiped/Piped/blob/master/README.md") } }
             )
         }
         SettingsGroup(title = stringResource(R.string.piped_sessions)) {

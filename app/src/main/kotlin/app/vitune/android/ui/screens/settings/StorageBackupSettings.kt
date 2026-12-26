@@ -196,8 +196,10 @@ fun StorageBackupSettings() = with(DataPreferences) {
                     SecondaryTextButton(
                         text = stringResource(R.string.clear),
                         onClick = {
-                            diskCache.clear()
-                            imageCacheSize = 0L
+                            coroutineScope.launch {
+                                withContext(Dispatchers.IO) { runCatching { diskCache.clear() } }
+                                imageCacheSize = 0L
+                            }
                         },
                         modifier = Modifier.padding(end = 12.dp)
                     )

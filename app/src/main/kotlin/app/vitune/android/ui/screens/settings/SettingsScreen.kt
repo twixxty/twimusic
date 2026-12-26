@@ -314,7 +314,11 @@ fun SliderSettingsEntry(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .alpha(if (isEnabled) 1f else 0.5f)
+                ) {
                     BasicText(
                         text = title,
                         style = typography.xs.semiBold.copy(color = colorPalette.text)
@@ -334,6 +338,7 @@ fun SliderSettingsEntry(
                 range = range,
                 steps = steps,
                 showTicks = showTicks,
+                enabled = isEnabled,
                 modifier = Modifier
                     .height(36.dp)
                     .alpha(if (isEnabled) 1f else 0.5f)
@@ -360,11 +365,12 @@ fun SliderSettingsEntry(
             range = range,
             steps = steps,
             showTicks = showTicks,
+            enabled = isEnabled,
             modifier = Modifier
+                .let { if (usePadding) it.padding(start = 32.dp, end = 16.dp) else it }
+                .padding(bottom = 12.dp)
                 .height(36.dp)
                 .alpha(if (isEnabled) 1f else 0.5f)
-                .let { if (usePadding) it.padding(start = 32.dp, end = 16.dp) else it }
-                .padding(vertical = 16.dp)
                 .fillMaxWidth()
         )
     }

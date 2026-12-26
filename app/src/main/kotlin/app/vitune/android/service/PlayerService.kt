@@ -1109,7 +1109,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeSavePlayerQueue() {
-        if (!PlayerPreferences.persistentQueue) return
+        if (!PlayerPreferences.persistentQueue || DataPreferences.incognitoMode) return
 
         val mediaItems = player.currentTimeline.mediaItems
         val mediaItemIndex = player.currentMediaItemIndex
@@ -1529,6 +1529,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun scheduleLyricsPreload() {
+        if (DataPreferences.incognitoMode) return
         val count = LyricsPreferences.lyricsPreloadCount.coerceIn(0, 10)
         if (count <= 0) return
         if (LyricsPreferences.lyricsPreloadWifiOnly && !isWifiConnected()) return
@@ -2566,7 +2567,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
             return ResolvingDataSource.Factory(
                 ConditionalCacheDataSourceFactory(
-                    cacheDataSourceFactory = cache.readOnlyWhen { readOnlyCache || PlayerPreferences.pauseCache }.asDataSource,
+                    cacheDataSourceFactory = cache.readOnlyWhen { readOnlyCache || PlayerPreferences.pauseCache || DataPreferences.incognitoMode }.asDataSource,
                     upstreamDataSourceFactory = ResolvingDataSource.Factory(context.defaultDataSource) { upstreamSpec ->
                         if (!upstreamSpec.isLocal && upstreamSpec.uri.scheme.isNullOrEmpty()) {
                             resolveRemoteDataSpec(upstreamSpec)
@@ -2574,7 +2575,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             upstreamSpec
                         }
                     },
-                    shouldCache = { !readOnlyCache && !it.isLocal }
+                    shouldCache = { !readOnlyCache && !DataPreferences.incognitoMode && !it.isLocal }
                 )
             ) { dataSpec ->
                 val mediaId = dataSpec.key?.removePrefix("https://youtube.com/watch?v=")

@@ -831,7 +831,7 @@ private fun RoomActiveContent(
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, "Join my Listen Together room on TwiMusic: ${room.roomCode}")
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, null))
+                            runCatching { context.startActivity(Intent.createChooser(shareIntent, null)) }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(16.dp)

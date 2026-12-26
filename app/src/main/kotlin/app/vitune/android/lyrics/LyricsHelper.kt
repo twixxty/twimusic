@@ -115,7 +115,7 @@ object LyricsHelper {
             ?: plainLyrics
         val synced = if (isSynced) rawLyrics else existing?.synced.orEmpty()
 
-        if (fixed.isNotBlank() || synced.isNotBlank()) {
+        if (!app.vitune.android.preferences.DataPreferences.incognitoMode && (fixed.isNotBlank() || synced.isNotBlank())) {
             transaction {
                 runCatching {
                     mediaItem?.let(Database::insert)

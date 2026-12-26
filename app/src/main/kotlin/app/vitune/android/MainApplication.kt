@@ -221,6 +221,29 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Heal users upgrading from builds that disabled MainActivity or had no active launcher alias.
+        runCatching {
+            val pm = packageManager
+            val main = android.content.ComponentName(this, MainActivity::class.java)
+            val mainDisabled = pm.getComponentEnabledSetting(main) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            val aliases = listOf(
+                "app.vitune.android.MainActivityHeadphones",
+                "app.vitune.android.MainActivityNew",
+                "app.vitune.android.MainActivityClassic",
+                "app.vitune.android.MainActivityViMusic"
+            )
+            val anyAliasEnabled = aliases.any {
+                pm.getComponentEnabledSetting(android.content.ComponentName(this, it)) ==
+                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            }
+            if (mainDisabled || !anyAliasEnabled) {
+                app.vitune.android.ui.screens.settings.updateAppIcon(
+                    this,
+                    app.vitune.android.preferences.AppearancePreferences.appLogo
+                )
+            }
+        }
+
         if (BuildConfig.DEBUG) {
             app.vitune.android.utils.LagDiagnostics.attachWindow(window)
         }

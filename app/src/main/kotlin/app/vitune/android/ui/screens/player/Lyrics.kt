@@ -383,10 +383,12 @@ fun Lyrics(
                             isFetchingOnline = false
                             this@withContext.ensureActive()
 
-                            transaction {
-                                runCatching {
-                                    currentEnsureSongInserted()
-                                    Database.upsert(updatedLyrics)
+                            if (!app.vitune.android.preferences.DataPreferences.incognitoMode) {
+                                transaction {
+                                    runCatching {
+                                        currentEnsureSongInserted()
+                                        Database.upsert(updatedLyrics)
+                                    }
                                 }
                             }
                         }

@@ -66,9 +66,11 @@ fun PrivacySettings() = with(DataPreferences) {
                             if (bytes != null && bytes.isNotEmpty()) {
                                 val saved = saveIncognitoIconBytes(context, bytes, context.contentResolver.getType(uri))
                                 if (saved != null) {
-                                    incognitoCustomIconPath = saved
-                                    incognitoCustomIconSourceUrl = uri.toString()
-                                    incognitoButtonIcon = DataPreferences.IncognitoButtonIcon.Custom
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        incognitoCustomIconPath = saved
+                                        incognitoCustomIconSourceUrl = uri.toString()
+                                        incognitoButtonIcon = DataPreferences.IncognitoButtonIcon.Custom
+                                    }
                                 }
                             }
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -93,9 +95,13 @@ fun PrivacySettings() = with(DataPreferences) {
                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                             val bytes = runCatching {
                                 val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                                conn.connectTimeout = 8000
-                                conn.readTimeout = 8000
-                                conn.inputStream.use { it.readBytes() }
+                                try {
+                                    conn.connectTimeout = 8000
+                                    conn.readTimeout = 8000
+                                    conn.inputStream.use { it.readBytes() }
+                                } finally {
+                                    conn.disconnect()
+                                }
                             }.getOrNull()
                             val saved = if (bytes != null && bytes.isNotEmpty()) {
                                 saveIncognitoIconBytes(context, bytes, if (url.contains(".gif", ignoreCase = true)) "image/gif" else null)
@@ -139,18 +145,26 @@ fun PrivacySettings() = with(DataPreferences) {
                                         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                                             val fetchedUrl = runCatching {
                                                 val conn = java.net.URL("https://discord.com/api/v10/users/@me").openConnection() as java.net.HttpURLConnection
-                                                conn.connectTimeout = 8000
-                                                conn.readTimeout = 8000
-                                                conn.setRequestProperty("Authorization", token)
-                                                val code = conn.responseCode
-                                                if (code !in 200..299) {
-                                                    val bearerConn = java.net.URL("https://discord.com/api/v10/users/@me").openConnection() as java.net.HttpURLConnection
-                                                    bearerConn.connectTimeout = 8000
-                                                    bearerConn.readTimeout = 8000
-                                                    bearerConn.setRequestProperty("Authorization", "Bearer $token")
-                                                    bearerConn.inputStream.bufferedReader().use { it.readText() }
-                                                } else {
-                                                    conn.inputStream.bufferedReader().use { it.readText() }
+                                                try {
+                                                    conn.connectTimeout = 8000
+                                                    conn.readTimeout = 8000
+                                                    conn.setRequestProperty("Authorization", token)
+                                                    val code = conn.responseCode
+                                                    if (code !in 200..299 && !token.startsWith("Bearer ", ignoreCase = true)) {
+                                                        val bearerConn = java.net.URL("https://discord.com/api/v10/users/@me").openConnection() as java.net.HttpURLConnection
+                                                        try {
+                                                            bearerConn.connectTimeout = 8000
+                                                            bearerConn.readTimeout = 8000
+                                                            bearerConn.setRequestProperty("Authorization", "Bearer $token")
+                                                            bearerConn.inputStream.bufferedReader().use { it.readText() }
+                                                        } finally {
+                                                            bearerConn.disconnect()
+                                                        }
+                                                    } else {
+                                                        conn.inputStream.bufferedReader().use { it.readText() }
+                                                    }
+                                                } finally {
+                                                    conn.disconnect()
                                                 }
                                             }.mapCatching { body ->
                                                 val obj = org.json.JSONObject(body)
@@ -362,8 +376,9 @@ private fun saveIncognitoIconBytes(
         (bytes.size >= 4 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte())
     val dir = java.io.File(context.filesDir, "incognito_icon").apply { mkdirs() }
     dir.listFiles()?.forEach { it.delete() }
+    val stamp = System.currentTimeMillis()
     if (isGif) {
-        val outFile = java.io.File(dir, "icon.gif")
+        val outFile = java.io.File(dir, "icon_$stamp.gif")
         outFile.writeBytes(bytes)
         outFile.absolutePath
     } else {
@@ -378,7 +393,7 @@ private fun saveIncognitoIconBytes(
         } else {
             cropped
         }
-        val outFile = java.io.File(dir, "icon.jpg")
+        val outFile = java.io.File(dir, "icon_$stamp.jpg")
         outFile.outputStream().use { out ->
             scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
         }

@@ -25,6 +25,7 @@ fun ItemContainer(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     horizontalPadding: Dp = Dimensions.items.horizontalPadding,
     verticalPadding: Dp = Dimensions.items.verticalPadding,
+    alternativePadding: Dp = Dimensions.items.alternativePadding,
     content: @Composable (centeredModifier: Modifier) -> Unit
 ) {
     val content = remember { movableContentOf(content) }
@@ -33,7 +34,7 @@ fun ItemContainer(
         horizontalAlignment = horizontalAlignment,
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
-            .padding(Dimensions.items.alternativePadding)
+            .padding(alternativePadding)
             .width(thumbnailSize)
     ) { content(Modifier.align(Alignment.CenterHorizontally)) }
     else Row(

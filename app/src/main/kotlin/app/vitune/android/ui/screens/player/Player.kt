@@ -552,9 +552,11 @@ fun Player(
                             color = colorPalette.collapsedPlayerProgressBar,
                             topLeft = Offset.Zero,
                             size = Size(
-                                width = runCatching {
-                                    size.width * (position.toFloat() / duration.absoluteValue)
-                                }.getOrElse { 0f },
+                                width = if (duration != 0L) {
+                                    size.width * (position.toFloat() / duration.absoluteValue.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                },
                                 height = size.height
                             )
                         )

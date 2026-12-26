@@ -8,7 +8,6 @@ import app.vitune.android.Database
 import app.vitune.android.internal
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -161,32 +160,71 @@ internal object BackupManager {
 
     // ---------------------------------------------------------------- reading
 
-    private fun readEntries(context: Context, uri: Uri): Map<String, ByteArray>? {
+    private val sqliteHeader = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+
+    private fun isZipFile(context: Context, uri: Uri): Boolean? {
         val input = context.contentResolver.openInputStream(uri) ?: return null
-        val header = ByteArray(4)
-        val buffered = input.buffered()
-        buffered.mark(8)
-        val read = buffered.read(header)
-        buffered.reset()
-        // "PK\u0003\u0004": zip. Anything else is an old plain database backup.
-        if (read < 4 || header[0] != 'P'.code.toByte() || header[1] != 'K'.code.toByte()) {
-            buffered.close()
-            return null
+        return input.use { stream ->
+            val header = ByteArray(sqliteHeader.size)
+            var offset = 0
+            while (offset < header.size) {
+                val read = stream.read(header, offset, header.size - offset)
+                if (read <= 0) break
+                offset += read
+            }
+            when {
+                offset >= 4 &&
+                    header[0] == 'P'.code.toByte() &&
+                    header[1] == 'K'.code.toByte() &&
+                    header[2] == 3.toByte() &&
+                    header[3] == 4.toByte() -> true
+                offset == sqliteHeader.size && header.contentEquals(sqliteHeader) -> false
+                else -> null
+            }
         }
+    }
+
+    private fun readMetadataEntries(context: Context, uri: Uri): Map<String, ByteArray>? {
+        val input = context.contentResolver.openInputStream(uri) ?: return null
         val entries = mutableMapOf<String, ByteArray>()
-        ZipInputStream(buffered).use { zip ->
+        ZipInputStream(input.buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                entries[entry.name] = zip.readBytes()
+                if (entry.name == MANIFEST || entry.name == PREFERENCES_ENTRY) {
+                    entries[entry.name] = zip.readBytes()
+                }
             }
         }
         return entries
     }
 
-    /** Looks inside a backup file so the user can choose what to restore. Null = unreadable. */
+    private fun copyDatabaseEntryToFile(context: Context, uri: Uri, isZip: Boolean, outFile: File): Boolean {
+        val input = context.contentResolver.openInputStream(uri) ?: return false
+        return if (!isZip) {
+            input.use { stream ->
+                FileOutputStream(outFile).use { output -> stream.copyTo(output) }
+            }
+            true
+        } else {
+            var found = false
+            ZipInputStream(input.buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.name == DATABASE_ENTRY) {
+                        FileOutputStream(outFile).use { output -> zip.copyTo(output) }
+                        found = true
+                        break
+                    }
+                }
+            }
+            found
+        }
+    }
+
+    /** Looks inside a backup file so the user can choose what to restore. Null = unreadable or invalid. */
     fun inspect(context: Context, uri: Uri): BackupInfo? = runCatching {
-        val entries = readEntries(context, uri)
-        if (entries == null) {
+        val isZip = isZipFile(context, uri) ?: return null
+        if (!isZip) {
             BackupInfo(
                 sections = BackupSection.entries.filter { it.isDatabase }.toSet(),
                 dbVersion = 0,
@@ -194,6 +232,7 @@ internal object BackupManager {
                 legacy = true
             )
         } else {
+            val entries = readMetadataEntries(context, uri) ?: return null
             val manifest = JSONObject(String(entries.getValue(MANIFEST)))
             val names = manifest.getJSONArray("sections")
             val sections = (0 until names.length())
@@ -217,23 +256,29 @@ internal object BackupManager {
      * caller has to restart the app.
      */
     fun restore(context: Context, uri: Uri, sections: Set<BackupSection>): String? {
+        val isZip = isZipFile(context, uri) ?: return "This file is not a valid backup"
         val info = inspect(context, uri) ?: return "This file is not a valid backup"
-        val entries = readEntries(context, uri)
+        val entries = if (isZip) runCatching { readMetadataEntries(context, uri) }.getOrNull() else null
         val chosenDatabase = sections.filter { it.isDatabase }
 
         if (chosenDatabase.isNotEmpty()) {
-            val backupBytes = if (entries == null) null else entries[DATABASE_ENTRY]
             val live = databaseFile(context)
             val work = File(context.cacheDir, "restore_tmp.db")
+            val swap = File(live.parentFile, "${live.name}.restore_tmp")
             try {
                 work.delete()
-                FileOutputStream(work).use { output ->
-                    when {
-                        entries == null -> context.contentResolver.openInputStream(uri)
-                            ?.use { it.copyTo(output) } ?: return "Could not read the backup"
-                        backupBytes != null -> ByteArrayInputStream(backupBytes).copyTo(output)
-                        else -> return "The backup has no library data"
-                    }
+                swap.delete()
+                val copied = runCatching { copyDatabaseEntryToFile(context, uri, isZip, work) }.getOrDefault(false)
+                if (!copied || !work.exists() || work.length() < sqliteHeader.size) {
+                    return if (isZip) "The backup has no library data" else "Could not read the backup"
+                }
+
+                // Verify the extracted database is readable before touching the live database.
+                val backupValid = runCatching {
+                    SQLiteDatabase.openDatabase(work.path, null, SQLiteDatabase.OPEN_READONLY).use { it.version }
+                }.isSuccess
+                if (!backupValid) {
+                    return "This backup database is corrupted or unreadable"
                 }
 
                 val everything = chosenDatabase.size == BackupSection.entries.count { it.isDatabase }
@@ -249,16 +294,26 @@ internal object BackupManager {
                     mergeCurrentInto(work, live, keep = chosenDatabase.toSet())
                 }
 
-                // Swap the rebuilt database in.
+                // Stage beside the live database so rename swaps atomically on the same filesystem.
+                FileInputStream(work).use { input ->
+                    FileOutputStream(swap).use { output ->
+                        input.copyTo(output)
+                        output.fd.sync()
+                    }
+                }
+
                 Database.checkpoint()
                 Database.internal.close()
                 File(live.path + "-wal").delete()
                 File(live.path + "-shm").delete()
-                FileInputStream(work).use { input ->
-                    FileOutputStream(live).use { output -> input.copyTo(output) }
+                if (!swap.renameTo(live)) {
+                    FileInputStream(swap).use { input ->
+                        FileOutputStream(live).use { output -> input.copyTo(output) }
+                    }
                 }
             } finally {
                 work.delete()
+                swap.delete()
             }
         }
 

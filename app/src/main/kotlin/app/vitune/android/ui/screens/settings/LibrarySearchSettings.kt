@@ -41,12 +41,14 @@ fun LibrarySearchSettings() {
                 isChecked = AppearancePreferences.hideExplicit,
                 onCheckedChange = { AppearancePreferences.hideExplicit = it }
             )
-            SwitchSettingsEntry(
-                title = stringResource(R.string.explicit_badge_on_title),
-                text = stringResource(R.string.explicit_badge_on_title_description),
-                isChecked = AppearancePreferences.explicitBadgeOnTitle,
-                onCheckedChange = { AppearancePreferences.explicitBadgeOnTitle = it }
-            )
+            AnimatedVisibility(visible = !AppearancePreferences.hideExplicit) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.explicit_badge_on_title),
+                    text = stringResource(R.string.explicit_badge_on_title_description),
+                    isChecked = AppearancePreferences.explicitBadgeOnTitle,
+                    onCheckedChange = { AppearancePreferences.explicitBadgeOnTitle = it }
+                )
+            }
         }
 
         SettingsGroup(title = stringResource(R.string.search)) {

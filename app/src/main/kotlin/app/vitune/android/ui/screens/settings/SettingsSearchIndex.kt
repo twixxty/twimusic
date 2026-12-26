@@ -144,6 +144,15 @@ internal val SettingsSearchIndex: List<IndexedSetting> = listOf(
     IndexedSetting(R.string.add_account, R.string.add_account_description, R.string.piped, 7),
     IndexedSetting(R.string.learn_more, R.string.learn_more_description, R.string.piped, 7),
 
+    // 8: Listen Together
+    IndexedSetting(R.string.lt_server, null, R.string.listen_together, 8),
+    IndexedSetting(R.string.lt_auto_approve_joins, null, R.string.settings, 8),
+    IndexedSetting(R.string.lt_auto_approve_suggestions, R.string.lt_auto_approve_suggestions_desc, R.string.settings, 8),
+    IndexedSetting(R.string.lt_sync_volume, R.string.lt_sync_volume_description, R.string.settings, 8),
+    IndexedSetting(R.string.lt_quick_access, R.string.lt_quick_access_description, R.string.settings, 8),
+    IndexedSetting(R.string.lt_incognito_in_room, R.string.lt_incognito_in_room_description, R.string.settings, 8),
+    IndexedSetting(R.string.lt_add_server, null, R.string.listen_together, 8),
+
     // 9: Discord Rich Presence
     IndexedSetting(R.string.discord_enable, null, R.string.settings, 9),
     IndexedSetting(R.string.discord_quick_toggle, R.string.discord_quick_toggle_description, R.string.settings, 9),

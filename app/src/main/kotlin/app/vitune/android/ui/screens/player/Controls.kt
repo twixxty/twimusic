@@ -1697,7 +1697,9 @@ private fun ArtistAlbumSheet(
                         ?.url
                         ?.takeIf { it.isNotBlank() }
                         ?.also { resolvedUrl ->
-                            Database.upsert(artist.copy(thumbnailUrl = resolvedUrl))
+                            if (!app.vitune.android.preferences.DataPreferences.incognitoMode) {
+                                Database.upsert(artist.copy(thumbnailUrl = resolvedUrl))
+                            }
                         }
                 }.getOrNull()
             }

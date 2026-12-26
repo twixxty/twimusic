@@ -91,8 +91,8 @@ fun PlaybackSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = skipSilence) {
-                val initialValue by remember { mutableFloatStateOf(minimumSilence.toFloat() / 1000L) }
-                var newValue by remember { mutableFloatStateOf(initialValue) }
+                val initialValue = minimumSilence.toFloat() / 1000L
+                var newValue by remember(minimumSilence) { mutableFloatStateOf(initialValue) }
 
                 SliderSettingsEntry(
                     title = stringResource(R.string.minimum_silence_length),
@@ -100,10 +100,10 @@ fun PlaybackSettings() = with(PlayerPreferences) {
                     state = newValue,
                     onSlide = { newValue = it },
                     onSlideComplete = {
-                        minimumSilence = newValue.toLong() * 1000L
+                        minimumSilence = newValue.roundToInt().toLong() * 1000L
                         changed = true
                     },
-                    toDisplay = { stringResource(R.string.format_ms, it.toInt()) },
+                    toDisplay = { stringResource(R.string.format_ms, it.roundToInt()) },
                     range = 1f..2000f,
                     defaultValue = 2000f
                 )
@@ -174,7 +174,9 @@ fun PlaybackSettings() = with(PlayerPreferences) {
             )
 
             AnimatedVisibility(visible = volumeNormalization) {
-                var newGain by remember { mutableFloatStateOf(volumeNormalizationBaseGain) }
+                var newGain by remember(volumeNormalizationBaseGain) {
+                    mutableFloatStateOf(volumeNormalizationBaseGain)
+                }
 
                 SliderSettingsEntry(
                     title = stringResource(R.string.loudness_base_gain),
@@ -182,7 +184,7 @@ fun PlaybackSettings() = with(PlayerPreferences) {
                     state = newGain,
                     onSlide = { newGain = it },
                     onSlideComplete = { volumeNormalizationBaseGain = newGain },
-                    toDisplay = { stringResource(R.string.format_db, "%.1f".format(it)) },
+                    toDisplay = { stringResource(R.string.format_db, "%.1f".format(java.util.Locale.US, it)) },
                     range = -20f..20f,
                     steps = 79,
                     showTicks = false,
@@ -259,7 +261,8 @@ fun RestartPlayerSettingsEntry(
     SecondaryTextButton(
         text = stringResource(R.string.restart_service),
         onClick = {
-            binder?.restartForegroundOrStop()?.let { onRestart() }
+            binder?.restartForegroundOrStop()
+            onRestart()
         },
         modifier = Modifier
             .weight(1f)

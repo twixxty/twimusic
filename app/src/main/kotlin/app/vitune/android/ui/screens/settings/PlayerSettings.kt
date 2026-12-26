@@ -26,6 +26,7 @@ import app.vitune.android.ui.components.themed.IconButton
 import app.vitune.android.ui.components.themed.Switch
 import app.vitune.android.ui.screens.Route
 import app.vitune.core.ui.LocalAppearance
+import kotlin.math.roundToInt
 
 @Route
 @Composable
@@ -274,7 +275,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
                             state = radiusSlider,
                             onSlide = { radiusSlider = it },
                             onSlideComplete = { miniPlayerRevealBlurRadius = radiusSlider },
-                            toDisplay = { "${it.toInt()} px" },
+                            toDisplay = { "${it.roundToInt()} px" },
                             range = 10f..80f,
                             defaultValue = 36f
                         )
@@ -315,10 +316,10 @@ fun PlayerSettings() = with(PlayerPreferences) {
                         state = cornerSlider,
                         onSlide = { cornerSlider = it },
                         onSlideComplete = {
-                            miniPlayerCornerRadius = cornerSlider.toInt()
+                            miniPlayerCornerRadius = cornerSlider.roundToInt()
                             miniPlayerMatchScreenCorners = false
                         },
-                        toDisplay = { "${it.toInt()} dp" },
+                        toDisplay = { "${it.roundToInt()} dp" },
                         range = 0f..32f,
                         steps = 31,
                         showTicks = false,
@@ -369,7 +370,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     onSlide = { intensitySlider = it },
                     onSlideComplete = { miniPlayerBounceIntensity = intensitySlider },
                     // 100% is what used to be 200%: the strength that feels natural.
-                    toDisplay = { "${(it * 50).toInt()}%" },
+                    toDisplay = { "${(it * 50).roundToInt()}%" },
                     range = 0.5f..4.0f,
                     steps = 6,
                     showTicks = true,

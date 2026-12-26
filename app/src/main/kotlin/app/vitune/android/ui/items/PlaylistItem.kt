@@ -61,7 +61,8 @@ fun PlaylistItem(
     songCount: Int?,
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
-    alternative: Boolean = false
+    alternative: Boolean = false,
+    alternativePadding: Dp = Dimensions.items.alternativePadding
 ) = PlaylistItem(
     thumbnailContent = {
         Image(
@@ -78,7 +79,8 @@ fun PlaylistItem(
     channelName = null,
     thumbnailSize = thumbnailSize,
     modifier = modifier,
-    alternative = alternative
+    alternative = alternative,
+    alternativePadding = alternativePadding
 )
 
 @Composable
@@ -86,12 +88,14 @@ fun PlaylistItem(
     playlist: PlaylistPreview,
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
-    alternative: Boolean = false
+    alternative: Boolean = false,
+    alternativePadding: Dp = Dimensions.items.alternativePadding
 ) = PlaylistItemBody(
     playlist = playlist,
     thumbnailSize = thumbnailSize,
     modifier = modifier,
     alternative = alternative,
+    alternativePadding = alternativePadding,
     // Only exists on this device (kept local, or not uploaded yet)
     thumbnailOverlay = if (playlist.browseId.isNullOrBlank()) {
         {
@@ -116,6 +120,7 @@ private fun PlaylistItemBody(
     thumbnailSize: Dp,
     modifier: Modifier,
     alternative: Boolean,
+    alternativePadding: Dp = Dimensions.items.alternativePadding,
     thumbnailOverlay: (@Composable BoxScope.() -> Unit)? = null
 ) {
     val thumbnailSizePx = thumbnailSize.px
@@ -160,6 +165,7 @@ private fun PlaylistItemBody(
         thumbnailSize = thumbnailSize,
         modifier = modifier,
         alternative = alternative,
+        alternativePadding = alternativePadding,
         thumbnailOverlay = thumbnailOverlay
     )
 }
@@ -188,7 +194,8 @@ fun PlaylistItem(
     channelName: String?,
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
-    alternative: Boolean = false
+    alternative: Boolean = false,
+    alternativePadding: Dp = Dimensions.items.alternativePadding
 ) = PlaylistItem(
     thumbnailContent = {
         AsyncImage(
@@ -203,7 +210,8 @@ fun PlaylistItem(
     channelName = channelName,
     thumbnailSize = thumbnailSize,
     modifier = modifier,
-    alternative = alternative
+    alternative = alternative,
+    alternativePadding = alternativePadding
 )
 
 @Composable
@@ -215,14 +223,16 @@ fun PlaylistItem(
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
     alternative: Boolean = false,
+    alternativePadding: Dp = Dimensions.items.alternativePadding,
     thumbnailOverlay: (@Composable BoxScope.() -> Unit)? = null
 ) = ItemContainer(
     alternative = alternative,
     thumbnailSize = thumbnailSize,
+    alternativePadding = alternativePadding,
     modifier = Modifier.clip(
         (
             LocalAppearance.current.thumbnailShapeCorners +
-                if (alternative) Dimensions.items.alternativePadding else Dimensions.items.horizontalPadding
+                if (alternative) alternativePadding else Dimensions.items.horizontalPadding
             ).roundedShape
     ) then modifier
 ) { centeredModifier ->

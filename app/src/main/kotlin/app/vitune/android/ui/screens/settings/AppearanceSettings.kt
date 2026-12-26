@@ -53,6 +53,7 @@ import app.vitune.core.ui.Darkness
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.ThumbnailRoundness
 import app.vitune.core.ui.googleFontsAvailable
+import kotlin.math.roundToInt
 import app.vitune.core.ui.utils.isAtLeastAndroid13
 
 @Route
@@ -321,7 +322,7 @@ fun AppearanceSettings(
                 state = titleScaleSlider,
                 onSlide = { titleScaleSlider = it },
                 onSlideComplete = { AppearancePreferences.headerTitleScale = titleScaleSlider },
-                toDisplay = { "${(it * 100).toInt()}%" },
+                toDisplay = { "${(it * 100).roundToInt()}%" },
                 range = 0.7f..1.4f,
                 steps = 13,
                 showTicks = false,
@@ -495,23 +496,35 @@ fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
     val viMusicComponent = ComponentName(context, "app.vitune.android.MainActivityViMusic")
     val headphonesAliasComponent = ComponentName(context, "app.vitune.android.MainActivityHeadphones")
 
-    val activeComponent = when (appLogo) {
-        AppearancePreferences.AppLogo.Headphones -> defaultComponent
+    // Keep MainActivity permanently enabled so notifications, widgets, shortcuts, and deep links always resolve.
+    try {
+        if (pm.getComponentEnabledSetting(defaultComponent) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+            pm.setComponentEnabledSetting(
+                defaultComponent,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        }
+    } catch (e: Exception) {
+        Timber.e(e, "Failed to keep MainActivity enabled")
+    }
+
+    val activeAlias = when (appLogo) {
+        AppearancePreferences.AppLogo.Headphones -> headphonesAliasComponent
         AppearancePreferences.AppLogo.New -> newComponent
         AppearancePreferences.AppLogo.Classic -> classicComponent
         AppearancePreferences.AppLogo.ViMusic -> viMusicComponent
     }
 
-    val allComponents = listOf(
-        defaultComponent,
+    val allAliases = listOf(
+        headphonesAliasComponent,
         newComponent,
         classicComponent,
-        viMusicComponent,
-        headphonesAliasComponent
+        viMusicComponent
     )
 
-    for (component in allComponents) {
-        val state = if (component == activeComponent) {
+    for (component in allAliases) {
+        val state = if (component == activeAlias) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         } else {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED

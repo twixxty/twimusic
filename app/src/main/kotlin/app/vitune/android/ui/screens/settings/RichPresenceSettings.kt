@@ -538,6 +538,6 @@ private fun launchCustomTab(context: android.content.Context, url: String) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        context.startActivity(fallbackIntent)
+        runCatching { context.startActivity(fallbackIntent) }
     }
 }

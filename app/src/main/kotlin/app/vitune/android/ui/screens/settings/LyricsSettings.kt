@@ -52,6 +52,7 @@ import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
+import kotlin.math.roundToInt
 
 @Route
 @Composable
@@ -155,12 +156,14 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsShowTranslation = it }
             )
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_auto_translate),
-                text = stringResource(R.string.lyrics_auto_translate_description),
-                isChecked = lyricsAutoTranslate,
-                onCheckedChange = { lyricsAutoTranslate = it }
-            )
+            AnimatedVisibility(visible = lyricsShowTranslation) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_auto_translate),
+                    text = stringResource(R.string.lyrics_auto_translate_description),
+                    isChecked = lyricsAutoTranslate,
+                    onCheckedChange = { lyricsAutoTranslate = it }
+                )
+            }
 
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_romanization),
@@ -169,12 +172,14 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsShowRomanization = it }
             )
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_romanized_only),
-                text = stringResource(R.string.lyrics_romanized_only_description),
-                isChecked = lyricsRomanizedOnly,
-                onCheckedChange = { lyricsRomanizedOnly = it }
-            )
+            AnimatedVisibility(visible = lyricsShowRomanization) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_romanized_only),
+                    text = stringResource(R.string.lyrics_romanized_only_description),
+                    isChecked = lyricsRomanizedOnly,
+                    onCheckedChange = { lyricsRomanizedOnly = it }
+                )
+            }
         }
 
         SettingsGroup(title = stringResource(R.string.lyrics_player_line_group)) {
@@ -185,14 +190,17 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsPlayerLine = it }
             )
 
-            EnumValueSelectorSettingsEntry(
-                title = "Active line style",
-                selectedValue = lyricsPlayerLineStyle,
-                onValueSelect = { lyricsPlayerLineStyle = it },
-                valueText = { it.displayName() }
-            )
+            val showActiveLineOptions = lyricsPlayerLine || lyricsMiniPlayer
+            AnimatedVisibility(visible = showActiveLineOptions) {
+                EnumValueSelectorSettingsEntry(
+                    title = "Active line style",
+                    selectedValue = lyricsPlayerLineStyle,
+                    onValueSelect = { lyricsPlayerLineStyle = it },
+                    valueText = { it.displayName() }
+                )
+            }
 
-            AnimatedVisibility(visible = lyricsPlayerLine || lyricsMiniPlayer) {
+            AnimatedVisibility(visible = showActiveLineOptions) {
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.lyrics_line_sync),
                     selectedValue = lyricsPlayerLineSync,
@@ -201,7 +209,10 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 )
             }
 
-            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
+            AnimatedVisibility(
+                visible = showActiveLineOptions &&
+                    lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
+            ) {
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.lyrics_line_alignment),
                     selectedValue = lyricsPlayerLineAlignment,
@@ -217,7 +228,10 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsMiniPlayer = it }
             )
 
-            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
+            AnimatedVisibility(
+                visible = showActiveLineOptions &&
+                    lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
+            ) {
                 Column {
                     SwitchSettingsEntry(
                         title = stringResource(R.string.lyrics_player_line_blur),
@@ -235,7 +249,10 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 }
             }
 
-            AnimatedVisibility(visible = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal) {
+            AnimatedVisibility(
+                visible = showActiveLineOptions &&
+                    lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
+            ) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.lyrics_bounce),
                     text = stringResource(R.string.lyrics_bounce_description),
@@ -244,12 +261,14 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 )
             }
 
-            SwitchSettingsEntry(
-                title = stringResource(R.string.lyrics_player_line_romanized),
-                text = stringResource(R.string.lyrics_player_line_romanized_description),
-                isChecked = lyricsPlayerLineRomanized,
-                onCheckedChange = { lyricsPlayerLineRomanized = it }
-            )
+            AnimatedVisibility(visible = showActiveLineOptions) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_player_line_romanized),
+                    text = stringResource(R.string.lyrics_player_line_romanized_description),
+                    isChecked = lyricsPlayerLineRomanized,
+                    onCheckedChange = { lyricsPlayerLineRomanized = it }
+                )
+            }
         }
 
         SettingsGroup(
@@ -365,6 +384,9 @@ fun LyricsSettings() = with(PlayerPreferences) {
                                 val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
                                 currentOrder = defaultOrder
                                 LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(defaultOrder)
+                                defaultOrder.forEach { provider ->
+                                    LyricsPreferences.setProviderEnabled(provider, provider != "Spotify")
+                                }
                             }
                         )
                     }
@@ -379,9 +401,9 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 text = stringResource(R.string.lyrics_preload_count_description),
                 state = preloadCountSlider,
                 onSlide = { preloadCountSlider = it },
-                onSlideComplete = { LyricsPreferences.lyricsPreloadCount = preloadCountSlider.toInt() },
+                onSlideComplete = { LyricsPreferences.lyricsPreloadCount = preloadCountSlider.roundToInt() },
                 toDisplay = {
-                    val v = it.toInt()
+                    val v = it.roundToInt()
                     if (v == 0) "Off" else "$v"
                 },
                 range = 0f..5f,

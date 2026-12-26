@@ -145,15 +145,13 @@ fun HomePlaylists(
         LazyVerticalGrid(
             state = lazyGridState,
             columns = if (UIStatePreferences.playlistsAsGrid)
-                GridCells.Adaptive(Dimensions.thumbnails.playlist + Dimensions.items.alternativePadding * 2)
+                GridCells.Adaptive(Dimensions.thumbnails.playlist + 16.dp)
             else GridCells.Fixed(1),
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                 .asPaddingValues().withFabClearanceClippedToNavBar(),
-            horizontalArrangement = Arrangement.spacedBy(Dimensions.items.alternativePadding),
-            verticalArrangement = if (UIStatePreferences.playlistsAsGrid)
-                Arrangement.spacedBy(Dimensions.items.alternativePadding)
-            else Arrangement.Top,
+            horizontalArrangement = Arrangement.Start,
+            verticalArrangement = Arrangement.Top,
             modifier = Modifier
                 .fillMaxSize()
                 .background(colorPalette.background0)
@@ -218,6 +216,7 @@ fun HomePlaylists(
                     songCount = null,
                     thumbnailSize = Dimensions.thumbnails.playlist,
                     alternative = UIStatePreferences.playlistsAsGrid,
+                    alternativePadding = 8.dp,
                     modifier = Modifier
                         .animateItem()
                         .clickable { onBuiltInPlaylist(BuiltInPlaylist.Favorites) }
@@ -232,6 +231,7 @@ fun HomePlaylists(
                     songCount = null,
                     thumbnailSize = Dimensions.thumbnails.playlist,
                     alternative = UIStatePreferences.playlistsAsGrid,
+                    alternativePadding = 8.dp,
                     modifier = Modifier
                         .animateItem()
                         .clickable { onBuiltInPlaylist(BuiltInPlaylist.Offline) }
@@ -249,6 +249,7 @@ fun HomePlaylists(
                     songCount = null,
                     thumbnailSize = Dimensions.thumbnails.playlist,
                     alternative = UIStatePreferences.playlistsAsGrid,
+                    alternativePadding = 8.dp,
                     modifier = Modifier
                         .animateItem()
                         .clickable { onBuiltInPlaylist(BuiltInPlaylist.Top) }
@@ -263,6 +264,7 @@ fun HomePlaylists(
                     songCount = null,
                     thumbnailSize = Dimensions.thumbnails.playlist,
                     alternative = UIStatePreferences.playlistsAsGrid,
+                    alternativePadding = 8.dp,
                     modifier = Modifier
                         .animateItem()
                         .clickable { onBuiltInPlaylist(BuiltInPlaylist.History) }
@@ -289,6 +291,7 @@ fun HomePlaylists(
                     playlist = playlistPreview,
                     thumbnailSize = Dimensions.thumbnails.playlist,
                     alternative = UIStatePreferences.playlistsAsGrid,
+                    alternativePadding = 8.dp,
                     modifier = Modifier
                         .clickable(onClick = { onPlaylistClick(playlistPreview.playlist) })
                         .animateItem(fadeInSpec = null, fadeOutSpec = null)
@@ -320,6 +323,7 @@ fun HomePlaylists(
                                 thumbnailUrl = playlist.thumbnailUrl.toString(),
                                 thumbnailSize = Dimensions.thumbnails.playlist,
                                 alternative = UIStatePreferences.playlistsAsGrid,
+                    alternativePadding = 8.dp,
                                 modifier = Modifier
                                     .clickable(onClick = {
                                         onPipedPlaylistClick(

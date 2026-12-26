@@ -72,7 +72,13 @@ internal class DiscordPresenceController(
         }
         override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
             DiscordSocialSdkBridge.attachActivity(activity)
-            if (DiscordPreferences.enabled) tryInit()
+            if (
+                DiscordPreferences.enabled &&
+                !(app.vitune.android.preferences.DataPreferences.incognitoMode &&
+                    app.vitune.android.preferences.DataPreferences.incognitoDisableRpc)
+            ) {
+                tryInit()
+            }
         }
         override fun onActivityResumed(activity: android.app.Activity) = Unit
         override fun onActivityPaused(activity: android.app.Activity) = Unit

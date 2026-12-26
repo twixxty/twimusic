@@ -60,7 +60,7 @@ fun About() = SettingsCategoryScreen(
             title = stringResource(R.string.github),
             text = stringResource(R.string.view_source),
             onClick = {
-                uriHandler.openUri("https://github.com/$REPO_OWNER/$REPO_NAME")
+                runCatching { uriHandler.openUri("https://github.com/$REPO_OWNER/$REPO_NAME") }
             }
         )
     }
@@ -70,10 +70,12 @@ fun About() = SettingsCategoryScreen(
             title = stringResource(R.string.report_bug),
             text = stringResource(R.string.report_bug_description),
             onClick = {
-                uriHandler.openUri(
-                    @Suppress("MaximumLineLength")
-                    "https://github.com/$REPO_OWNER/$REPO_NAME/issues/new?assignees=&labels=bug&template=bug_report.yaml"
-                )
+                runCatching {
+                    uriHandler.openUri(
+                        @Suppress("MaximumLineLength")
+                        "https://github.com/$REPO_OWNER/$REPO_NAME/issues/new?assignees=&labels=bug&template=bug_report.yaml"
+                    )
+                }
             }
         )
 
@@ -81,10 +83,12 @@ fun About() = SettingsCategoryScreen(
             title = stringResource(R.string.request_feature),
             text = stringResource(R.string.redirect_github),
             onClick = {
-                uriHandler.openUri(
-                    @Suppress("MaximumLineLength")
-                    "https://github.com/$REPO_OWNER/$REPO_NAME/issues/new?assignees=&labels=enhancement&template=feature_request.md"
-                )
+                runCatching {
+                    uriHandler.openUri(
+                        @Suppress("MaximumLineLength")
+                        "https://github.com/$REPO_OWNER/$REPO_NAME/issues/new?assignees=&labels=enhancement&template=feature_request.md"
+                    )
+                }
             }
         )
     }
@@ -451,7 +455,7 @@ private fun LicenseItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { uriHandler.openUri(url) }
+            .clickable { runCatching { uriHandler.openUri(url) } }
             .padding(vertical = 6.dp)
     ) {
         Row(

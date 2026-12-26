@@ -166,7 +166,7 @@ fun SystemSettings() {
                 title = stringResource(R.string.need_help),
                 text = stringResource(R.string.need_help_description),
                 onClick = {
-                    uriHandler.openUri("https://dontkillmyapp.com/")
+                    runCatching { uriHandler.openUri("https://dontkillmyapp.com/") }
                 }
             )
         }
@@ -199,7 +199,6 @@ fun SystemSettings() {
                     enabled = !reloading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp)
                         .padding(horizontal = 16.dp)
                 )
 
@@ -220,7 +219,6 @@ fun SystemSettings() {
                     enabled = !reloading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp)
                         .padding(horizontal = 16.dp)
                 )
 
@@ -234,7 +232,6 @@ fun SystemSettings() {
                     enabled = !reloading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp)
                         .padding(horizontal = 16.dp)
                 )
 
@@ -246,7 +243,6 @@ fun SystemSettings() {
                     enabled = !reloading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp)
                         .padding(horizontal = 16.dp)
                 )
             } else SecondaryTextButton(
@@ -260,8 +256,7 @@ fun SystemSettings() {
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, bottom = 16.dp)
-                    .padding(horizontal = 16.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
             )
         }
     }
