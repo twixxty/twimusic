@@ -39,8 +39,8 @@ object Dimensions {
     val items = Items
 
     object NavigationRail {
-        val width = 60.dp
-        val widthLandscape = 136.dp
+        val width = 48.dp
+        val widthLandscape = 124.dp
         val iconOffset = 6.dp
     }
 
