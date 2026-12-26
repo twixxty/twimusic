@@ -866,7 +866,7 @@ fun Lyrics(
                         }
                         val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
                         val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
-                            com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor.Fraction(if (isLandscape) 0.32f else 0.46f)
+                            com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor.Fraction(if (isLandscape) 0.32f else 0.34f)
                         } else {
                             com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor.Fixed(if (isLandscape) 36.dp else 64.dp)
                         }
@@ -874,6 +874,43 @@ fun Lyrics(
                             androidx.compose.ui.graphics.BlendMode.Plus
                         } else {
                             androidx.compose.ui.graphics.BlendMode.SrcOver
+                        }
+                        val activeFont = if (PlayerPreferences.lyricsUseAppFont) lyricsFontFamily else null
+                        val baseStyle = androidx.compose.material3.LocalTextStyle.current
+                        val normalLineStyle = remember(baseStyle, activeFont) {
+                            baseStyle.copy(
+                                fontSize = 34.sp,
+                                lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                fontFamily = activeFont,
+                                textMotion = androidx.compose.ui.text.style.TextMotion.Animated,
+                            )
+                        }
+                        val translationStyle = remember(baseStyle, activeFont) {
+                            baseStyle.copy(
+                                fontSize = 18.sp,
+                                lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                fontFamily = activeFont,
+                                textMotion = androidx.compose.ui.text.style.TextMotion.Animated,
+                            )
+                        }
+                        val accompanimentStyle = remember(baseStyle, activeFont) {
+                            baseStyle.copy(
+                                fontSize = 22.sp,
+                                lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                fontFamily = activeFont,
+                                textMotion = androidx.compose.ui.text.style.TextMotion.Animated,
+                            )
+                        }
+                        val phoneticStyle = remember(normalLineStyle) {
+                            normalLineStyle.copy(
+                                fontSize = 18.sp,
+                                lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                textMotion = androidx.compose.ui.text.style.TextMotion.Static,
+                            )
                         }
                         com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView(
                             listState = accompanistListState,
@@ -903,6 +940,10 @@ fun Lyrics(
                                 loopSelection.contains(line.start.toLong() + (lyrics?.startTime ?: 0L))
                             },
                             suppressBlur = loopSelection.isActive,
+                            normalLineTextStyle = normalLineStyle,
+                            translationTextStyle = translationStyle,
+                            accompanimentLineTextStyle = accompanimentStyle,
+                            phoneticTextStyle = phoneticStyle,
                             textColor = lyricsInk,
                             blendMode = accompanistBlend,
                             useBlurEffect = PlayerPreferences.lyricsLineBlur,

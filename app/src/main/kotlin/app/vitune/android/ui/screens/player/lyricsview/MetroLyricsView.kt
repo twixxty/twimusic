@@ -168,7 +168,7 @@ internal fun MetroLyricsView(
     }
     val restingFraction = when {
         isLandscape && center -> 0.32f
-        center -> 0.46f
+        center -> 0.34f
         else -> 0f
     }
 
@@ -277,12 +277,12 @@ internal fun MetroLyricsView(
                     }
                 }
             }
-            // Gate blur allocation and rendering strictly to visible rows (+1 overscan).
+            // Gate blur allocation and rendering strictly to visible rows.
             val visibleBlurRange by remember(listState) {
                 derivedStateOf {
                     val info = listState.layoutInfo.visibleItemsInfo
                     if (info.isEmpty()) IntRange.EMPTY
-                    else (info.first().index - 1)..(info.last().index + 1)
+                    else info.first().index..info.last().index
                 }
             }
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, typography = typography) {
@@ -296,7 +296,7 @@ internal fun MetroLyricsView(
                         .fillMaxSize()
                         .nestedScroll(scrollDirectionConnection)
                         .graphicsLayer {
-                            compositingStrategy = CompositingStrategy.Offscreen
+                            compositingStrategy = if (shine) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                             this.blendMode = if (shine) BlendMode.Plus else BlendMode.SrcOver
                         }
                         .lyricsEdgeFade(topFade, bottomFade, anchorDp),

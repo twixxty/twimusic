@@ -347,13 +347,16 @@ internal fun AppleWordAnimation(
 
                     if (isGroupGrowable && numChars > 0) {
                         val e = maxOf(0.001f, wordDurationMs / 1000f)
-                        val delaySec = minOf(e / numChars * 0.4f, 0.4f)
-                        val holdMs = 2f * e / numChars * 1000f
+                        val delaySec = minOf(e / numChars * 0.25f, 0.20f)
+                        val rawHoldMs = 2f * e / numChars * 1000f
                         val amplitude = (e - 1f).coerceIn(0f, 1f)
                         val glowMax = 0.45f * ((e - 1f) / 0.5f).coerceIn(0f, 1f)
                         val half = maxOf(1f, (numChars - 1) / 2f)
 
                         charGroups.forEachIndexed { charIdx, group ->
+                            val delayMs = ((charIdx + 1) * delaySec * 1000f).toLong()
+                            val remainingBudget = (wordDurationMs - delayMs).coerceAtLeast(250f)
+                            val holdMs = minOf(rawHoldMs, 1600f, remainingBudget)
                             for (m in group) {
                                 m.isHeavy = true
                                 m.isJoiningScript = isJoining
@@ -362,7 +365,7 @@ internal fun AppleWordAnimation(
                                 m.wordEndMs = word.wordEndTimeMs
                                 m.intensity = amplitude
                                 m.charShadowIntensity = glowMax
-                                m.charDelayMs = ((charIdx + 1) * delaySec * 1000f).toLong()
+                                m.charDelayMs = delayMs
                                 m.charTranslateYPeak = holdMs
                                 m.normX = (charIdx - (numChars - 1) / 2f) / half
                             }
