@@ -221,27 +221,12 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Heal users upgrading from builds that disabled MainActivity or had no active launcher alias.
+        // Ensure MainActivity stays enabled and the selected launcher alias is active (no-op if already synced).
         runCatching {
-            val pm = packageManager
-            val main = android.content.ComponentName(this, MainActivity::class.java)
-            val mainDisabled = pm.getComponentEnabledSetting(main) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-            val aliases = listOf(
-                "app.vitune.android.MainActivityHeadphones",
-                "app.vitune.android.MainActivityNew",
-                "app.vitune.android.MainActivityClassic",
-                "app.vitune.android.MainActivityViMusic"
+            app.vitune.android.ui.screens.settings.updateAppIcon(
+                this,
+                AppearancePreferences.appLogo
             )
-            val anyAliasEnabled = aliases.any {
-                pm.getComponentEnabledSetting(android.content.ComponentName(this, it)) ==
-                    android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            }
-            if (mainDisabled || !anyAliasEnabled) {
-                app.vitune.android.ui.screens.settings.updateAppIcon(
-                    this,
-                    app.vitune.android.preferences.AppearancePreferences.appLogo
-                )
-            }
         }
 
         if (BuildConfig.DEBUG) {
@@ -957,6 +942,19 @@ object Dependencies {
 
     internal fun init(application: MainApplication) {
         this.application = application
+    }
+}
+
+class AppIconUpdateReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            runCatching {
+                app.vitune.android.ui.screens.settings.updateAppIcon(
+                    context,
+                    AppearancePreferences.appLogo
+                )
+            }
+        }
     }
 }
 

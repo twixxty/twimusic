@@ -490,17 +490,22 @@ private fun AppLogoPreview(
 
 fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
     val pm = context.packageManager
-    val defaultComponent = ComponentName(context, "app.vitune.android.MainActivity")
+    val mainActivityComponent = ComponentName(context, "app.vitune.android.MainActivity")
+    val defaultAliasComponent = ComponentName(context, "app.vitune.android.MainActivityDefault")
     val newComponent = ComponentName(context, "app.vitune.android.MainActivityNew")
     val classicComponent = ComponentName(context, "app.vitune.android.MainActivityClassic")
     val viMusicComponent = ComponentName(context, "app.vitune.android.MainActivityViMusic")
-    val headphonesAliasComponent = ComponentName(context, "app.vitune.android.MainActivityHeadphones")
 
     // Keep MainActivity permanently enabled so notifications, widgets, shortcuts, and deep links always resolve.
     try {
-        if (pm.getComponentEnabledSetting(defaultComponent) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+        val mainState = pm.getComponentEnabledSetting(mainActivityComponent)
+        if (
+            mainState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+            mainState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
+            mainState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
+        ) {
             pm.setComponentEnabledSetting(
-                defaultComponent,
+                mainActivityComponent,
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
@@ -510,33 +515,47 @@ fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
     }
 
     val activeAlias = when (appLogo) {
-        AppearancePreferences.AppLogo.Headphones -> headphonesAliasComponent
+        AppearancePreferences.AppLogo.Headphones -> defaultAliasComponent
         AppearancePreferences.AppLogo.New -> newComponent
         AppearancePreferences.AppLogo.Classic -> classicComponent
         AppearancePreferences.AppLogo.ViMusic -> viMusicComponent
     }
 
     val allAliases = listOf(
-        headphonesAliasComponent,
+        defaultAliasComponent,
         newComponent,
         classicComponent,
         viMusicComponent
     )
 
-    for (component in allAliases) {
-        val state = if (component == activeAlias) {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        } else {
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        }
+    fun setAliasIfNeeded(component: ComponentName, shouldBeEnabled: Boolean) {
         try {
-            pm.setComponentEnabledSetting(
-                component,
-                state,
-                PackageManager.DONT_KILL_APP
-            )
+            val current = pm.getComponentEnabledSetting(component)
+            val isEnabledNow = when (current) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> false
+                else -> component == defaultAliasComponent
+            }
+            if (isEnabledNow != shouldBeEnabled) {
+                pm.setComponentEnabledSetting(
+                    component,
+                    if (shouldBeEnabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
         } catch (e: Exception) {
             Timber.e(e, "Failed to update app icon for $component")
+        }
+    }
+
+    // Enable the target alias first so there is never a moment without a launcher activity.
+    setAliasIfNeeded(activeAlias, shouldBeEnabled = true)
+    for (component in allAliases) {
+        if (component != activeAlias) {
+            setAliasIfNeeded(component, shouldBeEnabled = false)
         }
     }
 }

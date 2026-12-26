@@ -246,7 +246,7 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainActivityHeadphones"
+            android:name=".MainActivityDefault"
             android:targetActivity=".MainActivity"
             android:enabled="true"
             android:exported="true"
@@ -311,6 +311,15 @@
         <receiver
             android:name=".service.PlayerService$NotificationDismissReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".AppIconUpdateReceiver"
+            android:exported="false">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <meta-data
             android:name="com.google.android.gms.car.application"
