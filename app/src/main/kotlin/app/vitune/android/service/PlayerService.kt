@@ -276,6 +276,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var preloadedCrossfadeMediaId: String? = null
     private var isCrossfading: Boolean = false
     private var isApplyingCrossfadeHandoff: Boolean = false
+    private var crossfadeSeekLeadMs: Long = 220L
 
     private var lyricsPreloadJob: Job? = null
     private var lyricsPreloadMonitorJob: Job? = null
@@ -830,6 +831,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+        if (isApplyingCrossfadeHandoff) return
         crossfadePlayer?.playbackParameters = playbackParameters
         forEachLoopVoice { it.playbackParameters = playbackParameters }
     }
@@ -1171,6 +1173,13 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private fun ensureCrossfadePlayer(): ExoPlayer {
         crossfadePlayer?.let { return it }
         return ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory(readOnlyCache = true))
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 30_000, 1_500, 2_500)
+                    .setTargetBufferBytes(LOOP_TARGET_BUFFER_BYTES)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+            )
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -1277,6 +1286,8 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         isCrossfading = true
         crossfadeJob?.cancel()
         crossfadeJob = mainScope.launch {
+            var handoffBaseParams: PlaybackParameters? = null
+            var handoffAdjustedSpeed = false
             try {
                 cfPlayer.playbackParameters = player.playbackParameters
                 cfPlayer.volume = 0f
@@ -1344,13 +1355,16 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
 
                 if (!isActive || !isCrossfading) return@launch
-                val handoffPos = cfPlayer.currentPosition.coerceAtLeast(0L)
+                val baseParams = player.playbackParameters
+                handoffBaseParams = baseParams
+                val handoffStartRealMs = android.os.SystemClock.elapsedRealtime()
+                val initialTargetPos = (cfPlayer.currentPosition + crossfadeSeekLeadMs).coerceAtLeast(0L)
                 isApplyingCrossfadeHandoff = true
                 player.volume = 0f
                 if (player.currentMediaItemIndex != nextIndex && nextIndex < player.mediaItemCount) {
-                    player.seekTo(nextIndex, handoffPos)
+                    player.seekTo(nextIndex, initialTargetPos)
                 } else {
-                    player.seekTo(handoffPos)
+                    player.seekTo(initialTargetPos)
                 }
                 // Give ExoPlayer's internal thread a frame to start processing the async seekTo
                 // before checking playbackState/currentPosition.
@@ -1363,7 +1377,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     (
                         player.currentMediaItemIndex != nextIndex ||
                             player.playbackState != Player.STATE_READY ||
-                            kotlin.math.abs(player.currentPosition - handoffPos) > 1_200L
+                            kotlin.math.abs(player.currentPosition - initialTargetPos) > 1_200L
                         ) &&
                     settleElapsed < 2_500L
                 ) {
@@ -1376,33 +1390,57 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     settleElapsed += 8L
                 }
                 if (isActive && player.playWhenReady && player.playbackState == Player.STATE_READY) {
-                    // Line the (still muted) main player up with the incoming one. A seek takes time,
-                    // and the audible player keeps running meanwhile, so seek *ahead* by the measured
-                    // seek latency, then re-check. A single blind catch-up seek left the main player
-                    // behind, which was the little repeated bit after the switch.
-                    var lead = 120L
-                    for (attempt in 0 until 4) {
-                        val drift = cfPlayer.currentPosition - player.currentPosition // >0: main is behind
-                        if (kotlin.math.abs(drift) <= 25L) break
-                        lead = (lead + drift).coerceIn(0L, 1_500L)
-                        player.seekTo((cfPlayer.currentPosition + lead).coerceAtLeast(0L))
+                    val measuredSeekMs = (android.os.SystemClock.elapsedRealtime() - handoffStartRealMs).coerceIn(40L, 900L)
+                    crossfadeSeekLeadMs = ((crossfadeSeekLeadMs * 2L) + measuredSeekMs) / 3L
+
+                    // Only do one corrective seek if the main player landed far away (e.g. slow network).
+                    // Smaller offsets are closed silently by gently nudging the muted main player's speed
+                    // so we never repeatedly flush the AudioTrack or cause an audible stutter/echo.
+                    val initialDrift = cfPlayer.currentPosition - player.currentPosition
+                    if (kotlin.math.abs(initialDrift) > 650L) {
+                        val retryTarget = (cfPlayer.currentPosition + crossfadeSeekLeadMs).coerceAtLeast(0L)
+                        player.seekTo(retryTarget)
                         delay(16L)
-                        var settle = 16L
+                        var retrySettle = 16L
                         while (
                             isActive &&
                             player.playWhenReady &&
                             player.playbackState != Player.STATE_READY &&
-                            settle < 600L
+                            retrySettle < 1_200L
                         ) {
                             delay(8L)
-                            settle += 8L
+                            retrySettle += 8L
                         }
-                        if (!isActive || !player.playWhenReady) break
                     }
-                    // Smooth 48ms equal-power micro-crossfade instead of a hard cut
-                    for (step in 1..3) {
+
+                    var lockElapsed = 0L
+                    while (
+                        isActive &&
+                        player.playWhenReady &&
+                        player.playbackState == Player.STATE_READY &&
+                        cfPlayer.playbackState != Player.STATE_ENDED &&
+                        lockElapsed < 1_500L
+                    ) {
+                        val drift = cfPlayer.currentPosition - player.currentPosition // >0: main is behind
+                        if (kotlin.math.abs(drift) <= 12L) break
+                        val adjustment = (drift / 180f).coerceIn(-0.35f, 0.35f)
+                        val targetSpeed = (baseParams.speed * (1f + adjustment)).coerceIn(0.5f, 2.0f)
+                        if (kotlin.math.abs(player.playbackParameters.speed - targetSpeed) > 0.005f) {
+                            handoffAdjustedSpeed = true
+                            player.playbackParameters = PlaybackParameters(targetSpeed, baseParams.pitch)
+                        }
+                        delay(16L)
+                        lockElapsed += 16L
+                    }
+                    if (handoffAdjustedSpeed) {
+                        player.playbackParameters = baseParams
+                        handoffAdjustedSpeed = false
+                    }
+
+                    // Smooth 96ms equal-power micro-crossfade once both streams are phase-locked.
+                    for (step in 1..6) {
                         if (!isActive || !player.playWhenReady) break
-                        val (cfOut, mainIn) = playbackCrossfadeGains(step / 3f)
+                        val (cfOut, mainIn) = playbackCrossfadeGains(step / 6f)
                         player.volume = mainIn
                         cfPlayer.volume = cfOut
                         delay(16L)
@@ -1413,6 +1451,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 cfPlayer.pause()
                 cfPlayer.clearMediaItems()
             } finally {
+                if (handoffAdjustedSpeed) {
+                    handoffBaseParams?.let { player.playbackParameters = it }
+                }
                 isApplyingCrossfadeHandoff = false
                 isCrossfading = false
                 preloadedCrossfadeIndex = C.INDEX_UNSET
