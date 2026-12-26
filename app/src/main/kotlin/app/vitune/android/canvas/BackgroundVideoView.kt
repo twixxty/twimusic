@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -117,6 +118,8 @@ fun BackgroundVideoView(
     val context = LocalContext.current
     var isVideoReady by remember(videoUrl) { mutableStateOf(false) }
     var videoAspectRatio by remember(videoUrl) { mutableFloatStateOf(1f) }
+    var resumeSurfaceKey by remember(videoUrl) { mutableIntStateOf(0) }
+    var surfaceLostRetries by remember(videoUrl) { mutableIntStateOf(0) }
     val latestOnFrame by rememberUpdatedState(onFrame)
     val latestOnPositionUpdate by rememberUpdatedState(onPositionUpdate)
     val latestIsVideoReady by rememberUpdatedState(isVideoReady)
@@ -245,6 +248,7 @@ fun BackgroundVideoView(
                 }
             }
             override fun onRenderedFirstFrame() {
+                surfaceLostRetries = 0
                 isVideoReady = true
                 onVideoReady(true)
             }
@@ -336,6 +340,14 @@ fun BackgroundVideoView(
                 androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
                     if (wasStopped) {
                         wasStopped = false
+                        // After ON_STOP destroys the Activity's HardwareRenderer layers, Android may reuse
+                        // the existing TextureView SurfaceTexture (createNewSurface:false) with a blank
+                        // layer while paused. Show the static cover immediately and rebuild the TextureView
+                        // surface (keeping ExoPlayer alive) until a real new frame renders.
+                        isVideoReady = false
+                        frameSampler.reset()
+                        latestOnFrame?.invoke(null)
+                        onVideoReady(false)
                         val needsPrepare =
                             exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playerError != null
                         if (needsPrepare && videoUrl.isNotBlank()) {
@@ -347,11 +359,11 @@ fun BackgroundVideoView(
                             exoPlayer.setMediaItem(mediaItem)
                             if (resumePos > 0L) exoPlayer.seekTo(resumePos)
                             exoPlayer.prepare()
-                        } else if (exoPlayer.playbackState == Player.STATE_READY) {
-                            // Ensure a fresh frame is rendered onto the TextureView/GL surface after background.
-                            if (!exoPlayer.isPlaying) {
-                                exoPlayer.seekTo(exoPlayer.currentPosition.coerceAtLeast(0L))
-                            }
+                        }
+                        if (!useSurfaceView) {
+                            resumeSurfaceKey++
+                        } else {
+                            exoPlayer.kickPausedFrame()
                         }
                     }
                 }
@@ -414,20 +426,24 @@ fun BackgroundVideoView(
             )
         }
     } else if (useGlBleed) {
-        key(exoPlayer) {
-            val glRenderer = remember(exoPlayer) {
+        key(exoPlayer, resumeSurfaceKey) {
+            val glRenderer = remember(exoPlayer, resumeSurfaceKey) {
                 CanvasBleedGlRenderer(
                     onVideoSurfaceReady = { surface ->
                         runCatching {
                             exoPlayer.setVideoSurface(surface)
-                            if (exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playerError != null) {
-                                exoPlayer.prepare()
-                            } else if (exoPlayer.playbackState == Player.STATE_READY && !exoPlayer.isPlaying) {
-                                exoPlayer.seekTo(exoPlayer.currentPosition.coerceAtLeast(0L))
-                            }
+                            exoPlayer.kickPausedFrame()
                         }
                     },
                     onVideoSurfaceDestroyed = { surface -> runCatching { exoPlayer.clearVideoSurface(surface) } },
+                    onSurfaceLost = {
+                        if (surfaceLostRetries < 3) {
+                            surfaceLostRetries++
+                            isVideoReady = false
+                            onVideoReady(false)
+                            resumeSurfaceKey++
+                        }
+                    },
                 )
             }
             AndroidView(
@@ -460,7 +476,7 @@ fun BackgroundVideoView(
             )
         }
     } else {
-        key(exoPlayer) {
+        key(exoPlayer, resumeSurfaceKey) {
             AndroidView(
                 factory = { viewContext ->
                     AspectRatioFrameLayout(viewContext).apply {
@@ -475,6 +491,7 @@ fun BackgroundVideoView(
                             surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                 override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                                     exoPlayer.setVideoTextureView(this@apply)
+                                    exoPlayer.kickPausedFrame()
                                 }
                                 override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
                                 override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
@@ -528,6 +545,22 @@ fun BackgroundVideoView(
                     .graphicsLayer { this.alpha = alpha }
             )
         }
+    }
+}
+
+/** Forces a paused READY ExoPlayer (notably MediaTek decoders) to render a frame onto a newly attached surface. */
+private fun ExoPlayer.kickPausedFrame() {
+    if (playbackState == Player.STATE_IDLE || playerError != null) {
+        prepare()
+    } else if (playbackState == Player.STATE_READY && !isPlaying) {
+        val pos = currentPosition.coerceAtLeast(0L)
+        val dur = duration
+        val nudge = when {
+            pos > 0L -> pos - 1L
+            dur > 1L -> 1L
+            else -> 0L
+        }
+        seekTo(nudge)
     }
 }
 

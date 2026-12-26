@@ -346,6 +346,7 @@ class CoverHeroState {
 
     var overlayExpectedUri: Any? by mutableStateOf(null)
     var overlayReadyUri: Any? by mutableStateOf(null)
+    var overlayBaseSidePx: Float = 0f
     private fun overlayImageReady() = overlayExpectedUri != null && overlayReadyUri == overlayExpectedUri
 
     /** `true` when there is a lyrics header cover to fly to. */
@@ -473,6 +474,10 @@ class CoverHeroState {
         val shift = miniShift().takeIf { it.isFinite() && it > 0f } ?: 0f
         val targetWindow = if (shift != 0f) frame.window.translate(0f, shift) else frame.window
         if (!targetWindow.isFiniteRect() || targetWindow.width <= 0f || targetWindow.height <= 0f) return false
+        if (overlayBaseSidePx > 1f) {
+            val s = max(targetWindow.width / overlayBaseSidePx, targetWindow.height / overlayBaseSidePx)
+            if (!s.isFinite() || s <= 0f || s > MaxHeroScale) return false
+        }
         return isNearRoot(targetWindow) && target.isFiniteRect()
     }
 

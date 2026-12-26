@@ -1184,16 +1184,15 @@ fun Player(
                         .takeIf { hero.isPlausibleMiniRect(it) }
                 }
             })
-            hero.miniShift = if (!sheetSlides) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
-            hero.miniRadius = {
-                with(heroDensity) {
-                    if (PlayerPreferences.floatingMiniPlayer) {
-                        (floatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx()
-                    } else {
-                        thumbnailCornerSize.toPx()
-                    }
+            val resolvedMiniRadiusPx = with(heroDensity) {
+                if (PlayerPreferences.floatingMiniPlayer) {
+                    (floatingPlayerCornerRadius - 8.dp).coerceAtLeast(6.dp).toPx()
+                } else {
+                    thumbnailCornerSize.toPx()
                 }
             }
+            hero.miniShift = if (!sheetSlides) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
+            hero.miniRadius = { resolvedMiniRadiusPx }
         }
         // Safety net: after the app sat in the background every measured position and the sheet's
         // own state may be stale. Forget the cached bounds and let the sheet settle on an anchor.
@@ -1212,9 +1211,9 @@ fun Player(
                             canvasBgRetries++
                             canvasFailed = false
                         }
+                        hero.resetAfterBackground()
+                        layoutState.settleAfterResume()
                     }
-                    hero.resetAfterBackground()
-                    layoutState.settleAfterResume()
                 }
             }
             heroLifecycleOwner.lifecycle.addObserver(observer)
@@ -2622,7 +2621,9 @@ fun Player(
             LaunchedEffect(overlayRequest) {
                 coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
             }
+            val overlayBaseSidePx = overlaySizePx.toFloat()
             SideEffect {
+                hero.overlayBaseSidePx = overlayBaseSidePx
                 if (hero.overlayExpectedUri != overlayArtwork) {
                     hero.overlayExpectedUri = overlayArtwork
                     if (hero.overlayReadyUri != overlayArtwork) hero.overlayReadyUri = null

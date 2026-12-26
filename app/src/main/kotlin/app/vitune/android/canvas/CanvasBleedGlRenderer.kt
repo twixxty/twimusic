@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit
 internal class CanvasBleedGlRenderer(
     private val onVideoSurfaceReady: (Surface) -> Unit,
     private val onVideoSurfaceDestroyed: (Surface) -> Unit,
+    private val onSurfaceLost: () -> Unit = {},
 ) : TextureView.SurfaceTextureListener {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -207,12 +208,18 @@ internal class CanvasBleedGlRenderer(
             intArrayOf(EGL14.EGL_NONE),
             0
         )
-        if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) return
+        if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+            notifySurfaceLost()
+            return
+        }
 
         stitchProgram = buildProgram(QUAD_VERT_SHADER, STITCH_FRAG_SHADER)
         blurProgram = buildProgram(QUAD_VERT_SHADER, BLUR_FRAG_SHADER)
         screenProgram = buildProgram(QUAD_VERT_SHADER, SCREEN_FRAG_SHADER)
-        if (stitchProgram == 0 || blurProgram == 0 || screenProgram == 0) return
+        if (stitchProgram == 0 || blurProgram == 0 || screenProgram == 0) {
+            notifySurfaceLost()
+            return
+        }
 
         val texIds = IntArray(1)
         GLES20.glGenTextures(1, texIds, 0)
@@ -394,7 +401,16 @@ internal class CanvasBleedGlRenderer(
         GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uHorizontal"), horizontal)
         drawQuad(screenProgram)
 
-        EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+        if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
+            hasFrame = false
+            notifySurfaceLost()
+        }
+    }
+
+    private fun notifySurfaceLost() {
+        if (released) return
+        released = true
+        mainHandler.post { onSurfaceLost() }
     }
 
     private fun drawQuad(program: Int) {
