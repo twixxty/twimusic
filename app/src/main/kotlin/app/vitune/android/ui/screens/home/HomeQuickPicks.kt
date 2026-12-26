@@ -577,6 +577,17 @@ fun QuickPicks(
 
             val sections = dynamicSectionsResult?.getOrNull()
             if (sections != null) {
+                if (sections.isEmpty()) {
+                    item(key = "empty") {
+                        BasicText(
+                            text = stringResource(R.string.no_quick_picks_content),
+                            style = typography.xs.secondary.center,
+                            modifier = Modifier
+                                .fillParentMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 48.dp)
+                        )
+                    }
+                }
                 sections.forEachIndexed { secIndex, section ->
                     val isSongsOnly = section.items.isNotEmpty() && section.items.all { it is DynamicHomeItem.Song }
 

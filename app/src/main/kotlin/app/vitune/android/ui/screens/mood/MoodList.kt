@@ -120,6 +120,16 @@ fun MoodList(
                 }
             }
 
+            if (moodResult.items.isEmpty() || moodResult.items.all { it.items.isEmpty() }) item(key = "empty") {
+                BasicText(
+                    text = stringResource(R.string.no_mood_content),
+                    style = typography.xs.secondary.center,
+                    modifier = Modifier
+                        .fillParentMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 48.dp)
+                )
+            }
+
             moodResult.items.forEach { item ->
                 item {
                     BasicText(

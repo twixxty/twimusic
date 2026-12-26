@@ -33,6 +33,8 @@ import app.vitune.android.ui.screens.home.MoodItem
 import app.vitune.android.utils.semiBold
 import app.vitune.compose.persist.persist
 import app.vitune.core.ui.Dimensions
+import app.vitune.android.utils.center
+import app.vitune.android.utils.secondary
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.providers.innertube.Innertube
 import app.vitune.providers.innertube.models.bodies.BrowseBody
@@ -116,7 +118,16 @@ fun MoreMoodsList(
         }
 
         data?.let { page ->
-            if (page.isNotEmpty()) page.fastForEachIndexed { i, [title, moods] ->
+            if (page.isEmpty() || page.all { it.second.isEmpty() }) item(
+                key = "empty",
+                span = { GridItemSpan(columns) }
+            ) {
+                BasicText(
+                    text = stringResource(R.string.no_moods_and_genres),
+                    style = typography.xs.secondary.center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 48.dp)
+                )
+            } else page.fastForEachIndexed { i, [title, moods] ->
                 item(
                     key = "header:$i,$title",
                     contentType = 0,

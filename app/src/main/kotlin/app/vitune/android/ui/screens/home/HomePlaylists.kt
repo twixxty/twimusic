@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -42,6 +44,8 @@ import app.vitune.android.preferences.OrderPreferences
 import app.vitune.android.preferences.UIStatePreferences
 import app.vitune.android.query
 import app.vitune.android.utils.YouTubeSync
+import app.vitune.android.utils.center
+import app.vitune.android.utils.secondary
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import androidx.compose.foundation.layout.navigationBarsPadding
 import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
@@ -77,7 +81,7 @@ fun HomePlaylists(
     onPipedPlaylistClick: (Session, PipedPlaylistPreview) -> Unit,
     onSearchClick: () -> Unit
 ) = with(OrderPreferences) {
-    val (colorPalette) = LocalAppearance.current
+    val (colorPalette, typography) = LocalAppearance.current
 
     var isCreatingANewPlaylist by rememberSaveable { mutableStateOf(false) }
 
@@ -262,6 +266,18 @@ fun HomePlaylists(
                     modifier = Modifier
                         .animateItem()
                         .clickable { onBuiltInPlaylist(BuiltInPlaylist.History) }
+                )
+            }
+
+            val hasPipedPlaylists = pipedSessions?.values?.any { !it.isNullOrEmpty() } == true
+            if (builtInPlaylists.isEmpty() && items.isEmpty() && !hasPipedPlaylists) item(
+                key = "empty",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
+                BasicText(
+                    text = stringResource(R.string.no_playlists_yet),
+                    style = typography.xs.secondary.center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 48.dp)
                 )
             }
 

@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,12 +36,14 @@ import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.items.SongItem
 import app.vitune.android.ui.items.SongItemPlaceholder
 import app.vitune.android.utils.asMediaItem
+import app.vitune.android.utils.center
 import app.vitune.android.utils.enqueue
 import app.vitune.android.utils.forcePlayAtIndex
 import app.vitune.android.utils.forcePlayFromBeginning
 import app.vitune.android.utils.playAtIndexOrSuggest
 import app.vitune.android.utils.playFromBeginningOrSuggest
 import app.vitune.android.utils.playingSong
+import app.vitune.android.utils.secondary
 import app.vitune.compose.persist.persist
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
@@ -53,7 +57,7 @@ fun ArtistLocalSongs(
     modifier: Modifier = Modifier
 ) {
     val binder = LocalPlayerServiceBinder.current
-    val (colorPalette) = LocalAppearance.current
+    val (colorPalette, typography) = LocalAppearance.current
     val menuState = LocalMenuState.current
 
     var songs by persist<List<Song>?>("artist/$browseId/localSongs")
@@ -100,7 +104,15 @@ fun ArtistLocalSongs(
                 }
 
                 songs?.let { songs ->
-                    itemsIndexed(
+                    if (songs.isEmpty()) item(key = "empty") {
+                        BasicText(
+                            text = stringResource(R.string.no_artist_local_songs),
+                            style = typography.xs.secondary.center,
+                            modifier = Modifier
+                                .fillParentMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 48.dp)
+                        )
+                    } else itemsIndexed(
                         items = songs,
                         key = { _, song -> song.id }
                     ) { index, song ->

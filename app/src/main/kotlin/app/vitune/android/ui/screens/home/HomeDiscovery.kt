@@ -162,6 +162,16 @@ fun HomeDiscovery(
             )
 
             discoverPage?.getOrNull()?.let { page ->
+                if (page.moods.isEmpty() && page.newReleaseAlbums.isEmpty() && page.trending.songs.isEmpty()) {
+                    BasicText(
+                        text = stringResource(R.string.no_discover_content),
+                        style = typography.xs.secondary.center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 48.dp)
+                    )
+                }
+
                 if (page.moods.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

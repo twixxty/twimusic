@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,10 +36,12 @@ import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.items.SongItem
 import app.vitune.android.utils.align
 import app.vitune.android.utils.asMediaItem
+import app.vitune.android.utils.center
 import app.vitune.android.utils.forcePlay
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.playOrSuggest
 import app.vitune.android.utils.playingSong
+import app.vitune.android.utils.secondary
 import app.vitune.compose.persist.persistList
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
@@ -102,7 +105,18 @@ fun LocalSongSearch(
                 )
             }
 
-            items(
+            if (items.isEmpty()) item(key = "empty") {
+                BasicText(
+                    text = stringResource(
+                        if (textFieldValue.text.isNotBlank()) R.string.no_search_results
+                        else R.string.no_songs_yet
+                    ),
+                    style = typography.xs.secondary.center,
+                    modifier = Modifier
+                        .fillParentMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 48.dp)
+                )
+            } else items(
                 items = items,
                 key = Song::id
             ) { song ->

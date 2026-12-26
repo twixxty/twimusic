@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -31,6 +32,8 @@ import app.vitune.android.ui.items.AlbumItem
 import app.vitune.android.ui.items.AlbumItemPlaceholder
 import app.vitune.compose.persist.persist
 import app.vitune.core.ui.Dimensions
+import app.vitune.android.utils.center
+import app.vitune.android.utils.secondary
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.providers.innertube.Innertube
 import app.vitune.providers.innertube.models.bodies.BrowseBody
@@ -46,7 +49,7 @@ fun MoreAlbumsList(
     onAlbumClick: (browseId: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (colorPalette) = LocalAppearance.current
+    val (colorPalette, typography) = LocalAppearance.current
     val windowInsets = LocalPlayerAwareWindowInsets.current
 
     val endPaddingValues = windowInsets.only(WindowInsetsSides.End).asPaddingValues()
@@ -111,7 +114,16 @@ fun MoreAlbumsList(
         }
 
         data?.let { page ->
-            itemsIndexed(
+            if (page.isEmpty()) item(
+                key = "empty",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
+                BasicText(
+                    text = stringResource(R.string.no_new_release_albums),
+                    style = typography.xs.secondary.center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 48.dp)
+                )
+            } else itemsIndexed(
                 items = page,
                 key = { i, item -> "item:$i,${item.key}" }
             ) { _, album ->

@@ -45,6 +45,7 @@ import app.vitune.android.utils.forcePlay
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.playOrSuggest
 import app.vitune.android.utils.playingSong
+import app.vitune.android.utils.center
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.Dimensions
@@ -120,6 +121,21 @@ fun ArtistOverview(
             if (!isLandscape) thumbnailContent()
 
             youtubeArtistPage?.let { artist ->
+                if (
+                    artist.songs.isNullOrEmpty() &&
+                    artist.albums.isNullOrEmpty() &&
+                    artist.singles.isNullOrEmpty() &&
+                    artist.description.isNullOrBlank()
+                ) {
+                    BasicText(
+                        text = stringResource(R.string.no_artist_content),
+                        style = typography.xs.secondary.center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 48.dp)
+                    )
+                }
+
                 artist.songs?.let { songs ->
                     Row(
                         verticalAlignment = Alignment.Bottom,

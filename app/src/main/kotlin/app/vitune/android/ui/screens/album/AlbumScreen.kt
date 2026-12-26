@@ -233,6 +233,7 @@ fun AlbumScreen(browseId: String) {
                                 if (album == null) PlaylistInfo(playlist = albumPage)
                                 else PlaylistInfo(playlist = album)
                             },
+                            isLoading = album?.timestamp == null,
                             isRefreshing = isRefreshing,
                             onRefresh = {
                                 if (!isRefreshing) {

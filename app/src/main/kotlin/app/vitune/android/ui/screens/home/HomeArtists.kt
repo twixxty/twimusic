@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -48,6 +49,7 @@ import app.vitune.compose.persist.persistList
 import app.vitune.core.data.enums.ArtistSortBy
 import app.vitune.core.data.enums.SortOrder
 import app.vitune.core.ui.Dimensions
+import app.vitune.android.utils.center
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
@@ -150,7 +152,16 @@ fun HomeArtistList(
                 }
             }
 
-            items(items = items, key = Artist::id) { artist ->
+            if (items.isEmpty()) item(
+                key = "empty",
+                span = { GridItemSpan(maxLineSpan) }
+            ) {
+                BasicText(
+                    text = stringResource(R.string.no_artists_saved),
+                    style = typography.xs.secondary.center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 48.dp)
+                )
+            } else items(items = items, key = Artist::id) { artist ->
                 ArtistItem(
                     artist = artist,
                     thumbnailSize = Dimensions.thumbnails.song * 2,

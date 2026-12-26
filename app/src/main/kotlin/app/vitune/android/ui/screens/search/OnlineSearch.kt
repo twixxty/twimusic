@@ -199,6 +199,16 @@ fun OnlineSearch(
             )
         }
 
+        if (history.isEmpty() && textFieldValue.text.isBlank()) item(key = "empty") {
+            BasicText(
+                text = stringResource(R.string.empty_history),
+                style = typography.xs.secondary.center,
+                modifier = Modifier
+                    .fillParentMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 48.dp)
+            )
+        }
+
         items(
             items = history,
             key = SearchQuery::id
