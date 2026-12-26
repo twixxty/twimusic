@@ -47,6 +47,8 @@ import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.providers.innertube.models.NavigationEndpoint
 import kotlinx.collections.immutable.toImmutableList
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun LocalSongSearch(

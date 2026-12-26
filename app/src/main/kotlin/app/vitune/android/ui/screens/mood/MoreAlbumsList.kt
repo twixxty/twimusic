@@ -41,6 +41,7 @@ import app.vitune.providers.innertube.requests.BrowseResult
 import app.vitune.providers.innertube.requests.browse
 import com.valentinilk.shimmer.shimmer
 import kotlinx.collections.immutable.toImmutableList
+import androidx.compose.ui.unit.dp
 
 private const val DEFAULT_BROWSE_ID = "FEmusic_new_releases_albums"
 

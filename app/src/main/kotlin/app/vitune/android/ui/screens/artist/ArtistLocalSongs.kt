@@ -48,6 +48,7 @@ import app.vitune.compose.persist.persist
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.utils.isLandscape
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun ArtistLocalSongs(

@@ -45,6 +45,7 @@ import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.utils.isLandscape
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import androidx.compose.ui.unit.dp
 
 // TODO: migrate to single impl for all 'song lists'
 
