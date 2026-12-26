@@ -327,23 +327,11 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             }
         }
         val resolvedMaterialAccent = remember(currentConfig, colorSource, colorMode, darkness) {
-            val sysAccent500 = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val chosen = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 getColor(android.R.color.system_accent1_500)
-            } else 0
-            val sysNeutral500 = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                getColor(android.R.color.system_neutral1_500)
-            } else 0
-            val monetAccent = monet.getAccentColor(this@MainActivity)
-            val chosen = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) sysAccent500 else monetAccent
-            val hsl = FloatArray(3)
-            androidx.core.graphics.ColorUtils.colorToHSL(chosen, hsl)
-            android.util.Log.e(
-                "TwiMonet",
-                "sdk=${android.os.Build.VERSION.SDK_INT} src=$colorSource eff=$effectiveColorSource " +
-                    "style=$materialYouColorStyle sysMono=$isSystemMonochrome " +
-                    "sysA500=${Integer.toHexString(sysAccent500)} sysN500=${Integer.toHexString(sysNeutral500)} " +
-                    "monet=${Integer.toHexString(monetAccent)} chosenHsl=[${hsl[0]}, ${hsl[1]}, ${hsl[2]}]"
-            )
+            } else {
+                monet.getAccentColor(this@MainActivity)
+            }
             Color(chosen)
         }
         val appearance = appearance(

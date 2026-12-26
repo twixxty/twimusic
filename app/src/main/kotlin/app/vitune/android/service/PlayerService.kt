@@ -1428,7 +1428,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     // Smaller offsets are closed silently by gently nudging the muted main player's speed
                     // so we never repeatedly flush the AudioTrack or cause an audible stutter/echo.
                     val initialDrift = cfPlayer.currentPosition - player.currentPosition
-                    if (kotlin.math.abs(initialDrift) > 650L) {
+                    if (kotlin.math.abs(initialDrift) > 400L) {
                         val retryTarget = (cfPlayer.currentPosition + crossfadeSeekLeadMs).coerceAtLeast(0L)
                         player.seekTo(retryTarget)
                         delay(16L)
@@ -1437,7 +1437,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             isActive &&
                             player.playWhenReady &&
                             player.playbackState != Player.STATE_READY &&
-                            retrySettle < 1_200L
+                            retrySettle < 1_000L
                         ) {
                             delay(8L)
                             retrySettle += 8L
@@ -1445,37 +1445,37 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     }
 
                     var lockElapsed = 0L
-                    var lastSpeedUpdateMs = -64L
+                    var lastSpeedUpdateMs = -120L
                     while (
                         isActive &&
                         player.playWhenReady &&
                         player.playbackState == Player.STATE_READY &&
                         cfPlayer.playbackState != Player.STATE_ENDED &&
-                        lockElapsed < 1_500L
+                        lockElapsed < 800L
                     ) {
                         val drift = cfPlayer.currentPosition - player.currentPosition // >0: main is behind
-                        if (kotlin.math.abs(drift) <= 20L) break
-                        if (lockElapsed - lastSpeedUpdateMs >= 64L) {
-                            val adjustment = (drift / 300f).coerceIn(-0.20f, 0.20f)
+                        if (kotlin.math.abs(drift) <= 25L) break
+                        if (lockElapsed - lastSpeedUpdateMs >= 120L) {
+                            val adjustment = (drift / 600f).coerceIn(-0.08f, 0.08f)
                             val targetSpeed = (baseParams.speed * (1f + adjustment)).coerceIn(0.5f, 2.0f)
-                            if (kotlin.math.abs(player.playbackParameters.speed - targetSpeed) > 0.02f) {
+                            if (kotlin.math.abs(player.playbackParameters.speed - targetSpeed) > 0.015f) {
                                 handoffAdjustedSpeed = true
                                 player.playbackParameters = PlaybackParameters(targetSpeed, baseParams.pitch)
                                 lastSpeedUpdateMs = lockElapsed
                             }
                         }
-                        delay(16L)
-                        lockElapsed += 16L
+                        delay(20L)
+                        lockElapsed += 20L
                     }
                     if (handoffAdjustedSpeed) {
                         player.playbackParameters = baseParams
                         handoffAdjustedSpeed = false
                     }
 
-                    // Smooth 96ms equal-power micro-crossfade once both streams are phase-locked.
-                    for (step in 1..6) {
+                    // Smooth 160ms equal-power micro-crossfade once both streams are phase-locked.
+                    for (step in 1..10) {
                         if (!isActive || !player.playWhenReady) break
-                        val (cfOut, mainIn) = playbackCrossfadeGains(step / 6f)
+                        val (cfOut, mainIn) = playbackCrossfadeGains(step / 10f)
                         player.volume = mainIn
                         cfPlayer.volume = cfOut
                         delay(16L)
