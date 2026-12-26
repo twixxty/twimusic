@@ -1046,16 +1046,15 @@ fun Lyrics(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 12.dp)
-                            .graphicsLayer {
-                                translationY = -syncControlsLift.toPx()
-                            }
                     ) {
+                        val syncBg = if (lightBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.18f)
+                        val syncFg = Color.White
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(colorPalette.accent)
+                                .background(syncBg)
                                 .clickable {
                                     lyricsHandle.resume()
                                 }
@@ -1064,12 +1063,12 @@ fun Lyrics(
                             Image(
                                 painter = painterResource(getAppIcon(R.drawable.sync)),
                                 contentDescription = null,
-                                colorFilter = ColorFilter.tint(colorPalette.onAccent),
+                                colorFilter = ColorFilter.tint(syncFg),
                                 modifier = Modifier.size(16.dp)
                             )
                             BasicText(
                                 text = "Sync",
-                                style = typography.xs.semiBold.color(colorPalette.onAccent)
+                                style = typography.xs.semiBold.color(syncFg)
                             )
                         }
                     }

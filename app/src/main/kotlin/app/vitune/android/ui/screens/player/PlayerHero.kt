@@ -359,7 +359,7 @@ class CoverHeroState {
     /** Alpha of the real cover in the lyrics / corner header: hard swap right before the flight lands. */
     fun headerArtAlpha(): Float {
         if (!morphEnabled) {
-            if (safeMini() > 0.0005f) return 0f
+            if (safeMini() > 0.02f) return 0f
             val l = lyricsProgress().coerceIn(0f, 1f)
             val c = canvasProgress().coerceIn(0f, 1f)
             return if (canvasIsSeparateVideo) maxOf(l, c) else l
@@ -369,7 +369,7 @@ class CoverHeroState {
         if (overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)) return 0f
         if (!hasSourceSlot()) return 1f
         // Never draw the resting corner/lyrics cover while the sheet is collapsing or collapsed.
-        if (safeMini() > 0.0005f) return 0f
+        if (safeMini() > 0.02f) return 0f
         val c = canvasProgress()
         val l = lyricsProgress()
         val useSeparate = canvasIsSeparateVideo && c > 0f && canvasRect() != null
