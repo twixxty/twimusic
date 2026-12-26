@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +28,7 @@ import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
 import app.vitune.android.ui.components.ShimmerHost
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
-import app.vitune.android.ui.components.themed.withFabClearance
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.utils.center
 import app.vitune.android.utils.secondary
 import app.vitune.compose.persist.persist
@@ -133,8 +134,10 @@ inline fun <T : Innertube.Item> ItemsPage(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
-                .asPaddingValues().withFabClearance(),
-            modifier = Modifier.fillMaxSize()
+                .asPaddingValues().withFabClearanceClippedToNavBar(),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
         ) {
             item(
                 key = "header",

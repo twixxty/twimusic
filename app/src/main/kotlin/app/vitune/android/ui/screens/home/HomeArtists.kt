@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -25,7 +26,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vitune.android.Database
 import app.vitune.android.LocalPlayerAwareWindowInsets
@@ -45,6 +48,8 @@ import app.vitune.compose.persist.persistList
 import app.vitune.core.data.enums.ArtistSortBy
 import app.vitune.core.data.enums.SortOrder
 import app.vitune.core.ui.Dimensions
+import app.vitune.android.utils.secondary
+import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
 import kotlinx.collections.immutable.toImmutableList
 
@@ -54,7 +59,7 @@ fun HomeArtistList(
     onArtistClick: (Artist) -> Unit,
     onSearchClick: () -> Unit
 ) = with(OrderPreferences) {
-    val (colorPalette) = LocalAppearance.current
+    val (colorPalette, typography) = LocalAppearance.current
 
     var items by persistList<Artist>("home/artists")
 
@@ -107,6 +112,19 @@ fun HomeArtistList(
                 span = { GridItemSpan(maxLineSpan) }
             ) {
                 Header(title = stringResource(R.string.artists)) {
+                    BasicText(
+                        text = pluralStringResource(
+                            R.plurals.artist_count_plural,
+                            items.size,
+                            items.size
+                        ),
+                        style = typography.xs.secondary.semiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
+
                     HeaderIconButtonGroup {
                         HeaderIconButton(
                             icon = R.drawable.text,

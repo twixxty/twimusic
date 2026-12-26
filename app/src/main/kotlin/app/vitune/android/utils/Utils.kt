@@ -224,6 +224,13 @@ fun Uri.thumbnail(size: Int) = toString().thumbnail(size).toUri()
 
 fun formatAsDuration(millis: Long) = DateUtils.formatElapsedTime(millis / 1000).removePrefix("0")
 
+private val leadingZeroDurationRegex = Regex("^0([0-9]:[0-5][0-9](?::[0-5][0-9])?)$")
+
+fun normalizeDurationText(duration: String): String {
+    val trimmed = duration.trim()
+    return leadingZeroDurationRegex.matchEntire(trimmed)?.groupValues?.get(1) ?: trimmed
+}
+
 @Suppress("LoopWithTooManyJumpStatements")
 suspend fun Result<Innertube.PlaylistOrAlbumPage>.completed(
     maxDepth: Int = Int.MAX_VALUE,

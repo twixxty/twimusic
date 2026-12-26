@@ -166,12 +166,11 @@ fun HomePlaylists(
 
                     HeaderIconButton(
                         icon = if (UIStatePreferences.playlistsAsGrid) R.drawable.grid else R.drawable.list,
+                        color = colorPalette.text,
                         onClick = {
                             UIStatePreferences.playlistsAsGrid = !UIStatePreferences.playlistsAsGrid
                         }
                     )
-
-                    Spacer(modifier = Modifier.width(4.dp))
 
                     HeaderIconButtonGroup {
                         HeaderIconButton(

@@ -172,7 +172,10 @@ fun OnlineSearch(
                         ),
                         cursorBrush = SolidColor(colorPalette.text),
                         decorationBox = decorationBox,
-                        modifier = Modifier.focusRequester(focusRequester)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 2.dp)
+                            .focusRequester(focusRequester)
                     )
                 },
                 actionsContent = {
@@ -267,7 +270,12 @@ fun OnlineSearch(
         }
 
         suggestionsResult?.getOrNull()?.let { suggestions ->
-            items(items = suggestions) { suggestion ->
+            val normalizedQuery = textFieldValue.text.trim()
+            val filteredSuggestions = suggestions
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals(normalizedQuery, ignoreCase = true) }
+                .distinctBy { it.lowercase() }
+            items(items = filteredSuggestions) { suggestion ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier

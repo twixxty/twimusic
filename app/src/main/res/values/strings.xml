@@ -449,6 +449,17 @@
         <item quantity="one">%1$d song</item>
         <item quantity="other">%1$d songs</item>
     </plurals>
+    <plurals name="album_count_plural">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="artist_count_plural">
+        <item quantity="one">%1$d artist</item>
+        <item quantity="other">%1$d artists</item>
+    </plurals>
+    <string name="no_albums_saved">No saved albums yet. Bookmark an album to see it here.</string>
+    <string name="no_songs_yet">No songs yet. Play a song to see it here.</string>
+    <string name="no_local_songs">No local audio files found on this device.</string>
     <string name="youtube_account">YouTube Music Account</string>
     <string name="log_out">Log out</string>
     <string name="switch_account">Switch channel</string>

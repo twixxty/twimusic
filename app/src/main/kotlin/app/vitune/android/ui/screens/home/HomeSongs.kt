@@ -124,7 +124,8 @@ fun HomeSongs(
     setSortBy: (SongSortBy) -> Unit,
     sortOrder: SortOrder,
     setSortOrder: (SortOrder) -> Unit,
-    title: String
+    title: String,
+    emptyMessage: String? = null
 ) {
     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
 
@@ -164,7 +165,9 @@ fun HomeSongs(
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                 .asPaddingValues().withFabClearanceClippedToNavBar(),
-            modifier = Modifier.navigationBarsPadding()
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
         ) {
             item(
                 key = "header",
@@ -210,14 +213,14 @@ fun HomeSongs(
                             if (!app.vitune.core.ui.LocalIsTelevision.current) {
                                 HeaderIconButton(
                                     onClick = { searching = true },
-                                    icon = R.drawable.search,
+                                    icon = R.drawable.filter,
                                     color = colorPalette.text
                                 )
 
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
 
-                            if (items.isNotEmpty()) BasicText(
+                            BasicText(
                                 text = pluralStringResource(
                                     R.plurals.song_count_plural,
                                     items.size,
@@ -236,7 +239,19 @@ fun HomeSongs(
                 }
             }
 
-            items(
+            if (filteredItems.isEmpty()) item(key = "empty") {
+                BasicText(
+                    text = if (items.isEmpty()) {
+                        emptyMessage ?: stringResource(R.string.no_songs_yet)
+                    } else {
+                        stringResource(R.string.no_search_results)
+                    },
+                    style = typography.xs.secondary.center,
+                    modifier = Modifier
+                        .fillParentMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 48.dp)
+                )
+            } else items(
                 items = filteredItems,
                 key = { song -> song.id }
             ) { song ->

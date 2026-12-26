@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.vitune.android.ui.components.themed.TextPlaceholder
 import app.vitune.android.utils.color
 import app.vitune.android.utils.medium
+import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.Dimensions
@@ -74,7 +75,7 @@ fun VideoItem(
 
         duration?.let {
             BasicText(
-                text = duration,
+                text = normalizeDurationText(duration),
                 style = typography.xxs.medium.color(colorPalette.onOverlay),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

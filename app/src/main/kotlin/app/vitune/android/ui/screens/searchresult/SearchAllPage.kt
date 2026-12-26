@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,7 +50,7 @@ import app.vitune.android.ui.components.ShimmerHost
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.vitune.android.ui.components.themed.NonQueuedMediaItemMenu
 import app.vitune.android.ui.components.themed.TextPlaceholder
-import app.vitune.android.ui.components.themed.withFabClearance
+import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.items.AlbumItem
 import app.vitune.android.ui.items.ArtistItem
 import app.vitune.android.ui.items.PlaylistItem
@@ -60,6 +61,7 @@ import app.vitune.android.utils.asMediaItem
 import app.vitune.android.utils.center
 import app.vitune.android.utils.color
 import app.vitune.android.utils.forcePlay
+import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.playOrSuggest
 import app.vitune.android.utils.playingSong
 import app.vitune.android.utils.secondary
@@ -156,14 +158,20 @@ fun SearchAllPage(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colorPalette.background0)
+    ) {
         LazyColumn(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
                 .asPaddingValues()
-                .withFabClearance(),
-            modifier = Modifier.fillMaxSize()
+                .withFabClearanceClippedToNavBar(),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
         ) {
             item(key = "header") {
                 header(null)
@@ -377,7 +385,7 @@ private fun BestMatchCard(
                         .joinToString(", ")
                         .takeIf { it.isNotBlank() }
                         ?.let(::add)
-                    item.duration?.let { add(DateUtils.formatElapsedTime(it.toLong())) }
+                    item.duration?.let { add(normalizeDurationText(DateUtils.formatElapsedTime(it.toLong()))) }
                 }
                 is MetroAlbumItem -> {
                     add("Album")
@@ -615,7 +623,7 @@ private fun MetroSongItem.toInnertubeSong() = Innertube.SongItem(
             endpoint = NavigationEndpoint.Endpoint.Browse(browseId = alb.id)
         )
     },
-    durationText = duration?.let { DateUtils.formatElapsedTime(it.toLong()) },
+    durationText = duration?.let { normalizeDurationText(DateUtils.formatElapsedTime(it.toLong())) },
     explicit = explicit,
     thumbnail = Thumbnail(url = thumbnail, height = null, width = null)
 )
@@ -635,7 +643,7 @@ private fun MetroSongItem.toInnertubeVideo() = Innertube.VideoItem(
         }
         .takeIf { it.isNotEmpty() },
     viewsText = null,
-    durationText = duration?.let { DateUtils.formatElapsedTime(it.toLong()) },
+    durationText = duration?.let { normalizeDurationText(DateUtils.formatElapsedTime(it.toLong())) },
     thumbnail = Thumbnail(url = thumbnail, height = null, width = null)
 )
 

@@ -18,6 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -31,9 +35,11 @@ import app.vitune.android.models.Song
 import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.ui.components.themed.TextPlaceholder
 import app.vitune.android.utils.medium
+import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.android.utils.thumbnail
+import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.shimmer
 import app.vitune.core.ui.utils.px
@@ -209,7 +215,7 @@ private fun SongItem(
     alternative: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit
 ) {
-    val (colorPalette, typography) = LocalAppearance.current
+    val (colorPalette, typography, thumbnailShapeCorners) = LocalAppearance.current
 
     val backgroundColor by animateColorAsState(
         targetValue = if (isPlaying) colorPalette.background2 else Color.Transparent,
@@ -220,7 +226,30 @@ private fun SongItem(
         alternative = alternative,
         thumbnailSize = thumbnailSize,
         modifier = modifier
-            .background(backgroundColor)
+            .let { base ->
+                if (alternative) {
+                    base.background(backgroundColor)
+                } else {
+                    val horizontalInset = Dimensions.items.horizontalPadding
+                    val verticalInset = (Dimensions.items.verticalPadding / 2).coerceAtLeast(2.dp)
+                    base.drawBehind {
+                        if (backgroundColor != Color.Transparent) {
+                            val hPx = horizontalInset.toPx()
+                            val vPx = verticalInset.toPx()
+                            val radiusPx = thumbnailShapeCorners.toPx()
+                            drawRoundRect(
+                                color = backgroundColor,
+                                topLeft = Offset(hPx, vPx),
+                                size = Size(
+                                    width = (size.width - hPx * 2f).coerceAtLeast(0f),
+                                    height = (size.height - vPx * 2f).coerceAtLeast(0f)
+                                ),
+                                cornerRadius = CornerRadius(radiusPx, radiusPx)
+                            )
+                        }
+                    }
+                }
+            }
             .let {
                 if (clip) Modifier.clip(LocalAppearance.current.thumbnailShape) then it
                 else it
@@ -299,7 +328,7 @@ private fun SongItem(
 
                 if (showDurationBelow) duration?.let {
                     BasicText(
-                        text = duration,
+                        text = normalizeDurationText(duration),
                         style = typography.xxs.secondary.medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

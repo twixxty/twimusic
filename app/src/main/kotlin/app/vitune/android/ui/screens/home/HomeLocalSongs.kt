@@ -92,7 +92,8 @@ fun HomeLocalSongs(onSearchClick: () -> Unit) = with(OrderPreferences) {
         setSortBy = { localSongSortBy = it },
         sortOrder = localSongSortOrder,
         setSortOrder = { localSongSortOrder = it },
-        title = stringResource(R.string.local)
+        title = stringResource(R.string.local),
+        emptyMessage = stringResource(R.string.no_local_songs)
     ) else {
         LaunchedEffect(Unit) { launcher.launch(permission) }
 

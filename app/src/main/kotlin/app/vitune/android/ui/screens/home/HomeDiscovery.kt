@@ -405,7 +405,7 @@ fun MoodItem(
             BasicText(
                 text = mood.title,
                 style = typography.xs.semiBold.color(
-                    if (color.luminance() >= 0.5f) Color.Black else Color.White
+                    if (color.luminance() > 0.179f) Color.Black else Color.White
                 ),
                 modifier = Modifier.padding(start = 24.dp)
             )

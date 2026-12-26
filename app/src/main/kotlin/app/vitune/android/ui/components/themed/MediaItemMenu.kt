@@ -674,6 +674,15 @@ fun MediaItemMenu(
             }
 
             MenuSection {
+                val sectionChevron: @Composable () -> Unit = {
+                    Image(
+                        painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
                 onGoToEqualizer?.let {
                     entry(
                         icon = R.drawable.equalizer,
@@ -681,7 +690,8 @@ fun MediaItemMenu(
                         onClick = {
                             onDismiss()
                             onGoToEqualizer()
-                        }
+                        },
+                        trailingContent = sectionChevron
                     )
                 }
 
@@ -692,7 +702,8 @@ fun MediaItemMenu(
                         onClick = {
                             onDismiss()
                             onShowSpeedDialog()
-                        }
+                        },
+                        trailingContent = sectionChevron
                     )
                 }
 
@@ -703,14 +714,15 @@ fun MediaItemMenu(
                         onClick = {
                             onDismiss()
                             onShowNormalizationDialog()
-                        }
+                        },
+                        trailingContent = sectionChevron
                     )
                 }
 
                 if (onShowSpeedDialog != null) {
                     entry(
                         icon = R.drawable.film,
-                        text = if (PlayerPreferences.enableCanvas) "Disable Canvas" else "Enable Canvas",
+                        text = if (PlayerPreferences.enableCanvas) "Disable canvas" else "Enable canvas",
                         onClick = {
                             PlayerPreferences.enableCanvas = !PlayerPreferences.enableCanvas
                             onDismiss()
@@ -720,6 +732,15 @@ fun MediaItemMenu(
             }
 
             MenuSection {
+                val sectionChevron: @Composable () -> Unit = {
+                    Image(
+                        painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
                 onShowSleepTimer?.let {
                     entry(
                         icon = R.drawable.alarm,
@@ -733,26 +754,32 @@ fun MediaItemMenu(
                             }
                         },
                         trailingContent = {
-                            AnimatedVisibility(
-                                visible = sleepTimerMillisLeft != 0L,
-                                label = "",
-                                enter = fadeIn() + expandIn(),
-                                exit = fadeOut() + shrinkOut()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                BasicText(
-                                    text = stringResource(
-                                        R.string.format_time_left,
-                                        formatAsDuration(sleepTimerMillisLeft)
-                                    ),
-                                    style = typography.xxs.medium,
-                                    modifier = Modifier
-                                        .background(
-                                            color = colorPalette.background0,
-                                            shape = 16.dp.roundedShape
-                                        )
-                                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                                        .animateContentSize()
-                                )
+                                AnimatedVisibility(
+                                    visible = sleepTimerMillisLeft != 0L,
+                                    label = "",
+                                    enter = fadeIn() + expandIn(),
+                                    exit = fadeOut() + shrinkOut()
+                                ) {
+                                    BasicText(
+                                        text = stringResource(
+                                            R.string.format_time_left,
+                                            formatAsDuration(sleepTimerMillisLeft)
+                                        ),
+                                        style = typography.xxs.medium,
+                                        modifier = Modifier
+                                            .background(
+                                                color = colorPalette.background0,
+                                                shape = 16.dp.roundedShape
+                                            )
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                            .animateContentSize()
+                                    )
+                                }
+                                sectionChevron()
                             }
                         }
                     )
@@ -766,7 +793,8 @@ fun MediaItemMenu(
                             onClick = {
                                 onDismiss()
                                 onGoToAlbum(id)
-                            }
+                            },
+                            trailingContent = sectionChevron
                         )
                     }
                 }
@@ -780,7 +808,8 @@ fun MediaItemMenu(
                                 onClick = {
                                     onDismiss()
                                     onGoToArtist(id)
-                                }
+                                },
+                                trailingContent = sectionChevron
                             )
                         }
                     }
