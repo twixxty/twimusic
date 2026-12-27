@@ -83,7 +83,6 @@ fun resolveAppIcon(@DrawableRes id: Int, useMaterial: Boolean = AppearancePrefer
         R.drawable.bug_outline -> R.drawable.ms_bug
         R.drawable.copy -> R.drawable.ms_copy
         R.drawable.discord -> R.drawable.ms_discord
-        R.drawable.explicit -> R.drawable.ms_explicit
         R.drawable.film -> R.drawable.ms_video
         R.drawable.filter -> R.drawable.ms_tune
         R.drawable.globe -> R.drawable.ms_globe

@@ -2349,14 +2349,23 @@ fun Player(
                     // never relayouts the hero slot or bumps layoutTick every frame mid-morph.
                     val coverSlack = (availableHeight - fullPlayerControlsHeight - (totalWidth - 64.dp) - 16.dp)
                         .coerceAtLeast(0.dp)
-                    // Keep the cover balanced closer to the title/active lyrics line on tall screens;
-                    // only nudge upward slightly on compact screens where the line could touch the cover.
-                    val coverTopPad = if (coverSlack >= 40.dp) {
+                    // Use the original centered 8.dp padding when the active lyrics line is disabled
+                    // or the current song has no synced lyrics; adjust only while the line is shown.
+                    val activeLineShowing = PlayerPreferences.lyricsPlayerLine && PlayerLyricsLineState.available
+                    var lastCoverTopPad by remember { mutableStateOf(8.dp) }
+                    var lastCoverBottomPad by remember { mutableStateOf(8.dp) }
+                    val targetCoverTopPad = if (activeLineShowing && coverSlack >= 40.dp) {
                         8.dp + ((coverSlack - 40.dp) * 0.28f).coerceIn(0.dp, 20.dp)
                     } else 8.dp
-                    val coverBottomPad = if (PlayerPreferences.lyricsPlayerLine && coverSlack < 36.dp) {
+                    val targetCoverBottomPad = if (activeLineShowing && coverSlack < 36.dp) {
                         8.dp + ((36.dp - coverSlack) * 0.5f).coerceIn(0.dp, 16.dp)
                     } else 8.dp
+                    if (!isShowingLyrics) {
+                        lastCoverTopPad = targetCoverTopPad
+                        lastCoverBottomPad = targetCoverBottomPad
+                    }
+                    val coverTopPad = lastCoverTopPad
+                    val coverBottomPad = lastCoverBottomPad
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier

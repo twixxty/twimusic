@@ -505,6 +505,12 @@ fun PlayerLyricsLine(
             MiniPlayerLyricsState.available = hasLines
             onDispose { MiniPlayerLyricsState.available = false }
         }
+    } else if (!ignorePreference) {
+        val hasLines = active && parsed != null
+        DisposableEffect(hasLines, mediaId) {
+            PlayerLyricsLineState.available = hasLines
+            onDispose { PlayerLyricsLineState.available = false }
+        }
     }
 
     AnimatedVisibility(
@@ -529,11 +535,14 @@ fun PlayerLyricsLine(
                 // The background-vocals row keeps its height for the whole song, so the player
                 // layout never jumps when a background line starts or ends.
                 val isCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+                val activeAnimStyle = PlayerPreferences.lyricsAnimationStyle
+                val usesAnimatedStyle = activeAnimStyle != PlayerPreferences.LyricsAnimationStyle.Simple &&
+                    activeAnimStyle != PlayerPreferences.LyricsAnimationStyle.None
                 val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && !isCleanStyle
                 val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
                     PlayerPreferences.lyricsOptimizedAndroid12
-                val glowEnabled = PlayerPreferences.lyricsGlow && !isCleanStyle
-                val bounceEnabled = PlayerPreferences.lyricsBounce && !isCleanStyle
+                val glowEnabled = PlayerPreferences.lyricsGlow && usesAnimatedStyle
+                val bounceEnabled = PlayerPreferences.lyricsBounce && usesAnimatedStyle
                 val endAlpha = if (blur) 0.4f else 0f
                 val laneStyle = if (isCleanStyle) {
                     typography.m.copy(
@@ -692,6 +701,11 @@ object MiniPlayerLyricsState {
     var available by androidx.compose.runtime.mutableStateOf(false)
     val shows get() = available && PlayerPreferences.lyricsMiniPlayer
     val extraHeight = 42.dp
+}
+
+/** Lets the player know whether the active lyrics line has synced lyrics to display. */
+object PlayerLyricsLineState {
+    var available by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** One duration for the slide, the merge and the dim-out, so they move as one. */
@@ -1519,10 +1533,28 @@ private fun LyricsLane(
             }
 
             if (p > 0f && newRight > newLeft) {
-                val isGlowing = glowEnabled && chunk.wordLong[newest]
+                val activeAnimStyle = PlayerPreferences.lyricsAnimationStyle
+                val isLongWord = chunk.wordLong[newest]
+                val isGlowing = glowEnabled && (
+                    isLongWord ||
+                        activeAnimStyle == PlayerPreferences.LyricsAnimationStyle.Expressive ||
+                        activeAnimStyle == PlayerPreferences.LyricsAnimationStyle.Braccato
+                    )
                 val wordW = newRight - newLeft
-                val wordBounce = if (!useCleanStyle && bounceEnabled && chunk.wordLong[newest]) {
-                    1f + 0.12f * (4f * p * (1f - p))
+                val bounceArc = 4f * p * (1f - p)
+                val wordBounce = if (bounceEnabled) {
+                    when (activeAnimStyle) {
+                        PlayerPreferences.LyricsAnimationStyle.Apple ->
+                            if (isLongWord) 1f + 0.08f * bounceArc else 1f
+                        PlayerPreferences.LyricsAnimationStyle.Braccato ->
+                            1f + (if (isLongWord) 0.14f else 0.08f) * bounceArc
+                        PlayerPreferences.LyricsAnimationStyle.Expressive ->
+                            1f + (if (isLongWord) 0.16f else 0.10f) * bounceArc
+                        PlayerPreferences.LyricsAnimationStyle.Accompanist ->
+                            if (isLongWord) 1f + 0.12f * bounceArc else 1f
+                        PlayerPreferences.LyricsAnimationStyle.Simple,
+                        PlayerPreferences.LyricsAnimationStyle.None -> 1f
+                    }
                 } else 1f
                 if (p >= 0.999f) {
                     val clipPad = if (isGlowing) 8f else 1f
