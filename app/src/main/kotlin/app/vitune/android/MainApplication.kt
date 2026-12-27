@@ -334,23 +334,53 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             }
             Color(chosen)
         }
+        val effectiveSampleBitmap = if (hasActiveMedia) sampleBitmap else null
+        val usesMaterialYou = effectiveColorSource == app.vitune.core.ui.ColorSource.MaterialYou ||
+            (effectiveColorSource == app.vitune.core.ui.ColorSource.Dynamic && effectiveSampleBitmap == null)
+        val isDarkTheme = colorMode == app.vitune.core.ui.ColorMode.Dark ||
+            (colorMode == app.vitune.core.ui.ColorMode.System && androidx.compose.foundation.isSystemInDarkTheme())
+        val systemMaterialYouPalette = remember(currentConfig, isDarkTheme, darkness) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                val scheme = if (isDarkTheme) {
+                    androidx.compose.material3.dynamicDarkColorScheme(this@MainActivity)
+                } else {
+                    androidx.compose.material3.dynamicLightColorScheme(this@MainActivity)
+                }
+                val pureBlack = isDarkTheme && darkness != app.vitune.core.ui.Darkness.Normal
+                app.vitune.core.ui.ColorPalette(
+                    background0 = if (pureBlack) Color.Black else scheme.background,
+                    background1 = if (pureBlack) Color.Black else scheme.surfaceContainer,
+                    background2 = if (pureBlack) Color.Black else scheme.surfaceContainerHigh,
+                    text = scheme.onSurface,
+                    textSecondary = scheme.onSurfaceVariant,
+                    textDisabled = scheme.outline,
+                    accent = scheme.primary,
+                    onAccent = scheme.onPrimary,
+                    isDefault = false,
+                    isDark = isDarkTheme
+                )
+            } else {
+                null
+            }
+        }
         val appearance = appearance(
             source = effectiveColorSource,
             mode = colorMode,
             darkness = darkness,
             fontFamily = fontFamily,
             materialAccentColor = resolvedMaterialAccent,
-            sampleBitmap = sampleBitmap,
+            sampleBitmap = effectiveSampleBitmap,
             applyFontPadding = applyFontPadding,
             thumbnailRoundness = thumbnailRoundness.dp,
-            monochrome = (effectiveColorSource == app.vitune.core.ui.ColorSource.MaterialYou && isSystemMonochrome) ||
+            monochrome = (usesMaterialYou && isSystemMonochrome) ||
                 (
                     app.vitune.android.preferences.DataPreferences.incognitoMode &&
                         app.vitune.android.preferences.DataPreferences.incognitoMonochromePalette &&
                         !app.vitune.android.preferences.DataPreferences.incognitoAutoActivated &&
                         !hasActiveMedia
                     ),
-            colorStyle = AppearancePreferences.materialYouColorStyle
+            colorStyle = AppearancePreferences.materialYouColorStyle,
+            materialYouPalette = systemMaterialYouPalette
         )
 
         SystemBarAppearance(palette = appearance.colorPalette)

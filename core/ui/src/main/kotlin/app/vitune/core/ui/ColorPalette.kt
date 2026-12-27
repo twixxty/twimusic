@@ -379,9 +379,12 @@ fun colorPaletteOf(
     materialAccentColor: Color?,
     sampleBitmap: Bitmap?,
     monochrome: Boolean = false,
-    colorStyle: MaterialYouColorStyle = MaterialYouColorStyle.TonalSpot
+    colorStyle: MaterialYouColorStyle = MaterialYouColorStyle.TonalSpot,
+    materialYouPalette: ColorPalette? = null
 ): ColorPalette {
-    val isMaterialYouMonochrome = source == ColorSource.MaterialYou &&
+    val usesMaterialYou = source == ColorSource.MaterialYou ||
+        (source == ColorSource.Dynamic && sampleBitmap == null)
+    val isMaterialYouMonochrome = usesMaterialYou &&
         materialAccentColor != null &&
         materialAccentColor.hsl.saturation < 0.12f
 
@@ -391,6 +394,10 @@ fun colorPaletteOf(
         (source == ColorSource.Dynamic && sampleBitmap != null && isMonochromeBitmap(sampleBitmap))
     ) {
         return monochromeColorPalette(isDark = isDark, darkness = darkness)
+    }
+
+    if (usesMaterialYou && colorStyle == MaterialYouColorStyle.TonalSpot && materialYouPalette != null) {
+        return materialYouPalette
     }
 
     val rawAccent = accentColorOf(

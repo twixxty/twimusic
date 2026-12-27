@@ -59,7 +59,8 @@ fun appearance(
     thumbnailRoundness: Dp,
     isSystemInDarkTheme: Boolean = isSystemInDarkTheme(),
     monochrome: Boolean = false,
-    colorStyle: MaterialYouColorStyle = MaterialYouColorStyle.TonalSpot
+    colorStyle: MaterialYouColorStyle = MaterialYouColorStyle.TonalSpot,
+    materialYouPalette: ColorPalette? = null
 ): Appearance {
     val isDark = remember(mode, isSystemInDarkTheme) {
         mode == ColorMode.Dark || (mode == ColorMode.System && isSystemInDarkTheme)
@@ -72,7 +73,8 @@ fun appearance(
         materialAccentColor,
         sampleBitmap,
         monochrome,
-        colorStyle
+        colorStyle,
+        materialYouPalette
     ) {
         colorPaletteOf(
             source = source,
@@ -81,7 +83,8 @@ fun appearance(
             materialAccentColor = materialAccentColor,
             sampleBitmap = sampleBitmap,
             monochrome = monochrome,
-            colorStyle = colorStyle
+            colorStyle = colorStyle,
+            materialYouPalette = materialYouPalette
         )
     }
 
