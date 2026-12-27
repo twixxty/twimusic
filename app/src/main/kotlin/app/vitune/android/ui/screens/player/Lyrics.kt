@@ -459,15 +459,20 @@ fun Lyrics(
             mediaId = mediaId,
             onDismiss = { picking = false },
             onPick = { result ->
-                runCatching {
+                val pickedLyrics = Lyrics(
+                    songId = mediaId,
+                    fixed = if (result.isSynced) lyrics?.fixed else result.lyrics,
+                    synced = if (result.isSynced) result.lyrics else lyrics?.synced
+                )
+                lyrics = pickedLyrics
+                if (!app.vitune.android.preferences.DataPreferences.incognitoMode) {
                     transaction {
-                        Database.upsert(
-                            Lyrics(
-                                songId = mediaId,
-                                fixed = if (result.isSynced) lyrics?.fixed else result.lyrics,
-                                synced = if (result.isSynced) result.lyrics else lyrics?.synced
-                            )
-                        )
+                        runCatching {
+                            currentEnsureSongInserted()
+                            Database.upsert(pickedLyrics)
+                        }.onFailure {
+                            android.util.Log.w("Lyrics", "Failed to save picked lyrics for $mediaId", it)
+                        }
                     }
                 }
                 if (result.isSynced) {

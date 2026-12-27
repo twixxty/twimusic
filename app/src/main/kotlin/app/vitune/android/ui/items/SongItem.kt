@@ -243,10 +243,10 @@ private fun SongItem(
         verticalPadding = verticalPadding,
         modifier = modifier
             .let { base ->
-                if (alternative || horizontalPadding != Dimensions.items.horizontalPadding) {
+                if (alternative || horizontalPadding < Dimensions.items.horizontalPadding) {
                     base.background(backgroundColor)
                 } else {
-                    val horizontalInset = (Dimensions.items.horizontalPadding / 2).coerceAtLeast(8.dp)
+                    val horizontalInset = (horizontalPadding / 2).coerceIn(0.dp, 8.dp)
                     val verticalInset = 2.dp
                     base.drawBehind {
                         if (backgroundColor != Color.Transparent) {

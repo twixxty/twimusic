@@ -11,6 +11,8 @@ object MlxParser {
     internal const val MAX_LINES = 5_000
     internal const val MAX_LINE_CHARS = 16 * 1024
     internal const val MAX_WORD_MARKERS = 20_000
+    private const val OPEN_ENDED_WORD_MAX_INFERRED_MS = 2500L
+    private const val OPEN_ENDED_WORD_MAX_DURATION_MS = 1200L
 
     private val SECTION_HEADER = """^\[([a-zA-Z_]+)\]$""".toRegex()
     private val SECTION_NAMES =
@@ -493,11 +495,12 @@ object MlxParser {
             val nextStart = lineStarts.getOrNull(lineStarts.binarySearch(nestedStartMs).let { if (it >= 0) it + 1 else -it - 1 })
             val wordEnd = nestedEndMs ?: nextStart
             val explicitStart = nestedStartMs.takeIf { headerMatch != null || standaloneBackground }
-            val (mainText, mainWords) = parseContent(mainContent, explicitStart, wordEnd)
+            val hasExplicitEnd = nestedEndMs != null
+            val (mainText, mainWords) = parseContent(mainContent, explicitStart, wordEnd, hasExplicitEnd)
 
             val bgWords: List<MlxWordTimestamp>? =
                 if (!bgContent.isNullOrBlank()) {
-                    val (_, parsed) = parseContent(bgContent, explicitStart, wordEnd)
+                    val (_, parsed) = parseContent(bgContent, explicitStart, wordEnd, hasExplicitEnd)
                     parsed?.map { it.copy(isBackground = true) }
                 } else {
                     null
@@ -597,6 +600,7 @@ object MlxParser {
         content: String,
         lineStartMs: Long?,
         lineEndMs: Long?,
+        hasExplicitEnd: Boolean = true,
     ): Pair<String, List<MlxWordTimestamp>?> {
         val markers = WORD_TS.findAll(content).toList()
 
@@ -651,7 +655,24 @@ object MlxParser {
             pendingStartMs = markerMs
         }
 
-        val fallbackEnd = lineEndMs?.takeIf { it > pendingStartMs } ?: (pendingStartMs + 500L)
+        val fallbackEnd =
+            if (lineEndMs != null && lineEndMs > pendingStartMs) {
+                if (hasExplicitEnd || lineEndMs - pendingStartMs <= OPEN_ENDED_WORD_MAX_INFERRED_MS) {
+                    lineEndMs
+                } else {
+                    val durations = words.mapNotNull { w ->
+                        val d = ((w.endTime - w.startTime) * 1000.0).toLong()
+                        d.takeIf { it in 50L..2000L }
+                    }
+                    val avgDuration = if (durations.isNotEmpty()) durations.average().toLong() else 400L
+                    val cappedDuration = (avgDuration * 3L).coerceIn(600L, OPEN_ENDED_WORD_MAX_DURATION_MS)
+                    val wordCount = pendingText?.trim()?.split(Regex("\\s+"))?.count { it.isNotEmpty() }?.coerceAtLeast(1) ?: 1
+                    val maxTailMs = (cappedDuration * wordCount).coerceAtMost(OPEN_ENDED_WORD_MAX_INFERRED_MS)
+                    minOf(lineEndMs, pendingStartMs + maxTailMs)
+                }
+            } else {
+                pendingStartMs + 500L
+            }
         flushPending(fallbackEnd)
 
         val plainText = textBuf.toString().trim()

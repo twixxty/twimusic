@@ -433,16 +433,20 @@ private fun BestMatchCard(
         else -> null
     }
 
+    val cardPadding = 12.dp
+    val thumbnailCorner = if (isVideo) 10.dp else 12.dp
+    val cardCorner = if (isArtist) 24.dp else thumbnailCorner + cardPadding
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(cardCorner))
             .background(colorPalette.background1)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(14.dp)
+            .padding(cardPadding)
     ) {
         AsyncImage(
             model = item.thumbnail,
@@ -455,10 +459,10 @@ private fun BestMatchCard(
                 isVideo -> Modifier
                     .width(112.dp)
                     .height(63.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(thumbnailCorner))
                 else -> Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(thumbnailCorner))
             }
         )
 
@@ -531,10 +535,12 @@ private fun SummaryItemRow(
                     video = video,
                     thumbnailWidth = 128.dp,
                     thumbnailHeight = 72.dp,
-                    modifier = Modifier.combinedClickable(
-                        onClick = { onPlayVideo(video) },
-                        onLongClick = { onShowMenu(video.asMediaItem) }
-                    )
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .combinedClickable(
+                            onClick = { onPlayVideo(video) },
+                            onLongClick = { onShowMenu(video.asMediaItem) }
+                        )
                 )
             } else {
                 val song = remember(item) { item.toInnertubeSong() }
@@ -542,6 +548,7 @@ private fun SummaryItemRow(
                     song = song,
                     thumbnailSize = Dimensions.thumbnails.song,
                     isPlaying = playing && currentMediaId == song.key,
+                    horizontalPadding = 16.dp,
                     modifier = Modifier.combinedClickable(
                         onClick = { onPlaySong(song) },
                         onLongClick = { onShowMenu(song.asMediaItem) }
@@ -555,7 +562,9 @@ private fun SummaryItemRow(
             AlbumItem(
                 album = album,
                 thumbnailSize = Dimensions.thumbnails.album,
-                modifier = Modifier.clickable { onAlbumClick(album.key) }
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .clickable { onAlbumClick(album.key) }
             )
         }
 
@@ -564,7 +573,9 @@ private fun SummaryItemRow(
             ArtistItem(
                 artist = artist,
                 thumbnailSize = 64.dp,
-                modifier = Modifier.clickable { onArtistClick(artist.key) }
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .clickable { onArtistClick(artist.key) }
             )
         }
 
@@ -573,7 +584,9 @@ private fun SummaryItemRow(
             PlaylistItem(
                 playlist = playlist,
                 thumbnailSize = Dimensions.thumbnails.playlist,
-                modifier = Modifier.clickable { onPlaylistClick(playlist.key) }
+                modifier = Modifier
+                    .padding(horizontal = 8.dp)
+                    .clickable { onPlaylistClick(playlist.key) }
             )
         }
 
