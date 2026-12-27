@@ -2281,6 +2281,11 @@ fun Player(
 
                     // Keep the cover slot anchored at its full-player height so opening/closing lyrics
                     // never relayouts the hero slot or bumps layoutTick every frame mid-morph.
+                    val coverSlack = (availableHeight - fullPlayerControlsHeight - (totalWidth - 64.dp) - 16.dp)
+                        .coerceAtLeast(0.dp)
+                    val lyricsCoverLift = if (PlayerPreferences.lyricsPlayerLine) {
+                        (coverSlack * 0.45f).coerceIn(0.dp, 36.dp)
+                    } else 0.dp
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -2291,7 +2296,12 @@ fun Player(
                         if (showCoverSlot) {
                             Box(
                                 modifier = Modifier
-                                    .padding(horizontal = 32.dp, vertical = 8.dp)
+                                    .padding(
+                                        start = 32.dp,
+                                        end = 32.dp,
+                                        top = 8.dp,
+                                        bottom = 8.dp + lyricsCoverLift
+                                    )
                                     .heroCoverSlot(hero)
                             ) {
                                 Box(

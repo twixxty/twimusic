@@ -949,6 +949,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 maybeShowSongCoverInLockScreen()
                 updateNotification()
             }
+            val nextIdx = player.nextMediaItemIndex
+            if (nextIdx != C.INDEX_UNSET && nextIdx < player.mediaItemCount) {
+                bitmapProvider.preload(player.getMediaItemAt(nextIdx).mediaMetadata.artworkUri)
+            }
         }
 
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
@@ -1015,6 +1019,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
         updateMediaSessionQueue(timeline)
         maybeSavePlayerQueue()
+        val nextIdx = player.nextMediaItemIndex
+        if (nextIdx != C.INDEX_UNSET && nextIdx < player.mediaItemCount) {
+            bitmapProvider.preload(player.getMediaItemAt(nextIdx).mediaMetadata.artworkUri)
+        }
         if (LyricsPreferences.lyricsPreloadCount > 1 || !LyricsPreferences.lyricsPreloadAt75Percent) {
             scheduleLyricsPreload()
         }
@@ -1299,6 +1307,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         cfPlayer.playWhenReady = false
                         cfPlayer.setMediaItem(nextItem)
                         cfPlayer.prepare()
+                        bitmapProvider.preload(nextItem.mediaMetadata.artworkUri)
                         preloadedCrossfadeIndex = nextIndex
                         preloadedCrossfadeMediaId = nextItem.mediaId
                     }
