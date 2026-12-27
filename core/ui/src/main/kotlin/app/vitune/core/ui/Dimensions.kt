@@ -30,8 +30,8 @@ object Dimensions {
         val tvCollapsedPlayerHeight = 48.dp
 
         val verticalPadding = 8.dp
-        val horizontalPadding = 14.dp
-        val alternativePadding = 16.dp
+        val horizontalPadding = 8.dp
+        val alternativePadding = 12.dp
 
         val gap = 4.dp
     }
@@ -39,8 +39,8 @@ object Dimensions {
     val items = Items
 
     object NavigationRail {
-        val width = 48.dp
-        val widthLandscape = 124.dp
+        val width = 60.dp
+        val widthLandscape = 136.dp
         val iconOffset = 6.dp
     }
 

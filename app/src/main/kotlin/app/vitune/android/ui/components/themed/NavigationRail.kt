@@ -272,7 +272,8 @@ inline fun NavigationRail(
     }
 
     val buttonsAtBottom = app.vitune.android.preferences.AppearancePreferences.navButtonsAtBottom &&
-        topIconButtonId == R.drawable.settings
+        topIconButtonId == R.drawable.settings &&
+        forceHorizontalLayout
     val isExpressive = LocalIsExpressiveNavRail.current
     val topButtonBg = if (forceHorizontalLayout) colorPalette.background2 else colorPalette.background1
     val showTopButtonBg = isExpressive || forceHorizontalLayout
