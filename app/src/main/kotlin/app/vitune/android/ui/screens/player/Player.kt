@@ -2285,6 +2285,7 @@ fun Player(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
+                            .zIndex(if (lyricsProgress.value < 0.999f) 1f else -1f)
                             .padding(bottom = fullPlayerControlsHeight)
                     ) {
                         if (showCoverSlot) {
@@ -2426,6 +2427,7 @@ fun Player(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(restingControlsHeight)
+                                .zIndex(2f)
                                 .graphicsLayer { alpha = controlsAlphaState.value }
                         ) {
                             controlsContent(
