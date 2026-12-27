@@ -146,15 +146,17 @@ fun Scaffold(
     content: @Composable AnimatedVisibilityScope.(Int) -> Unit
 ) {
     val (colorPalette) = LocalAppearance.current
-    // Universal back behaviour for every page with tabs: any tab but the first goes back to the
-    // first one, the first tab then does the usual back. (Content only composes for the top route.)
+    var hiddenTabs by UIStatePreferences.mutableTabStateOf(key)
+    val tabs = TabsBuilder.rememberTabs(tabColumnContent)
+    val firstVisibleTabIndex = tabs.indexOfFirst { it.key !in hiddenTabs }.takeIf { it >= 0 } ?: 0
+    // Universal back behaviour for every page with tabs: any tab but the first visible goes back
+    // to the first visible one, which then does the usual back. (Content only composes for the top route.)
     BackHandler(
         enabled = backToFirstTab && AppearancePreferences.backToQuickPicks &&
-            !LocalIsTelevision.current && tabIndex != 0
+            !LocalIsTelevision.current && tabIndex != firstVisibleTabIndex
     ) {
-        onTabChange(0)
+        onTabChange(firstVisibleTabIndex)
     }
-    var hiddenTabs by UIStatePreferences.mutableTabStateOf(key)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val drawerMode = AppearancePreferences.drawerMode && !isLandscape
     val railOnRight = AppearancePreferences.navRailOnRight

@@ -67,11 +67,25 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
 
     val dismissToHome = LocalDismissToHome.current
     val backToHome = DataPreferences.searchBackToHome
-    val openAllOnSearch = DataPreferences.openAllTabOnSearch
+    val hiddenSearchTabs by UIStatePreferences.mutableTabStateOf("searchresult")
+    val allTabHidden = SEARCH_TAB_ALL.toString() in hiddenSearchTabs
+    val openAllOnSearch = DataPreferences.openAllTabOnSearch && !allTabHidden
+    val firstVisibleTab = listOf(
+        SEARCH_TAB_ALL,
+        SEARCH_TAB_SONGS,
+        SEARCH_TAB_ALBUMS,
+        SEARCH_TAB_ARTISTS,
+        SEARCH_TAB_VIDEOS,
+        SEARCH_TAB_PLAYLISTS
+    ).firstOrNull { it.toString() !in hiddenSearchTabs } ?: SEARCH_TAB_ALL
     var currentTabIndex by rememberSaveable(query) {
-        mutableIntStateOf(
-            if (openAllOnSearch) SEARCH_TAB_ALL else UIStatePreferences.searchResultScreenTabIndex
-        )
+        val savedTab = UIStatePreferences.searchResultScreenTabIndex
+        val initialTab = when {
+            openAllOnSearch -> SEARCH_TAB_ALL
+            savedTab.toString() !in hiddenSearchTabs -> savedTab
+            else -> firstVisibleTab
+        }
+        mutableIntStateOf(initialTab)
     }
 
     RouteHandler {
