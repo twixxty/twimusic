@@ -74,6 +74,30 @@ fun resolveAppIcon(@DrawableRes id: Int, useMaterial: Boolean = AppearancePrefer
         R.drawable.volume_mute -> R.drawable.ms_volume_off
         R.drawable.expand -> R.drawable.ms_fullscreen
         R.drawable.contract -> R.drawable.ms_fullscreen_exit
+        R.drawable.add -> R.drawable.ms_add
+        R.drawable.airplane -> R.drawable.ms_offline
+        R.drawable.alarm -> R.drawable.ms_bedtime
+        R.drawable.alert_circle -> R.drawable.ms_error
+        R.drawable.bookmark -> R.drawable.ms_library_saved
+        R.drawable.bookmark_outline -> R.drawable.ms_library_add
+        R.drawable.bug_outline -> R.drawable.ms_bug
+        R.drawable.copy -> R.drawable.ms_copy
+        R.drawable.discord -> R.drawable.ms_discord
+        R.drawable.explicit -> R.drawable.ms_explicit
+        R.drawable.film -> R.drawable.ms_video
+        R.drawable.filter -> R.drawable.ms_tune
+        R.drawable.globe -> R.drawable.ms_globe
+        R.drawable.grid -> R.drawable.ms_grid
+        R.drawable.help_outline -> R.drawable.ms_help
+        R.drawable.infinite -> R.drawable.ms_repeat
+        R.drawable.local_only -> R.drawable.ms_cloud_off
+        R.drawable.medical -> R.drawable.ms_bar_chart
+        R.drawable.menu -> R.drawable.ms_menu
+        R.drawable.remove_circle_outline -> R.drawable.ms_remove
+        R.drawable.restart_alt -> R.drawable.ms_restart
+        R.drawable.speed -> R.drawable.ms_speed
+        R.drawable.text -> R.drawable.ms_abc
+        R.drawable.warning_outline -> R.drawable.ms_warning
         else -> id
     }
 }

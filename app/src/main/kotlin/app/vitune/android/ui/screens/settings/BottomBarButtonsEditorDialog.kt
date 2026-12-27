@@ -55,6 +55,7 @@ import app.vitune.android.preferences.PlayerPreferences
 import app.vitune.android.ui.components.themed.DefaultDialog
 import app.vitune.android.ui.components.themed.IconButton
 import app.vitune.android.ui.components.themed.SecondaryTextButton
+import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
 
@@ -187,7 +188,7 @@ fun BottomBarButtonsEditorDialog(onDismiss: () -> Unit) {
                                 modifier = Modifier.weight(1f)
                             )
                             Image(
-                                painter = painterResource(R.drawable.add),
+                                painter = painterResource(getAppIcon(R.drawable.add)),
                                 contentDescription = null,
                                 colorFilter = ColorFilter.tint(colorPalette.accent),
                                 modifier = Modifier.size(18.dp)

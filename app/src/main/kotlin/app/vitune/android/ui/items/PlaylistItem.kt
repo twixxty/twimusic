@@ -100,7 +100,7 @@ fun PlaylistItem(
     thumbnailOverlay = if (playlist.browseId.isNullOrBlank()) {
         {
             Image(
-                painter = painterResource(R.drawable.local_only),
+                painter = painterResource(getAppIcon(R.drawable.local_only)),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(Color.White),
                 modifier = Modifier

@@ -34,6 +34,7 @@ import app.vitune.android.R
 import app.vitune.android.models.Song
 import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.ui.components.themed.TextPlaceholder
+import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.secondary
@@ -307,7 +308,7 @@ private fun SongItem(
                     )
 
                     if (showExplicitOnTitle) Image(
-                        painter = painterResource(R.drawable.explicit),
+                        painter = painterResource(getAppIcon(R.drawable.explicit)),
                         contentDescription = "Explicit",
                         colorFilter = ColorFilter.tint(colorPalette.text),
                         modifier = Modifier.size(15.dp)
@@ -338,7 +339,7 @@ private fun SongItem(
                     )
 
                     if (showExplicitBelow) Image(
-                        painter = painterResource(R.drawable.explicit),
+                        painter = painterResource(getAppIcon(R.drawable.explicit)),
                         contentDescription = "Explicit",
                         colorFilter = ColorFilter.tint(colorPalette.text),
                         modifier = Modifier.size(15.dp)

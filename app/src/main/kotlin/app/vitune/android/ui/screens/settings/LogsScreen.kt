@@ -50,6 +50,7 @@ import app.vitune.android.ui.screens.GlobalRoutes
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.utils.Logcat
 import app.vitune.android.utils.color
+import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.logcat
 import app.vitune.android.utils.semiBold
 import app.vitune.android.utils.smoothScrollToTop
@@ -238,13 +239,15 @@ fun LazyItemScope.FormattedLine(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(
-                    when (line.level) {
-                        Logcat.FormattedLine.Level.Error -> R.drawable.alert_circle
-                        Logcat.FormattedLine.Level.Warning -> R.drawable.warning_outline
-                        Logcat.FormattedLine.Level.Debug -> R.drawable.bug_outline
-                        Logcat.FormattedLine.Level.Info -> R.drawable.information_circle_outline
-                        Logcat.FormattedLine.Level.Unknown -> R.drawable.help_outline
-                    }
+                    getAppIcon(
+                        when (line.level) {
+                            Logcat.FormattedLine.Level.Error -> R.drawable.alert_circle
+                            Logcat.FormattedLine.Level.Warning -> R.drawable.warning_outline
+                            Logcat.FormattedLine.Level.Debug -> R.drawable.bug_outline
+                            Logcat.FormattedLine.Level.Info -> R.drawable.information_circle_outline
+                            Logcat.FormattedLine.Level.Unknown -> R.drawable.help_outline
+                        }
+                    )
                 ),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(contentColorFor(backgroundColor))

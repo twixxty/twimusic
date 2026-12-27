@@ -633,7 +633,7 @@ fun Player(
 
                             if (explicit && onTitle) {
                                 Image(
-                                    painter = painterResource(R.drawable.explicit),
+                                    painter = painterResource(getAppIcon(R.drawable.explicit)),
                                     contentDescription = "Explicit",
                                     colorFilter = ColorFilter.tint(colorPalette.text),
                                     modifier = Modifier.size(15.dp)
@@ -662,7 +662,7 @@ fun Player(
 
                                 if (extras?.explicit == true && !explicitOnTitle) {
                                     Image(
-                                        painter = painterResource(R.drawable.explicit),
+                                        painter = painterResource(getAppIcon(R.drawable.explicit)),
                                         contentDescription = "Explicit",
                                         colorFilter = ColorFilter.tint(colorPalette.text),
                                         modifier = Modifier.size(15.dp)

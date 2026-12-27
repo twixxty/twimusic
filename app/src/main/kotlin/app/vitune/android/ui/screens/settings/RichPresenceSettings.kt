@@ -63,6 +63,7 @@ import app.vitune.android.ui.components.themed.TextFieldDialog
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.utils.bold
 import app.vitune.android.utils.formatAsDuration
+import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
@@ -243,7 +244,7 @@ fun RichPresenceSettings() {
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                painter = painterResource(R.drawable.musical_notes),
+                                                painter = painterResource(getAppIcon(R.drawable.musical_notes)),
                                                 contentDescription = null,
                                                 tint = colorPalette.textSecondary,
                                                 modifier = Modifier.size(36.dp)
@@ -262,7 +263,7 @@ fun RichPresenceSettings() {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            painter = painterResource(R.drawable.discord),
+                                            painter = painterResource(getAppIcon(R.drawable.discord)),
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)

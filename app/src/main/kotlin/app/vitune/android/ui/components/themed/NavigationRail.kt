@@ -445,7 +445,7 @@ inline fun NavigationRail(
                         val discordShape = RoundedCornerShape(discordCorner)
 
                         Image(
-                            painter = painterResource(R.drawable.discord),
+                            painter = painterResource(getAppIcon(R.drawable.discord)),
                             contentDescription = stringResource(R.string.discord_rich_presence),
                             colorFilter = ColorFilter.tint(
                                 if (discordEnabled) colorPalette.accent

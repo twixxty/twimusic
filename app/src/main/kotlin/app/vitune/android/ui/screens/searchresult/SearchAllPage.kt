@@ -61,6 +61,7 @@ import app.vitune.android.utils.asMediaItem
 import app.vitune.android.utils.center
 import app.vitune.android.utils.color
 import app.vitune.android.utils.forcePlay
+import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.playOrSuggest
 import app.vitune.android.utils.playingSong
@@ -348,7 +349,7 @@ private fun SectionHeader(
                 )
                 Spacer(modifier = Modifier.width(2.dp))
                 Image(
-                    painter = painterResource(R.drawable.chevron_forward),
+                    painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(colorPalette.accent),
                     modifier = Modifier.size(14.dp)
@@ -498,7 +499,7 @@ private fun BestMatchCard(
                     .clickable(onClick = onClick)
             ) {
                 Image(
-                    painter = painterResource(R.drawable.play),
+                    painter = painterResource(getAppIcon(R.drawable.play)),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(colorPalette.onAccent),
                     modifier = Modifier.size(20.dp)
@@ -506,7 +507,7 @@ private fun BestMatchCard(
             }
         } else {
             Image(
-                painter = painterResource(R.drawable.chevron_forward),
+                painter = painterResource(getAppIcon(R.drawable.chevron_forward)),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(colorPalette.textSecondary),
                 modifier = Modifier.size(20.dp)

@@ -1623,7 +1623,7 @@ internal fun MediaInfo(
                     Spacer(Modifier.width(4.dp))
 
                     Image(
-                        painter = painterResource(R.drawable.explicit),
+                        painter = painterResource(getAppIcon(R.drawable.explicit)),
                         contentDescription = "Explicit",
                         colorFilter = ColorFilter.tint(colorPalette.text),
                         modifier = Modifier.size(15.dp)
@@ -1672,7 +1672,7 @@ internal fun MediaInfo(
                         Spacer(Modifier.width(4.dp))
 
                         Image(
-                            painter = painterResource(R.drawable.explicit),
+                            painter = painterResource(getAppIcon(R.drawable.explicit)),
                             contentDescription = "Explicit",
                             colorFilter = ColorFilter.tint(colorPalette.text),
                             modifier = Modifier.size(15.dp)
@@ -1705,7 +1705,7 @@ internal fun MediaInfo(
                         Spacer(Modifier.width(4.dp))
 
                         Image(
-                            painter = painterResource(R.drawable.explicit),
+                            painter = painterResource(getAppIcon(R.drawable.explicit)),
                             contentDescription = "Explicit",
                             colorFilter = ColorFilter.tint(colorPalette.text),
                             modifier = Modifier.size(15.dp)
@@ -1784,7 +1784,7 @@ private fun ArtistAlbumSheet(
                         )
                     } else {
                         Image(
-                            painter = painterResource(R.drawable.person),
+                            painter = painterResource(getAppIcon(R.drawable.person)),
                             contentDescription = null,
                             colorFilter = ColorFilter.tint(colorPalette.textSecondary),
                             modifier = Modifier.size(24.dp)
@@ -1842,7 +1842,7 @@ private fun ArtistAlbumSheet(
                         )
                     } else {
                         Image(
-                            painter = painterResource(R.drawable.disc),
+                            painter = painterResource(getAppIcon(R.drawable.disc)),
                             contentDescription = null,
                             colorFilter = ColorFilter.tint(colorPalette.textSecondary),
                             modifier = Modifier.size(24.dp)
