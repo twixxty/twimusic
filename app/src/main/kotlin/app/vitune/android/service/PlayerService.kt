@@ -1454,12 +1454,24 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         oldPlayer.volume = 0f
         oldPlayer.playWhenReady = false
         oldPlayer.pause()
-        oldPlayer.stop()
-        oldPlayer.clearMediaItems()
 
         incoming.addListener(this@PlayerService)
         crossfadePlayer = oldPlayer
         player = incoming
+
+        // Defer stop/clear until Compose detaches DisposableListeners from oldPlayer;
+        // clearing synchronously fires onMediaItemTransition(null) and collapses the player sheet.
+        handler.postDelayed({
+            if (
+                crossfadePlayer === oldPlayer &&
+                !isCrossfading &&
+                preloadedCrossfadeIndex == C.INDEX_UNSET &&
+                !oldPlayer.playWhenReady
+            ) {
+                oldPlayer.stop()
+                oldPlayer.clearMediaItems()
+            }
+        }, 250L)
 
         historyReporter?.rebindPlayer(incoming)
         discordPresence.rebindPlayer(incoming)
@@ -1785,14 +1797,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun currentMetadataArtworkBitmap(): android.graphics.Bitmap? {
-        val currentUri = player.mediaMetadata.artworkUri ?: return null
+        val currentUri = (player.currentMediaItem?.mediaMetadata ?: player.mediaMetadata).artworkUri ?: return null
         if (!(isAtLeastAndroid13 || AppearancePreferences.isShowingThumbnailInLockscreen)) return null
         return if (bitmapProvider.lastLoadedUri == currentUri) bitmapProvider.bitmap else null
     }
 
     private fun maybeShowSongCoverInLockScreen() = handler.post {
+        val meta = player.currentMediaItem?.mediaMetadata ?: player.mediaMetadata
         val bitmap = currentMetadataArtworkBitmap()
-        val uri = player.mediaMetadata.artworkUri?.toString()?.thumbnail(512)
+        val uri = meta.artworkUri?.toString()?.thumbnail(512)
 
         metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, bitmap)
         metadataBuilder.putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
@@ -1800,13 +1813,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bitmap)
         metadataBuilder.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri)
 
+        val rawTitle = meta.title?.toString().orEmpty()
         val title = if (isAtLeastAndroid13 && player.currentMediaItemIndex == 0) {
-            "${player.mediaMetadata.title} "
+            "$rawTitle "
         } else {
-            player.mediaMetadata.title?.toString().orEmpty()
+            rawTitle
         }
-        val artist = player.mediaMetadata.artist?.toString().orEmpty()
-        val album = player.mediaMetadata.albumTitle?.toString().orEmpty()
+        val artist = meta.artist?.toString().orEmpty()
+        val album = meta.albumTitle?.toString().orEmpty()
         val duration = player.duration
 
         lastMetadataTitle = title
@@ -1814,11 +1828,12 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         lastMetadataAlbum = album
         lastMetadataDuration = duration
 
-        if (isAtLeastAndroid13 && player.currentMediaItemIndex == 0) {
-            metadataBuilder.putText(
-                MediaMetadata.METADATA_KEY_TITLE,
-                title
-            )
+        metadataBuilder
+            .putText(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putText(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            .putText(MediaMetadata.METADATA_KEY_ALBUM, album)
+        if (duration != C.TIME_UNSET) {
+            metadataBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, duration)
         }
 
         mediaSession.setMetadata(metadataBuilder.build())
@@ -1897,9 +1912,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     @Suppress("DEPRECATION")
     override fun onEvents(player: Player, events: Player.Events) {
         listenTogetherManager.onLocalPlaybackChanged()
-        val title = player.mediaMetadata.title?.toString().orEmpty()
-        val artist = player.mediaMetadata.artist?.toString().orEmpty()
-        val album = player.mediaMetadata.albumTitle?.toString().orEmpty()
+        val meta = player.currentMediaItem?.mediaMetadata ?: player.mediaMetadata
+        val title = meta.title?.toString().orEmpty()
+        val artist = meta.artist?.toString().orEmpty()
+        val album = meta.albumTitle?.toString().orEmpty()
         val duration = player.duration
 
         if (duration != C.TIME_UNSET && (
@@ -1914,7 +1930,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             lastMetadataAlbum = album
             lastMetadataDuration = duration
             val bitmap = currentMetadataArtworkBitmap()
-            val artUri = player.mediaMetadata.artworkUri?.toString()?.thumbnail(512)
+            val artUri = meta.artworkUri?.toString()?.thumbnail(512)
             mediaSession.setMetadata(
                 metadataBuilder
                     .putBitmap(MediaMetadata.METADATA_KEY_ART, bitmap)
@@ -1989,7 +2005,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private fun notification(): (NotificationCompat.Builder.() -> NotificationCompat.Builder)? {
         if (player.currentMediaItem == null) return null
 
-        val mediaMetadata = player.mediaMetadata
+        val mediaMetadata = player.currentMediaItem?.mediaMetadata ?: player.mediaMetadata
 
         if (bitmapProvider.lastUri != mediaMetadata.artworkUri) {
             bitmapProvider.load(mediaMetadata.artworkUri) {
