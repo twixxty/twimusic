@@ -87,8 +87,11 @@ fun FadingRow(
         targetValue = rawLeftAlpha,
         label = ""
     )
+    // ScrollState.maxValue starts at Int.MAX_VALUE before the first layout pass, which makes
+    // canScrollForward true and flashes the right-edge fade even when the row doesn't overflow.
+    val canScrollRight = scrollState.maxValue != Int.MAX_VALUE && scrollState.canScrollForward
     val alphaRight by animateFloatAsState(
-        targetValue = if (scrollState.canScrollForward) 1f else 0f,
+        targetValue = if (canScrollRight) 1f else 0f,
         label = ""
     )
 
