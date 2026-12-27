@@ -84,7 +84,6 @@ fun resolveAppIcon(@DrawableRes id: Int, useMaterial: Boolean = AppearancePrefer
         R.drawable.copy -> R.drawable.ms_copy
         R.drawable.discord -> R.drawable.ms_discord
         R.drawable.film -> R.drawable.ms_video
-        R.drawable.filter -> R.drawable.ms_tune
         R.drawable.globe -> R.drawable.ms_globe
         R.drawable.grid -> R.drawable.ms_grid
         R.drawable.help_outline -> R.drawable.ms_help
@@ -95,7 +94,6 @@ fun resolveAppIcon(@DrawableRes id: Int, useMaterial: Boolean = AppearancePrefer
         R.drawable.remove_circle_outline -> R.drawable.ms_remove
         R.drawable.restart_alt -> R.drawable.ms_restart
         R.drawable.speed -> R.drawable.ms_speed
-        R.drawable.text -> R.drawable.ms_abc
         R.drawable.warning_outline -> R.drawable.ms_warning
         else -> id
     }

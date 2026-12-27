@@ -1522,12 +1522,12 @@ private fun LyricsLane(
                 val gl = x + gwL
                 val gr = x + gwR
                 val k = glowOld.value
-                clipRect(left = gl - 4f, top = 0f, right = gr + 4f, bottom = size.height) {
+                clipRect(left = gl - 12f, top = -24f, right = gr + 12f, bottom = size.height + 24f) {
                     drawText(
                         layout,
                         color = textColor,
                         topLeft = Offset(x, top),
-                        shadow = Shadow(textColor.copy(alpha = 0.55f * k), Offset.Zero, 22f * k)
+                        shadow = Shadow(textColor.copy(alpha = 0.45f * k), Offset.Zero, 16f * k)
                     )
                 }
             }
@@ -1535,29 +1535,25 @@ private fun LyricsLane(
             if (p > 0f && newRight > newLeft) {
                 val activeAnimStyle = PlayerPreferences.lyricsAnimationStyle
                 val isLongWord = chunk.wordLong[newest]
-                val isGlowing = glowEnabled && (
-                    isLongWord ||
-                        activeAnimStyle == PlayerPreferences.LyricsAnimationStyle.Expressive ||
-                        activeAnimStyle == PlayerPreferences.LyricsAnimationStyle.Braccato
-                    )
+                val isGlowing = glowEnabled && isLongWord
                 val wordW = newRight - newLeft
                 val bounceArc = 4f * p * (1f - p)
                 val wordBounce = if (bounceEnabled) {
                     when (activeAnimStyle) {
                         PlayerPreferences.LyricsAnimationStyle.Apple ->
-                            if (isLongWord) 1f + 0.08f * bounceArc else 1f
+                            if (isLongWord) 1f + 0.06f * bounceArc else 1f
                         PlayerPreferences.LyricsAnimationStyle.Braccato ->
-                            1f + (if (isLongWord) 0.14f else 0.08f) * bounceArc
+                            1f + (if (isLongWord) 0.10f else 0.05f) * bounceArc
                         PlayerPreferences.LyricsAnimationStyle.Expressive ->
-                            1f + (if (isLongWord) 0.16f else 0.10f) * bounceArc
+                            1f + (if (isLongWord) 0.12f else 0.06f) * bounceArc
                         PlayerPreferences.LyricsAnimationStyle.Accompanist ->
-                            if (isLongWord) 1f + 0.12f * bounceArc else 1f
+                            if (isLongWord) 1f + 0.08f * bounceArc else 1f
                         PlayerPreferences.LyricsAnimationStyle.Simple,
                         PlayerPreferences.LyricsAnimationStyle.None -> 1f
                     }
                 } else 1f
                 if (p >= 0.999f) {
-                    val clipPad = if (isGlowing) 8f else 1f
+                    val clipPad = if (isGlowing) 16f else 4f
                     scale(
                         scaleX = wordBounce,
                         scaleY = wordBounce,
@@ -1565,22 +1561,22 @@ private fun LyricsLane(
                     ) {
                         clipRect(
                             left = newLeft - clipPad,
-                            top = 0f,
+                            top = -24f,
                             right = newRight + clipPad,
-                            bottom = size.height
+                            bottom = size.height + 24f
                         ) {
                             drawText(
                                 layout,
                                 color = textColor,
                                 topLeft = Offset(x, top),
                                 shadow = if (isGlowing) {
-                                    Shadow(textColor.copy(alpha = 0.55f * glow.value), Offset.Zero, 22f * glow.value)
+                                    Shadow(textColor.copy(alpha = 0.45f * glow.value), Offset.Zero, 16f * glow.value)
                                 } else null
                             )
                         }
                     }
                 } else {
-                    val edge = if (isGlowing) 4f else 0f
+                    val edge = if (isGlowing) 12f else 2f
                     val soft = if (useCleanStyle) {
                         min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
                     } else {
@@ -1588,6 +1584,8 @@ private fun LyricsLane(
                     }
                     val boundsLeft = newLeft - edge
                     val boundsRight = newRight + edge
+                    val wipeTop = -24f
+                    val wipeHeight = size.height + 48f
                     // Build an immutable gradient per draw frame so HWUI never mutates a shared
                     // shader matrix between display-list frames (which caused wipe stutter/ghosting).
                     val wipeStartX = if (rtl) {
@@ -1616,21 +1614,30 @@ private fun LyricsLane(
                         scaleY = wordBounce,
                         pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
                     ) {
-                        drawIntoCanvas { it.saveLayer(Rect(boundsLeft, 0f, boundsRight, size.height), layerPaint) }
-                        clipRect(left = boundsLeft, top = 0f, right = boundsRight, bottom = size.height) {
+                        if (isGlowing && glow.value > 0.01f) {
+                            // Isolate the glow pass strictly to the active word before the wipe layer
+                            // so HWUI cannot bleed the shadow across adjacent words on the line.
+                            clipRect(left = boundsLeft, top = wipeTop, right = boundsRight, bottom = size.height + 24f) {
+                                drawText(
+                                    layout,
+                                    color = Color.Transparent,
+                                    topLeft = Offset(x, top),
+                                    shadow = Shadow(textColor.copy(alpha = 0.45f * glow.value * p), Offset.Zero, 16f * glow.value)
+                                )
+                            }
+                        }
+                        drawIntoCanvas { it.saveLayer(Rect(boundsLeft, wipeTop, boundsRight, size.height + 24f), layerPaint) }
+                        clipRect(left = boundsLeft, top = wipeTop, right = boundsRight, bottom = size.height + 24f) {
                             drawText(
                                 layout,
                                 color = textColor,
-                                topLeft = Offset(x, top),
-                                shadow = if (isGlowing) {
-                                    Shadow(textColor.copy(alpha = 0.55f * glow.value), Offset.Zero, 22f * glow.value)
-                                } else null
+                                topLeft = Offset(x, top)
                             )
                         }
                         drawRect(
                             brush = wipeBrush,
-                            topLeft = Offset(boundsLeft, 0f),
-                            size = Size(boundsRight - boundsLeft, size.height),
+                            topLeft = Offset(boundsLeft, wipeTop),
+                            size = Size(boundsRight - boundsLeft, wipeHeight),
                             blendMode = BlendMode.DstIn
                         )
                         drawIntoCanvas { it.restore() }

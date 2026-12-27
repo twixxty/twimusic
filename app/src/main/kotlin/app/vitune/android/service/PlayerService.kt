@@ -745,8 +745,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if ((!player.shouldBePlaying && !listenTogetherManager.isInRoom.value) || PlayerPreferences.stopWhenClosed) {
+        if (PlayerPreferences.stopWhenClosed) {
             broadcastPendingIntent<NotificationDismissReceiver>().send()
+        } else {
+            // Keep the notification and MediaSession in the control center even when paused
+            // and swiped away (matching Metrolist's behavior), so playback can be resumed directly.
+            maybeSavePlayerQueue()
+            if (player.currentMediaItem != null) {
+                updateNotification()
+            }
         }
         super.onTaskRemoved(rootIntent)
     }
