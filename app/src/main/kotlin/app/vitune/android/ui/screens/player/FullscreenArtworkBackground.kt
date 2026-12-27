@@ -191,7 +191,9 @@ internal fun FullscreenThumbnailBackground(
             if (visibleArtHeight > 0f) onArtworkVisibleHeight(visibleArtHeight)
         }
 
-        val bleedCanvasHeightPx = when {
+        val bleedCanvasHeightPx = if (!overlayMode) {
+            viewportHeightPx.toFloat()
+        } else when {
             isSpotifyCanvas ->
                 (viewport.width * 16f / 9f).coerceIn(viewportHeightPx * 0.58f, viewportHeightPx * 0.85f)
             visibleArtHeight > 0f ->
@@ -199,10 +201,14 @@ internal fun FullscreenThumbnailBackground(
             else ->
                 viewportHeightPx * 0.60f
         }
-        val seam = (bleedCanvasHeightPx / viewportHeightPx.toFloat()).coerceIn(
-            0.48f,
-            if (isSpotifyCanvas) 0.85f else 0.66f,
-        )
+        val seam = if (!overlayMode) {
+            1f
+        } else {
+            (bleedCanvasHeightPx / viewportHeightPx.toFloat()).coerceIn(
+                0.48f,
+                if (isSpotifyCanvas) 0.85f else 0.66f,
+            )
+        }
         val coverToCanvasScale = if (hasVideo && visibleArtHeight > 0f) {
             (bleedCanvasHeightPx / visibleArtHeight).coerceIn(1f, 1.35f)
         } else {
@@ -212,8 +218,8 @@ internal fun FullscreenThumbnailBackground(
         val bleedSpecProvider: () -> CanvasBleedSpec = {
             CanvasBleedSpec(
                 seamFraction = seam,
-                blurStartFraction = 0.70f,
-                toneStartFraction = 0.90f,
+                blurStartFraction = if (!overlayMode) 0.82f else 0.70f,
+                toneStartFraction = if (!overlayMode) 0.94f else 0.90f,
                 grainAlpha = 0.0117f,
                 forcedVideoAspect = forcedAspect,
             )
@@ -280,7 +286,28 @@ internal fun FullscreenThumbnailBackground(
                         } else {
                             currentUri?.let { loadedArtworkCache[it] }
                         }
-                        if (artworkBitmap != null) {
+                        if (!overlayMode && artworkBitmap != null) {
+                            Box(Modifier.fillMaxSize()) {
+                                Image(
+                                    bitmap = artworkBitmap,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to Color.Black.copy(alpha = 0.08f),
+                                                0.50f to Color.Transparent,
+                                                0.78f to Color.Black.copy(alpha = 0.32f),
+                                                1.0f to Color.Black.copy(alpha = 0.58f),
+                                            )
+                                        )
+                                )
+                            }
+                        } else if (artworkBitmap != null) {
                             FullscreenArtworkBleed(
                                 url = currentUri.toString(),
                                 artwork = artworkBitmap,
