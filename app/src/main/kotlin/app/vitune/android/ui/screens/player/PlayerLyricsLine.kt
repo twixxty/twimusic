@@ -445,7 +445,12 @@ fun PlayerLyricsLine(
             return@produceState
         }
         withContext(Dispatchers.IO) {
-            Database.lyrics(mediaId).distinctUntilChanged().collect { value = it }
+            kotlinx.coroutines.flow.combine(
+                Database.lyrics(mediaId),
+                app.vitune.android.lyrics.LyricsHelper.sessionLyrics
+            ) { dbLyrics, session ->
+                dbLyrics ?: session[mediaId]
+            }.distinctUntilChanged().collect { value = it }
         }
     }
 
@@ -773,12 +778,12 @@ private fun LyricsLane(
 
     var cursor by remember(mediaId, lines) { mutableStateOf<LineCursor?>(null) }
     var gap by remember(mediaId, lines) { mutableStateOf<LongArray?>(null) }
-    var isPlaying by remember(binder, active) { mutableStateOf(binder?.player?.isPlaying == true) }
+    var isPlaying by remember(binder?.player, active) { mutableStateOf(binder?.player?.isPlaying == true) }
     val playbackClockMs = remember(mediaId, lines) { mutableLongStateOf(0L) }
 
     // Frame-synced playback clock matching the full lyrics view: smooth linear progression
     // anchored to ExoPlayer's position with gentle drift correction (zero polling jitter).
-    LaunchedEffect(binder, lines, active, startTime) {
+    LaunchedEffect(binder?.player, lines, active, startTime) {
         val player = binder?.player
         if (!active || player == null) {
             cursor = null

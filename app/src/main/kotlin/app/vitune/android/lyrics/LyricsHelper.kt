@@ -15,7 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,10 +30,13 @@ import timber.log.Timber
 object LyricsHelper {
     private const val MAX_TIMEOUT_MS = 15000L
     private const val MAX_CACHE_SIZE = 32
+    private const val MAX_SESSION_LYRICS_SIZE = 8
     private val SYNC_DETECT_REGEX = Regex("\\[\\d+:\\d+")
     private val SYNC_TAG_STRIP_REGEX = Regex("\\[\\d+:\\d+[^]]*\\]|<[^>]+>")
 
     private val cache = LruCache<String, LyricsWithProvider>(MAX_CACHE_SIZE)
+    private val _sessionLyrics = MutableStateFlow<Map<String, Lyrics>>(emptyMap())
+    val sessionLyrics: StateFlow<Map<String, Lyrics>> = _sessionLyrics.asStateFlow()
     private val helperScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeFetches = mutableMapOf<String, Deferred<LyricsWithProvider>>()
     private val fetchesMutex = Mutex()
@@ -117,17 +124,29 @@ object LyricsHelper {
             ?: plainLyrics
         val synced = if (isSynced) rawLyrics else existing?.synced.orEmpty()
 
-        if (!app.vitune.android.preferences.DataPreferences.incognitoMode && (fixed.isNotBlank() || synced.isNotBlank())) {
-            transaction {
-                runCatching {
-                    mediaItem?.let(Database::insert)
-                    Database.upsert(
-                        Lyrics(
-                            songId = videoId,
-                            fixed = fixed,
-                            synced = synced
-                        )
-                    )
+        if (fixed.isNotBlank() || synced.isNotBlank()) {
+            val lyricsModel = Lyrics(
+                songId = videoId,
+                fixed = fixed,
+                synced = synced
+            )
+            if (app.vitune.android.preferences.DataPreferences.incognitoMode) {
+                _sessionLyrics.update { current ->
+                    val next = LinkedHashMap(current)
+                    next.remove(videoId)
+                    next[videoId] = lyricsModel
+                    while (next.size > MAX_SESSION_LYRICS_SIZE) {
+                        val oldestKey = next.keys.firstOrNull() ?: break
+                        next.remove(oldestKey)
+                    }
+                    next
+                }
+            } else {
+                transaction {
+                    runCatching {
+                        mediaItem?.let(Database::insert)
+                        Database.upsert(lyricsModel)
+                    }
                 }
             }
         }

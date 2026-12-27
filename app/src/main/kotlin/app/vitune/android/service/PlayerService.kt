@@ -905,7 +905,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         maybeProcessRadio()
         lastPreloadedForSongId = null
         currentSongLyricsJob?.cancel()
-        if (mediaItem != null && PlayerPreferences.lyricsPlayerLine) {
+        if (mediaItem != null && (PlayerPreferences.lyricsPlayerLine || PlayerPreferences.lyricsMiniPlayer)) {
             currentSongLyricsJob = coroutineScope.launch {
                 val metadata = mediaItem.mediaMetadata
                 val rawTitle = metadata.title?.toString().orEmpty()
