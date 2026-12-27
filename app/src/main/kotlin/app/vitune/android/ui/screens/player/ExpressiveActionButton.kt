@@ -20,8 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
  * One segment of the player's bottom action group (Material 3 Expressive "connected button group"):
@@ -57,8 +61,27 @@ fun RowScope.ExpressiveActionButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
+    // On finger lift, PressInteraction.Release can fire a frame before onClick updates `active`.
+    // Hold the pressed shape briefly until `active` flips (or 40ms for non-toggle actions) so the
+    // button transitions directly to its new state instead of bouncing back to its previous shape.
+    var effectivePressed by remember { mutableStateOf(false) }
+    var releaseStartActive by remember { mutableStateOf(active) }
+    LaunchedEffect(pressed, active) {
+        if (pressed) {
+            effectivePressed = true
+            releaseStartActive = active
+        } else if (effectivePressed) {
+            if (active != releaseStartActive) {
+                effectivePressed = false
+            } else {
+                delay(40L)
+                effectivePressed = false
+            }
+        }
+    }
+
     val weight by animateFloatAsState(
-        targetValue = if (pressed) 1.35f else 1f,
+        targetValue = if (effectivePressed) 1.35f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
         label = "action-weight"
     )
@@ -68,18 +91,20 @@ fun RowScope.ExpressiveActionButton(
     val pressedInner = 4.dp
     val pressedCorner = 28.dp
     val spec = spring<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)
-    // Corners: outer ends of the group are round, inner ones small (sharpening when pressed).
-    val startCorner by animateDpAsState(
-        if (index == 0) outer else if (pressed) pressedInner else inner, spec, label = "start"
-    )
-    val endCorner by animateDpAsState(
-        if (index == count - 1) outer else if (pressed) pressedInner else inner, spec, label = "end"
-    )
-    // Active segments rest as a full pill, but drop to the pressed shape while held so releasing to
-    // deactivate does not morph from pill -> sharp after release.
-    val activeExtra by animateDpAsState(if (active && !pressed) pressedCorner else 0.dp, spec, label = "active")
-    val topStart = maxOf(startCorner, activeExtra)
-    val topEnd = maxOf(endCorner, activeExtra)
+    val targetStart = when {
+        index == 0 -> if (active && !effectivePressed) pressedCorner else outer
+        effectivePressed -> pressedInner
+        active -> pressedCorner
+        else -> inner
+    }
+    val targetEnd = when {
+        index == count - 1 -> if (active && !effectivePressed) pressedCorner else outer
+        effectivePressed -> pressedInner
+        active -> pressedCorner
+        else -> inner
+    }
+    val topStart by animateDpAsState(targetStart, spec, label = "start")
+    val topEnd by animateDpAsState(targetEnd, spec, label = "end")
 
     val container by animateColorAsState(
         if (active) activeColor else idleContainer,
