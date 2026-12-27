@@ -1433,7 +1433,7 @@ fun Player(
         val useWhiteFullscreenControls = usesTranslucentUi || activeLyricsShowing
         val whiteControlsProgress by animateFloatAsState(
             targetValue = if (useWhiteFullscreenControls) 1f else 0f,
-            animationSpec = if (isCanvasActive || isBleedVisible) snap() else tween(350, easing = FastOutSlowInEasing),
+            animationSpec = tween(260, easing = FastOutSlowInEasing),
             label = "whiteControlsProgress"
         )
         // On a light theme the translucent "white" controls would be white-on-pale: use dark ink with

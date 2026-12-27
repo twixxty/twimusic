@@ -80,9 +80,17 @@ fun RowScope.ExpressiveActionButton(
         }
     }
 
+    val weightSpec = remember {
+        spring<Float>(
+            dampingRatio = 0.6f,
+            stiffness = 500f
+        )
+    }
+    val cornerSpec = remember(motion) { motion.fastSpatialSpec<Dp>() }
+
     val weight by animateFloatAsState(
         targetValue = if (effectivePressed) 1.35f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        animationSpec = weightSpec,
         label = "action-weight"
     )
 
@@ -90,7 +98,6 @@ fun RowScope.ExpressiveActionButton(
     val inner = 8.dp
     val pressedInner = 4.dp
     val pressedCorner = 28.dp
-    val spec = spring<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)
     val targetStart = when {
         index == 0 -> if (active && !effectivePressed) pressedCorner else outer
         effectivePressed -> pressedInner
@@ -103,8 +110,8 @@ fun RowScope.ExpressiveActionButton(
         active -> pressedCorner
         else -> inner
     }
-    val topStart by animateDpAsState(targetStart, spec, label = "start")
-    val topEnd by animateDpAsState(targetEnd, spec, label = "end")
+    val topStart by animateDpAsState(targetStart, cornerSpec, label = "start")
+    val topEnd by animateDpAsState(targetEnd, cornerSpec, label = "end")
 
     val container by animateColorAsState(
         if (active) activeColor else idleContainer,
