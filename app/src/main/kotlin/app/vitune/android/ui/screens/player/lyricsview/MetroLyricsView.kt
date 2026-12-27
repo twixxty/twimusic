@@ -231,7 +231,12 @@ internal fun MetroLyricsView(
             val textMeasurer = rememberTextMeasurer()
             val shine = PlayerPreferences.lyricsShine && !lightBackdrop
             val fadeEdges = PlayerPreferences.lyricsFade
-            val blurEnabled = PlayerPreferences.lyricsLineBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            var effectsReady by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(220L)
+                effectsReady = true
+            }
+            val blurEnabled = effectsReady && PlayerPreferences.lyricsLineBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val optimizedBlur = PlayerPreferences.lyricsOptimizedAndroid12
             // Pre-baked quantized BlurEffect cache (avoids allocating new RenderEffects every frame).
             val blurEffectCache = remember { HashMap<Int, BlurEffect>() }

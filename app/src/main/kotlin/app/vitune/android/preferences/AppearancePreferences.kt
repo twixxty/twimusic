@@ -107,6 +107,21 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var backToQuickPicks by boolean(true)
     var expressiveColorPalette by boolean(true)
     var expressiveCardBackgrounds by boolean(true)
+    var grainEnabled by boolean(false)
+    var grainIntensity by float(0.12f)
+    var grainScale by float(1.2f)
+    var grainDensity by float(0.65f)
+    var grainMonochrome by boolean(true)
+    var grainBlendMode by enum(GrainBlendMode.Normal)
+    var grainAnimate by boolean(false)
+    var grainFps by int(12)
+
+    enum class GrainBlendMode(val displayName: String) {
+        Normal("Normal (AMOLED-friendly)"),
+        SoftLight("Soft light"),
+        Overlay("Overlay"),
+        Screen("Screen")
+    }
 
     enum class HeaderTitleAlignment(val displayName: String) {
         Left("Left"),

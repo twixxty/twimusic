@@ -2240,28 +2240,30 @@ fun Player(
                         .fillMaxSize()
                         .padding(top = topPadding)
                 ) {
-                    val lyricsAlphaState = animateFloatAsState(
-                        targetValue = if (isShowingLyrics) 1f else 0f,
-                        animationSpec = if (isShowingLyrics) {
-                            tween(260, delayMillis = 80, easing = FastOutSlowInEasing)
-                        } else {
-                            tween(200, easing = FastOutSlowInEasing)
-                        },
-                        label = "LyricsAlpha"
-                    )
-                    // Defer heavy Lyrics/MetroLyricsView inflation until just after frame 1 of the
-                    // open morph (while alpha is still 0 during its 80ms delay) to prevent frame-1 lag.
+                    val isAccompanistLyrics =
+                        PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist
+                    // Defer heavy MetroLyricsView inflation past the heaviest part of the 450ms cover
+                    // morph and seekbar collapse so opening lyrics stays smooth like Accompanist.
                     var lyricsReadyToMount by remember { mutableStateOf(isShowingLyrics) }
-                    LaunchedEffect(isShowingLyrics) {
+                    LaunchedEffect(isShowingLyrics, isAccompanistLyrics) {
                         if (isShowingLyrics) {
                             if (!lyricsReadyToMount) {
-                                kotlinx.coroutines.delay(16L)
+                                kotlinx.coroutines.delay(if (isAccompanistLyrics) 16L else 220L)
                                 lyricsReadyToMount = true
                             }
                         } else {
                             lyricsReadyToMount = false
                         }
                     }
+                    val lyricsAlphaState = animateFloatAsState(
+                        targetValue = if (isShowingLyrics && lyricsReadyToMount) 1f else 0f,
+                        animationSpec = if (isShowingLyrics) {
+                            tween(220, easing = FastOutSlowInEasing)
+                        } else {
+                            tween(200, easing = FastOutSlowInEasing)
+                        },
+                        label = "LyricsAlpha"
+                    )
                     val lyricsMounted by remember(lyricsAlphaState) {
                         derivedStateOf { lyricsReadyToMount || lyricsAlphaState.value > 0.001f }
                     }

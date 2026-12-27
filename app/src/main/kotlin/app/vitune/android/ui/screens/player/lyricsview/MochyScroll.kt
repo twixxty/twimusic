@@ -178,12 +178,14 @@ internal fun rememberMochyScroller(
         }
     }
 
-    // New song / new lyrics: start at the top, following.
+    val latestTargetRow by rememberUpdatedState(targetRow)
+    // New song / new lyrics: jump straight to the active line so opening lyrics mid-song never
+    // inflates row 0 and then runs a far-jump staging animation while fading in.
     LaunchedEffect(resetKey) {
         scroller.resume()
         scroller.autoScrolls++
         try {
-            listState.scrollToItem(0, 0)
+            listState.scrollToItem(latestTargetRow.coerceAtLeast(0), 0)
         } finally {
             scroller.autoScrolls--
         }

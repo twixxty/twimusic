@@ -402,6 +402,99 @@ fun AppearanceSettings(
             )
         }
 
+        SettingsGroup(title = "Grain overlay") {
+            SwitchSettingsEntry(
+                title = "Film grain overlay",
+                text = "Render a subtle tileable grain texture over the entire app",
+                isChecked = AppearancePreferences.grainEnabled,
+                onCheckedChange = { AppearancePreferences.grainEnabled = it }
+            )
+            AnimatedVisibility(visible = AppearancePreferences.grainEnabled) {
+                Column {
+                    var intensitySlider by remember(AppearancePreferences.grainIntensity) {
+                        androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.grainIntensity)
+                    }
+                    SliderSettingsEntry(
+                        title = "Grain intensity",
+                        text = "Controls how strong the grain appears",
+                        state = intensitySlider,
+                        onSlide = { intensitySlider = it },
+                        onSlideComplete = { AppearancePreferences.grainIntensity = intensitySlider },
+                        toDisplay = { "${(it * 100).roundToInt()}%" },
+                        range = 0.02f..0.40f,
+                        steps = 37,
+                        showTicks = false,
+                        defaultValue = 0.12f
+                    )
+                    var scaleSlider by remember(AppearancePreferences.grainScale) {
+                        androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.grainScale)
+                    }
+                    SliderSettingsEntry(
+                        title = "Grain size",
+                        text = "Adjusts the size of each grain speck",
+                        state = scaleSlider,
+                        onSlide = { scaleSlider = it },
+                        onSlideComplete = { AppearancePreferences.grainScale = scaleSlider },
+                        toDisplay = { String.format(java.util.Locale.US, "%.1fx", it) },
+                        range = 0.5f..3.0f,
+                        steps = 24,
+                        showTicks = false,
+                        defaultValue = 1.2f
+                    )
+                    var densitySlider by remember(AppearancePreferences.grainDensity) {
+                        androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.grainDensity)
+                    }
+                    SliderSettingsEntry(
+                        title = "Grain density",
+                        text = "Balances sparse dust against dense film grain",
+                        state = densitySlider,
+                        onSlide = { densitySlider = it },
+                        onSlideComplete = { AppearancePreferences.grainDensity = densitySlider },
+                        toDisplay = { "${(it * 100).roundToInt()}%" },
+                        range = 0.15f..1.0f,
+                        steps = 16,
+                        showTicks = false,
+                        defaultValue = 0.65f
+                    )
+                    SwitchSettingsEntry(
+                        title = "Monochrome grain",
+                        text = "Use classic black-and-white grain instead of color noise",
+                        isChecked = AppearancePreferences.grainMonochrome,
+                        onCheckedChange = { AppearancePreferences.grainMonochrome = it }
+                    )
+                    EnumValueSelectorSettingsEntry(
+                        title = "Grain blend mode",
+                        selectedValue = AppearancePreferences.grainBlendMode,
+                        onValueSelect = { AppearancePreferences.grainBlendMode = it },
+                        valueText = { it.displayName }
+                    )
+                    SwitchSettingsEntry(
+                        title = "Animate grain",
+                        text = "Shift the grain pattern continuously like moving film",
+                        isChecked = AppearancePreferences.grainAnimate,
+                        onCheckedChange = { AppearancePreferences.grainAnimate = it }
+                    )
+                    AnimatedVisibility(visible = AppearancePreferences.grainAnimate) {
+                        var fpsSlider by remember(AppearancePreferences.grainFps) {
+                            androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.grainFps.toFloat())
+                        }
+                        SliderSettingsEntry(
+                            title = "Grain animation speed",
+                            text = "Higher FPS looks smoother; lower FPS feels cinematic and saves battery",
+                            state = fpsSlider,
+                            onSlide = { fpsSlider = it },
+                            onSlideComplete = { AppearancePreferences.grainFps = fpsSlider.roundToInt() },
+                            toDisplay = { "${it.roundToInt()} FPS" },
+                            range = 4f..30f,
+                            steps = 25,
+                            showTicks = false,
+                            defaultValue = 12f
+                        )
+                    }
+                }
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SettingsGroup(title = "Performance") {
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_optimized_android_12),

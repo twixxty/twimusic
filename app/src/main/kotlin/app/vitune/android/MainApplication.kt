@@ -417,6 +417,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     content()
                 }
             }
+            app.vitune.android.ui.components.GrainOverlay()
         }
     }
 
