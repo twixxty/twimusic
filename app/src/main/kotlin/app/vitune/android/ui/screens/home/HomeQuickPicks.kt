@@ -543,7 +543,12 @@ fun QuickPicks(
     val layoutDirection = LocalLayoutDirection.current
     val endPaddingValues = windowInsets.only(WindowInsetsSides.End).asPaddingValues()
     val endInset = endPaddingValues.calculateEndPadding(layoutDirection)
-    val songCarouselPadding = PaddingValues(start = 8.dp, end = 8.dp + endInset)
+    val drawerMode = app.vitune.android.ui.components.themed.LocalOpenDrawer.current != null
+    val songCarouselPadding = if (drawerMode) {
+        PaddingValues(start = 8.dp, end = 8.dp + endInset)
+    } else {
+        endPaddingValues
+    }
 
     val sectionTextModifier = Modifier
         .padding(horizontal = 16.dp)

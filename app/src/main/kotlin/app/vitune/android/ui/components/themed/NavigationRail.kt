@@ -272,8 +272,7 @@ inline fun NavigationRail(
     }
 
     val buttonsAtBottom = app.vitune.android.preferences.AppearancePreferences.navButtonsAtBottom &&
-        topIconButtonId == R.drawable.settings &&
-        forceHorizontalLayout
+        topIconButtonId == R.drawable.settings
     val isExpressive = LocalIsExpressiveNavRail.current
     val topButtonBg = if (forceHorizontalLayout) colorPalette.background2 else colorPalette.background1
     val showTopButtonBg = isExpressive || forceHorizontalLayout
@@ -525,11 +524,6 @@ inline fun NavigationRail(
 
     val railScrollState = rememberScrollState()
     val railButtonsPinned = buttonsAtBottom && !forceHorizontalLayout
-    val railAtTop = railScrollState.value <= 4
-    val pinnedButtonsAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (railAtTop) 1f else 0f,
-        label = "railPinnedButtonsAlpha"
-    )
 
     Box(
         modifier = modifier
@@ -539,8 +533,12 @@ inline fun NavigationRail(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxHeight()
+        ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .fillMaxHeight()
+                .weight(1f)
                 .verticalScroll(railScrollState)
                 .padding(bottom = if (buttonsAtBottom && forceHorizontalLayout) 84.dp else 0.dp)
         ) {
@@ -861,34 +859,17 @@ inline fun NavigationRail(
                 }
             }
         }
+        }
         if (railButtonsPinned) {
             topButtonsBlock()
         }
         }
 
-        if (buttonsAtBottom) {
-            if (railButtonsPinned) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer { alpha = pinnedButtonsAlpha }
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to androidx.compose.ui.graphics.Color.Transparent,
-                                0.35f to colorPalette.background0,
-                                1f to colorPalette.background0
-                            )
-                        )
-                        .padding(top = 28.dp)
-                ) {
-                    topButtonsBlock()
-                }
-            } else {
-                Box(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                ) {
-                    topButtonsBlock()
-                }
+        if (buttonsAtBottom && forceHorizontalLayout) {
+            Box(
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                topButtonsBlock()
             }
         }
     }
