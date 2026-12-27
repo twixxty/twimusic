@@ -21,7 +21,7 @@ object Spotify {
     }
 
     private val client by lazy {
-        HttpClient(OkHttp)
+        app.vitune.android.utils.SharedHttp.ktorClient()
     }
 
     suspend fun getValidToken(): String? {

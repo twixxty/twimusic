@@ -47,7 +47,7 @@ object YouLyPlus {
         }
 
     private val client by lazy {
-        HttpClient(OkHttp) {
+        app.vitune.android.utils.SharedHttp.ktorClient {
             install(HttpTimeout) {
                 connectTimeoutMillis = 3_000
                 requestTimeoutMillis = 8_000
@@ -72,38 +72,39 @@ object YouLyPlus {
         id: String? = null,
         isrc: String? = null,
     ): Result<String> = runCatching {
-        val scope = CoroutineScope(Dispatchers.IO)
-        val jobs = servers.map { server ->
-            server to scope.async {
-                fetchFromServer(server, title, artist, duration, album, id, isrc)
+        kotlinx.coroutines.coroutineScope {
+            val jobs = servers.map { server ->
+                server to async(Dispatchers.IO) {
+                    fetchFromServer(server, title, artist, duration, album, id, isrc)
+                }
             }
-        }
 
-        try {
-            val remaining = jobs.toMutableList()
-            while (remaining.isNotEmpty()) {
-                val (winServer, winLyrics) = select {
-                    remaining.forEach { (srv, deferred) ->
-                        deferred.onAwait { response -> srv to response }
+            try {
+                val remaining = jobs.toMutableList()
+                while (remaining.isNotEmpty()) {
+                    val (winServer, winLyrics) = select {
+                        remaining.forEach { (srv, deferred) ->
+                            deferred.onAwait { response -> srv to response }
+                        }
+                    }
+                    remaining.removeAll { it.first == winServer }
+
+                    val lrc = winLyrics?.let { resp ->
+                        resp.syncedLyrics?.takeIf { it.isNotBlank() }
+                            ?: resp.lyrics?.convertToLrc()?.takeIf { it.isNotBlank() }
+                            ?: resp.plainLyrics?.takeIf { it.isNotBlank() }
+                    }
+                    if (!lrc.isNullOrBlank()) {
+                        lastWorkingServer.set(winServer)
+                        return@coroutineScope lrc
                     }
                 }
-                remaining.removeAll { it.first == winServer }
-
-                val lrc = winLyrics?.let { resp ->
-                    resp.syncedLyrics?.takeIf { it.isNotBlank() }
-                        ?: resp.lyrics?.convertToLrc()?.takeIf { it.isNotBlank() }
-                        ?: resp.plainLyrics?.takeIf { it.isNotBlank() }
-                }
-                if (!lrc.isNullOrBlank()) {
-                    lastWorkingServer.set(winServer)
-                    return@runCatching lrc
-                }
+                throw IllegalStateException("No lyrics found from any YouLyPlus server")
+            } finally {
+                jobs.forEach { it.second.cancel() }
             }
-            throw IllegalStateException("No lyrics found from any YouLyPlus server")
-        } finally {
-            scope.coroutineContext.cancelChildren()
         }
-    }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
 
     suspend fun getAllLyrics(
         title: String,
@@ -113,10 +114,9 @@ object YouLyPlus {
         id: String? = null,
         isrc: String? = null,
         callback: (String) -> Unit,
-    ) {
-        val scope = CoroutineScope(Dispatchers.IO)
+    ) = kotlinx.coroutines.coroutineScope {
         val jobs = servers.map { server ->
-            scope.async {
+            async(Dispatchers.IO) {
                 runCatching {
                     val response = fetchFromServer(server, title, artist, duration, album, id, isrc)
                     if (response != null) {
@@ -137,7 +137,7 @@ object YouLyPlus {
                 if (!lrc.isNullOrBlank()) callback(lrc)
             }
         } finally {
-            scope.coroutineContext.cancelChildren()
+            jobs.forEach { it.cancel() }
         }
     }
 

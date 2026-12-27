@@ -887,6 +887,7 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
             )
         }
         Dependencies.init(this)
+        app.vitune.providers.utils.ProviderHttp.useSharedEngine(app.vitune.android.utils.SharedHttp.ktorEngine)
         InnerTubeXPlayer.initialize(this)
 
         AccountPreferences.sanitizeStoredCredentials()

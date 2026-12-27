@@ -1,7 +1,6 @@
 package app.vitune.android.canvas
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
+import app.vitune.android.utils.SharedHttp
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -15,8 +14,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 object SpotifyCanvasProvider {
-    private val client = HttpClient(OkHttp) {
-        expectSuccess = false
+    private val ARTIST_SPLIT_REGEX = Regex("(?i)\\b(?:feat\\.?|ft\\.?|with|and|x)\\b")
+    private val PRIMARY_ARTIST_SUFFIX_REGEX = Regex("(?i)\\s+(?:feat\\.?|ft\\.?|with)\\b.*")
+    private val APOSTROPHE_REGEX = Regex("[’‘'`]")
+    private val BRACKETED_CONTENT_REGEX = Regex("\\s*[(\\[].*?[)\\]]")
+    private val NON_MATCH_CHAR_REGEX = Regex("[^\\p{L}\\p{N}\\s']")
+    private val MULTI_SPACE_REGEX = Regex("\\s+")
+
+    private val client by lazy {
+        SharedHttp.ktorClient {
+            expectSuccess = false
+        }
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -114,7 +122,7 @@ object SpotifyCanvasProvider {
         val results = root["results"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching null
         val wantTitle = normalizeForMatch(title)
         val artistTokens = artist.split(',', '&', '•', '/')
-            .flatMap { it.split(Regex("(?i)\\b(?:feat\\.?|ft\\.?|with|and|x)\\b")) }
+            .flatMap { it.split(ARTIST_SPLIT_REGEX) }
             .map { normalizeForMatch(it) }
             .filter { it.length >= 2 }
         val allowCoverOrKaraoke = title.contains("karaoke", ignoreCase = true) ||
@@ -151,16 +159,16 @@ object SpotifyCanvasProvider {
     private fun extractPrimaryArtist(artist: String): String =
         artist.split(',', '&', '•', '/')
             .firstOrNull()
-            ?.replace(Regex("(?i)\\s+(?:feat\\.?|ft\\.?|with)\\b.*"), "")
+            ?.replace(PRIMARY_ARTIST_SUFFIX_REGEX, "")
             ?.trim()
             .orEmpty()
 
     private fun normalizeForMatch(value: String): String =
         value.lowercase()
-            .replace(Regex("[’‘'`]"), "'")
-            .replace(Regex("\\s*[(\\[].*?[)\\]]"), "")
-            .replace(Regex("[^\\p{L}\\p{N}\\s']"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(APOSTROPHE_REGEX, "'")
+            .replace(BRACKETED_CONTENT_REGEX, "")
+            .replace(NON_MATCH_CHAR_REGEX, " ")
+            .replace(MULTI_SPACE_REGEX, " ")
             .trim()
 
     suspend fun getCanvasUrl(trackId: String, accessToken: String): Result<String> = runCatching {

@@ -1,7 +1,6 @@
 package app.vitune.providers.translate
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import app.vitune.providers.utils.ProviderHttp
 import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.UserAgent
@@ -15,7 +14,7 @@ import kotlinx.serialization.json.Json
 
 object Translate {
     internal val client by lazy {
-        HttpClient(CIO) {
+        ProviderHttp.ktorClient {
             install(ContentNegotiation) {
                 json(
                     Json {

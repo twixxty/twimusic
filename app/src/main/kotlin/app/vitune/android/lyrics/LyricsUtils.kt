@@ -55,9 +55,20 @@ object LyricsUtils {
         "Belarusian", "Kyrgyz", "Macedonian"
     )
     private val PUNJABI_REGEX = Regex("[\\u0A00-\\u0A7F]")
+    private val TITLE_BRACKETS_REGEX = Regex("\\s*[(\\[].*?[)\\]]")
+    private val BG_TAG_REGEX = Regex("\\{bg\\}")
+    private val LEADING_TIMESTAMP_REGEX = Regex("^\\[\\d\\d:\\d\\d\\.\\d{2,3}\\]")
+    private val LEADING_AGENT_REGEX = Regex("^\\{agent:[^}]+\\}")
+    private val LEADING_BG_REGEX = Regex("^\\{bg\\}")
+    private val LEADING_ROMAN_REGEX = Regex("^\\{roman:[^}]+\\}")
+    private val LEADING_TR_REGEX = Regex("^\\{tr:[^}]+\\}")
+    private val LEADING_BG_BLOCK_REGEX = Regex("^\\[bg:.*\\]")
+    private val LEADING_VOICE_REGEX = Regex("^v\\d+:")
+    private val ASCII_PUNCT_SPACE_REGEX = Regex("\\s+([,.!?;:])")
+    private val CJK_PUNCT_SPACE_REGEX = Regex("\\s+([，。！？；：、（）《》〈〉【】『』「」])")
 
     fun cleanTitleForSearch(title: String): String {
-        return title.replace(Regex("\\s*[(\\[].*?[)\\]]"), "").trim()
+        return title.replace(TITLE_BRACKETS_REGEX, "").trim()
     }
 
     fun extractMetadata(lyrics: String): LyricsCredits {
@@ -73,7 +84,7 @@ object LyricsUtils {
             .replace(ROMAN_REGEX, "")
             .replace(TRANSLATION_REGEX, "")
             .replace(AGENT_REGEX, "")
-            .replace("\\{bg\\}".toRegex(), "")
+            .replace(BG_TAG_REGEX, "")
             .trim()
 
     fun filterLyricsCreditLines(lyrics: String): String {
@@ -84,19 +95,19 @@ object LyricsUtils {
             // Strip leading bracketed/braced content, version tags, and timestamps
             // Handles [00:00.00], {agent:v1}, {bg}, [bg: ...], v1: etc.
             var textContent = trimmed
-            
+
             // Repeatedly strip prefixes while they match common patterns
             var stripping = true
             while (stripping) {
                 val prevLength = textContent.length
                 textContent = textContent
-                    .replaceFirst(Regex("^\\[\\d\\d:\\d\\d\\.\\d{2,3}\\]"), "")
-                    .replaceFirst(Regex("^\\{agent:[^}]+\\}"), "")
-                    .replaceFirst(Regex("^\\{bg\\}"), "")
-                    .replaceFirst(Regex("^\\{roman:[^}]+\\}"), "")
-                    .replaceFirst(Regex("^\\{tr:[^}]+\\}"), "")
-                    .replaceFirst(Regex("^\\[bg:.*\\]"), "")
-                    .replaceFirst(Regex("^v\\d+:"), "")
+                    .replaceFirst(LEADING_TIMESTAMP_REGEX, "")
+                    .replaceFirst(LEADING_AGENT_REGEX, "")
+                    .replaceFirst(LEADING_BG_REGEX, "")
+                    .replaceFirst(LEADING_ROMAN_REGEX, "")
+                    .replaceFirst(LEADING_TR_REGEX, "")
+                    .replaceFirst(LEADING_BG_BLOCK_REGEX, "")
+                    .replaceFirst(LEADING_VOICE_REGEX, "")
                     .trim()
                 stripping = textContent.length < prevLength
             }
@@ -1012,8 +1023,8 @@ object LyricsUtils {
         }
         // Remove whitespaces before ASCII and CJK punctuations
         builder.toString()
-            .replace(Regex("\\s+([,.!?;:])"), "$1")
-            .replace(Regex("\\s+([，。！？；：、（）《》〈〉【】『』「」])"), "$1")
+            .replace(ASCII_PUNCT_SPACE_REGEX, "$1")
+            .replace(CJK_PUNCT_SPACE_REGEX, "$1")
             .trim()
     }
 

@@ -151,7 +151,7 @@ object DiscordTokenStore {
 /** HTTP client with WebSocket support shared by the gateway and the OAuth/profile calls. */
 internal object DiscordHttp {
     val client: io.ktor.client.HttpClient by lazy {
-        io.ktor.client.HttpClient(io.ktor.client.engine.okhttp.OkHttp) {
+        app.vitune.android.utils.SharedHttp.ktorClient {
             install(io.ktor.client.plugins.websocket.WebSockets)
         }
     }

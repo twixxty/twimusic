@@ -2,10 +2,9 @@ package app.vitune.providers.lrclib
 
 import app.vitune.providers.lrclib.models.Track
 import app.vitune.providers.lrclib.models.bestMatchingFor
+import app.vitune.providers.utils.ProviderHttp
 import app.vitune.providers.utils.runCatchingCancellable
-import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.UserAgent
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
@@ -24,7 +23,7 @@ private const val AGENT = "TwiMusic (https://github.com/twixxty/twimusic)"
 
 object LrcLib {
     private val client by lazy {
-        HttpClient(CIO) {
+        ProviderHttp.ktorClient {
             install(ContentNegotiation) {
                 json(
                     Json {

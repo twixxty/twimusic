@@ -75,7 +75,7 @@ object AppUpdater {
     }
 
     private val httpClient by lazy {
-        OkHttpClient.Builder()
+        SharedHttp.okHttpClient.newBuilder()
             .followRedirects(true)
             .followSslRedirects(true)
             .build()

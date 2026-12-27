@@ -1,7 +1,6 @@
 package app.vitune.providers.github
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import app.vitune.providers.utils.ProviderHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.HttpRequestBuilder
@@ -18,7 +17,7 @@ private const val CONTENT_SUBTYPE = "vnd.github+json"
 
 object GitHub {
     internal val httpClient by lazy {
-        HttpClient(CIO) {
+        ProviderHttp.ktorClient {
             val contentType = ContentType(CONTENT_TYPE, CONTENT_SUBTYPE)
 
             install(ContentNegotiation) {

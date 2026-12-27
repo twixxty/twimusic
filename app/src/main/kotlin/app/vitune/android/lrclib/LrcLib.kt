@@ -3,9 +3,8 @@ package app.vitune.android.lrclib
 import app.vitune.android.lrclib.models.Track
 import app.vitune.android.lrclib.models.bestMatchingFor
 import app.vitune.android.lrclib.models.bestMatchingForRelaxed
-import io.ktor.client.HttpClient
+import app.vitune.android.utils.SharedHttp
 import io.ktor.client.call.body
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
@@ -18,7 +17,7 @@ import kotlin.math.abs
 
 object LrcLib {
     private val client by lazy {
-        HttpClient(OkHttp) {
+        SharedHttp.ktorClient {
             install(ContentNegotiation) {
                 json(
                     Json {

@@ -27,7 +27,7 @@ object BiniLyricsProvider : LyricsProvider {
     private const val BASE_URL = "https://lyrics-api.binimum.org"
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        app.vitune.android.utils.SharedHttp.okHttpClient.newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .build()

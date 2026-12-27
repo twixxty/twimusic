@@ -26,7 +26,7 @@ import kotlin.math.abs
 object Unison {
 
     private val client by lazy {
-        HttpClient(OkHttp) {
+        app.vitune.android.utils.SharedHttp.ktorClient {
             install(ContentNegotiation) {
                 json(
                     Json {

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -66,37 +67,43 @@ internal class LyricsStagger {
 
     suspend fun run() {
         val vel = HashMap<Int, Float>()
-        var last = 0L
         while (true) {
-            val now = androidx.compose.runtime.withFrameNanos { it }
-            val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
-            last = now
-            var changed = false
-            for (i in lag.indices) {
-                val x = lag[i]
-                val v = vel[i] ?: 0f
-                if (x == 0f && v == 0f) continue
-                val k = (i - anchorRow).coerceIn(1, StaggerMaxRows)
-                val omega = 1000f / (perRowMs * k)
-                // exact critically damped step
-                val e = exp(-omega * dt)
-                val rawNx = (x + (v + omega * x) * dt) * e
-                val rawNv = (v - omega * (v + omega * x) * dt) * e
-                // Holdback is strictly downward (+px); never overshoot negative and lift a row above resting.
-                val nx = rawNx.coerceAtLeast(0f)
-                val nv = if (rawNx < 0f) 0f else rawNv
-                if (abs(nx) < 0.3f && abs(nv) < 2f) {
-                    lag[i] = 0f
-                    vel.remove(i)
-                } else {
-                    lag[i] = nx
-                    vel[i] = nv
-                }
-                changed = true
+            if (!isAnyLagging && vel.isEmpty()) {
+                snapshotFlow { isAnyLagging }.first { it }
             }
-            val stillLagging = changed || vel.isNotEmpty()
-            if (isAnyLagging != stillLagging) isAnyLagging = stillLagging
-            if (changed) tick.intValue++
+            var last = 0L
+            while (true) {
+                val now = androidx.compose.runtime.withFrameNanos { it }
+                val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
+                last = now
+                var changed = false
+                for (i in lag.indices) {
+                    val x = lag[i]
+                    val v = vel[i] ?: 0f
+                    if (x == 0f && v == 0f) continue
+                    val k = (i - anchorRow).coerceIn(1, StaggerMaxRows)
+                    val omega = 1000f / (perRowMs * k)
+                    // exact critically damped step
+                    val e = exp(-omega * dt)
+                    val rawNx = (x + (v + omega * x) * dt) * e
+                    val rawNv = (v - omega * (v + omega * x) * dt) * e
+                    // Holdback is strictly downward (+px); never overshoot negative and lift a row above resting.
+                    val nx = rawNx.coerceAtLeast(0f)
+                    val nv = if (rawNx < 0f) 0f else rawNv
+                    if (abs(nx) < 0.3f && abs(nv) < 2f) {
+                        lag[i] = 0f
+                        vel.remove(i)
+                    } else {
+                        lag[i] = nx
+                        vel[i] = nv
+                    }
+                    changed = true
+                }
+                val stillLagging = changed || vel.isNotEmpty()
+                if (isAnyLagging != stillLagging) isAnyLagging = stillLagging
+                if (changed) tick.intValue++
+                if (!stillLagging) break
+            }
         }
     }
 }

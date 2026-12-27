@@ -47,7 +47,7 @@ object Paxsenix {
             
             Timber.d("Initializing Paxsenix with version: $appVersion")
             
-            client = HttpClient(OkHttp) {
+            client = app.vitune.android.utils.SharedHttp.ktorClient {
                 install(HttpTimeout) {
                     requestTimeoutMillis = 15000
                     connectTimeoutMillis = 10000

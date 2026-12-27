@@ -62,7 +62,7 @@ object ZemerLyricsProvider : LyricsProvider {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; explicitNulls = false }
 
     private val client by lazy {
-        HttpClient(OkHttp) {
+        app.vitune.android.utils.SharedHttp.ktorClient {
             install(ContentNegotiation) { json(json) }
             install(HttpTimeout) {
                 requestTimeoutMillis = 15000

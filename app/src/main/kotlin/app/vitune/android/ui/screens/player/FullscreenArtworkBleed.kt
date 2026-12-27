@@ -1296,36 +1296,69 @@ private fun Modifier.artworkHorizontalProgressiveBlurTiramisu(
         return this
     }
 
+    val effectCache = remember {
+        object {
+            var w = -1f
+            var h = -1f
+            var maxRadiusPx = -1f
+            var leftStart = -1f
+            var leftEnd = -1f
+            var rightStart = -1f
+            var rightEnd = -1f
+            var effect: androidx.compose.ui.graphics.RenderEffect? = null
+        }
+    }
+
     return this.graphicsLayer {
         val w = size.width
         val h = size.height
         if (w > 0f && h > 0f) {
             val maxRadiusPx = with(density) { maxRadius.toPx() }
-            val leftStartX = w * leftStartFraction
-            val leftEndX = w * leftEndFraction
-            val rightStartX = w * rightStartFraction
-            val rightEndX = w * rightEndFraction
+            if (
+                effectCache.effect == null ||
+                effectCache.w != w ||
+                effectCache.h != h ||
+                effectCache.maxRadiusPx != maxRadiusPx ||
+                effectCache.leftStart != leftStartFraction ||
+                effectCache.leftEnd != leftEndFraction ||
+                effectCache.rightStart != rightStartFraction ||
+                effectCache.rightEnd != rightEndFraction
+            ) {
+                val leftStartX = w * leftStartFraction
+                val leftEndX = w * leftEndFraction
+                val rightStartX = w * rightStartFraction
+                val rightEndX = w * rightEndFraction
 
-            shaderH.setFloatUniform("blurRadius", maxRadiusPx)
-            shaderH.setFloatUniform("crop", 0f, 0f, w, h)
-            shaderH.setFloatUniform("leftStartX", leftStartX)
-            shaderH.setFloatUniform("leftEndX", leftEndX)
-            shaderH.setFloatUniform("rightStartX", rightStartX)
-            shaderH.setFloatUniform("rightEndX", rightEndX)
+                shaderH.setFloatUniform("blurRadius", maxRadiusPx)
+                shaderH.setFloatUniform("crop", 0f, 0f, w, h)
+                shaderH.setFloatUniform("leftStartX", leftStartX)
+                shaderH.setFloatUniform("leftEndX", leftEndX)
+                shaderH.setFloatUniform("rightStartX", rightStartX)
+                shaderH.setFloatUniform("rightEndX", rightEndX)
 
-            val effectH = RenderEffect.createRuntimeShaderEffect(shaderH, "content")
+                val effectH = RenderEffect.createRuntimeShaderEffect(shaderH, "content")
 
-            shaderV.setFloatUniform("blurRadius", maxRadiusPx)
-            shaderV.setFloatUniform("crop", 0f, 0f, w, h)
-            shaderV.setFloatUniform("leftStartX", leftStartX)
-            shaderV.setFloatUniform("leftEndX", leftEndX)
-            shaderV.setFloatUniform("rightStartX", rightStartX)
-            shaderV.setFloatUniform("rightEndX", rightEndX)
+                shaderV.setFloatUniform("blurRadius", maxRadiusPx)
+                shaderV.setFloatUniform("crop", 0f, 0f, w, h)
+                shaderV.setFloatUniform("leftStartX", leftStartX)
+                shaderV.setFloatUniform("leftEndX", leftEndX)
+                shaderV.setFloatUniform("rightStartX", rightStartX)
+                shaderV.setFloatUniform("rightEndX", rightEndX)
 
-            val effectV = RenderEffect.createRuntimeShaderEffect(shaderV, "content")
-            val chained = RenderEffect.createChainEffect(effectV, effectH)
+                val effectV = RenderEffect.createRuntimeShaderEffect(shaderV, "content")
+                val chained = RenderEffect.createChainEffect(effectV, effectH)
 
-            renderEffect = chained.asComposeRenderEffect()
+                effectCache.w = w
+                effectCache.h = h
+                effectCache.maxRadiusPx = maxRadiusPx
+                effectCache.leftStart = leftStartFraction
+                effectCache.leftEnd = leftEndFraction
+                effectCache.rightStart = rightStartFraction
+                effectCache.rightEnd = rightEndFraction
+                effectCache.effect = chained.asComposeRenderEffect()
+            }
+
+            renderEffect = effectCache.effect
         }
     }
 }

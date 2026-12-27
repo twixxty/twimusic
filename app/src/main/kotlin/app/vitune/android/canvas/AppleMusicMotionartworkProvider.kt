@@ -32,12 +32,10 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 
 private object AppleMotionartworkLogger {
-    fun d(msg: String) = println("AppleMusicMotionartwork: D: $msg")
-    fun w(msg: String) = println("AppleMusicMotionartwork: W: $msg")
-    fun e(t: Throwable, msg: String) {
-        println("AppleMusicMotionartwork: E: $msg")
-        t.printStackTrace()
-    }
+    private const val TAG = "AppleMusicMotionartwork"
+    fun d(msg: String) = timber.log.Timber.tag(TAG).d(msg)
+    fun w(msg: String) = timber.log.Timber.tag(TAG).w(msg)
+    fun e(t: Throwable, msg: String) = timber.log.Timber.tag(TAG).e(t, msg)
 }
 
 /**
@@ -54,6 +52,9 @@ private object AppleMotionartworkLogger {
  * Results are cached for 24 hours.
  */
 object AppleMusicMotionartworkProvider {
+    private const val MAX_ALBUM_LOOKUPS = 3
+    private const val NEGATIVE_CACHE_TTL_MS = 1000L * 60 * 60 // 1 hour
+    private val EDITION_WORDS = listOf("deluxe", "expanded", "remastered", "remix", "version", "edit", "mix", "bonus")
 
     // Public read-only JWT used by the Apple Music web player for unauthenticated catalog reads.
     private const val APPLE_MUSIC_TOKEN =
@@ -140,7 +141,7 @@ object AppleMusicMotionartworkProvider {
     }
 
     private val client by lazy {
-        HttpClient(OkHttp) {
+        app.vitune.android.utils.SharedHttp.ktorClient {
             install(ContentNegotiation) {
                 json(json)
                 // iTunes returns text/javascript for JSON responses
@@ -178,9 +179,8 @@ object AppleMusicMotionartworkProvider {
         cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.value }
 
         val result = searchAndFetchMotion(album, artist, album, storefront, "albums")
-        if (result != null) {
-            cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
-        }
+        val ttl = if (result != null) CACHE_TTL_MS else NEGATIVE_CACHE_TTL_MS
+        cache[key] = CacheEntry(result, System.currentTimeMillis() + ttl)
         return result
     }
 
@@ -195,9 +195,8 @@ object AppleMusicMotionartworkProvider {
 
         // Use searchAndFetchMotion which can handle song searches by resolving to albums
         val result = searchAndFetchMotion(song, artist, album, storefront, "songs")
-        if (result != null) {
-            cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
-        }
+        val ttl = if (result != null) CACHE_TTL_MS else NEGATIVE_CACHE_TTL_MS
+        cache[key] = CacheEntry(result, System.currentTimeMillis() + ttl)
         return result
     }
 
@@ -300,8 +299,7 @@ object AppleMusicMotionartworkProvider {
                 }
 
                 // Special editions handling (Deluxe, Expanded, etc)
-                val editionWords = listOf("deluxe", "expanded", "remastered", "remix", "version", "edit", "mix", "bonus")
-                for (word in editionWords) {
+                for (word in EDITION_WORDS) {
                     val inTerm = term.contains(word, ignoreCase = true)
                     val inResult = resultName.contains(word, ignoreCase = true)
                     if (inTerm && inResult) score += 5
@@ -325,7 +323,9 @@ object AppleMusicMotionartworkProvider {
             
             AppleMotionartworkLogger.d("Found ${scoredResults.size} scored results for term '$term'")
             
-            // Try results until we find motion or exhaustion
+            // Try results until we find motion or exhaustion (deduped and capped to avoid request storms)
+            val attemptedAlbumIds = mutableSetOf<String>()
+            var albumLookupsDone = 0
             for ((score, item) in scoredResults) {
                 if (score < 12) {
                     AppleMotionartworkLogger.d("skipping result with low score: $score")
@@ -370,9 +370,7 @@ object AppleMusicMotionartworkProvider {
                     continue
                 }
 
-                AppleMotionartworkLogger.d("trying resolve for $targetAlbumId (from ${obj["type"]?.jsonPrimitive?.contentOrNull})")
-
-                // 2. Check for immediate motion in search result
+                // 2. Check for immediate motion in search result (free — no extra HTTP call)
                 val ev = attributes["editorialVideo"]?.jsonObject
                 if (ev != null) {
                     val hlsUrl = extractEditorialVideoUrl(ev, preferTall = false)
@@ -396,6 +394,12 @@ object AppleMusicMotionartworkProvider {
                     }
                 }
 
+                if (!attemptedAlbumIds.add(targetAlbumId)) continue
+                if (albumLookupsDone >= MAX_ALBUM_LOOKUPS) break
+                albumLookupsDone++
+
+                AppleMotionartworkLogger.d("trying resolve for $targetAlbumId (from ${obj["type"]?.jsonPrimitive?.contentOrNull})")
+
                 // 3. Full lookup with metadata preservation
                 val fetched = fetchMotionArtwork(
                     albumId = targetAlbumId,
@@ -406,7 +410,7 @@ object AppleMusicMotionartworkProvider {
                 )
                 if (fetched != null) return@runCatching fetched
             }
-            AppleMotionartworkLogger.d("no canvas found in resolution/lookup for $term after ${scoredResults.size} results")
+            AppleMotionartworkLogger.d("no canvas found in resolution/lookup for $term after $albumLookupsDone lookups")
             null
         }.onFailure {
             if (it is CancellationException) throw it

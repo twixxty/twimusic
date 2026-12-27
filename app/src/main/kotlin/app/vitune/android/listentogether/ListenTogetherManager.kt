@@ -206,7 +206,7 @@ class ListenTogetherManager(
         val generation: Long
     )
 
-    private val client = OkHttpClient.Builder()
+    private val client = app.vitune.android.utils.SharedHttp.okHttpClient.newBuilder()
         .readTimeout(java.time.Duration.ZERO)
         .pingInterval(20, java.util.concurrent.TimeUnit.SECONDS)
         .build()

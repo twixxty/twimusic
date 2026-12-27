@@ -36,7 +36,7 @@ object Musixmatch {
     private val processGuid = java.util.UUID.randomUUID().toString()
 
     private val client by lazy {
-        HttpClient(OkHttp) {
+        app.vitune.android.utils.SharedHttp.ktorClient {
             expectSuccess = false
             install(ContentNegotiation) {
                 val json = Json {

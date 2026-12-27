@@ -1,7 +1,6 @@
 package app.vitune.providers.sponsorblock
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import app.vitune.providers.utils.ProviderHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.accept
@@ -12,7 +11,7 @@ import kotlinx.serialization.json.Json
 
 object SponsorBlock {
     internal val httpClient by lazy {
-        HttpClient(CIO) {
+        ProviderHttp.ktorClient {
             install(ContentNegotiation) {
                 json(
                     Json {

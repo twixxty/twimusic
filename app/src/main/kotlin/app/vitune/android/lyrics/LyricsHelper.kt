@@ -26,6 +26,8 @@ import timber.log.Timber
 object LyricsHelper {
     private const val MAX_TIMEOUT_MS = 15000L
     private const val MAX_CACHE_SIZE = 32
+    private val SYNC_DETECT_REGEX = Regex("\\[\\d+:\\d+")
+    private val SYNC_TAG_STRIP_REGEX = Regex("\\[\\d+:\\d+[^]]*\\]|<[^>]+>")
 
     private val cache = LruCache<String, LyricsWithProvider>(MAX_CACHE_SIZE)
     private val helperScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -93,11 +95,11 @@ object LyricsHelper {
         val rawLyrics = fetched.lyrics
         if (rawLyrics.isBlank()) return
 
-        val isSynced = rawLyrics.contains(Regex("\\[\\d+:\\d+"))
+        val isSynced = rawLyrics.contains(SYNC_DETECT_REGEX)
         val plainBody = if (isSynced) {
             LyricsUtils.stripMetadataTags(
                 rawLyrics.lines()
-                    .map { it.replace(Regex("\\[\\d+:\\d+[^]]*\\]|<[^>]+>"), "").trim() }
+                    .map { it.replace(SYNC_TAG_STRIP_REGEX, "").trim() }
                     .filter { it.isNotBlank() }
                     .joinToString("\n")
             )

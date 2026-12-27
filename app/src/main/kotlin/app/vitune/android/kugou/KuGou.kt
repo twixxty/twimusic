@@ -152,15 +152,24 @@ object KuGou {
             parameter("accesskey", accessKey)
         }.body<DownloadLyricsResponse>()
 
+    private val PARENS_REGEX = Regex("\\(.*\\)")
+    private val FULLWIDTH_PARENS_REGEX = Regex("（.*）")
+    private val CORNER_BRACKETS_REGEX = Regex("「.*」")
+    private val WHITE_CORNER_BRACKETS_REGEX = Regex("『.*』")
+    private val ANGLE_BRACKETS_REGEX = Regex("<.*>")
+    private val DOUBLE_ANGLE_BRACKETS_REGEX = Regex("《.*》")
+    private val SINGLE_ANGLE_BRACKETS_REGEX = Regex("〈.*〉")
+    private val FULLWIDTH_ANGLE_BRACKETS_REGEX = Regex("＜.*＞")
+
     private fun normalizeTitle(title: String) =
-        title.replace("\\(.*\\)".toRegex(), "").replace("（.*）".toRegex(), "")
-            .replace("「.*」".toRegex(), "").replace("『.*』".toRegex(), "")
-            .replace("<.*>".toRegex(), "").replace("《.*》".toRegex(), "")
-            .replace("〈.*〉".toRegex(), "").replace("＜.*＞".toRegex(), "")
+        title.replace(PARENS_REGEX, "").replace(FULLWIDTH_PARENS_REGEX, "")
+            .replace(CORNER_BRACKETS_REGEX, "").replace(WHITE_CORNER_BRACKETS_REGEX, "")
+            .replace(ANGLE_BRACKETS_REGEX, "").replace(DOUBLE_ANGLE_BRACKETS_REGEX, "")
+            .replace(SINGLE_ANGLE_BRACKETS_REGEX, "").replace(FULLWIDTH_ANGLE_BRACKETS_REGEX, "")
 
     private fun normalizeArtist(artist: String) =
         artist.replace(", ", "、").replace(" & ", "、").replace(".", "").replace("和", "、")
-            .replace("\\(.*\\)".toRegex(), "").replace("（.*）".toRegex(), "")
+            .replace(PARENS_REGEX, "").replace(FULLWIDTH_PARENS_REGEX, "")
 
     fun generateKeyword(title: String, artist: String, album: String? = null) =
         Keyword(normalizeTitle(title), normalizeArtist(artist), album)

@@ -147,7 +147,7 @@ object LyricsPlusProvider : LyricsProvider {
     }
 
     private val client by lazy {
-        HttpClient(OkHttp) {
+        app.vitune.android.utils.SharedHttp.ktorClient {
             install(ContentNegotiation) {
                 json(Json {
                     isLenient = true

@@ -331,7 +331,7 @@ private class RangeNotSatisfiableRetryInterceptor : Interceptor {
 }
 
 private val streamingOkHttpClient: OkHttpClient by lazy {
-    OkHttpClient.Builder()
+    SharedHttp.okHttpClient.newBuilder()
         .addInterceptor(RangeNotSatisfiableRetryInterceptor())
         .addInterceptor(GoogleVideoMirrorFailoverInterceptor())
         .dns(
