@@ -33,13 +33,14 @@ internal fun List<LyricsEntry>.toMetroEntries(
 
     if (replaceWithRoman) {
         if (romanizedWords != null) {
-            val replacedText = romanizedWords.joinToString("") { w ->
+            val compactedWords = romanizedWords.filter { it.text.isNotBlank() }
+            val replacedText = compactedWords.joinToString("") { w ->
                 w.text + if (w.hasTrailingSpace) " " else ""
             }.trim().ifBlank { lineRoman ?: entry.text }
             MetroEntry(
                 time = entry.time,
                 text = replacedText,
-                words = romanizedWords,
+                words = compactedWords.ifEmpty { null },
                 agent = entry.agent,
                 isBackground = entry.isBackground,
                 translatedText = entry.translatedTextFlow.value,

@@ -366,8 +366,9 @@ private fun LyricsEntry.romanizedOrSelf(): LyricsEntry {
     val words = this.words
     val wordRoms = this.wordRomanizationsFlow.value
     if (!words.isNullOrEmpty() && wordRoms != null && wordRoms.size == words.size) {
-        val newWords = words.mapIndexed { idx, w ->
-            val rom = wordRoms[idx]?.trim()?.takeIf { it.isNotBlank() } ?: w.text
+        val newWords = words.mapIndexedNotNull { idx, w ->
+            val rom = wordRoms[idx]?.trim() ?: w.text
+            if (rom.isEmpty()) return@mapIndexedNotNull null
             w.copy(
                 text = rom,
                 hasTrailingSpace = idx < words.lastIndex && (w.hasTrailingSpace || rom != w.text)
@@ -379,7 +380,7 @@ private fun LyricsEntry.romanizedOrSelf(): LyricsEntry {
                 if (w.hasTrailingSpace && idx < newWords.lastIndex) append(' ')
             }
         }
-        return copy(text = rebuilt.ifBlank { text }, words = newWords)
+        return copy(text = rebuilt.ifBlank { text }, words = newWords.ifEmpty { null })
     }
 
     val romanizedLine = this.romanizedTextFlow.value?.trim()?.takeIf { it.isNotBlank() }

@@ -461,9 +461,27 @@ object MlxParser {
             if (inlineRoman != null) afterHeader = afterHeader.replace(INLINE_ROMAN_TAG, "")
             val inlineTr = INLINE_TR_TAG.find(afterHeader)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
             if (inlineTr != null) afterHeader = afterHeader.replace(INLINE_TR_TAG, "")
-            if (standaloneBackground) afterHeader = afterHeader.removePrefix("[bg:").removeSuffix("]")
+            var nestedStartMs = startMs
+            var nestedEndMs = endMs
+            var nestedAgent: String? = null
+            if (standaloneBackground) {
+                afterHeader = afterHeader.removePrefix("[bg:").removeSuffix("]").trimStart()
+                val nestedHeader = LINE_HEADER.matchAt(afterHeader, 0)
+                if (nestedHeader != null) {
+                    nestedStartMs = tsToMs(nestedHeader.groupValues[1])
+                    nestedEndMs = nestedHeader.groupValues[2].takeIf { it.isNotBlank() }?.let(::tsToMs) ?: endMs
+                    nestedAgent = nestedHeader.groupValues[3].takeIf { it.isNotBlank() }
+                    afterHeader = afterHeader.substring(nestedHeader.range.last + 1).trimStart()
+                }
+                val nestedPrefix = LEGACY_PREFIX.find(afterHeader)
+                if (nestedPrefix != null) {
+                    if (nestedAgent == null) nestedAgent = nestedPrefix.groupValues[1].takeUnless { it == "bg" }
+                    afterHeader = afterHeader.removeRange(nestedPrefix.range).trimStart()
+                }
+            }
             val agentId =
                 headerMatch?.groupValues?.get(3)?.takeIf { it.isNotBlank() }
+                    ?: nestedAgent
                     ?: legacyAgent?.takeUnless { it == "bg" }
                     ?: prefixAgent?.takeUnless { it == "bg" }
                     ?: lastAgent.takeIf { isBackground }
@@ -472,9 +490,9 @@ object MlxParser {
             val bgMatch = INLINE_BG.find(afterHeader)
             val mainContent = if (bgMatch != null) afterHeader.substring(0, bgMatch.range.first) else afterHeader
             val bgContent = bgMatch?.groupValues?.get(1)
-            val nextStart = lineStarts.getOrNull(lineStarts.binarySearch(startMs).let { if (it >= 0) it + 1 else -it - 1 })
-            val wordEnd = endMs ?: nextStart
-            val explicitStart = startMs.takeIf { headerMatch != null }
+            val nextStart = lineStarts.getOrNull(lineStarts.binarySearch(nestedStartMs).let { if (it >= 0) it + 1 else -it - 1 })
+            val wordEnd = nestedEndMs ?: nextStart
+            val explicitStart = nestedStartMs.takeIf { headerMatch != null || standaloneBackground }
             val (mainText, mainWords) = parseContent(mainContent, explicitStart, wordEnd)
 
             val bgWords: List<MlxWordTimestamp>? =
@@ -499,13 +517,13 @@ object MlxParser {
                     MlxLyricsEntry(
                         time =
                             header?.groupValues?.get(1)?.let(::tsToMs)
-                                ?: mainWords?.firstOrNull()?.startTime?.let { (it * 1000).toLong() } ?: startMs,
+                                ?: mainWords?.firstOrNull()?.startTime?.let { (it * 1000).toLong() } ?: nestedStartMs,
                         text = mainText,
                         words = allWords,
                         agent = agentId,
-                        endTime = endMs,
+                        endTime = nestedEndMs,
                         isBackground = isBackground,
-                        backgroundText = bgContent?.let { parseContent(it, explicitStart, endMs).first },
+                        backgroundText = bgContent?.let { parseContent(it, explicitStart, nestedEndMs).first },
                         translatedText = inlineTr,
                         romanizedText = inlineRoman,
                         songPart = currentSongPart,

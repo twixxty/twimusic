@@ -777,6 +777,15 @@ object LyricsUtils {
         }
     }
 
+    private fun String.hiraganaToKatakana(): String = buildString(length) {
+        for (c in this@hiraganaToKatakana) {
+            append(if (c in '\u3041'..'\u3096') (c.code + 0x60).toChar() else c)
+        }
+    }
+
+    private fun String.isPureKana(): Boolean =
+        isNotEmpty() && all { it in '\u3041'..'\u3096' || it in '\u30A1'..'\u30F6' || it == 'ー' }
+
     private fun tokenizeJapaneseWordChunk(
         words: List<WordTimestamp>,
         startIdx: Int,
@@ -802,6 +811,7 @@ object LyricsUtils {
 
         val tokens = kuromojiTokenizer.tokenize(joinedText)
         val perWordTokens = Array(count) { ArrayList<String>(2) }
+        val coveredByToken = BooleanArray(count)
         var localWordIdx = 0
         for (index in tokens.indices) {
             val token = tokens[index]
@@ -810,11 +820,16 @@ object LyricsUtils {
                 localWordIdx++
             }
             if (localWordIdx >= spans.size) break
-            // Match tokens that start inside this word or overlap it.
             val tokenEnd = pos + token.surface.length - 1
-            val currentSpan = spans[localWordIdx]
-            if (tokenEnd < currentSpan.first) continue
-            val currentReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
+            if (tokenEnd < spans[localWordIdx].first) continue
+            val startLocal = localWordIdx
+            var endLocal = startLocal
+            while (endLocal + 1 < spans.size && tokenEnd >= spans[endLocal + 1].first) {
+                endLocal++
+            }
+            for (k in startLocal..endLocal) coveredByToken[k] = true
+
+            val rawReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
                 token.surface
             } else {
                 token.reading
@@ -824,9 +839,55 @@ object LyricsUtils {
             } else {
                 null
             }
-            val romaji = katakanaToRomaji(currentReading, nextTokenReading).trim()
-            if (romaji.isNotEmpty()) {
-                perWordTokens[localWordIdx].add(romaji)
+
+            if (startLocal == endLocal) {
+                val romaji = katakanaToRomaji(rawReading, nextTokenReading).trim()
+                if (romaji.isNotEmpty()) {
+                    perWordTokens[startLocal].add(romaji)
+                }
+            } else {
+                // Single Kuromoji token spans multiple timed word pieces (e.g. ["選", "ぶ"], ["未", "来"], ["望", "む"]).
+                // Peel exact matching pure-kana suffixes/prefixes; keep remaining covered kanji pieces empty
+                // so they never fall back to duplicated or wrong standalone readings.
+                var remainingReading = rawReading.hiraganaToKatakana()
+                var tailIdx = endLocal
+                var nextForTail = nextTokenReading
+                val tailMatches = ArrayList<Pair<Int, String>>()
+                while (tailIdx > startLocal) {
+                    val piece = words[startIdx + tailIdx].text.trim()
+                    val pieceKana = piece.hiraganaToKatakana()
+                    if (piece.isPureKana() && remainingReading.length > pieceKana.length && remainingReading.endsWith(pieceKana)) {
+                        val rom = katakanaToRomaji(pieceKana, nextForTail).trim()
+                        if (rom.isNotEmpty()) tailMatches.add(tailIdx to rom)
+                        nextForTail = pieceKana
+                        remainingReading = remainingReading.dropLast(pieceKana.length)
+                        tailIdx--
+                    } else {
+                        break
+                    }
+                }
+                var headIdx = startLocal
+                while (headIdx < tailIdx) {
+                    val piece = words[startIdx + headIdx].text.trim()
+                    val pieceKana = piece.hiraganaToKatakana()
+                    if (piece.isPureKana() && remainingReading.length > pieceKana.length && remainingReading.startsWith(pieceKana)) {
+                        val rest = remainingReading.substring(pieceKana.length)
+                        val rom = katakanaToRomaji(pieceKana, rest).trim()
+                        if (rom.isNotEmpty()) perWordTokens[headIdx].add(rom)
+                        remainingReading = rest
+                        headIdx++
+                    } else {
+                        break
+                    }
+                }
+                val coreRom = katakanaToRomaji(remainingReading, nextForTail).trim()
+                if (coreRom.isNotEmpty()) {
+                    perWordTokens[headIdx].add(coreRom)
+                }
+                for (i in tailMatches.lastIndex downTo 0) {
+                    val (idx, rom) = tailMatches[i]
+                    perWordTokens[idx].add(rom)
+                }
             }
         }
 
@@ -837,10 +898,11 @@ object LyricsUtils {
             val joined = perWordTokens[localIdx].joinToString(" ").trim()
             val finalRomaji = when {
                 joined.isNotEmpty() && !joined.equals(raw, ignoreCase = true) -> joined
-                // Fallback: tokenize this single word directly if a span edge case missed it.
+                coveredByToken[localIdx] -> ""
+                // Fallback: tokenize this single word directly only when no multi-word token covered it.
                 else -> romanizeJapaneseSingleLine(raw).takeIf { it.isNotEmpty() && !it.equals(raw, ignoreCase = true) }
             }
-            if (!finalRomaji.isNullOrEmpty()) {
+            if (finalRomaji != null) {
                 outResult[globalIdx] = finalRomaji
             }
         }
@@ -849,13 +911,15 @@ object LyricsUtils {
     fun katakanaToRomaji(katakana: String?, nextKatakana: String? = null): String {
         if (katakana.isNullOrEmpty()) return ""
 
-        val romajiBuilder = StringBuilder(katakana.length)
+        val normalized = katakana.hiraganaToKatakana()
+        val normalizedNext = nextKatakana?.hiraganaToKatakana()
+        val romajiBuilder = StringBuilder(normalized.length)
         var i = 0
-        val n = katakana.length
+        val n = normalized.length
         while (i < n) {
             var consumed = false
             if (i + 1 < n) {
-                val twoCharCandidate = katakana.substring(i, i + 2)
+                val twoCharCandidate = normalized.substring(i, i + 2)
                 val mappedTwoChar = KANA_ROMAJI_MAP[twoCharCandidate]
                 if (mappedTwoChar != null) {
                     romajiBuilder.append(mappedTwoChar)
@@ -864,8 +928,8 @@ object LyricsUtils {
                 }
             }
 
-            if (!consumed && katakana[i] == 'ッ') {
-                val nextCharToDouble = nextKatakana?.getOrNull(0)
+            if (!consumed && normalized[i] == 'ッ') {
+                val nextCharToDouble = normalizedNext?.getOrNull(0)
                 if (nextCharToDouble != null) {
                     val nextCharRomaji = KANA_ROMAJI_MAP[nextCharToDouble.toString()]?.getOrNull(0)?.toString()
                         ?: nextCharToDouble.toString()
@@ -876,7 +940,7 @@ object LyricsUtils {
             }
 
             if (!consumed) {
-                val oneCharCandidate = katakana[i].toString()
+                val oneCharCandidate = normalized[i].toString()
                 val mappedOneChar = KANA_ROMAJI_MAP[oneCharCandidate]
                 if (mappedOneChar != null) {
                     romajiBuilder.append(mappedOneChar)
