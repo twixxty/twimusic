@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -40,8 +42,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.vitune.android.utils.getAppIcon
 import app.vitune.core.ui.LocalAppearance
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.requiredSize
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -121,7 +121,7 @@ private fun rememberExpressiveHeaderIconShape(
     val density = LocalDensity.current
     val sizePx = with(density) { 34.dp.toPx() }
     val halfPx = sizePx * 0.5f
-    val pressedFullPx = with(density) { 10.dp.toPx() }
+    val pressedFullPx = with(density) { 8.dp.toPx() }
     val pressedInnerPx = with(density) { 4.dp.toPx() }
     val boxSize = Size(sizePx, sizePx)
 
@@ -138,7 +138,8 @@ private fun rememberExpressiveHeaderIconShape(
         else -> base
     }
 
-    val spec = remember { spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow) }
+    val motion = remember { MotionScheme.expressive() }
+    val spec = remember(motion) { motion.fastSpatialSpec<Float>() }
     val ts = animateFloatAsState(targetCorner(baseTs), animationSpec = spec, label = "headerBtnTs")
     val te = animateFloatAsState(targetCorner(baseTe), animationSpec = spec, label = "headerBtnTe")
     val be = animateFloatAsState(targetCorner(baseBe), animationSpec = spec, label = "headerBtnBe")
@@ -147,6 +148,7 @@ private fun rememberExpressiveHeaderIconShape(
     return remember(ts, te, be, bs) { MorphingRoundedShape(ts, te, be, bs) }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeaderIconButton(
     onClick: () -> Unit,
@@ -161,15 +163,25 @@ fun HeaderIconButton(
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
 
     if (isExpressive) {
+        val motion = remember { MotionScheme.expressive() }
+        val colorSpec = remember(motion) { motion.fastEffectsSpec<Color>() }
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val animatedShape = rememberExpressiveHeaderIconShape(
             baseShape = shape,
-            active = false,
+            active = enabled,
             isPressed = isPressed
         )
-        val containerColor = if (enabled) colorPalette.accent else colorPalette.background1
-        val contentColor = if (enabled) colorPalette.onAccent else colorPalette.textSecondary
+        val containerColor by animateColorAsState(
+            targetValue = if (enabled) colorPalette.accent else colorPalette.background1,
+            animationSpec = colorSpec,
+            label = "headerBtnContainer"
+        )
+        val contentColor by animateColorAsState(
+            targetValue = if (enabled) colorPalette.onAccent else colorPalette.textSecondary,
+            animationSpec = colorSpec,
+            label = "headerBtnContent"
+        )
         androidx.compose.material3.FilledTonalIconButton(
             onClick = onClick,
             shape = animatedShape,
@@ -204,6 +216,7 @@ fun HeaderIconButton(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HeaderIconButton(
     onClick: () -> Unit,
@@ -220,6 +233,8 @@ fun HeaderIconButton(
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
 
     if (isExpressive) {
+        val motion = remember { MotionScheme.expressive() }
+        val colorSpec = remember(motion) { motion.fastEffectsSpec<Color>() }
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val animatedShape = rememberExpressiveHeaderIconShape(
@@ -227,8 +242,24 @@ fun HeaderIconButton(
             active = active,
             isPressed = isPressed
         )
-        val containerColor = if (active) colorPalette.accent else colorPalette.background1
-        val contentColor = if (active) colorPalette.onAccent else color
+        val containerColor by animateColorAsState(
+            targetValue = when {
+                !enabled -> colorPalette.background1.copy(alpha = 0.6f)
+                active -> colorPalette.accent
+                else -> colorPalette.background1
+            },
+            animationSpec = colorSpec,
+            label = "headerBtnColorContainer"
+        )
+        val contentColor by animateColorAsState(
+            targetValue = when {
+                !enabled -> colorPalette.textDisabled
+                active -> colorPalette.onAccent
+                else -> color
+            },
+            animationSpec = colorSpec,
+            label = "headerBtnColorContent"
+        )
         androidx.compose.material3.FilledTonalIconButton(
             onClick = onClick,
             enabled = enabled,
@@ -236,7 +267,9 @@ fun HeaderIconButton(
             interactionSource = interactionSource,
             colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = containerColor,
-                contentColor = contentColor
+                contentColor = contentColor,
+                disabledContainerColor = containerColor,
+                disabledContentColor = contentColor
             ),
             modifier = modifier.requiredSize(34.dp)
         ) {

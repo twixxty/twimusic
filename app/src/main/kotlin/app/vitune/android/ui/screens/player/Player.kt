@@ -682,7 +682,7 @@ fun Player(
                 ) {
                 val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
                 if (isGuest) {
-                    var isMuted by remember { mutableStateOf(binder?.player?.volume == 0f) }
+                    var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
                     IconButton(
                         icon = if (isMuted) R.drawable.volume_mute else R.drawable.volume_up,
                         color = colorPalette.text,

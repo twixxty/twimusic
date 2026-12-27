@@ -39,6 +39,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,6 +64,7 @@ import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.preferences.PlayerPreferences
 import app.vitune.android.preferences.UIStatePreferences
 import app.vitune.android.ui.screens.settings.rememberDeviceCornerRadiusDp
+import app.vitune.compose.routing.CallbackPredictiveBackHandler
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.LocalIsTelevision
 import app.vitune.core.ui.LocalTvMiniPlayerFocusRequester
@@ -337,9 +339,31 @@ fun Scaffold(
         scope.launch { drawerProgress.snapTo(next) }
     }
 
-    BackHandler(enabled = drawerProgress.value > 0.01f) {
-        closeDrawer()
-    }
+    var isPredictiveClosingDrawer by remember { mutableStateOf(false) }
+    var drawerBackStartProgress by remember { mutableFloatStateOf(0f) }
+
+    CallbackPredictiveBackHandler(
+        enabled = drawerProgress.value > 0.01f || isPredictiveClosingDrawer,
+        onStart = {
+            drawerBackStartProgress = drawerProgress.value.coerceIn(0f, 1f)
+            isPredictiveClosingDrawer = true
+        },
+        onProgress = { progress ->
+            scope.launch {
+                drawerProgress.snapTo((drawerBackStartProgress * (1f - progress)).coerceIn(0f, 1f))
+            }
+        },
+        onFinish = {
+            isPredictiveClosingDrawer = false
+            closeDrawer()
+        },
+        onCancel = {
+            isPredictiveClosingDrawer = false
+            scope.launch {
+                drawerProgress.animateTo(drawerBackStartProgress.coerceIn(0f, 1f), DrawerSpringSpec)
+            }
+        }
+    )
 
     val rawProgress = drawerProgress.value.coerceIn(0f, 1f)
     val contentCornerDp = if (rawProgress > 0.001f) targetCornerRadiusDp.dp else 0.dp

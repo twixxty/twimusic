@@ -2,6 +2,7 @@ package app.vitune.compose.routing
 
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,18 +34,18 @@ val defaultStacking = ContentTransform(
 
 val defaultUnstacking = ContentTransform(
     initialContentExit = scaleOut(
-        targetScale = 1.06f,
-        animationSpec = tween(M3_EXIT_DURATION, easing = M3EmphasizedAccelerate)
+        targetScale = 0.90f,
+        animationSpec = tween(M3_EXIT_DURATION, easing = LinearEasing)
     ) + fadeOut(
-        animationSpec = tween(M3_EXIT_DURATION - 50, easing = M3EmphasizedAccelerate)
+        animationSpec = tween(M3_EXIT_DURATION, easing = LinearEasing)
     ),
     targetContentEnter = scaleIn(
         initialScale = 0.94f,
         animationSpec = tween(M3_ENTER_DURATION, easing = M3EmphasizedDecelerate)
     ) + fadeIn(
-        animationSpec = tween(M3_ENTER_DURATION, easing = M3EmphasizedDecelerate)
+        animationSpec = tween(M3_ENTER_DURATION, easing = LinearEasing)
     ),
-    targetContentZIndex = 0f
+    targetContentZIndex = -1f
 )
 
 val defaultStill = ContentTransform(

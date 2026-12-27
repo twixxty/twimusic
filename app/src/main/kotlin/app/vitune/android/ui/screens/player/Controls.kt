@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -64,6 +65,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ripple
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -426,7 +429,7 @@ private fun ClassicControls(
         Spacer(modifier = Modifier.height(10.dp))
         Spacer(modifier = Modifier.weight(classicSpaceWeight))
         val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
-        var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
+        var isMuted by remember(binder.player) { mutableStateOf(binder.player.volume == 0f) }
 
         SmoothSeekBarSlot(visible = isLandscape || !isShowingLyrics) {
             SeekBar(
@@ -470,7 +473,7 @@ private fun ClassicControls(
             val centerIconColor = when {
                 isExpressiveTheme -> colorPalette.onAccent
                 isBleedMode -> colorPalette.onAccent
-                else -> Color(0xff16171d)
+                else -> colorPalette.text
             }
 
             Box(
@@ -540,8 +543,12 @@ private fun ClassicControls(
 
             IconButton(
                 icon = R.drawable.infinite,
-                enabled = !isGuest && trackLoopEnabled,
-                color = if (isGuest) colorPalette.textDisabled.copy(alpha = 0.38f) else colorPalette.text,
+                enabled = !isGuest,
+                color = when {
+                    isGuest -> colorPalette.textDisabled.copy(alpha = 0.38f)
+                    trackLoopEnabled -> colorPalette.text
+                    else -> colorPalette.textDisabled
+                },
                 onClick = { if (!isGuest) trackLoopEnabled = !trackLoopEnabled },
                 modifier = Modifier
                     .weight(1f)
@@ -564,6 +571,7 @@ private fun ClassicControls(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ModernControls(
     media: UiMedia,
@@ -678,14 +686,14 @@ private fun ModernControls(
         val topPrevInteractionSource = remember { MutableInteractionSource() }
         val isTopPrevPressed by topPrevInteractionSource.collectIsPressedAsState()
 
-        val expressiveSpring = spring<Float>(
-            dampingRatio = 0.6f,
-            stiffness = 500f
-        )
-        val expressiveSpringDp = spring<Dp>(
-            dampingRatio = 0.6f,
-            stiffness = 500f
-        )
+        val motion = remember { MotionScheme.expressive() }
+        val expressiveSpring = remember {
+            spring<Float>(
+                dampingRatio = 0.6f,
+                stiffness = 500f
+            )
+        }
+        val expressiveSpringDp = remember(motion) { motion.fastSpatialSpec<Dp>() }
 
         val hasTopPrev = PlayerPreferences.showLike
 
@@ -743,25 +751,29 @@ private fun ModernControls(
             label = "prevScale"
         )
 
-        val basePlayRadius = if (shouldBePlaying) 20.dp else (controlHeight / 2)
+        val isCompactControl = controlHeight < 52.dp
         val currentPlayRadius by animateDpAsState(
-            targetValue = if (isPlayPressed) (basePlayRadius - 4.dp).coerceAtLeast(14.dp) else basePlayRadius,
+            targetValue = when {
+                isPlayPressed -> 8.dp
+                isCompactControl -> if (shouldBePlaying) 14.dp else (controlHeight / 2)
+                else -> if (shouldBePlaying) 20.dp else (controlHeight / 2)
+            },
             animationSpec = expressiveSpringDp,
             label = "playRadius"
         )
         val currentNextRadius by animateDpAsState(
-            targetValue = if (isNextPressed) 26.dp else (controlHeight / 2),
+            targetValue = if (isNextPressed) 8.dp else (controlHeight / 2),
             animationSpec = expressiveSpringDp,
             label = "nextRadius"
         )
         val currentPrevRadius by animateDpAsState(
-            targetValue = if (isTopPrevPressed) 26.dp else (controlHeight / 2),
+            targetValue = if (isTopPrevPressed) 8.dp else (controlHeight / 2),
             animationSpec = expressiveSpringDp,
             label = "prevRadius"
         )
 
         val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
-        var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
+        var isMuted by remember(binder.player) { mutableStateOf(binder.player.volume == 0f) }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -850,6 +862,7 @@ private fun ModernControls(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExpressiveControls(
     media: UiMedia,
@@ -955,10 +968,37 @@ private fun ExpressiveControls(
 
             Spacer(Modifier.width(12.dp))
 
+            val headerMotion = remember { MotionScheme.expressive() }
+            val headerRadiusSpec = remember(headerMotion) { headerMotion.fastSpatialSpec<Dp>() }
+            val headerColorSpec = remember(headerMotion) { headerMotion.fastEffectsSpec<Color>() }
+            val likeInteractionSource = remember { MutableInteractionSource() }
+            val isLikePressed by likeInteractionSource.collectIsPressedAsState()
+            val lyricsMenuInteractionSource = remember { MutableInteractionSource() }
+            val isLyricsMenuPressed by lyricsMenuInteractionSource.collectIsPressedAsState()
+
+            val likeOuterRadius by animateDpAsState(
+                targetValue = if (isLikePressed) 8.dp else 16.dp,
+                animationSpec = headerRadiusSpec,
+                label = "likeOuterRadius"
+            )
             val likeRightRadius by animateDpAsState(
-                targetValue = if (isShowingLyrics && !isLyricsFullscreen) 6.dp else 16.dp,
-                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                targetValue = when {
+                    isLikePressed -> 8.dp
+                    isShowingLyrics && !isLyricsFullscreen -> 6.dp
+                    else -> 16.dp
+                },
+                animationSpec = headerRadiusSpec,
                 label = "likeRightRadius"
+            )
+            val likeHeartColor by animateColorAsState(
+                targetValue = if (likedAt != null) colorPalette.favoritesIcon else colorPalette.textSecondary,
+                animationSpec = headerColorSpec,
+                label = "likeHeartColor"
+            )
+            val lyricsMenuOuterRadius by animateDpAsState(
+                targetValue = if (isLyricsMenuPressed) 8.dp else 16.dp,
+                animationSpec = headerRadiusSpec,
+                label = "lyricsMenuOuterRadius"
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -968,15 +1008,15 @@ private fun ExpressiveControls(
                         .size(46.dp)
                         .clip(
                             RoundedCornerShape(
-                                topStart = 16.dp,
-                                bottomStart = 16.dp,
+                                topStart = likeOuterRadius,
+                                bottomStart = likeOuterRadius,
                                 topEnd = likeRightRadius,
                                 bottomEnd = likeRightRadius
                             )
                         )
                         .background(colorPalette.background2)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = likeInteractionSource,
                             indication = ripple()
                         ) {
                             setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
@@ -985,7 +1025,7 @@ private fun ExpressiveControls(
                     Image(
                         painter = painterResource(getAppIcon(if (likedAt == null) R.drawable.heart_outline else R.drawable.heart)),
                         contentDescription = null,
-                        colorFilter = ColorFilter.tint(if (likedAt != null) colorPalette.favoritesIcon else colorPalette.textSecondary),
+                        colorFilter = ColorFilter.tint(likeHeartColor),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -1011,13 +1051,13 @@ private fun ExpressiveControls(
                                     RoundedCornerShape(
                                         topStart = 6.dp,
                                         bottomStart = 6.dp,
-                                        topEnd = 16.dp,
-                                        bottomEnd = 16.dp
+                                        topEnd = lyricsMenuOuterRadius,
+                                        bottomEnd = lyricsMenuOuterRadius
                                     )
                                 )
                                 .background(colorPalette.background2)
                                 .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
+                                    interactionSource = lyricsMenuInteractionSource,
                                     indication = ripple()
                                 ) {
                                     onOpenLyricsMenu?.invoke()
@@ -1059,14 +1099,14 @@ private fun ExpressiveControls(
                 val topPrevInteractionSource = remember { MutableInteractionSource() }
                 val isTopPrevPressed by topPrevInteractionSource.collectIsPressedAsState()
 
-                val expressiveSpring = spring<Float>(
-                    dampingRatio = 0.6f,
-                    stiffness = 500f
-                )
-                val expressiveSpringDp = spring<Dp>(
-                    dampingRatio = 0.6f,
-                    stiffness = 500f
-                )
+                val motion = remember { MotionScheme.expressive() }
+                val expressiveSpring = remember {
+                    spring<Float>(
+                        dampingRatio = 0.6f,
+                        stiffness = 500f
+                    )
+                }
+                val expressiveSpringDp = remember(motion) { motion.fastSpatialSpec<Dp>() }
 
                 val targetPlayWeight = when {
                     isPlayPressed -> 2.2f
@@ -1122,19 +1162,23 @@ private fun ExpressiveControls(
                     label = "prevScale"
                 )
 
-                val basePlayRadius = if (shouldBePlaying) 20.dp else (controlHeight / 2)
+                val isCompactControl = controlHeight < 52.dp
                 val currentPlayRadius by animateDpAsState(
-                    targetValue = if (isPlayPressed) (basePlayRadius - 4.dp).coerceAtLeast(14.dp) else basePlayRadius,
+                    targetValue = when {
+                        isPlayPressed -> 8.dp
+                        isCompactControl -> if (shouldBePlaying) 14.dp else (controlHeight / 2)
+                        else -> if (shouldBePlaying) 20.dp else (controlHeight / 2)
+                    },
                     animationSpec = expressiveSpringDp,
                     label = "playRadius"
                 )
                 val currentNextRadius by animateDpAsState(
-                    targetValue = if (isNextPressed) 26.dp else (controlHeight / 2),
+                    targetValue = if (isNextPressed) 8.dp else (controlHeight / 2),
                     animationSpec = expressiveSpringDp,
                     label = "nextRadius"
                 )
                 val currentPrevRadius by animateDpAsState(
-                    targetValue = if (isTopPrevPressed) 26.dp else (controlHeight / 2),
+                    targetValue = if (isTopPrevPressed) 8.dp else (controlHeight / 2),
                     animationSpec = expressiveSpringDp,
                     label = "prevRadius"
                 )
@@ -1169,7 +1213,7 @@ private fun ExpressiveControls(
                 }
 
                 val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
-                var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
+                var isMuted by remember(binder.player) { mutableStateOf(binder.player.volume == 0f) }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

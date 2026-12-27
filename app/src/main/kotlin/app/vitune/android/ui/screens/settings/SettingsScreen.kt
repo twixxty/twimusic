@@ -73,10 +73,13 @@ import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.compose.persist.PersistMapCleanup
+import app.vitune.compose.routing.Route0
 import app.vitune.compose.routing.RouteHandler
 import app.vitune.core.ui.LocalAppearance
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+
+private val settingsSearchRoute = Route0("settingsSearchRoute")
 
 object SettingsNavigation {
     var pendingTabIndex: Int? = null
@@ -91,7 +94,6 @@ fun SettingsScreen() {
     val scrollStates = List(12) { rememberScrollState() }
     val saveableStateHolder = rememberSaveableStateHolder()
     val [tabIndex, onTabChanged] = rememberSaveable { mutableIntStateOf(0) }
-    var isSearchPageOpen by rememberSaveable { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         SettingsNavigation.pendingTabIndex?.let { targetTab ->
@@ -105,47 +107,48 @@ fun SettingsScreen() {
     RouteHandler {
         GlobalRoutes()
 
+        settingsSearchRoute {
+            SettingsSearchScreen(
+                onBack = pop,
+                onNavigateToCategory = { targetTab ->
+                    onTabChanged(targetTab)
+                    replace(null)
+                }
+            )
+        }
+
         Content {
-            if (isSearchPageOpen) {
-                SettingsSearchScreen(
-                    onBack = { isSearchPageOpen = false },
-                    onNavigateToCategory = { targetTab ->
-                        onTabChanged(targetTab)
-                        isSearchPageOpen = false
-                    }
-                )
-            } else {
-                Scaffold(
-                    key = "settings",
-                    topIconButtonId = R.drawable.chevron_back,
-                    onTopIconButtonClick = pop,
-                    tabIndex = tabIndex,
-                    onTabChange = onTabChanged,
-                    tabColumnContent = {
-                        tab(0, R.string.appearance, R.drawable.color_palette, canHide = false)
-                        tab(1, R.string.player, R.drawable.play, canHide = false)
-                        tab(2, R.string.playback, R.drawable.equalizer, canHide = false)
-                        tab(3, R.string.lyrics, R.drawable.lyrics, canHide = false)
-                        tab(4, R.string.library_and_search, R.drawable.library, canHide = false)
-                        tab(5, R.string.storage_and_backup, R.drawable.server, canHide = false)
-                        tab(6, R.string.privacy, R.drawable.ms_incognito, canHide = false)
-                        tab(7, R.string.accounts_and_sync, R.drawable.sync, canHide = false)
-                        tab(8, R.string.listen_together, R.drawable.group, canHide = false)
-                        tab(9, R.string.discord_rich_presence, R.drawable.discord, canHide = false)
-                        tab(10, R.string.system, R.drawable.settings, canHide = false)
-                        tab(11, R.string.about, R.drawable.information, canHide = false)
-                    },
-                    overlayContent = {
-                        // Same floating buttons as the home page: the search button shrinks while scrolling
-                        // down and a "back to top" button appears. Hosted inside Scaffold's content card so
-                        // it always moves, scales, clips, and dims with the page rather than over the drawer.
-                        FloatingActionsContainerWithScrollToTop(
-                            scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
-                            icon = R.drawable.search,
-                            onClick = { isSearchPageOpen = true }
-                        )
-                    }
-                ) { currentTabIndex ->
+            Scaffold(
+                key = "settings",
+                topIconButtonId = R.drawable.chevron_back,
+                onTopIconButtonClick = pop,
+                tabIndex = tabIndex,
+                onTabChange = onTabChanged,
+                tabColumnContent = {
+                    tab(0, R.string.appearance, R.drawable.color_palette, canHide = false)
+                    tab(1, R.string.player, R.drawable.play, canHide = false)
+                    tab(2, R.string.playback, R.drawable.equalizer, canHide = false)
+                    tab(3, R.string.lyrics, R.drawable.lyrics, canHide = false)
+                    tab(4, R.string.library_and_search, R.drawable.library, canHide = false)
+                    tab(5, R.string.storage_and_backup, R.drawable.server, canHide = false)
+                    tab(6, R.string.privacy, R.drawable.ms_incognito, canHide = false)
+                    tab(7, R.string.accounts_and_sync, R.drawable.sync, canHide = false)
+                    tab(8, R.string.listen_together, R.drawable.group, canHide = false)
+                    tab(9, R.string.discord_rich_presence, R.drawable.discord, canHide = false)
+                    tab(10, R.string.system, R.drawable.settings, canHide = false)
+                    tab(11, R.string.about, R.drawable.information, canHide = false)
+                },
+                overlayContent = {
+                    // Same floating buttons as the home page: the search button shrinks while scrolling
+                    // down and a "back to top" button appears. Hosted inside Scaffold's content card so
+                    // it always moves, scales, clips, and dims with the page rather than over the drawer.
+                    FloatingActionsContainerWithScrollToTop(
+                        scrollState = scrollStates[tabIndex.coerceIn(0, 11)],
+                        icon = R.drawable.search,
+                        onClick = { replace(settingsSearchRoute) }
+                    )
+                }
+            ) { currentTabIndex ->
                     saveableStateHolder.SaveableStateProvider(currentTabIndex) {
                         CompositionLocalProvider(
                             LocalSettingsScrollState provides scrollStates[currentTabIndex.coerceIn(0, 11)]
@@ -170,7 +173,6 @@ fun SettingsScreen() {
                         }
                     }
                 }
-            }
         }
     }
 }

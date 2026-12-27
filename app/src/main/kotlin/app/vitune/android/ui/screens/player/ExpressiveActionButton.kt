@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,7 +37,7 @@ import androidx.compose.ui.unit.dp
  * colour, a pressed action grows (and its siblings give way) and morphs towards a full pill. The
  * leftmost and rightmost containers are fully rounded on their outer side.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RowScope.ExpressiveActionButton(
     @DrawableRes icon: Int,
@@ -50,6 +52,8 @@ fun RowScope.ExpressiveActionButton(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null
 ) {
+    val motion = remember { MotionScheme.expressive() }
+    val colorSpec = remember(motion) { motion.fastEffectsSpec<Color>() }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
@@ -79,12 +83,12 @@ fun RowScope.ExpressiveActionButton(
 
     val container by animateColorAsState(
         if (active) activeColor else idleContainer,
-        spring(stiffness = Spring.StiffnessHigh),
+        colorSpec,
         label = "container"
     )
     val content by animateColorAsState(
         if (active) onActiveColor else idleContent,
-        spring(stiffness = Spring.StiffnessHigh),
+        colorSpec,
         label = "content"
     )
 

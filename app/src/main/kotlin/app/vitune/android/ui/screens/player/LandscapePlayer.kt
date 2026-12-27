@@ -56,6 +56,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1061,6 +1063,7 @@ internal fun LandscapePlayerContent(
     }
 }
 
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LandscapeControlsPopupCard(
     binder: PlayerService.Binder,
@@ -1096,16 +1099,31 @@ private fun LandscapeControlsPopupCard(
     val nextPressed by nextInteractionSource.collectIsPressedAsState()
     val mutePressed by muteInteractionSource.collectIsPressedAsState()
 
-    val bounceSpec = spring<Float>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
-    val radiusSpec = spring<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+    val motion = remember { MotionScheme.expressive() }
+    val bounceSpec = remember { spring<Float>(dampingRatio = 0.6f, stiffness = 500f) }
+    val radiusSpec = remember(motion) { motion.fastSpatialSpec<Dp>() }
 
+    val prevRadius by animateDpAsState(
+        targetValue = if (prevPressed) 8.dp else 27.dp,
+        animationSpec = radiusSpec,
+        label = "landscapePrevRadius"
+    )
     val playRadius by animateDpAsState(
-        targetValue = if (shouldBePlaying) 14.dp else 28.dp,
+        targetValue = when {
+            playPressed -> 8.dp
+            shouldBePlaying -> 14.dp
+            else -> 27.dp
+        },
         animationSpec = radiusSpec,
         label = "landscapePlayRadius"
     )
+    val nextRadius by animateDpAsState(
+        targetValue = if (nextPressed) 8.dp else 27.dp,
+        animationSpec = radiusSpec,
+        label = "landscapeNextRadius"
+    )
     val muteRadius by animateDpAsState(
-        targetValue = 28.dp,
+        targetValue = if (mutePressed) 8.dp else 27.dp,
         animationSpec = radiusSpec,
         label = "landscapeMuteRadius"
     )
@@ -1200,13 +1218,13 @@ private fun LandscapeControlsPopupCard(
                     },
                     enabled = !isGuest,
                     interactionSource = prevInteractionSource,
-                    shape = 28.dp.roundedShape,
+                    shape = prevRadius.roundedShape,
                     offsetOnPress = (-4).dp,
                     modifier = applyTvFocusHighlight(
                         modifier = Modifier
                             .weight(prevWeight)
                             .fillMaxHeight(),
-                        shape = 28.dp.roundedShape,
+                        shape = prevRadius.roundedShape,
                         scaleOnFocus = 1.04f
                     )
                 )
@@ -1234,18 +1252,18 @@ private fun LandscapeControlsPopupCard(
                     },
                     enabled = !isGuest,
                     interactionSource = nextInteractionSource,
-                    shape = 28.dp.roundedShape,
+                    shape = nextRadius.roundedShape,
                     offsetOnPress = 4.dp,
                     modifier = applyTvFocusHighlight(
                         modifier = Modifier
                             .weight(nextWeight)
                             .fillMaxHeight(),
-                        shape = 28.dp.roundedShape,
+                        shape = nextRadius.roundedShape,
                         scaleOnFocus = 1.04f
                     )
                 )
             } else {
-                var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
+                var isMuted by remember(binder.player) { mutableStateOf(binder.player.volume == 0f) }
                 val muteWeight by animateFloatAsState(
                     targetValue = if (mutePressed) 1.05f else 1f,
                     animationSpec = bounceSpec,

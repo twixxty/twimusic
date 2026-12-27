@@ -22,7 +22,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -133,7 +132,6 @@ fun ListenTogetherScreen(
     var showingSettings by remember { mutableStateOf(false) }
 
     if (showingSettings) {
-        BackHandler { showingSettings = false }
         ListenTogetherSettingsScreen(onBack = { showingSettings = false })
         return
     }

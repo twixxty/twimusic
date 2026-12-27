@@ -1,11 +1,15 @@
 package app.vitune.compose.routing
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -14,11 +18,16 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 
 typealias TransitionScope<T> = AnimatedContentTransitionScope<T>
 typealias TransitionSpec<T> = TransitionScope<T>.() -> ContentTransform
@@ -148,19 +157,34 @@ private fun RouteHandler(
         }
     }
 
-    var predictiveBackProgress: Float? by remember { mutableStateOf(null) }
-    CallbackPredictiveBackHandler(
-        enabled = child != null,
-        onStart = { predictiveBackProgress = 0f },
-        onProgress = { predictiveBackProgress = it },
-        onFinish = {
-            predictiveBackProgress = null
+    var isPredictiveBackActive by remember { mutableStateOf(false) }
+    var hasPredictiveSwipe by remember { mutableStateOf(false) }
+    var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
+    var swipeEdgeDirection by remember { mutableFloatStateOf(1f) }
+
+    PredictiveBackHandler(enabled = child != null || isPredictiveBackActive) { progress ->
+        isPredictiveBackActive = true
+        hasPredictiveSwipe = false
+        predictiveBackProgress = 0f
+
+        // CancellationException signals a cancelled predictive back gesture.
+        @Suppress("SwallowedException")
+        try {
+            progress.collect { event ->
+                if (!hasPredictiveSwipe) {
+                    hasPredictiveSwipe = true
+                    swipeEdgeDirection = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                }
+                predictiveBackProgress = event.progress.coerceIn(0f, 1f)
+            }
+            isPredictiveBackActive = false
+            predictiveBackProgress = 0f
             setChild(null)
-        },
-        onCancel = {
-            predictiveBackProgress = null
+        } catch (e: CancellationException) {
+            isPredictiveBackActive = false
+            predictiveBackProgress = 0f
         }
-    )
+    }
 
     fun Route?.scope() = RouteHandlerScope(
         child = this,
@@ -172,16 +196,29 @@ private fun RouteHandler(
 
     val transitionState = remember { SeekableTransitionState(child) }
 
-    if (predictiveBackProgress == null) {
-        LaunchedEffect(child) {
-            if (transitionState.currentState != child) transitionState.animateTo(child)
+    LaunchedEffect(transitionState, child, isPredictiveBackActive) {
+        if (isPredictiveBackActive) {
+            snapshotFlow { predictiveBackProgress }
+                .collect { fraction ->
+                    if (transitionState.currentState != null) {
+                        transitionState.seekTo(
+                            fraction = fraction.coerceIn(0f, 1f),
+                            targetState = null
+                        )
+                    }
+                }
+        } else if (
+            transitionState.currentState != child ||
+            transitionState.targetState != child ||
+            transitionState.fraction != 0f
+        ) {
+            transitionState.animateTo(child)
         }
-    } else {
-        LaunchedEffect(predictiveBackProgress) {
-            transitionState.seekTo(
-                fraction = predictiveBackProgress ?: 0f,
-                targetState = null
-            )
+    }
+
+    LaunchedEffect(transitionState.currentState, transitionState.targetState, isPredictiveBackActive) {
+        if (!isPredictiveBackActive && transitionState.currentState == transitionState.targetState) {
+            hasPredictiveSwipe = false
         }
     }
 
@@ -194,10 +231,31 @@ private fun RouteHandler(
     ) {
         val scope = remember(it) { it.scope() }
 
-        LaunchedEffect(predictiveBackProgress, scope) {
-            if (predictiveBackProgress == null && scope.child == null) router.current = scope
+        LaunchedEffect(isPredictiveBackActive, scope) {
+            if (!isPredictiveBackActive && scope.child == null) router.current = scope
         }
 
-        scope.content()
+        if (it != null) {
+            Box(
+                propagateMinConstraints = true,
+                modifier = Modifier.graphicsLayer {
+                    val isUnstackingGesture = hasPredictiveSwipe &&
+                        transitionState.currentState == it &&
+                        transitionState.targetState == null
+                    if (isUnstackingGesture) {
+                        val p = transitionState.fraction.coerceIn(0f, 1f)
+                        if (p > 0.001f) {
+                            translationX = swipeEdgeDirection * p * 20.dp.toPx()
+                            shape = RoundedCornerShape((p * 28f).dp)
+                            clip = true
+                        }
+                    }
+                }
+            ) {
+                scope.content()
+            }
+        } else {
+            scope.content()
+        }
     }
 }

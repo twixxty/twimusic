@@ -20,7 +20,6 @@
 package app.vitune.android.ui.screens.settings
 
 import app.vitune.android.ui.components.themed.withFabClearance
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -108,8 +107,6 @@ fun SettingsSearchScreen(
     onBack: () -> Unit,
     onNavigateToCategory: (Int) -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     val (colorPalette, typography) = LocalAppearance.current
     val isExpressive = LocalIsExpressiveCards.current
     var textFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
