@@ -354,7 +354,7 @@ fun TaperedWaveSlider(
                 val progressScale = (totalProgressPx / 24.dp.toPx()).coerceIn(0f, 1f)
                 val smoothScale = progressScale * progressScale * (3f - 2f * progressScale)
 
-                val step = (wavelengthPx / 16f).coerceIn(6f, 12f)
+                val step = PlayerPreferences.wavySeekBarQuality.quality.coerceAtLeast(0.5f)
                 val pi = Math.PI.toFloat()
                 val k = (2f * pi) / wavelengthPx
                 val minEnvelope = 0.08f

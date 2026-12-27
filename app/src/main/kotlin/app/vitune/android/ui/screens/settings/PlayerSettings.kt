@@ -68,7 +68,10 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 valueText = { it.displayName() }
             )
 
-            AnimatedVisibility(visible = seekBarStyle == PlayerPreferences.SeekBarStyle.Wavy) {
+            AnimatedVisibility(
+                visible = seekBarStyle == PlayerPreferences.SeekBarStyle.Wavy ||
+                    seekBarStyle == PlayerPreferences.SeekBarStyle.TaperedWave
+            ) {
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.seek_bar_quality),
                     selectedValue = wavySeekBarQuality,
