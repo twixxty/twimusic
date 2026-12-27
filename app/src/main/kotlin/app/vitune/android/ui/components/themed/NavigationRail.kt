@@ -274,7 +274,7 @@ inline fun NavigationRail(
     }
 
     val buttonsAtBottom = app.vitune.android.preferences.AppearancePreferences.navButtonsAtBottom &&
-        topIconButtonId == R.drawable.settings
+        !(forceHorizontalLayout && topIconButtonId == R.drawable.chevron_back)
     val isExpressive = LocalIsExpressiveNavRail.current
     val topButtonBg = if (forceHorizontalLayout) colorPalette.background2 else colorPalette.background1
     val activeTopButtonBg = colorPalette.accent.copy(alpha = 0.2f).compositeOver(
@@ -866,13 +866,13 @@ inline fun NavigationRail(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = when {
+                railButtonsPinnedBottom || railButtonsPinnedTop -> Arrangement.SpaceBetween
                 !bottomUp -> Arrangement.Top
-                railButtonsPinnedTop -> Arrangement.SpaceBetween
                 else -> Arrangement.Bottom
             },
             modifier = Modifier
                 .then(
-                    if (bottomUp) Modifier.heightIn(min = viewportHeight)
+                    if (bottomUp || railButtonsPinnedBottom) Modifier.heightIn(min = viewportHeight)
                     else Modifier.fillMaxHeight()
                 )
                 .verticalScroll(railScrollState, reverseScrolling = bottomUp)
@@ -884,12 +884,16 @@ inline fun NavigationRail(
             if (!bottomUp) {
                 if (!buttonsAtBottom) {
                     topButtonsBlock()
+                    tabsColumn()
+                } else if (railButtonsPinnedBottom) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        tabsColumn()
+                    }
+                    topButtonsBlock()
                 } else {
                     Spacer(modifier = Modifier.height(16.dp))
-                }
-                tabsColumn()
-                if (railButtonsPinnedBottom) {
-                    topButtonsBlock()
+                    tabsColumn()
                 }
             } else if (railButtonsPinnedTop) {
                 topButtonsBlock()
@@ -908,7 +912,7 @@ inline fun NavigationRail(
             }
         }
 
-        if (railButtonsPinnedBottom) {
+        if (railButtonsPinnedBottom && railScrollState.maxValue > 0 && pinnedButtonsAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

@@ -267,7 +267,7 @@ private fun LyricsHeaderArtworkSlot(
             .clip(RoundedCornerShape(12.dp))
             .clickable(
                 enabled = interactive,
-                indication = ripple(),
+                indication = null,
                 interactionSource = remember { MutableInteractionSource() }
             ) {
                 onToggleLyrics?.invoke()
