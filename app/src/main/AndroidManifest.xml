@@ -176,7 +176,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="metrolist.cc" android:pathPrefix="/listen" />
+                <data android:scheme="https" android:host="metrolist.cc" android:pathPrefix="/party" />
                 <data android:scheme="https" android:host="twimusic.app" android:pathPrefix="/listen" />
+                <data android:scheme="https" android:host="twimusic.app" android:pathPrefix="/party" />
+                <data android:scheme="metrolist" android:host="listen-together" />
+                <data android:scheme="metrolist" android:host="listen" />
+                <data android:scheme="twimusic" android:host="listen-together" />
+                <data android:scheme="twimusic" android:host="listen" />
             </intent-filter>
 
             <intent-filter>

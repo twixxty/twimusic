@@ -175,6 +175,7 @@ fun NonQueuedMediaItemMenu(
     onRemoveFromHistory: (() -> Unit)? = null
 ) {
     val binder = LocalPlayerServiceBinder.current
+    val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
 
     BaseMediaItemMenu(
         mediaItem = mediaItem,
@@ -191,8 +192,8 @@ fun NonQueuedMediaItemMenu(
                 )
             }
         },
-        onPlayNext = { binder?.player?.addNext(mediaItem) },
-        onEnqueue = { binder?.player?.enqueue(mediaItem) },
+        onPlayNext = if (isGuest) null else { { binder?.player?.addNext(mediaItem) } },
+        onEnqueue = if (isGuest) null else { { binder?.player?.enqueue(mediaItem) } },
         onRemoveFromPlaylist = onRemoveFromPlaylist,
         onHideFromDatabase = onHideFromDatabase,
         onRemoveFromQuickPicks = onRemoveFromQuickPicks,
@@ -589,7 +590,7 @@ fun MediaItemMenu(
                 Spacer(Modifier.height(4.dp))
             }
 
-            val isGuest = binder?.listenTogether?.isGuestPlaybackLocked == true
+            val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
 
             var isShowingSleepTimerDialog by remember { mutableStateOf(false) }
             var sleepTimerMillisLeft by remember { mutableLongStateOf(0L) }

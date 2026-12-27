@@ -3,6 +3,7 @@ package app.vitune.android.ui.screens.player
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -169,7 +170,7 @@ internal fun TvTopMiniPlayer(
     if (barAlpha <= 0.001f) return
 
     val metadata = mediaItem.mediaMetadata
-    val isGuest = binder.listenTogether.isGuestPlaybackLocked
+    val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
     val pillShape = RoundedCornerShape(16.dp)
     val cardColor = if (colorPalette.isDark) {
         lerpColor(colorPalette.background1, colorPalette.background2, 0.45f)
@@ -1078,7 +1079,7 @@ private fun LandscapeControlsPopupCard(
     val (colorPalette) = LocalAppearance.current
     val isExpressive = LocalIsExpressiveTheme.current
     val seekBarOnTop = PlayerPreferences.showSeekBarOnTop
-    val isGuest = binder.listenTogether.isGuestPlaybackLocked
+    val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
     val cardShape = RoundedCornerShape(if (isExpressive) 28.dp else 20.dp)
     val cardBg = if (colorPalette.isDark) {
         lerpColor(colorPalette.background0, colorPalette.background1, 0.9f)

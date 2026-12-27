@@ -101,7 +101,7 @@ internal class ListenTogetherPlaybackAdapter(
 
     override fun replaceUpcoming(tracks: List<TrackInfo>) {
         val current = player.currentMediaItemIndex
-        if (player.mediaItemCount == 0) return
+        if (player.mediaItemCount == 0 || current < 0) return
         val existing = items.drop(current + 1)
         if (existing.map { it.mediaId } == tracks.map { it.id }) return
         val byId = existing.groupBy { it.mediaId }.mapValues { ArrayDeque(it.value) }

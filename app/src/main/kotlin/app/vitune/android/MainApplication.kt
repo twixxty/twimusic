@@ -119,6 +119,7 @@ import app.vitune.android.utils.LocalMonetCompat
 import app.vitune.android.utils.asMediaItem
 import app.vitune.android.utils.collectProvidedBitmapAsState
 import app.vitune.android.utils.forcePlay
+import app.vitune.android.utils.playOrSuggest
 import app.vitune.android.utils.intent
 import app.vitune.android.utils.invokeOnReady
 import app.vitune.android.utils.isInPip
@@ -576,6 +577,46 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                         HomeScreen()
                     }
 
+                    val eventBinder = vm.binder
+                    LaunchedEffect(eventBinder) {
+                        val lt = eventBinder?.listenTogether ?: return@LaunchedEffect
+                        lt.events.collect { event ->
+                            val message = when (event) {
+                                is app.vitune.android.listentogether.ListenTogetherEvent.Notice -> when (event.key) {
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.RoomCreated -> R.string.lt_room_created
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.JoinedRoom -> R.string.lt_joined_room
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.Reconnected -> R.string.lt_reconnected
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.BecameHost -> R.string.lt_became_host
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.HostChanged -> R.string.lt_host_changed
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.SuggestionSubmitted -> R.string.lt_suggestion_submitted
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.SuggestionApproved -> R.string.lt_suggestion_approved
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Notice.Key.SuggestionRejected -> R.string.lt_suggestion_rejected
+                                }
+                                is app.vitune.android.listentogether.ListenTogetherEvent.Failure -> when (event.key) {
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Failure.Key.ConnectionFailed -> R.string.lt_connection_failed
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Failure.Key.JoinRejected -> R.string.lt_join_rejected
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Failure.Key.Kicked -> R.string.lt_kicked
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Failure.Key.ServerError -> R.string.lt_server_error
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Failure.Key.QueueTooLarge -> R.string.lt_queue_too_large
+                                    app.vitune.android.listentogether.ListenTogetherEvent.Failure.Key.TrackLoadFailed -> R.string.lt_track_load_failed
+                                }
+                                is app.vitune.android.listentogether.ListenTogetherEvent.Reconnecting -> null
+                                is app.vitune.android.listentogether.ListenTogetherEvent.SuggestionAutoApproved -> R.string.lt_suggestion_approved
+                            }
+                            if (message != null) {
+                                val text = if (
+                                    event is app.vitune.android.listentogether.ListenTogetherEvent.Failure &&
+                                    !event.reason.isNullOrBlank()
+                                ) {
+                                    "${getString(message)}: ${event.reason}"
+                                } else {
+                                    getString(message)
+                                }
+                                Toast.makeText(this@MainActivity, text, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+
                     val pendingSuggest = vm.binder?.pendingSuggestMediaItem
                     if (pendingSuggest != null) {
                         val trackTitle = pendingSuggest.mediaMetadata.title?.toString() ?: stringResource(R.string.unknown)
@@ -590,7 +631,6 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                                 vm.binder?.pendingSuggestMediaItem = null
                                 pendingSuggest.toTrackInfo()?.let { track ->
                                     binder?.listenTogether?.suggestTrack(track)
-                                    Toast.makeText(this@MainActivity, R.string.lt_suggestion_submitted, Toast.LENGTH_SHORT).show()
                                 }
                             }
                         )
@@ -708,6 +748,16 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             Intent.ACTION_APPLICATION_PREFERENCES -> settingsRoute.ensureGlobal()
 
             Intent.ACTION_VIEW, Intent.ACTION_SEND -> {
+                val rawText = intent.data?.toString() ?: extras?.text
+                val inviteCode = rawText?.let {
+                    app.vitune.android.listentogether.ListenTogetherManager.parseInviteCode(it)
+                }
+                if (inviteCode != null) {
+                    intent.data = null
+                    extras?.text = null
+                    app.vitune.android.ui.screens.listenTogetherRoute.ensureGlobal(inviteCode)
+                    return@launch
+                }
                 val uri = intent.data
                     ?: runCatching { extras?.text?.toUri() }.getOrNull()
                     ?: return@launch
@@ -780,6 +830,13 @@ fun handleUrl(
     uri: Uri,
     binder: PlayerService.Binder?
 ) {
+    val inviteCode = app.vitune.android.listentogether.ListenTogetherManager.parseInviteCode(uri.toString())
+    if (inviteCode != null) {
+        coroutineScope.launch {
+            app.vitune.android.ui.screens.listenTogetherRoute.ensureGlobal(inviteCode)
+        }
+        return
+    }
     val path = uri.pathSegments.firstOrNull()
     Log.d(TAG, "Opening url: $uri ($path)")
 
@@ -828,7 +885,7 @@ fun handleUrl(
             }?.let { videoId ->
                 Innertube.song(videoId)?.getOrNull()?.let { song ->
                     withContext(Dispatchers.Main) {
-                        binder?.player?.forcePlay(song.asMediaItem)
+                        binder?.playOrSuggest(song.asMediaItem)
                     }
                 }
             }

@@ -184,38 +184,13 @@ fun ListenTogetherScreen(
     val submittedSuggestions by manager.submittedSuggestions.collectAsState()
     val pendingRequest by manager.roomRequestPending.collectAsState()
 
-    var isJoinTab by remember { mutableStateOf(!initialRoomCode.isNullOrBlank()) }
-    var roomCodeInput by remember { mutableStateOf(initialRoomCode.orEmpty()) }
-    var editingUsername by remember { mutableStateOf(false) }
-
-    // Toast event notifications
-    LaunchedEffect(manager) {
-        manager.events.collect { event ->
-            val message = when (event) {
-                is ListenTogetherEvent.Notice -> when (event.key) {
-                    ListenTogetherEvent.Notice.Key.RoomCreated -> R.string.lt_room_created
-                    ListenTogetherEvent.Notice.Key.JoinedRoom -> R.string.lt_joined_room
-                    ListenTogetherEvent.Notice.Key.Reconnected -> R.string.lt_reconnected
-                    ListenTogetherEvent.Notice.Key.BecameHost -> R.string.lt_became_host
-                    ListenTogetherEvent.Notice.Key.HostChanged -> R.string.lt_host_changed
-                    ListenTogetherEvent.Notice.Key.SuggestionSubmitted -> R.string.lt_suggestion_submitted
-                    ListenTogetherEvent.Notice.Key.SuggestionApproved -> R.string.lt_suggestion_approved
-                    ListenTogetherEvent.Notice.Key.SuggestionRejected -> R.string.lt_suggestion_rejected
-                }
-                is ListenTogetherEvent.Failure -> when (event.key) {
-                    ListenTogetherEvent.Failure.Key.ConnectionFailed -> R.string.lt_connection_failed
-                    ListenTogetherEvent.Failure.Key.JoinRejected -> R.string.lt_join_rejected
-                    ListenTogetherEvent.Failure.Key.Kicked -> R.string.lt_kicked
-                    ListenTogetherEvent.Failure.Key.ServerError -> R.string.lt_server_error
-                    ListenTogetherEvent.Failure.Key.QueueTooLarge -> R.string.lt_queue_too_large
-                    ListenTogetherEvent.Failure.Key.TrackLoadFailed -> R.string.lt_track_load_failed
-                }
-                is ListenTogetherEvent.Reconnecting -> null
-                is ListenTogetherEvent.SuggestionAutoApproved -> R.string.lt_suggestion_approved
-            }
-            if (message != null) Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        }
+    var isJoinTab by remember(initialRoomCode) { mutableStateOf(!initialRoomCode.isNullOrBlank()) }
+    var roomCodeInput by remember(initialRoomCode) {
+        mutableStateOf(
+            initialRoomCode.orEmpty().filter { it.isLetterOrDigit() }.take(ROOM_CODE_LENGTH).uppercase()
+        )
     }
+    var editingUsername by remember { mutableStateOf(false) }
 
     if (editingUsername) {
         TextFieldDialog(
@@ -571,10 +546,14 @@ private fun HostTabContent(
                 containerColor = colorPalette.accent.copy(alpha = 0.4f),
                 contentColor = colorPalette.text
             ),
-            enabled = connectionState != ListenTogetherConnectionState.CONNECTING
+            enabled = !pendingRequest && connectionState != ListenTogetherConnectionState.CONNECTING
         ) {
             BasicText(
-                text = stringResource(R.string.lt_create_room),
+                text = if (pendingRequest || connectionState == ListenTogetherConnectionState.CONNECTING) {
+                    stringResource(R.string.lt_connecting)
+                } else {
+                    stringResource(R.string.lt_create_room)
+                },
                 style = typography.m.semiBold.copy(color = colorPalette.text)
             )
         }
@@ -827,9 +806,15 @@ private fun RoomActiveContent(
 
                     OutlinedButton(
                         onClick = {
+                            val link = manager.roomLink()
+                            val shareText = if (link != null) {
+                                "Join my Listen Together room (${room.roomCode}): $link"
+                            } else {
+                                "Join my Listen Together room on TwiMusic: ${room.roomCode}"
+                            }
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "Join my Listen Together room on TwiMusic: ${room.roomCode}")
+                                putExtra(Intent.EXTRA_TEXT, shareText)
                             }
                             runCatching { context.startActivity(Intent.createChooser(shareIntent, null)) }
                         },
@@ -840,6 +825,36 @@ private fun RoomActiveContent(
                             text = stringResource(R.string.lt_share_link),
                             style = typography.xs.semiBold.copy(color = colorPalette.text)
                         )
+                    }
+                }
+
+                if (connectionState != ListenTogetherConnectionState.CONNECTED) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BasicText(
+                            text = when (connectionState) {
+                                ListenTogetherConnectionState.CONNECTING,
+                                ListenTogetherConnectionState.RECONNECTING -> stringResource(R.string.lt_connecting)
+                                else -> stringResource(R.string.lt_disconnected)
+                            },
+                            style = typography.xs.semiBold.copy(color = colorPalette.red)
+                        )
+                        if (connectionState == ListenTogetherConnectionState.ERROR ||
+                            connectionState == ListenTogetherConnectionState.DISCONNECTED
+                        ) {
+                            OutlinedButton(
+                                onClick = { manager.retryConnection() },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                BasicText(
+                                    text = stringResource(R.string.lt_retry),
+                                    style = typography.xxs.semiBold.copy(color = colorPalette.text)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1032,73 +1047,84 @@ private fun RoomActiveContent(
                 )
 
                 room.users.forEach { u ->
-                    var userMenuOpen by remember { mutableStateOf(false) }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = role == ListenTogetherRoomRole.HOST && u.userId != myId) {
-                                userMenuOpen = true
-                            }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
+                    androidx.compose.runtime.key(u.userId) {
+                        var userMenuOpen by remember { mutableStateOf(false) }
+                        Row(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(colorPalette.accent.copy(alpha = 0.3f)),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .clickable(enabled = role == ListenTogetherRoomRole.HOST && u.userId != myId) {
+                                    userMenuOpen = true
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            BasicText(
-                                text = u.username.firstOrNull()?.uppercaseChar()?.toString() ?: "U",
-                                style = typography.s.bold.copy(color = colorPalette.text)
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            BasicText(
-                                text = u.username + if (u.userId == myId) " (${stringResource(R.string.lt_you)})" else "",
-                                style = typography.s.semiBold.copy(color = colorPalette.text)
-                            )
-                            BasicText(
-                                text = if (u.isHost) stringResource(R.string.lt_host) else stringResource(R.string.lt_guest),
-                                style = typography.xxs.secondary
-                            )
-                        }
-
-                        if (role == ListenTogetherRoomRole.HOST && u.userId != myId) {
-                            Box {
-                                IconButton(
-                                    onClick = { userMenuOpen = true },
-                                    icon = R.drawable.ellipsis_horizontal,
-                                    color = colorPalette.textSecondary
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (u.isConnected) colorPalette.accent.copy(alpha = 0.3f)
+                                        else colorPalette.background2
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                BasicText(
+                                    text = u.username.firstOrNull()?.uppercaseChar()?.toString() ?: "U",
+                                    style = typography.s.bold.copy(
+                                        color = if (u.isConnected) colorPalette.text else colorPalette.textDisabled
+                                    )
                                 )
-                                DropdownMenu(
-                                    expanded = userMenuOpen,
-                                    onDismissRequest = { userMenuOpen = false }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.lt_make_host)) },
-                                        onClick = {
-                                            manager.transferHost(u.userId)
-                                            userMenuOpen = false
-                                        }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                BasicText(
+                                    text = u.username + if (u.userId == myId) " (${stringResource(R.string.lt_you)})" else "",
+                                    style = typography.s.semiBold.copy(
+                                        color = if (u.isConnected) colorPalette.text else colorPalette.textDisabled
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.lt_kick)) },
-                                        onClick = {
-                                            manager.kickUser(u.userId)
-                                            userMenuOpen = false
-                                        }
+                                )
+                                val roleLabel = if (u.isHost) stringResource(R.string.lt_host) else stringResource(R.string.lt_guest)
+                                BasicText(
+                                    text = if (u.isConnected) roleLabel else "$roleLabel · ${stringResource(R.string.lt_disconnected)}",
+                                    style = typography.xxs.secondary
+                                )
+                            }
+
+                            if (role == ListenTogetherRoomRole.HOST && u.userId != myId) {
+                                Box {
+                                    IconButton(
+                                        onClick = { userMenuOpen = true },
+                                        icon = R.drawable.ellipsis_horizontal,
+                                        color = colorPalette.textSecondary
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.lt_block)) },
-                                        onClick = {
-                                            manager.blockUser(u.username)
-                                            userMenuOpen = false
-                                        }
-                                    )
+                                    DropdownMenu(
+                                        expanded = userMenuOpen,
+                                        onDismissRequest = { userMenuOpen = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.lt_make_host)) },
+                                            enabled = u.isConnected,
+                                            onClick = {
+                                                manager.transferHost(u.userId)
+                                                userMenuOpen = false
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.lt_kick)) },
+                                            onClick = {
+                                                manager.kickUser(u.userId)
+                                                userMenuOpen = false
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.lt_block)) },
+                                            onClick = {
+                                                manager.blockUser(u)
+                                                userMenuOpen = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

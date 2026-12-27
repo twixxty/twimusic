@@ -351,7 +351,7 @@ inline fun NavigationRail(
                                 }
                                 .clip(CircleShape)
                                 .combinedClickable(
-                                    onClick = { listenTogetherRoute.global() },
+                                    onClick = { listenTogetherRoute.global(null) },
                                     onLongClick = {
                                         app.vitune.android.ui.screens.settings.SettingsNavigation.pendingTabIndex = 8
                                         settingsRoute.global()

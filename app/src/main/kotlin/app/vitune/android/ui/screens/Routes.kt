@@ -53,7 +53,7 @@ val moodRoute = Route1<Mood>("moodRoute")
 val searchResultRoute = Route1<String>("searchResultRoute")
 val searchRoute = Route1<String>("searchRoute")
 val settingsRoute = Route0("settingsRoute")
-val listenTogetherRoute = Route0("listenTogetherRoute")
+val listenTogetherRoute = Route1<String?>("listenTogetherRoute")
 
 @Composable
 fun RouteHandlerScope.GlobalRoutes() {
@@ -103,8 +103,11 @@ fun RouteHandlerScope.GlobalRoutes() {
         SettingsScreen()
     }
 
-    listenTogetherRoute {
-        app.vitune.android.ui.screens.listentogether.ListenTogetherScreen(onBack = pop)
+    listenTogetherRoute { initialRoomCode ->
+        app.vitune.android.ui.screens.listentogether.ListenTogetherScreen(
+            onBack = pop,
+            initialRoomCode = initialRoomCode
+        )
     }
 
     searchRoute { initialTextInput ->

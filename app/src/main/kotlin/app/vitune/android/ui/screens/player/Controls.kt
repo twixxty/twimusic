@@ -2,6 +2,7 @@ package app.vitune.android.ui.screens.player
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -424,7 +425,7 @@ private fun ClassicControls(
         )
         Spacer(modifier = Modifier.height(10.dp))
         Spacer(modifier = Modifier.weight(classicSpaceWeight))
-        val isGuest = binder.listenTogether.isGuestPlaybackLocked
+        val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
         var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
 
         SmoothSeekBarSlot(visible = isLandscape || !isShowingLyrics) {
@@ -759,7 +760,7 @@ private fun ModernControls(
             label = "prevRadius"
         )
 
-        val isGuest = binder.listenTogether.isGuestPlaybackLocked
+        val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
         var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
 
         Row(
@@ -1167,7 +1168,7 @@ private fun ExpressiveControls(
                     seekBarContent()
                 }
 
-                val isGuest = binder.listenTogether.isGuestPlaybackLocked
+                val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
                 var isMuted by remember { mutableStateOf(binder.player.volume == 0f) }
 
                 Row(

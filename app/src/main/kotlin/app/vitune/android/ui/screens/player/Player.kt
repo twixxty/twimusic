@@ -680,7 +680,7 @@ fun Player(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.height(Dimensions.items.collapsedPlayerHeight)
                 ) {
-                val isGuest = binder?.listenTogether?.isGuestPlaybackLocked == true
+                val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
                 if (isGuest) {
                     var isMuted by remember { mutableStateOf(binder?.player?.volume == 0f) }
                     IconButton(
@@ -872,6 +872,7 @@ fun Player(
         val renderBottomActions: @Composable RowScope.(Color, Color, Boolean, () -> Unit) -> Unit = { baseTint, idleContainerColor, ensureQueue, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
+                val isGuestLocked by activeBinder.listenTogether.guestPlaybackLocked.collectAsState()
                 val actionsToRender = if (ensureQueue && PlayerPreferences.PlayerBottomAction.Queue !in activeActions) {
                     activeActions + PlayerPreferences.PlayerBottomAction.Queue
                 } else {
@@ -906,14 +907,17 @@ fun Player(
                         onAfterAction()
                         when (bottomAction) {
                             PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
-                            PlayerPreferences.PlayerBottomAction.Repeat ->
-                                // Lit by a lyrics loop too; switching it off ends that loop.
-                                if (activeBinder.favouriteLoop != null) activeBinder.stopFavouriteLoop()
-                                else trackLoopEnabled = !trackLoopEnabled
+                            PlayerPreferences.PlayerBottomAction.Repeat -> {
+                                if (!isGuestLocked) {
+                                    // Lit by a lyrics loop too; switching it off ends that loop.
+                                    if (activeBinder.favouriteLoop != null) activeBinder.stopFavouriteLoop()
+                                    else trackLoopEnabled = !trackLoopEnabled
+                                }
+                            }
                             PlayerPreferences.PlayerBottomAction.Queue ->
                                 playerBottomSheetState.expandSoft()
                             PlayerPreferences.PlayerBottomAction.Shuffle ->
-                                activeBinder.player.shuffleQueue()
+                                if (!isGuestLocked) activeBinder.player.shuffleQueue()
                             PlayerPreferences.PlayerBottomAction.Like ->
                                 likedAt = if (likedAt == null) System.currentTimeMillis() else null
                             PlayerPreferences.PlayerBottomAction.SleepTimer ->
@@ -924,11 +928,15 @@ fun Player(
                                 launchEqualizer()
                             PlayerPreferences.PlayerBottomAction.Radio -> {
                                 mediaItem?.let { item ->
-                                    activeBinder.stopRadio()
-                                    activeBinder.player.seamlessPlay(item)
-                                    activeBinder.setupRadio(
-                                        NavigationEndpoint.Endpoint.Watch(videoId = item.mediaId)
-                                    )
+                                    if (isGuestLocked) {
+                                        activeBinder.pendingSuggestMediaItem = item
+                                    } else {
+                                        activeBinder.stopRadio()
+                                        activeBinder.player.seamlessPlay(item)
+                                        activeBinder.setupRadio(
+                                            NavigationEndpoint.Endpoint.Watch(videoId = item.mediaId)
+                                        )
+                                    }
                                 }
                             }
                             PlayerPreferences.PlayerBottomAction.Share -> {
@@ -2761,13 +2769,16 @@ private fun PlayerMenu(
     onShowNormalizationDialog: (() -> Unit)? = null
 ) {
     val launchEqualizer by rememberEqualizerLauncher(audioSessionId = { binder.player.audioSessionId })
+    val isGuestLocked by binder.listenTogether.guestPlaybackLocked.collectAsState()
 
     BaseMediaItemMenu(
         mediaItem = mediaItem,
-        onStartRadio = {
-            binder.stopRadio()
-            binder.player.seamlessPlay(mediaItem)
-            binder.setupRadio(NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId))
+        onStartRadio = if (isGuestLocked) null else {
+            {
+                binder.stopRadio()
+                binder.player.seamlessPlay(mediaItem)
+                binder.setupRadio(NavigationEndpoint.Endpoint.Watch(videoId = mediaItem.mediaId))
+            }
         },
         onGoToEqualizer = launchEqualizer,
         onShowSleepTimer = {},

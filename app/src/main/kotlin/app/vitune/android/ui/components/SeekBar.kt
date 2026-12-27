@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -124,7 +125,7 @@ fun SeekBar(
         onDispose { if (isScrubbing) PlayerScrubState.isScrubbing = false }
     }
 
-    val isGuestLocked = binder.listenTogether.isGuestPlaybackLocked
+    val isGuestLocked by binder.listenTogether.guestPlaybackLocked.collectAsState()
     val isTelevision = LocalIsTelevision.current
     var isTvFocused by remember { mutableStateOf(false) }
 

@@ -92,7 +92,7 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
     val servers by (manager?.servers?.collectAsState() ?: remember { mutableStateOf(emptyList()) })
     val serverUrl by (manager?.serverUrl?.collectAsState() ?: remember { mutableStateOf(ListenTogetherPreferences.serverUrl) })
     val room by (manager?.roomState?.collectAsState() ?: remember { mutableStateOf(null) })
-    val blocked by (manager?.blockedUsernames?.collectAsState() ?: remember { mutableStateOf(emptyList()) })
+    val blocked by (manager?.blockedUsernames?.collectAsState() ?: remember { mutableStateOf(emptySet<String>()) })
 
     var editingUsername by remember { mutableStateOf(false) }
     var addingServer by remember { mutableStateOf(false) }
@@ -108,7 +108,14 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
                 ListenTogetherPreferences.username = trimmed
                 manager?.setUsername(trimmed)
             },
-            isTextInputValid = { it.isNotBlank() }
+            isTextInputValid = {
+                val trimmed = it.trim()
+                manager?.isValidUsername(trimmed) ?: (
+                    trimmed.isNotBlank() &&
+                        !trimmed.equals("Android", ignoreCase = true) &&
+                        !trimmed.equals("Android user", ignoreCase = true)
+                    )
+            }
         )
     }
 
@@ -119,9 +126,11 @@ fun ListenTogetherSettingsScreen(onBack: () -> Unit = {}) {
             onDismiss = { addingServer = false },
             onAccept = { newUrl ->
                 val trimmed = newUrl.trim()
-                if (trimmed.isNotBlank()) manager?.addCustomServer(trimmed)
+                if (ListenTogetherManager.isAllowedServerUrl(trimmed)) {
+                    manager?.addCustomServer(trimmed)
+                }
             },
-            isTextInputValid = { it.isNotBlank() },
+            isTextInputValid = { ListenTogetherManager.isAllowedServerUrl(it) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
         )
     }
