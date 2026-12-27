@@ -16,16 +16,25 @@ All notable releases of **TwiMusic** are documented in this file.
 - **1-Tap Log Sharing**: Added **Share logs** to the playback error overlay, **Settings → System → Troubleshoot**, and the **Logs** screen.
 - **12-Tab Settings Reorganization**: Reorganized Settings into 12 dedicated tabs, exposed **Audio quality** under **Playback**, moved **Optimised blur** to **Appearance**, and moved **Discord Account** above RPC options.
 - **YouTube Library Sync**: Synced saved albums and artists alongside playlists from YouTube Music.
+- **Smooth Finger-Tracking Cover Swiping**: Ported Metrolist's gesture-driven cover swiping with preloaded neighbor panes, momentum spring settle, queue wrap-around, and shuffle/explicit-filter awareness. Temporarily pauses and fades out Canvas (Square, Wide, and Bleed/Spotify) while swiping without releasing ExoPlayer, restoring it seamlessly if released without changing tracks.
+- **Filled Material Symbols**: Upgraded expressive icons to filled Material Symbols from Metrolist and Google Material Symbols for a consistent filled style, while keeping the original **explicit**, **filter**, and **alphabetical order** icons.
+- **Predictive Back Gestures**: Added predictive back support for smoothly closing the drawer and navigating back through pages.
+- **Control Center Persistence**: Keeps the media player notification and MediaSession active in the control center even after closing/swiping away the app while paused (unless **Stop when closed** is enabled), matching Metrolist.
 
 ### Fixed
 - **Lyrics & Looping**: Fixed multi-line Japanese romanization drifting across line breaks and wrapped Japanese romanization clipping, upgraded the TTML parser (ViviMusic) and `lrc.red` `/api/v1` provider (Metrolist), lifted `LyricLoopBar` above Expressive controls, merged rounded corners between contiguous selected lines, ported breathing interlude dots to the active line, and prevented short-gap dots from snapping solid white.
+- **Active Lyrics Line & Transitions**: Fixed the active lyrics line disappearing on track switch/incognito/player swap, fixed stale lyrics prep cache and Japanese word breaks/romaji spacing, waited for trailing word animations and smoothly faded blur in before freezing lyrics, fetched missing synced lyrics immediately when toggling the active line on mid-song, and simplified the active player line wipe to prevent whole-line glow bleed and clipped letters.
+- **Fullscreen Canvas Style**: Updated fullscreen canvas mode (and static covers in fullscreen style) to fill the full screen height with a gentle bottom readability scrim instead of cutting off and blurring ~60% down the screen.
+- **Player Buttons & Spacing**: Matched M3 Expressive/Metrolist corner radii and spring transition curves across player and bottom menu buttons, eliminated bottom button release bounce-back before active state flips, fixed the lyrics button flashing on Canvas/Bleed backgrounds, balanced portrait cover-to-title spacing while the active lyrics line is shown, and restored the original `8.dp` spacing when off or when there are no synced lyrics.
+- **Artist Separators**: Fixed missing artist separators (`The WeekndMadonna` → `The Weeknd, Madonna`) across Quick Picks, Player, Player Menu, Songs, Albums, Videos, and Album detail pages when InnerTube omits separator runs.
+- **Notification & Crossfade**: Preloaded next track cover art, disabled Coil crossfade for bitmaps, kept the player open on crossfade swap, and fixed the notification showing the previous song's metadata/cover.
 - **Drawer & Settings UI**: Fixed home drawer racing `DrawerOverlayState` when tapping **Settings**, hosted Settings' search FAB inside `Scaffold`'s sliding content card, fixed drawer bottom button insets above the navigation bar, disabled collapsed miniplayer interactions while the drawer is open, removed extra drawer start padding on Search pages, and matched Listen Together & its settings UI to standard TwiMusic headers and `SettingsCategoryScreen`.
 - **Fullscreen Bleed Canvas**: Replaced the broken cover-to-canvas morph and heavy offscreen DstIn wipe with a lightweight GPU zoom-in transition and fixed double-stacked cover art over the bleed canvas.
 - **Monochrome Material You**: Fixed grayscale Material You system accent colors turning reddish by returning a true monochrome palette when saturation is `< 0.08f`.
 - **Discord RPC**: Used the colored TwiMusic app icon for browsing presence.
-- **Playback**: Fixed `FileNotFoundException: <videoId>: ENOENT` playback errors by resolving bare YouTube video IDs on demand; removed non-working in-player video playback.
+- **Playback**: Fixed `FileNotFoundException: <videoId>: ENOENT` playback errors by resolving bare YouTube video IDs on demand; removed non-working in-player video playback. Fixed shared HTTP shutdown crash and incognito restore on refresh.
 - **Cover Morph**: Fixed the miniplayer-to-player cover morph flying to the top-left corner after corner radius calibration.
-- **Listen Together**: Auto-enables Listen Together when tapping **Create room** or **Join room** while disabled.
+- **Listen Together**: Auto-enables Listen Together when tapping **Create room** or **Join room** while disabled, and wired/verified all Listen Together flows to match Metrolist behavior.
 
 ## [1.3.7] - 2026-12-13
 
