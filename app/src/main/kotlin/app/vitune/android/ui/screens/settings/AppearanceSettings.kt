@@ -410,7 +410,7 @@ fun AppearanceSettings(
                 onCheckedChange = { AppearancePreferences.grainEnabled = it }
             )
             AnimatedVisibility(visible = AppearancePreferences.grainEnabled) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     var intensitySlider by remember(AppearancePreferences.grainIntensity) {
                         androidx.compose.runtime.mutableFloatStateOf(AppearancePreferences.grainIntensity)
                     }
