@@ -248,6 +248,12 @@ internal constructor(
             return base + rawBounce.coerceIn(-maxBounce, 0.dp)
         }
 
+    /** Sheet position without the settle-bounce dip, so layout insets never bounce down on close. */
+    val stableValue: Dp
+        get() = if (rawBounce < 0.dp || settlingTo == collapsedBound || (animatable.isRunning && animatable.targetValue >= collapsedBound)) {
+            rawValue.coerceAtLeast(collapsedBound)
+        } else rawValue
+
     private val draggableState = DraggableState { delta ->
         coroutineScope.launch {
             val current = value

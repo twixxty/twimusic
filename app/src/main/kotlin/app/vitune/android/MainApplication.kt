@@ -482,7 +482,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
 
             val clampedPlayerInsetBottom by remember(playerBottomSheetState, animatedBottomDp) {
                 derivedStateOf {
-                    playerBottomSheetState.value.coerceIn(
+                    playerBottomSheetState.stableValue.coerceIn(
                         animatedBottomDp..playerBottomSheetState.collapsedBound
                     )
                 }
