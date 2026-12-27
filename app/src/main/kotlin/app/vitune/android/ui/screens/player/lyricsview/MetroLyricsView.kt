@@ -5,6 +5,8 @@
 package app.vitune.android.ui.screens.player.lyricsview
 
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -345,39 +347,31 @@ internal fun MetroLyricsView(
                                 var lineSettled by remember(item.entry) { mutableStateOf(true) }
                                 var wasActive by remember(item.entry) { mutableStateOf(isActive) }
                                 var colorSettled by remember(item.entry) { mutableStateOf(true) }
-                                var fadeBlurIn by remember(item.entry) { mutableStateOf(false) }
-                                var fadeBlurStarted by remember(item.entry) { mutableStateOf(false) }
+                                var blurFadeDone by remember(item.entry) { mutableStateOf(!isActive) }
                                 val justDeactivated = wasActive && !isActive
-                                if (isActive || wasActive || fadeBlurIn) {
+                                if (isActive || wasActive) {
                                     LaunchedEffect(isActive) {
                                         if (isActive) {
                                             wasActive = true
                                             colorSettled = false
-                                            fadeBlurIn = false
-                                            fadeBlurStarted = false
+                                            blurFadeDone = false
                                         } else if (wasActive) {
                                             colorSettled = false
-                                            // Let white -> grey/low-opacity (lineLook + word color springs)
-                                            // finish completely before applying blur or freezing the row.
-                                            delay(950L)
-                                            if (optimizedBlur) {
-                                                fadeBlurIn = true
-                                                wasActive = false
-                                                colorSettled = true
-                                                // Let the animation mount at 0f before targeting blurTarget.
-                                                delay(16L)
-                                                fadeBlurStarted = true
-                                                delay(400L)
-                                                fadeBlurIn = false
-                                                fadeBlurStarted = false
-                                            } else {
-                                                wasActive = false
-                                                colorSettled = true
-                                            }
+                                            // Wait for any long trailing word's remaining span plus the
+                                            // 1000ms release/elevation & line color settle animations
+                                            // before starting blur or freezing the row.
+                                            val lastWordEndMs = maxOf(
+                                                t?.sourceEndTimeMs ?: item.entry.time,
+                                                item.entry.words?.lastOrNull()?.let { (it.endTime * 1000).toLong() } ?: 0L
+                                            )
+                                            val tailRemainingMs = (lastWordEndMs - position()).coerceIn(0L, 4_000L)
+                                            delay(tailRemainingMs + 1_150L)
+                                            wasActive = false
+                                            colorSettled = true
                                         }
                                     }
                                 }
-                                val isRowStill = !isActive &&
+                                val isRowReadyToBlur = !isActive &&
                                     !justDeactivated &&
                                     lineSettled &&
                                     colorSettled
@@ -387,26 +381,35 @@ internal fun MetroLyricsView(
                                     isInBlurViewport &&
                                     !suppressBlur &&
                                     scroller.followPlayback &&
-                                    isRowStill
+                                    isRowReadyToBlur
                                 ) {
                                     with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
                                 } else 0f
+                                val shouldAnimateBlurIn =
+                                    optimizedBlur && isRowReadyToBlur && blurTarget > 0.5f && !blurFadeDone
+                                val blurAnimProgress = remember(item.entry) {
+                                    Animatable(if (!isActive) 1f else 0f)
+                                }
+                                LaunchedEffect(shouldAnimateBlurIn) {
+                                    if (shouldAnimateBlurIn) {
+                                        blurAnimProgress.snapTo(0f)
+                                        blurAnimProgress.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                                        blurFadeDone = true
+                                    }
+                                }
                                 val activeBlur = if (optimizedBlur) {
-                                    if (fadeBlurIn && isInBlurViewport && isRowStill) {
-                                        val animated by animateFloatAsState(
-                                            targetValue = if (fadeBlurStarted) blurTarget else 0f,
-                                            animationSpec = tween(360),
-                                            label = "optLyricBlur"
-                                        )
-                                        animated
-                                    } else {
-                                        blurTarget
+                                    when {
+                                        !isInBlurViewport || !isRowReadyToBlur -> 0f
+                                        shouldAnimateBlurIn -> blurTarget * blurAnimProgress.value
+                                        blurFadeDone -> blurTarget
+                                        else -> 0f
                                     }
                                 } else {
                                     val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
-                                    if (isInBlurViewport && isRowStill) animated else 0f
+                                    if (isInBlurViewport && isRowReadyToBlur) animated else 0f
                                 }
-                                val freezeStaticBlur = optimizedBlur && isRowStill && !fadeBlurIn && activeBlur > 0.5f
+                                val freezeStaticBlur =
+                                    optimizedBlur && isRowReadyToBlur && blurFadeDone && activeBlur > 0.5f
                                 val frozenPosition = remember(item.entry.time) { { item.entry.time } }
                                 val rowModifier = Modifier
                                     .fillMaxWidth()
