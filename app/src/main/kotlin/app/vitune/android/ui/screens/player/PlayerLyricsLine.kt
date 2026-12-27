@@ -63,7 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.vitune.android.utils.durationTextToMillis
+import app.vitune.android.service.durationTextToMillis
 import app.vitune.core.ui.utils.songBundle
 import app.vitune.android.Database
 import app.vitune.android.LocalPlayerServiceBinder
