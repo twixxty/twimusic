@@ -248,11 +248,14 @@ private fun SongItem(
                 } else {
                     val horizontalInset = (horizontalPadding / 2).coerceIn(0.dp, 8.dp)
                     val verticalInset = 2.dp
+                    val innerHorizontalGap = (horizontalPadding - horizontalInset).coerceAtLeast(0.dp)
+                    val innerVerticalGap = (verticalPadding - verticalInset).coerceAtLeast(0.dp)
+                    val highlightCornerRadius = thumbnailShapeCorners + minOf(innerHorizontalGap, innerVerticalGap)
                     base.drawBehind {
                         if (backgroundColor != Color.Transparent) {
                             val hPx = horizontalInset.toPx()
                             val vPx = verticalInset.toPx()
-                            val radiusPx = thumbnailShapeCorners.toPx()
+                            val radiusPx = highlightCornerRadius.toPx()
                             drawRoundRect(
                                 color = backgroundColor,
                                 topLeft = Offset(hPx, vPx),
@@ -359,10 +362,12 @@ private fun SongItem(
 @Composable
 fun SongItemPlaceholder(
     thumbnailSize: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = Dimensions.items.horizontalPadding
 ) = ItemContainer(
     alternative = false,
     thumbnailSize = thumbnailSize,
+    horizontalPadding = horizontalPadding,
     modifier = modifier
 ) {
     val [colorPalette, _, _, thumbnailShape] = LocalAppearance.current

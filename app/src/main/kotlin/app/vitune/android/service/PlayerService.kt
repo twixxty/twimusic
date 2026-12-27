@@ -1138,7 +1138,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     }
 
     private fun maybeRestorePlayerQueue() {
-        if (!PlayerPreferences.persistentQueue) {
+        if (!PlayerPreferences.persistentQueue || DataPreferences.incognitoMode) {
             hasAttemptedQueueRestore = true
             return
         }

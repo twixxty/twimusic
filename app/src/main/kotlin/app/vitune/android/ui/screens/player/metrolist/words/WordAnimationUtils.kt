@@ -174,15 +174,33 @@ fun buildFormattedMainText(
     val sylMainWidths = FloatArray(alignedSyllables.size)
     val sylRomWidths = FloatArray(alignedSyllables.size)
     val sylSlotWidths = FloatArray(alignedSyllables.size)
-    for ((sylIdx, syl) in alignedSyllables.withIndex()) {
-        val cluster = clusterMap[sylIdx]
-        val startX = unconstrainedResult.getHorizontalPosition(syl.startOffset.coerceIn(0, mainText.length), true)
-        val endX = unconstrainedResult.getHorizontalPosition(syl.endOffset.coerceIn(0, mainText.length), true)
-        val mainWidth = maxOf(1f, abs(endX - startX))
-        val romWidth = cluster?.romanWidth ?: 0f
-        sylMainWidths[sylIdx] = mainWidth
-        sylRomWidths[sylIdx] = romWidth
-        sylSlotWidths[sylIdx] = maxOf(mainWidth, romWidth)
+    val groupEnds = IntArray(alignedSyllables.size) { it }
+    val groupEndOffsets = IntArray(alignedSyllables.size) { alignedSyllables[it].endOffset }
+    run {
+        var idx = 0
+        while (idx < alignedSyllables.size) {
+            val syl = alignedSyllables[idx]
+            val cluster = clusterMap[idx]
+            val endOffset = maxOf(syl.endOffset, cluster?.endIndex ?: syl.endOffset)
+            var endIdx = idx
+            while (cluster != null &&
+                endIdx + 1 < alignedSyllables.size &&
+                alignedSyllables[endIdx + 1].startOffset >= syl.startOffset &&
+                alignedSyllables[endIdx + 1].endOffset <= endOffset
+            ) {
+                endIdx++
+            }
+            groupEnds[idx] = endIdx
+            groupEndOffsets[idx] = maxOf(endOffset, alignedSyllables[endIdx].endOffset)
+            val startX = unconstrainedResult.getHorizontalPosition(syl.startOffset.coerceIn(0, mainText.length), true)
+            val endX = unconstrainedResult.getHorizontalPosition(groupEndOffsets[idx].coerceIn(0, mainText.length), true)
+            val mainWidth = maxOf(1f, abs(endX - startX))
+            val romWidth = cluster?.romanWidth ?: 0f
+            sylMainWidths[idx] = mainWidth
+            sylRomWidths[idx] = romWidth
+            sylSlotWidths[idx] = maxOf(mainWidth, romWidth)
+            idx = endIdx + 1
+        }
     }
 
     val breakIndices = mutableListOf<Int>()
@@ -193,30 +211,28 @@ fun buildFormattedMainText(
     var currentLineRomSum = 0f
     var syllablesOnCurrentLine = 0
     var currentLineStartOffset = 0
+    var prevGroupEndOffset = -1
 
-    for ((sylIdx, syl) in alignedSyllables.withIndex()) {
+    var sylIdx = 0
+    while (sylIdx < alignedSyllables.size) {
+        val syl = alignedSyllables[sylIdx]
         val mainW = sylMainWidths[sylIdx]
         val romW = sylRomWidths[sylIdx]
         val slotW = sylSlotWidths[sylIdx]
-        val prevSyl = alignedSyllables.getOrNull(sylIdx - 1)
 
-        if (prevSyl != null) {
-            val gapText =
-                mainText.substring(
-                    prevSyl.endOffset.coerceIn(0, mainText.length),
-                    syl.startOffset.coerceIn(0, mainText.length),
-                )
+        if (prevGroupEndOffset >= 0) {
+            val safePrevEnd = prevGroupEndOffset.coerceIn(0, mainText.length)
+            val safeStart = syl.startOffset.coerceIn(safePrevEnd, mainText.length)
+            val gapText = mainText.substring(safePrevEnd, safeStart)
             if (gapText.contains('\n')) {
                 currentLineSlotSum = 0f
                 currentLineMainSum = 0f
                 currentLineRomSum = 0f
                 syllablesOnCurrentLine = 0
-                currentLineStartOffset = syl.startOffset.coerceIn(0, mainText.length)
+                currentLineStartOffset = safeStart
             } else {
-                val gapStart =
-                    unconstrainedResult.getHorizontalPosition(prevSyl.endOffset.coerceIn(0, mainText.length), true)
-                val gapEnd =
-                    unconstrainedResult.getHorizontalPosition(syl.startOffset.coerceIn(0, mainText.length), true)
+                val gapStart = unconstrainedResult.getHorizontalPosition(safePrevEnd, true)
+                val gapEnd = unconstrainedResult.getHorizontalPosition(safeStart, true)
                 val gapW = abs(gapEnd - gapStart)
                 currentLineSlotSum += gapW
                 currentLineMainSum += gapW
@@ -255,6 +271,8 @@ fun buildFormattedMainText(
             currentLineRomSum += romW
             syllablesOnCurrentLine++
         }
+        prevGroupEndOffset = groupEndOffsets[sylIdx]
+        sylIdx = groupEnds[sylIdx] + 1
     }
 
     if (breakIndices.isEmpty()) return mainText
@@ -722,40 +740,61 @@ internal fun buildRomanStartShift(
     if (romanClusters.isEmpty() || isRtlText(mainText)) return shiftByWordIndex
 
     val lineTotalExtra = FloatArray(lineCount)
-    val clusterMap = romanClusters.associateBy { it.wordIndex }
+    val clustersByWord = romanClusters.groupBy { it.wordIndex }
+    val maxCharIdx = maxOf(0, mainText.length - 1)
     var runningShift = 0f
     var currentLine = -1
 
-    for ((sylIdx, syl) in alignedSyllables.withIndex()) {
-        val li = textLayoutResult.getLineForOffset(syl.startOffset.coerceIn(0, maxOf(0, mainText.length - 1)))
+    var sylIdx = 0
+    while (sylIdx < alignedSyllables.size) {
+        val syl = alignedSyllables[sylIdx]
+        val li = textLayoutResult.getLineForOffset(syl.startOffset.coerceIn(0, maxCharIdx))
         if (li != currentLine) {
             currentLine = li
             runningShift = 0f
         }
 
-        if (sylIdx < shiftByWordIndex.size) {
-            shiftByWordIndex[sylIdx] = runningShift
+        val cluster = clustersByWord[sylIdx]?.firstOrNull { it.lineIdx == li }
+        val groupEndOffset = maxOf(syl.endOffset, cluster?.endIndex ?: syl.endOffset)
+        var groupEndIdx = sylIdx
+        while (cluster != null &&
+            groupEndIdx + 1 < alignedSyllables.size &&
+            alignedSyllables[groupEndIdx + 1].startOffset >= syl.startOffset &&
+            alignedSyllables[groupEndIdx + 1].endOffset <= groupEndOffset &&
+            textLayoutResult.getLineForOffset(alignedSyllables[groupEndIdx + 1].startOffset.coerceIn(0, maxCharIdx)) == li
+        ) {
+            groupEndIdx++
         }
 
-        val cluster = clusterMap[sylIdx] ?: continue
-        val sylEndLine = textLayoutResult.getLineForOffset(minOf(syl.endOffset, maxOf(0, mainText.length - 1)))
-        val lineEndOff = textLayoutResult.getLineEnd(li, visibleEnd = true)
-
-        val startX = charXMap[syl.startOffset.coerceIn(0, charXMap.size - 1)]
-        val endX =
-            if (li == sylEndLine) {
-                charXMap[syl.endOffset.coerceIn(0, charXMap.size - 1)]
-            } else {
-                charXMap[lineEndOff.coerceIn(0, charXMap.size - 1)]
+        for (k in sylIdx..groupEndIdx) {
+            if (k < shiftByWordIndex.size) {
+                shiftByWordIndex[k] = runningShift
             }
-        val mainWidth = maxOf(1f, endX - startX)
-        val romWidth = cluster.romanWidth
-
-        if (romWidth > mainWidth) {
-            val extra = romWidth - mainWidth
-            runningShift += extra
-            lineTotalExtra[li] += extra
         }
+
+        if (cluster != null) {
+            val sylEndOff = maxOf(syl.endOffset, groupEndOffset)
+            val sylEndCheck = (sylEndOff - 1).coerceIn(syl.startOffset.coerceIn(0, maxCharIdx), maxCharIdx)
+            val sylEndLine = textLayoutResult.getLineForOffset(sylEndCheck)
+            val lineEndOff = textLayoutResult.getLineEnd(li, visibleEnd = true)
+
+            val startX = charXMap[syl.startOffset.coerceIn(0, charXMap.size - 1)]
+            val endX =
+                if (li == sylEndLine) {
+                    charXMap[sylEndOff.coerceIn(0, charXMap.size - 1)]
+                } else {
+                    charXMap[lineEndOff.coerceIn(0, charXMap.size - 1)]
+                }
+            val mainWidth = maxOf(1f, endX - startX)
+            val romWidth = cluster.romanWidth
+
+            if (romWidth > mainWidth) {
+                val extra = romWidth - mainWidth
+                runningShift += extra
+                lineTotalExtra[li] += extra
+            }
+        }
+        sylIdx = groupEndIdx + 1
     }
 
     if (alignment == TextAlign.Center || alignment == TextAlign.End || alignment == TextAlign.Right) {
@@ -808,10 +847,35 @@ internal fun buildRomanizedWordClusters(
 
     val result = mutableListOf<RomanizedWordCluster>()
     alignedSyllables.forEachIndexed { idx, syl ->
-        val text = sylRomanTexts.getOrNull(idx) ?: return@forEachIndexed
-        if (text.isBlank()) return@forEachIndexed
+        val rawText = sylRomanTexts.getOrNull(idx) ?: return@forEachIndexed
+        if (rawText.isBlank()) return@forEachIndexed
+
+        // Multi-syllable tokens (e.g. Japanese 記憶 -> ["kioku", ""]) assign the reading to the
+        // first piece and an explicit blank entry to covered continuations. Expand the cluster
+        // span across those continuations so width, wrapping, and wipes stay aligned.
+        var groupEndIdx = idx
+        var prevEnd = syl.endOffset
+        while (groupEndIdx + 1 < alignedSyllables.size && groupEndIdx + 1 < rWords.size) {
+            val nextIdx = groupEndIdx + 1
+            if (rWords[nextIdx].text.isNotBlank()) break
+            val nextSyl = alignedSyllables[nextIdx]
+            val safePrev = prevEnd.coerceIn(0, mainText.length)
+            val safeNextStart = nextSyl.startOffset.coerceIn(safePrev, mainText.length)
+            val safeNextEnd = nextSyl.endOffset.coerceIn(safeNextStart, mainText.length)
+            if (mainText.substring(safePrev, safeNextStart).any { it == '\n' || it == '\r' }) break
+            val nextMain = mainText.substring(safeNextStart, safeNextEnd)
+            if (nextMain.isBlank() || nextMain.any { it == '\n' || it == '\r' }) break
+            groupEndIdx = nextIdx
+            prevEnd = nextSyl.endOffset
+        }
+        val groupEndOffset = alignedSyllables[groupEndIdx].endOffset
+        val groupTrailingSpace =
+            groupEndIdx > idx &&
+                (rWords[groupEndIdx].hasTrailingSpace || alignedSyllables[groupEndIdx].syllable.hasTrailingSpace)
+        val text = if (groupTrailingSpace && !rawText.endsWith(' ')) "$rawText " else rawText
+
         val safeStart = syl.startOffset.coerceIn(0, maxOf(0, mainText.length - 1))
-        val safeEnd = (syl.endOffset - 1).coerceIn(safeStart, maxOf(0, mainText.length - 1))
+        val safeEnd = (groupEndOffset - 1).coerceIn(safeStart, maxOf(0, mainText.length - 1))
         val startLine = textLayoutResult.getLineForOffset(safeStart)
         val endLine = textLayoutResult.getLineForOffset(safeEnd)
         if (startLine >= endLine) {
@@ -832,7 +896,7 @@ internal fun buildRomanizedWordClusters(
                 RomanizedWordCluster(
                     wordIndex = idx,
                     startIndex = syl.startOffset,
-                    endIndex = syl.endOffset,
+                    endIndex = groupEndOffset,
                     lineIdx = startLine,
                     subLayout = subLayout,
                 ),
@@ -842,7 +906,7 @@ internal fun buildRomanizedWordClusters(
             // multiple visual lines: distribute its romanized tokens proportionally to each line.
             val spans = (startLine..endLine).map { li ->
                 val sliceStart = maxOf(syl.startOffset, textLayoutResult.getLineStart(li))
-                val sliceEnd = minOf(syl.endOffset, textLayoutResult.getLineEnd(li, visibleEnd = true))
+                val sliceEnd = minOf(groupEndOffset, textLayoutResult.getLineEnd(li, visibleEnd = true))
                     .coerceAtLeast(sliceStart)
                 Triple(li, sliceStart, sliceEnd)
             }

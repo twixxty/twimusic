@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -177,6 +178,7 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                 SongItem(
                                     song = song,
                                     thumbnailSize = Dimensions.thumbnails.song,
+                                    horizontalPadding = 16.dp,
                                     modifier = Modifier.combinedClickable(
                                         onLongClick = {
                                             menuState.display {
@@ -199,7 +201,10 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                 )
                             },
                             itemPlaceholderContent = {
-                                SongItemPlaceholder(thumbnailSize = Dimensions.thumbnails.song)
+                                SongItemPlaceholder(
+                                    thumbnailSize = Dimensions.thumbnails.song,
+                                    horizontalPadding = 16.dp
+                                )
                             }
                         )
 
@@ -227,11 +232,16 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                 AlbumItem(
                                     album = album,
                                     thumbnailSize = Dimensions.thumbnails.album,
-                                    modifier = Modifier.clickable(onClick = { albumRoute(album.key) })
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp)
+                                        .clickable(onClick = { albumRoute(album.key) })
                                 )
                             },
                             itemPlaceholderContent = {
-                                AlbumItemPlaceholder(thumbnailSize = Dimensions.thumbnails.album)
+                                AlbumItemPlaceholder(
+                                    thumbnailSize = Dimensions.thumbnails.album,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
                             }
                         )
 
@@ -260,11 +270,15 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                     artist = artist,
                                     thumbnailSize = 64.dp,
                                     modifier = Modifier
+                                        .padding(horizontal = 8.dp)
                                         .clickable(onClick = { artistRoute(artist.key) })
                                 )
                             },
                             itemPlaceholderContent = {
-                                ArtistItemPlaceholder(thumbnailSize = 64.dp)
+                                ArtistItemPlaceholder(
+                                    thumbnailSize = 64.dp,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
                             }
                         )
 
@@ -289,30 +303,33 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                     video = video,
                                     thumbnailWidth = 128.dp,
                                     thumbnailHeight = 72.dp,
-                                    modifier = Modifier.combinedClickable(
-                                        onLongClick = {
-                                            menuState.display {
-                                                NonQueuedMediaItemMenu(
-                                                    mediaItem = video.asMediaItem,
-                                                    onDismiss = menuState::hide
-                                                )
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp)
+                                        .combinedClickable(
+                                            onLongClick = {
+                                                menuState.display {
+                                                    NonQueuedMediaItemMenu(
+                                                        mediaItem = video.asMediaItem,
+                                                        onDismiss = menuState::hide
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                val mediaItem = video.asMediaItem
+                                                binder?.playOrSuggest(mediaItem) {
+                                                    binder?.stopRadio()
+                                                    binder?.player?.forcePlay(mediaItem)
+                                                    binder?.setupRadio(video.info?.endpoint)
+                                                }
                                             }
-                                        },
-                                        onClick = {
-                                            val mediaItem = video.asMediaItem
-                                            binder?.playOrSuggest(mediaItem) {
-                                                binder?.stopRadio()
-                                                binder?.player?.forcePlay(mediaItem)
-                                                binder?.setupRadio(video.info?.endpoint)
-                                            }
-                                        }
-                                    )
+                                        )
                                 )
                             },
                             itemPlaceholderContent = {
                                 VideoItemPlaceholder(
                                     thumbnailWidth = 128.dp,
-                                    thumbnailHeight = 72.dp
+                                    thumbnailHeight = 72.dp,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
                                 )
                             }
                         )
@@ -337,13 +354,18 @@ fun SearchResultScreen(query: String, onSearchAgain: () -> Unit) {
                                 PlaylistItem(
                                     playlist = playlist,
                                     thumbnailSize = Dimensions.thumbnails.playlist,
-                                    modifier = Modifier.clickable {
-                                        playlistRoute(playlist.key, null, null, false)
-                                    }
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp)
+                                        .clickable {
+                                            playlistRoute(playlist.key, null, null, false)
+                                        }
                                 )
                             },
                             itemPlaceholderContent = {
-                                PlaylistItemPlaceholder(thumbnailSize = Dimensions.thumbnails.playlist)
+                                PlaylistItemPlaceholder(
+                                    thumbnailSize = Dimensions.thumbnails.playlist,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
                             }
                         )
                     }

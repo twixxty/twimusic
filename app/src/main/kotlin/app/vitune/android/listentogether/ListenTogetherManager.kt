@@ -475,7 +475,6 @@ class ListenTogetherManager(
         pingJob?.cancel()
         observerJob?.cancel()
         remoteJob?.cancel()
-        client.dispatcher.executorService.shutdown()
     }
 
     /** Called by the service when a local user action changed the player (host publication). */
