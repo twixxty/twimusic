@@ -214,7 +214,7 @@ class CoverHeroState {
     }
 
     /** `true` strictly while the sheet is mid-drag between open and collapsed. */
-    fun isMiniFlying(): Boolean = morphEnabled && isMiniInFlight()
+    fun isMiniFlying(): Boolean = isMiniInFlight()
 
     /** `true` strictly while the above-everything flying cover overlay owns the artwork. */
     fun isOverlayFlying(): Boolean =
@@ -358,7 +358,7 @@ class CoverHeroState {
 
     /** Alpha of the real cover in the lyrics / corner header: hard swap right before the flight lands. */
     fun headerArtAlpha(): Float {
-        if (!morphEnabled) {
+        if (!morphEnabled && !isMiniInFlight()) {
             if (safeMini() > 0.02f) return 0f
             val l = lyricsProgress().coerceIn(0f, 1f)
             val c = canvasProgress().coerceIn(0f, 1f)
@@ -474,7 +474,7 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ): Boolean {
-        if (!morphEnabled || !overlayActive || !overlayImageReady() || !isMiniInFlight()) return false
+        if (!overlayActive || !overlayImageReady() || !isMiniInFlight()) return false
         val target = validMiniTarget() ?: return false
         val frame = frameOf(lyrics, canvas, coverRadius, headerRadius, squareFlight = true) ?: return false
         if (!frame.overlayAlpha.isFinite() || frame.overlayAlpha <= 0.01f) return false
@@ -757,7 +757,7 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ) {
-        if (!morphEnabled) {
+        if (!morphEnabled && safeMini() <= 0.002f) {
             scope.resetTransform()
             val c = canvasProgress.coerceIn(0f, 1f)
             val l = lyricsProgress.coerceIn(0f, 1f)
@@ -1002,7 +1002,7 @@ class CoverHeroState {
         squareFlight: Boolean = false,
         isStaticCover: Boolean = false
     ) {
-        if (!morphEnabled) {
+        if (!morphEnabled && safeMini() <= 0.002f) {
             scope.resetTransform()
             val c = canvasProgress.coerceIn(0f, 1f)
             val l = lyricsProgress.coerceIn(0f, 1f)
@@ -1056,7 +1056,7 @@ class CoverHeroState {
             scope.alpha = 0f
             return
         }
-        if (!morphEnabled || (lyricsProgress <= 0.0005f && (mini <= 0.0005f || canvasIsSeparateVideo))) {
+        if ((!morphEnabled && mini <= 0.0005f) || (lyricsProgress <= 0.0005f && (mini <= 0.0005f || canvasIsSeparateVideo))) {
             val c = canvasProgress.coerceIn(0f, 1f)
             val eased = c * c * (3f - 2f * c)
             val s = if (morphEnabled && canvasIsSeparateVideo) 0.94f + 0.06f * eased else 1f

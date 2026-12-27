@@ -71,6 +71,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsOptimizedAndroid12 by boolean(true)
     var lyricsShine by boolean(true)
     var lyricsFade by boolean(true)
+    var lyricsOpenSlideUp by boolean(true)
     var lyricsGlow by boolean(true)
     var lyricsBounce by boolean(true)
     var lyricsPlayerLine by boolean(true)

@@ -1895,6 +1895,14 @@ fun Player(
             }
             val canvasHiddenByLyrics by remember(isLandscapeMode) { derivedStateOf { !isLandscapeMode && isShowingLyrics } }
 
+            // Solid opaque backing so crossfading the Bleed layer and shader background (e.g. 0.5 + 0.5
+            // = 0.75 combined alpha) can never let the screen behind the player peek through.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colorPalette.background0)
+            )
+
             // The Bleed background is fully opaque, so while it is shown the (animated, shader
             // based) player background underneath would only burn GPU time: hide it, but keep it
             // composed so there is no hitch when the lyrics open.
@@ -2258,7 +2266,7 @@ fun Player(
                     val lyricsAlphaState = animateFloatAsState(
                         targetValue = if (isShowingLyrics && lyricsReadyToMount) 1f else 0f,
                         animationSpec = if (isShowingLyrics) {
-                            tween(220, easing = FastOutSlowInEasing)
+                            tween(280, easing = FastOutSlowInEasing)
                         } else {
                             tween(200, easing = FastOutSlowInEasing)
                         },
@@ -2374,8 +2382,11 @@ fun Player(
                                 .padding(bottom = lyricsBottomInset)
                                 .clipToBounds()
                                 .graphicsLayer {
+                                    val slidePx = if (PlayerPreferences.lyricsOpenSlideUp) {
+                                        (1f - lyricsAlphaState.value) * 44.dp.toPx()
+                                    } else 0f
                                     alpha = lyricsAlphaState.value
-                                    translationY = fullscreenShiftDpState.value * density
+                                    translationY = fullscreenShiftDpState.value * density + slidePx
                                     if (isExpressive) compositingStrategy = CompositingStrategy.Offscreen
                                 }
                                 .then(
@@ -2584,7 +2595,31 @@ fun Player(
                     label = "fullscreenBottomBarAlpha"
                 )
 
-                Box(modifier = Modifier.graphicsLayer { alpha = bottomBarAlpha }) {
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        val frostActive = revealBlurFrost &&
+                            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                        val revealQueueAlpha = if (!frostActive) {
+                            1f
+                        } else {
+                            val p = layoutState.progress.coerceIn(0f, 1f)
+                            if (p >= 0.999f) {
+                                1f
+                            } else {
+                                val closing = layoutState.collapsing || revealWasExpanded
+                                val entry = if (closing) revealBlurCloseEntry ?: cachedRevealEntry else cachedRevealEntry
+                                if (entry == null) {
+                                    1f
+                                } else if (closing) {
+                                    if (p >= 0.80f) 1f - ((0.97f - p) / 0.17f).coerceIn(0f, 1f) else 0f
+                                } else {
+                                    if (p >= 0.78f) ((p - 0.78f) / 0.22f).coerceIn(0f, 1f) else 0f
+                                }
+                            }
+                        }
+                        alpha = bottomBarAlpha * revealQueueAlpha
+                    }
+                ) {
                     Queue(
                         layoutState = playerBottomSheetState,
                         binder = binder,
@@ -2593,7 +2628,11 @@ fun Player(
                         customActionsContent = customActionsContent,
                         isTranslucentBar = isBleedBarTranslucent,
                         collapsedBlurRadius = {
-                            if (revealBlurLive && playerBottomSheetState.collapsed) {
+                            val closing = layoutState.collapsing || revealWasExpanded
+                            val frostFallback = revealBlurFrost &&
+                                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                                (if (closing) revealBlurCloseEntry ?: cachedRevealEntry else cachedRevealEntry) == null
+                            if ((revealBlurLive || frostFallback) && playerBottomSheetState.collapsed) {
                                 val raw = (1f - layoutState.progress).coerceIn(0f, 1f)
                                 val amount = raw * raw * (3f - 2f * raw)
                                 PlayerPreferences.miniPlayerRevealBlurRadius * 0.9f * amount
