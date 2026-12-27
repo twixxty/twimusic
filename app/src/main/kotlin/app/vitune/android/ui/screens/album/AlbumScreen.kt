@@ -38,6 +38,7 @@ import app.vitune.android.ui.screens.albumRoute
 import app.vitune.android.ui.screens.searchresult.ItemsPage
 import app.vitune.android.utils.asMediaItem
 import app.vitune.android.utils.completed
+import app.vitune.android.utils.toArtistTextOrNull
 import app.vitune.compose.persist.PersistMapCleanup
 import app.vitune.compose.persist.persist
 import app.vitune.compose.persist.persistList
@@ -113,8 +114,7 @@ fun AlbumScreen(browseId: String) {
                                     description = newAlbumPage.description,
                                     thumbnailUrl = newAlbumPage.thumbnail?.url,
                                     year = newAlbumPage.year,
-                                    authorsText = newAlbumPage.authors
-                                        ?.joinToString("") { it.name.orEmpty() },
+                                    authorsText = newAlbumPage.authors.toArtistTextOrNull(),
                                     shareUrl = newAlbumPage.url,
                                     timestamp = System.currentTimeMillis(),
                                     bookmarkedAt = album?.bookmarkedAt,

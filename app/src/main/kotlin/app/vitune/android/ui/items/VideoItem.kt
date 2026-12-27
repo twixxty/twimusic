@@ -20,6 +20,7 @@ import app.vitune.android.utils.medium
 import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
+import app.vitune.android.utils.toArtistTextOrNull
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.onOverlay
@@ -39,7 +40,7 @@ fun VideoItem(
     thumbnailUrl = video.thumbnail?.url,
     duration = video.durationText,
     title = video.info?.name,
-    uploader = video.authors?.joinToString("") { it.name.orEmpty() },
+    uploader = video.authors.toArtistTextOrNull(),
     views = video.viewsText,
     thumbnailWidth = thumbnailWidth,
     thumbnailHeight = thumbnailHeight,

@@ -40,6 +40,7 @@ import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.android.utils.thumbnail
+import app.vitune.android.utils.toArtistTextOrNull
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.shimmer
@@ -64,7 +65,7 @@ fun SongItem(
     modifier = modifier,
     thumbnailUrl = song.thumbnail?.size(thumbnailSize.px),
     title = song.info?.name,
-    authors = song.authors?.joinToString("") { it.name.orEmpty() }?.trim()?.takeIf { it.isNotEmpty() },
+    authors = song.authors.toArtistTextOrNull(),
     duration = song.durationText,
     explicit = song.explicit,
     thumbnailSize = thumbnailSize,

@@ -17,6 +17,7 @@ import app.vitune.android.ui.components.themed.TextPlaceholder
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.android.utils.thumbnail
+import app.vitune.android.utils.toArtistTextOrNull
 import app.vitune.core.ui.LocalAppearance
 import app.vitune.core.ui.shimmer
 import app.vitune.core.ui.utils.px
@@ -48,7 +49,7 @@ fun AlbumItem(
 ) = AlbumItem(
     thumbnailUrl = album.thumbnail?.url,
     title = album.info?.name,
-    authors = album.authors?.joinToString("") { it.name.orEmpty() },
+    authors = album.authors.toArtistTextOrNull(),
     year = album.year,
     thumbnailSize = thumbnailSize,
     alternative = alternative,

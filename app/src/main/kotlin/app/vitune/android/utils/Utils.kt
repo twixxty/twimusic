@@ -30,10 +30,25 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlin.time.Duration
 
-private fun List<Innertube.Info<*>>?.toArtistTextOrNull(): String? =
-    this?.joinToString("") { it.name.orEmpty() }
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
+private val ARTIST_SEPARATOR_REGEX = Regex("""^(&|,|•|\||/|x|feat\.?|ft\.?|with|and)$""", RegexOption.IGNORE_CASE)
+
+fun List<Innertube.Info<*>>?.toArtistTextOrNull(): String? {
+    val items = this ?: return null
+    val names = items.mapNotNull { it.name?.takeIf(String::isNotBlank) }
+    if (names.isEmpty()) return null
+    // Some InnerTube parsers preserve explicit separator runs (e.g. " & ", ", "), while
+    // others (Quick Picks / responsive list items / oddElements) strip them to bare names.
+    val hasSeparatorRuns = items.any {
+        val text = it.name?.trim().orEmpty()
+        it.endpoint == null && text.isNotEmpty() && ARTIST_SEPARATOR_REGEX.matches(text)
+    }
+    val text = if (hasSeparatorRuns) {
+        items.joinToString("") { it.name.orEmpty() }
+    } else {
+        names.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
+    }
+    return text.trim().takeIf { it.isNotEmpty() }
+}
 
 private fun List<Innertube.Info<app.vitune.providers.innertube.models.NavigationEndpoint.Endpoint.Browse>>?.toLinkedArtists(): List<Pair<String, String>> =
     this?.mapNotNull { author ->
