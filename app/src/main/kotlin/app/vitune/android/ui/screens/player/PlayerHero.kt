@@ -305,6 +305,9 @@ class CoverHeroState {
     /** Pause/scrub shrink multiplier for the static cover (1f when playing or canvas active). */
     var staticCoverScale: () -> Float = { 1f }
 
+    /** Pause shrink multiplier for the miniplayer cover (1f when playing). */
+    var miniCoverScale: () -> Float = { 1f }
+
     /** Width of the node every tracked position is measured against (px), 0 when unknown. */
     fun rootWidthPx(): Float {
         observeLayout()
@@ -875,7 +878,7 @@ class CoverHeroState {
             top = min(localTop, localBottom),
             right = max(localLeft, localRight),
             bottom = max(localTop, localBottom),
-            radius = safeRadius / s
+            radius = (safeRadius * safeScale) / s
         )
     }
 

@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -441,6 +442,11 @@ fun Player(
     OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
 
     if (mediaItem != null) Box(modifier = modifier.fillMaxSize()) {
+        val miniCoverScale = animateFloatAsState(
+            targetValue = if (!shouldBePlaying) 0.86f else 1f,
+            animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            label = "miniCoverScale"
+        )
         BottomSheet(
         state = layoutState,
         modifier = Modifier
@@ -596,7 +602,12 @@ fun Player(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .padding(start = MiniCoverInset)
-                            .graphicsLayer { alpha = if (coverFlies) hero.miniCoverAlpha() else 1f }
+                            .graphicsLayer {
+                                alpha = if (coverFlies) hero.miniCoverAlpha() else 1f
+                                val s = miniCoverScale.value.let { if (it.isFinite()) it.coerceIn(0.5f, 1.5f) else 1f }
+                                scaleX = s
+                                scaleY = s
+                            }
                             .clip(RoundedCornerShape(miniCoverRadius))
                             .background(colorPalette.background0)
                             .size(MiniCoverSize)
@@ -675,81 +686,97 @@ fun Player(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(2.dp))
-
+                val miniSecondaryBg = colorPalette.text.copy(alpha = if (colorPalette.isDark) 0.12f else 0.08f)
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.height(Dimensions.items.collapsedPlayerHeight)
+                    modifier = Modifier
+                        .height(Dimensions.items.collapsedPlayerHeight)
+                        .padding(end = MiniCoverInset)
                 ) {
-                val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
-                if (isGuest) {
-                    var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
-                    IconButton(
-                        icon = if (isMuted) R.drawable.volume_mute else R.drawable.volume_up,
-                        color = colorPalette.text,
-                        onClick = {
-                            if (binder?.player?.volume == 0f) {
-                                binder?.player?.volume = 1f
-                                isMuted = false
-                            } else {
-                                binder?.player?.volume = 0f
-                                isMuted = true
-                            }
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp, vertical = 8.dp)
-                            .size(23.dp)
-                    )
-                } else {
-                    AnimatedVisibility(visible = isShowingPrevButtonCollapsed) {
-                        IconButton(
-                            icon = R.drawable.play_skip_back,
-                            color = colorPalette.text,
-                            onClick = { binder?.player?.forceSeekToPrevious() },
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp, vertical = 8.dp)
-                                .size(20.dp)
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clickable(
-                                onClick = {
-                                    if (shouldBePlaying) binder?.player?.pause()
-                                    else {
-                                        if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
-                                        binder?.player?.play()
-                                    }
-                                },
-                                indication = ripple(bounded = false),
-                                interactionSource = remember { MutableInteractionSource() }
+                    val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
+                    if (isGuest) {
+                        var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
+                        MiniPlayerButton(
+                            onClick = {
+                                if (binder?.player?.volume == 0f) {
+                                    binder?.player?.volume = 1f
+                                    isMuted = false
+                                } else {
+                                    binder?.player?.volume = 0f
+                                    isMuted = true
+                                }
+                            },
+                            containerColor = if (isMuted) colorPalette.accent else miniSecondaryBg,
+                            size = 38.dp,
+                            restCornerRadius = 19.dp,
+                            pressedCornerRadius = 10.dp
+                        ) {
+                            Image(
+                                painter = painterResource(getAppIcon(if (isMuted) R.drawable.volume_mute else R.drawable.volume_up)),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(if (isMuted) colorPalette.onAccent else colorPalette.text),
+                                modifier = Modifier.size(19.dp)
                             )
-                            .clip(CircleShape)
-                    ) {
-                        AnimatedPlayPauseButton(
-                            playing = shouldBePlaying,
-                            color = colorPalette.text,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 4.dp, vertical = 8.dp)
-                                .size(23.dp)
-                        )
+                        }
+                    } else {
+                        AnimatedVisibility(visible = isShowingPrevButtonCollapsed) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                MiniPlayerButton(
+                                    onClick = { binder?.player?.forceSeekToPrevious() },
+                                    containerColor = miniSecondaryBg,
+                                    size = 36.dp,
+                                    restCornerRadius = 18.dp,
+                                    pressedCornerRadius = 10.dp
+                                ) {
+                                    Image(
+                                        painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(colorPalette.text),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                        }
+
+                        MiniPlayerButton(
+                            onClick = {
+                                if (shouldBePlaying) binder?.player?.pause()
+                                else {
+                                    if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
+                                    binder?.player?.play()
+                                }
+                            },
+                            containerColor = colorPalette.accent,
+                            size = 40.dp,
+                            restCornerRadius = if (shouldBePlaying) 14.dp else 20.dp,
+                            pressedCornerRadius = 10.dp
+                        ) {
+                            AnimatedPlayPauseButton(
+                                playing = shouldBePlaying,
+                                color = colorPalette.onAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        MiniPlayerButton(
+                            onClick = { binder?.player?.forceSeekToNext() },
+                            containerColor = miniSecondaryBg,
+                            size = 36.dp,
+                            restCornerRadius = 18.dp,
+                            pressedCornerRadius = 10.dp
+                        ) {
+                            Image(
+                                painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(colorPalette.text),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-
-                    IconButton(
-                        icon = R.drawable.play_skip_forward,
-                        color = colorPalette.text,
-                        onClick = { binder?.player?.forceSeekToNext() },
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp, vertical = 8.dp)
-                            .size(20.dp)
-                    )
                 }
-                }
-
-                Spacer(modifier = Modifier.width(2.dp))
             }
 
             // The active lyric line lives in the extra height the bar grows by.
@@ -1160,6 +1187,7 @@ fun Player(
             hero.lyricsProgress = { lyricsProgress.value }
             hero.canvasProgress = { canvasProgress.value }
             hero.staticCoverScale = { staticCoverScale }
+            hero.miniCoverScale = { miniCoverScale.value }
             hero.morphEnabled = coverMorphTransitions
             hero.canvasIsSeparateVideo = spotifyActive
             if (!isLandscapeMode) hero.canvasIsStaticCover = isPortraitWideStaticOnly
@@ -1216,8 +1244,16 @@ fun Player(
                     // Screen coordinates of the miniplayer cover (the bar rests at the bottom).
                     val barTop = (layoutState.expandedBound - layoutState.collapsedBound).toPx()
                     val top = barTop + room.toPx() + (Dimensions.items.collapsedPlayerHeight.toPx() - side) / 2f
-                    androidx.compose.ui.geometry.Rect(left, top, left + side, top + side)
-                        .takeIf { hero.isPlausibleMiniRect(it) }
+                    val s = hero.miniCoverScale().let { if (it.isFinite()) it.coerceIn(0.5f, 1.5f) else 1f }
+                    val scaledSide = side * s
+                    val cx = left + side / 2f
+                    val cy = top + side / 2f
+                    androidx.compose.ui.geometry.Rect(
+                        left = cx - scaledSide / 2f,
+                        top = cy - scaledSide / 2f,
+                        right = cx + scaledSide / 2f,
+                        bottom = cy + scaledSide / 2f
+                    ).takeIf { hero.isPlausibleMiniRect(it) }
                 }
             })
             val resolvedMiniRadiusPx = with(heroDensity) {
@@ -1228,7 +1264,10 @@ fun Player(
                 }
             }
             hero.miniShift = if (!sheetSlides) ({ 0f }) else ({ with(heroDensity) { (layoutState.expandedBound - layoutState.value).toPx() } })
-            hero.miniRadius = { resolvedMiniRadiusPx }
+            hero.miniRadius = {
+                val s = hero.miniCoverScale().let { if (it.isFinite()) it.coerceIn(0.5f, 1.5f) else 1f }
+                resolvedMiniRadiusPx * s
+            }
         }
         // Safety net: after the app sat in the background every measured position and the sheet's
         // own state may be stale. Forget the cached bounds and let the sheet settle on an anchor.
@@ -3014,6 +3053,48 @@ internal fun rememberFloatingPlayerCornerRadius(): Dp {
 
 internal val MiniCoverSize = 48.dp
 internal val MiniCoverInset = 8.dp
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MiniPlayerButton(
+    onClick: () -> Unit,
+    containerColor: Color,
+    size: Dp,
+    restCornerRadius: Dp,
+    pressedCornerRadius: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val motion = remember { androidx.compose.material3.MotionScheme.expressive() }
+    val cornerSpec = remember(motion) { motion.fastSpatialSpec<Dp>() }
+    val colorSpec = remember(motion) { motion.fastEffectsSpec<Color>() }
+    val cornerRadius by animateDpAsState(
+        targetValue = if (isPressed) pressedCornerRadius else restCornerRadius,
+        animationSpec = cornerSpec,
+        label = "miniPlayerButtonCorner"
+    )
+    val animatedBg by androidx.compose.animation.animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = colorSpec,
+        label = "miniPlayerButtonBg"
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(animatedBg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = onClick
+            ),
+        content = content
+    )
+}
 
 /**
 - Clip window for the expanded player while it morphs from / to the floating bar. At progress 0 it
