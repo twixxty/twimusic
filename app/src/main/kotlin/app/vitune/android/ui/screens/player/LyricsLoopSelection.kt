@@ -87,7 +87,7 @@ class LyricLoopSelection {
 
 /** The pill at the bottom of the lyrics: "∞ Loop 1:32 – 1:51" while selecting, "Looping" after. */
 @Composable
-fun BoxScope.LyricLoopBar(
+fun LyricLoopBar(
     selection: LyricLoopSelection,
     binder: PlayerService.Binder?,
     modifier: Modifier = Modifier,
@@ -103,8 +103,6 @@ fun BoxScope.LyricLoopBar(
         enter = fadeIn() + slideInVertically { it },
         exit = fadeOut() + slideOutVertically { it },
         modifier = modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = 56.dp)
     ) {
         val textStyle = TextStyle(
             color = colorPalette.onAccent,

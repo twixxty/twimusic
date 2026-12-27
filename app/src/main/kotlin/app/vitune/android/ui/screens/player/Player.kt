@@ -2388,33 +2388,7 @@ fun Player(
                                     } else 0f
                                     alpha = lyricsAlphaState.value
                                     translationY = fullscreenShiftDpState.value * density + slidePx
-                                    if (isExpressive) compositingStrategy = CompositingStrategy.Offscreen
                                 }
-                                .then(
-                                    if (isExpressive) {
-                                        Modifier.drawWithCache {
-                                            val fadeH = minOf(88.dp.toPx(), size.height * 0.28f)
-                                            val fadeTop = size.height - fadeH
-                                            val fadeBrush = Brush.verticalGradient(
-                                                0f to Color.Black,
-                                                1f to Color.Transparent,
-                                                startY = fadeTop,
-                                                endY = size.height
-                                            )
-                                            val fadeOffset = Offset(0f, fadeTop)
-                                            val fadeSize = androidx.compose.ui.geometry.Size(size.width, fadeH)
-                                            onDrawWithContent {
-                                                drawContent()
-                                                drawRect(
-                                                    brush = fadeBrush,
-                                                    topLeft = fadeOffset,
-                                                    size = fadeSize,
-                                                    blendMode = BlendMode.DstIn
-                                                )
-                                            }
-                                        }
-                                    } else Modifier
-                                )
                         ) {
                             lyricsContent(Modifier.fillMaxSize().padding(horizontal = 16.dp))
                         }

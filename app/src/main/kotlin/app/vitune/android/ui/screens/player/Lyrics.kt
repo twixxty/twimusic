@@ -29,6 +29,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -842,7 +843,41 @@ fun Lyrics(
                     }
                 }
 
+                val isExpressiveSync = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Expressive && !isLandscape
                 Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (isExpressiveSync) {
+                                    Modifier
+                                        .graphicsLayer {
+                                            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                                        }
+                                        .drawWithCache {
+                                            val fadeH = minOf(88.dp.toPx(), size.height * 0.28f)
+                                            val fadeTop = size.height - fadeH
+                                            val fadeBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                0f to Color.Black,
+                                                1f to Color.Transparent,
+                                                startY = fadeTop,
+                                                endY = size.height
+                                            )
+                                            val fadeOffset = Offset(0f, fadeTop)
+                                            val fadeSize = androidx.compose.ui.geometry.Size(size.width, fadeH)
+                                            onDrawWithContent {
+                                                drawContent()
+                                                drawRect(
+                                                    brush = fadeBrush,
+                                                    topLeft = fadeOffset,
+                                                    size = fadeSize,
+                                                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                                                )
+                                            }
+                                        }
+                                } else Modifier
+                            )
+                    ) {
                     val lyricsFontFamily = typography.m.fontFamily
                     val hasCredits = lyricsCredits.writers != null || lyricsCredits.provider != null
                     val footerContent: (@Composable () -> Unit)? = if (hasCredits) {
@@ -1000,29 +1035,68 @@ fun Lyrics(
                         )
                     }
 
-                    val isExpressiveSync = PlayerPreferences.playerLayout == PlayerPreferences.PlayerLayout.Expressive && !isLandscape
+                    }
+
                     val syncControlsLift by animateDpAsState(
-                        targetValue = if (isExpressiveSync && !isFullscreen) 112.dp else 0.dp,
+                        targetValue = if (isExpressiveSync && !isFullscreen) 88.dp else 0.dp,
                         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
                         label = "syncControlsLift"
                     )
 
-                    LyricLoopBar(
-                        selection = loopSelection,
-                        binder = binder,
-                        disableLoop = isInListenTogether,
-                        modifier = Modifier.padding(bottom = syncControlsLift),
-                        onShare = {
-                            val shareOffset = lyrics?.startTime ?: 0L
-                            val picked = baseEntries
-                                .filter { it.time + shareOffset >= loopSelection.startMs && it.time + shareOffset < loopSelection.endMs }
-                                .map { it.text.trim() }
-                                .filter { it.isNotEmpty() }
-                                .take(LyricsShareLineLimit)
-                                .joinToString("\n")
-                            if (picked.isNotEmpty()) pendingShareText = picked
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = syncControlsLift + 12.dp)
+                    ) {
+                        LyricLoopBar(
+                            selection = loopSelection,
+                            binder = binder,
+                            disableLoop = isInListenTogether,
+                            onShare = {
+                                val shareOffset = lyrics?.startTime ?: 0L
+                                val picked = baseEntries
+                                    .filter { it.time + shareOffset >= loopSelection.startMs && it.time + shareOffset < loopSelection.endMs }
+                                    .map { it.text.trim() }
+                                    .filter { it.isNotEmpty() }
+                                    .take(LyricsShareLineLimit)
+                                    .joinToString("\n")
+                                if (picked.isNotEmpty()) pendingShareText = picked
+                            }
+                        )
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = lyricsHandle.isManualScrolling,
+                            enter = fadeIn() + slideInVertically { it },
+                            exit = fadeOut() + slideOutVertically { it }
+                        ) {
+                            val syncBg = if (lightBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f)
+                            val syncFg = Color.White
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(syncBg)
+                                    .clickable {
+                                        lyricsHandle.resume()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(getAppIcon(R.drawable.sync)),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(syncFg),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                BasicText(
+                                    text = "Sync",
+                                    style = typography.xs.semiBold.color(syncFg)
+                                )
+                            }
                         }
-                    )
+                    }
 
                     pendingShareText?.let { sharedText ->
                         val shareItem = binder?.player?.currentMediaItem
@@ -1037,40 +1111,6 @@ fun Lyrics(
                                 loopSelection.clear()
                             }
                         )
-                    }
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = lyricsHandle.isManualScrolling,
-                        enter = fadeIn() + slideInVertically { it },
-                        exit = fadeOut() + slideOutVertically { it },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                    ) {
-                        val syncBg = if (lightBackdrop) Color(0xFF1A1A1E).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.18f)
-                        val syncFg = Color.White
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(syncBg)
-                                .clickable {
-                                    lyricsHandle.resume()
-                                }
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(getAppIcon(R.drawable.sync)),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(syncFg),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            BasicText(
-                                text = "Sync",
-                                style = typography.xs.semiBold.color(syncFg)
-                            )
-                        }
                     }
                 }
             } else {
