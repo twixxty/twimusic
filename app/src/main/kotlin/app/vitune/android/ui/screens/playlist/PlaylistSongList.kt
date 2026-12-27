@@ -163,8 +163,9 @@ fun PlaylistSongList(
             if (LocalHeaderActionsWidth.current < 300.dp) {
                 HeaderIconButton(
                     icon = R.drawable.enqueue,
-                    color = colorPalette.text,
+                    color = if (enqueueEnabled) colorPalette.accent else colorPalette.textDisabled,
                     enabled = enqueueEnabled,
+                    active = enqueueEnabled,
                     onClick = onEnqueueClick
                 )
             } else {

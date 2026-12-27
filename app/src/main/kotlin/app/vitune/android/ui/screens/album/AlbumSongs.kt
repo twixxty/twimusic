@@ -95,8 +95,9 @@ fun AlbumSongs(
                             if (LocalHeaderActionsWidth.current < 300.dp) {
                                 HeaderIconButton(
                                     icon = R.drawable.enqueue,
-                                    color = colorPalette.text,
+                                    color = if (songs.isNotEmpty()) colorPalette.accent else colorPalette.textDisabled,
                                     enabled = songs.isNotEmpty(),
+                                    active = songs.isNotEmpty(),
                                     onClick = {
                                         binder?.player?.enqueue(songs.map(Song::asMediaItem))
                                     }

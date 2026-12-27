@@ -174,8 +174,9 @@ fun BuiltInPlaylistSongs(
                     if (LocalHeaderActionsWidth.current < compactEnqueueThreshold) {
                         HeaderIconButton(
                             icon = R.drawable.enqueue,
-                            color = colorPalette.text,
+                            color = if (songs.isNotEmpty()) colorPalette.accent else colorPalette.textDisabled,
                             enabled = songs.isNotEmpty(),
+                            active = songs.isNotEmpty(),
                             onClick = {
                                 binder?.player?.enqueue(songs.map(Song::asMediaItem))
                             }

@@ -181,7 +181,8 @@ fun HomePlaylists(
                     if (LocalHeaderActionsWidth.current < 360.dp) {
                         HeaderIconButton(
                             icon = R.drawable.add,
-                            color = colorPalette.text,
+                            color = colorPalette.accent,
+                            active = true,
                             onClick = { isCreatingANewPlaylist = true }
                         )
                     } else {
