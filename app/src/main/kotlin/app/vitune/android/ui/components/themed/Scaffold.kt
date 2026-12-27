@@ -201,7 +201,9 @@ fun Scaffold(
                         .focusGroup(),
                     targetState = tabIndex,
                     transitionSpec = {
-                        val slideDirection = if (targetState > initialState) Up else Down
+                        val bottomUp = AppearancePreferences.navVerticalAlignment ==
+                            AppearancePreferences.NavVerticalAlignment.BottomUp
+                        val slideDirection = if ((targetState > initialState) != bottomUp) Up else Down
                         val animationSpec = spring(
                             dampingRatio = 0.9f,
                             stiffness = Spring.StiffnessLow,

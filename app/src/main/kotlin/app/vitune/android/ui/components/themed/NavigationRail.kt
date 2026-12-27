@@ -60,6 +60,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import app.vitune.core.ui.applyTvFocusHighlight
@@ -276,6 +277,9 @@ inline fun NavigationRail(
         topIconButtonId == R.drawable.settings
     val isExpressive = LocalIsExpressiveNavRail.current
     val topButtonBg = if (forceHorizontalLayout) colorPalette.background2 else colorPalette.background1
+    val activeTopButtonBg = colorPalette.accent.copy(alpha = 0.2f).compositeOver(
+        if (forceHorizontalLayout) colorPalette.background1 else colorPalette.background0
+    )
     val showTopButtonBg = isExpressive || forceHorizontalLayout
 
     var editingButtons by remember { mutableStateOf(false) }
@@ -407,12 +411,12 @@ inline fun NavigationRail(
                                     .let {
                                         if (showTopButtonBg) {
                                             it.background(
-                                                if (incognitoEnabled) colorPalette.accent.copy(alpha = 0.2f)
+                                                if (incognitoEnabled) activeTopButtonBg
                                                 else topButtonBg,
                                                 incognitoShape
                                             )
                                         } else if (incognitoEnabled) {
-                                            it.background(colorPalette.accent.copy(alpha = 0.2f), incognitoShape)
+                                            it.background(activeTopButtonBg, incognitoShape)
                                         } else it
                                     }
                                     .combinedClickable(
@@ -452,12 +456,12 @@ inline fun NavigationRail(
                                 .let {
                                     if (showTopButtonBg) {
                                         it.background(
-                                            if (discordEnabled) colorPalette.accent.copy(alpha = 0.2f)
+                                            if (discordEnabled) activeTopButtonBg
                                             else topButtonBg,
                                             discordShape
                                         )
                                     } else if (discordEnabled) {
-                                        it.background(colorPalette.accent.copy(alpha = 0.2f), discordShape)
+                                        it.background(activeTopButtonBg, discordShape)
                                     } else it
                                 }
                                 .combinedClickable(
