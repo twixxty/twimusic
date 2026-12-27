@@ -137,6 +137,7 @@ internal fun rememberMochyScroller(
     speed: Float,
     resetKey: Any?,
     onUserScroll: () -> Unit,
+    pauseAutoRecenter: Boolean = false,
 ): MochyScroller {
     val stagger = remember { LyricsStagger() }
     val scroller = remember(listState) { MochyScroller(listState, stagger) }
@@ -166,9 +167,10 @@ internal fun rememberMochyScroller(
         }
     }
 
-    // After the user stops touching the list for a while, go back to following playback.
-    LaunchedEffect(scroller.followPlayback) {
-        if (!scroller.followPlayback) {
+    // After the user stops touching the list for a while, go back to following playback
+    // unless paused (e.g. while selecting lyrics for looping).
+    LaunchedEffect(scroller.followPlayback, pauseAutoRecenter) {
+        if (!scroller.followPlayback && !pauseAutoRecenter) {
             snapshotFlow { listState.isScrollInProgress }.collectLatest { scrolling ->
                 if (!scrolling) {
                     delay(IdleRecenterDelayMs)
@@ -191,8 +193,8 @@ internal fun rememberMochyScroller(
         }
     }
 
-    LaunchedEffect(targetRow, scroller.followPlayback, restingOffsetPx, safeSpeed, resetKey) {
-        if (!scroller.followPlayback) return@LaunchedEffect
+    LaunchedEffect(targetRow, scroller.followPlayback, pauseAutoRecenter, restingOffsetPx, safeSpeed, resetKey) {
+        if (!scroller.followPlayback || pauseAutoRecenter) return@LaunchedEffect
         scroller.autoScrolls++
         try {
             recenter(listState, stagger, targetRow, restingOffsetPx, safeSpeed)

@@ -225,6 +225,7 @@ internal fun MetroLyricsView(
                 speed = speed,
                 resetKey = merged,
                 onUserScroll = onUserScroll,
+                pauseAutoRecenter = suppressBlur,
             )
             SideEffect { handle.scroller = scroller }
 
@@ -391,7 +392,6 @@ internal fun MetroLyricsView(
                                     isAutoScrollEnabled = scroller.followPlayback,
                                     isLrcSynced = true,
                                     onSeek = {
-                                        scroller.resume()
                                         onLineTap(item.entry.time, t?.sourceEndTimeMs ?: (item.entry.time + 5_000L))
                                     },
                                     onLongClick = {
