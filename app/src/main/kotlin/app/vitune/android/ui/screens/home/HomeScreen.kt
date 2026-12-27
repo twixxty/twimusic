@@ -1,5 +1,6 @@
 package app.vitune.android.ui.screens.home
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -126,7 +127,10 @@ fun HomeScreen() {
                     when (currentTabIndex) {
                         7 -> {
                             val decorationBox: @Composable (@Composable () -> Unit) -> Unit = { innerTextField ->
-                                androidx.compose.foundation.layout.Box {
+                                androidx.compose.foundation.layout.Box(
+                                    contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+                                    modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+                                ) {
                                     androidx.compose.animation.AnimatedVisibility(
                                         visible = tvSearchQuery.text.isEmpty(),
                                         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
