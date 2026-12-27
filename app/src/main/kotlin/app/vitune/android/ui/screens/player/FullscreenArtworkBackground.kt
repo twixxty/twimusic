@@ -343,7 +343,7 @@ internal fun FullscreenThumbnailBackground(
                                 scaleY = s
                                 translationX = wipe.left
                                 translationY = wipe.top
-                                this.alpha = 1f
+                                this.alpha = alpha().coerceIn(0f, 1f)
                                 clip = true
                                 shape = hero!!.cachedRoundedShape(wipe.radius / s)
                                 compositingStrategy = CompositingStrategy.Offscreen
@@ -708,7 +708,9 @@ private fun LandscapeFullscreenThumbnailBackground(
             if (showStaticBleed) {
                 Crossfade(
                     targetState = shownUri,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { this.alpha = alpha().coerceIn(0f, 1f) },
                     animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
                     label = "landscapeFullscreenArtCrossfade",
                 ) { currentUri ->
@@ -771,7 +773,7 @@ private fun LandscapeFullscreenThumbnailBackground(
                                 scaleY = s
                                 translationX = tx
                                 translationY = ty
-                                this.alpha = 1f
+                                this.alpha = alpha().coerceIn(0f, 1f)
                                 clip = true
                                 shape = hero!!.cachedWindowShape(
                                     left = (winLeft - tx) / s,

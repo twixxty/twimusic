@@ -62,7 +62,10 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -494,6 +497,9 @@ internal fun LandscapePlayerContent(
     canvasContent: @Composable (Modifier, ((ImageBitmap?) -> Unit)?) -> Unit,
     lyricsContent: @Composable (Modifier) -> Unit,
     bottomActionsContent: (@Composable RowScope.(() -> Unit) -> Unit)? = null,
+    coverSwipeState: CoverSwipeState? = null,
+    isCoverSwiping: Boolean = false,
+    swipeCanvasReveal: State<Float> = remember { mutableFloatStateOf(1f) },
     modifier: Modifier = Modifier
 ) {
     val (colorPalette, typography) = LocalAppearance.current
@@ -706,6 +712,12 @@ internal fun LandscapePlayerContent(
                         onClick = toggleControls
                     )
             ) {
+                val isWideOverlayActive = isBleedVisible || isWideLandscapeLayer || (isWideCanvasActive && isVideoReady)
+                val showSwipeCover by remember(isCoverSwiping, swipeCanvasReveal, isWideOverlayActive) {
+                    derivedStateOf {
+                        isWideOverlayActive && (isCoverSwiping || swipeCanvasReveal.value < 0.999f)
+                    }
+                }
                 if (!isBleedActive) {
                     if (isWideLandscapeLayer || isWideCanvasActive) {
                         Box(
@@ -725,6 +737,7 @@ internal fun LandscapePlayerContent(
                                             headerRadius = heroHeaderRadius,
                                             isStaticCover = isWideLandscapeStaticOnly
                                         )
+                                        alpha *= swipeCanvasReveal.value
                                         compositingStrategy = CompositingStrategy.Offscreen
                                     }
                                     .drawWithContent {
@@ -761,7 +774,7 @@ internal fun LandscapePlayerContent(
                         }
                     }
 
-                    if (!isWideLandscapeLayer) {
+                    if (!isWideLandscapeLayer || showSwipeCover) {
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 24.dp, vertical = 12.dp)
@@ -769,13 +782,27 @@ internal fun LandscapePlayerContent(
                         ) {
                             Box(
                                 modifier = Modifier.graphicsLayer {
-                                    hero.applyCoverLayer(
-                                        scope = this,
-                                        lyricsProgress = lyricsProgress,
-                                        canvasProgress = canvasProgress,
-                                        coverRadius = heroCoverRadius,
-                                        headerRadius = heroHeaderRadius
-                                    )
+                                    if (showSwipeCover) {
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                                        compositingStrategy = CompositingStrategy.Auto
+                                        hero.applyCoverLayer(
+                                            scope = this,
+                                            lyricsProgress = lyricsProgress,
+                                            canvasProgress = 0f,
+                                            coverRadius = heroCoverRadius,
+                                            headerRadius = heroHeaderRadius
+                                        )
+                                        clip = false
+                                        alpha = (1f - swipeCanvasReveal.value).coerceIn(0f, 1f)
+                                    } else {
+                                        hero.applyCoverLayer(
+                                            scope = this,
+                                            lyricsProgress = lyricsProgress,
+                                            canvasProgress = canvasProgress,
+                                            coverRadius = heroCoverRadius,
+                                            headerRadius = heroHeaderRadius
+                                        )
+                                    }
                                 }
                             ) {
                                 thumbnailContent(Modifier.size(coverArtTargetSize), toggleControls)
@@ -792,7 +819,7 @@ internal fun LandscapePlayerContent(
                         Box(
                             modifier = Modifier
                                 .graphicsLayer {
-                                    val wipe = if (!isSpotifyCanvas) {
+                                    val wipe = if (!isSpotifyCanvas && !showSwipeCover) {
                                         hero.bleedZoomWipe(
                                             lyricsProgress = lyricsProgress,
                                             canvasProgress = canvasProgress,
@@ -817,6 +844,18 @@ internal fun LandscapePlayerContent(
                                         clip = true
                                         this.shape = hero.cachedRoundedShape(wipe.radius / cScale)
                                         compositingStrategy = CompositingStrategy.Auto
+                                    } else if (showSwipeCover) {
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                                        compositingStrategy = CompositingStrategy.Auto
+                                        hero.applyCoverLayer(
+                                            scope = this,
+                                            lyricsProgress = lyricsProgress,
+                                            canvasProgress = 0f,
+                                            coverRadius = heroCoverRadius,
+                                            headerRadius = heroHeaderRadius
+                                        )
+                                        clip = false
+                                        alpha = (1f - swipeCanvasReveal.value).coerceIn(0f, 1f)
                                     } else {
                                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
                                         compositingStrategy = CompositingStrategy.Auto
@@ -833,9 +872,33 @@ internal fun LandscapePlayerContent(
                             thumbnailContent(Modifier.size(coverArtTargetSize), toggleControls)
                         }
                     }
+                } else if (showSwipeCover) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                            .heroCoverSlot(hero)
+                    ) {
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                                compositingStrategy = CompositingStrategy.Auto
+                                hero.applyCoverLayer(
+                                    scope = this,
+                                    lyricsProgress = lyricsProgress,
+                                    canvasProgress = 0f,
+                                    coverRadius = heroCoverRadius,
+                                    headerRadius = heroHeaderRadius
+                                )
+                                clip = false
+                                alpha = (1f - swipeCanvasReveal.value).coerceIn(0f, 1f)
+                            }
+                        ) {
+                            thumbnailContent(Modifier.size(coverArtTargetSize), toggleControls)
+                        }
+                    }
                 }
 
-                if (isBleedVisible || isWideLandscapeLayer || (isWideCanvasActive && isVideoReady)) {
+                if (isWideOverlayActive) {
                     FullscreenArtworkOverlay(
                         binder = binder,
                         isShowingLyrics = false,
@@ -849,6 +912,8 @@ internal fun LandscapePlayerContent(
                         onShowLyricsDialog = onShowLyricsDialog,
                         onEnterPip = onEnterPip,
                         onOverlayTap = toggleControls,
+                        coverSwipeState = coverSwipeState,
+                        horizontalSwipeEdgePadding = 24.dp,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

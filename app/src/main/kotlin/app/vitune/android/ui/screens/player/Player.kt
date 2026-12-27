@@ -123,6 +123,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.getValue
@@ -197,6 +198,7 @@ import app.vitune.android.utils.DisposableListener
 import app.vitune.android.utils.Pip
 import app.vitune.android.utils.forceSeekToNext
 import app.vitune.android.utils.forceSeekToPrevious
+import app.vitune.android.utils.isInPip
 import app.vitune.android.utils.positionAndDurationState
 import app.vitune.android.utils.rememberEqualizerLauncher
 import app.vitune.android.utils.rememberPipHandler
@@ -1311,6 +1313,19 @@ fun Player(
         val isSheetNearExpanded by remember(layoutState) {
             derivedStateOf { layoutState.progress > 0.95f }
         }
+        val coverSwipeState = remember { CoverSwipeState() }
+        val isCoverSwiping = coverSwipeState.isSwiping
+        val swipeCanvasRevealState = animateFloatAsState(
+            targetValue = if (isCoverSwiping) 0f else 1f,
+            animationSpec = tween(
+                durationMillis = if (isCoverSwiping) 110 else 280,
+                easing = FastOutSlowInEasing
+            ),
+            label = "swipeCanvasReveal"
+        )
+        val swipeCanvasVisible by remember(swipeCanvasRevealState) {
+            derivedStateOf { swipeCanvasRevealState.value > 0.01f }
+        }
         val canvasContent: @Composable (modifier: Modifier, onFrame: ((ImageBitmap?) -> Unit)?) -> Unit = { innerModifier, onFrame ->
             val videoUrl = canvasVideoUrl
             val isLandscapeInCanvas = isLandscape
@@ -1322,12 +1337,12 @@ fun Player(
                 ) {
                     BackgroundVideoView(
                         videoUrl = videoUrl,
-                        isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics || lyricsMorphRunning) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
+                        isPlaying = !layoutState.collapsed && !layoutState.dismissed && !isCoverSwiping && (isLandscape || !isShowingLyrics || lyricsMorphRunning) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
                         // In portrait the cover -> canvas crossfade is driven by the hero morph / FullscreenThumbnailBackground,
                         // and in landscape it is driven by canvasProgress / FullscreenThumbnailBackground.
                         fadeInDurationMillis = wideCanvasFadeMillis,
                         useSurfaceView = isTvInCanvas,
-                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && isSheetNearExpanded && (isLandscapeInCanvas || !isShowingLyrics || lyricsMorphRunning),
+                        surfaceVisible = !layoutState.collapsed && !layoutState.dismissed && isSheetNearExpanded && swipeCanvasVisible && (isLandscapeInCanvas || !isShowingLyrics || lyricsMorphRunning),
                         onVideoReady = { isVideoReady = it },
                         onVideoSizeChanged = { width, height ->
                             if (width > 0 && height > 0) {
@@ -1379,11 +1394,14 @@ fun Player(
                     likedAt = likedAt,
                     setLikedAt = { likedAt = it },
                     squareCanvasUrl = if (isCanvasActive && isSquareCanvas) canvasVideoUrl else null,
-                    isPlaying = !layoutState.collapsed && !layoutState.dismissed && (isLandscape || !isShowingLyrics) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
-                    squareCanvasAlpha = { hero.squareCanvasAlpha() },
+                    isPlaying = !layoutState.collapsed && !layoutState.dismissed && !isCoverSwiping && (isLandscape || !isShowingLyrics) && (!PlayerPreferences.pauseCanvasWithSong || isPlayingState),
+                    squareCanvasAlpha = { hero.squareCanvasAlpha() * swipeCanvasRevealState.value },
                     coverScale = { staticCoverScale },
                     isCoverInteractive = isCoverInteractive,
                     onCoverTap = onCoverTap,
+                    coverSwipeState = coverSwipeState,
+                    clipSwipeToBounds = isLandscape,
+                    attachSwipeGesture = !(isBleedVisible || isWideReady),
                     modifier = Modifier
                         .nestedScroll(layoutState.preUpPostDownNestedScrollConnection)
                         .pinchToToggle(
@@ -1914,7 +1932,7 @@ fun Player(
                     !isLandscapeMode && !isShowingLyrics && lyricsProgress.value <= 0.001f
             }
             val fullscreenBgAlpha: () -> Float = {
-                if (isBleedHero) {
+                val base = if (isBleedHero) {
                     if (isLandscapeMode) {
                         canvasProgress.value
                     } else if (isAppleBleedZoomWipe()) {
@@ -1926,6 +1944,7 @@ fun Player(
                 } else {
                     bleedPresence.value
                 }
+                base * swipeCanvasRevealState.value
             }
             val canvasHiddenByLyrics by remember(isLandscapeMode) { derivedStateOf { !isLandscapeMode && isShowingLyrics } }
 
@@ -2030,7 +2049,7 @@ fun Player(
                     isVideoReady = isVideoReady,
                     canvasTall = isTallCanvasVideo,
                     isSpotifyCanvas = spotifyActive,
-                    canvasSuppressed = canvasHiddenByLyrics,
+                    canvasSuppressed = canvasHiddenByLyrics || isCoverSwiping,
                     showStaticBleed = staticUsesCanvasStyle,
                     hero = if (isBleedHero) hero else null,
                     lyricsProgress = { lyricsProgress.value },
@@ -2070,6 +2089,7 @@ fun Player(
                                         headerRadius = heroHeaderRadius,
                                         isStaticCover = isWideStaticLayer && !isWideCanvasActive
                                     )
+                                    alpha *= swipeCanvasRevealState.value
                                     compositingStrategy = CompositingStrategy.Offscreen
                                 }
                                 .drawWithContent {
@@ -2116,16 +2136,19 @@ fun Player(
 
                 // Bleed background behind the controls: the cover's blurred extension fills the lower
                 // part of the screen, and the canvas melts into it. Nothing is pushed under the canvas.
-                val wideBgAlpha by animateFloatAsState(
+                val wideBgAlphaState = animateFloatAsState(
                     targetValue = if (!isShowingLyrics && !isLyricsFullscreen && isWideReady) 1f else 0f,
                     animationSpec = tween(350, easing = FastOutSlowInEasing),
                     label = "playerWideBleedAlpha"
                 )
-                if (wideBgAlpha > 0.001f && mediaItem != null) {
+                val wideBgVisible by remember(wideBgAlphaState, swipeCanvasRevealState) {
+                    derivedStateOf { wideBgAlphaState.value * swipeCanvasRevealState.value > 0.001f }
+                }
+                if (wideBgVisible && mediaItem != null) {
                     FullscreenThumbnailBackground(
                         artworkUri = mediaItem?.mediaMetadata?.artworkUri,
                         fallbackBackgroundColor = colorPalette.background0,
-                        alpha = { wideBgAlpha },
+                        alpha = { wideBgAlphaState.value * swipeCanvasRevealState.value },
                         transitionBounds = null,
                         isLandscape = false,
                         isBlurredBackgroundStyle = true,
@@ -2133,14 +2156,14 @@ fun Player(
                         blurFrame = wideCanvasFrame
                     )
                 }
-                if (wideBgAlpha > 0.001f) {
+                if (wideBgVisible) {
                     // Protective dark gradient so white controls remain crisp over bright Wide covers/canvases.
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight(0.62f)
                             .align(Alignment.BottomCenter)
-                            .graphicsLayer { alpha = wideBgAlpha }
+                            .graphicsLayer { alpha = wideBgAlphaState.value * swipeCanvasRevealState.value }
                             .background(
                                 Brush.verticalGradient(
                                     0.0f to Color.Transparent,
@@ -2247,6 +2270,9 @@ fun Player(
                             onAfter
                         )
                     },
+                    coverSwipeState = coverSwipeState,
+                    isCoverSwiping = isCoverSwiping,
+                    swipeCanvasReveal = swipeCanvasRevealState,
                     modifier = Modifier.fillMaxSize()
                 )
             } else BoxWithConstraints(
@@ -2309,8 +2335,14 @@ fun Player(
                     val lyricsMounted by remember(lyricsAlphaState) {
                         derivedStateOf { lyricsReadyToMount || lyricsAlphaState.value > 0.001f }
                     }
-                    val showCoverSlot by remember(isBleedVisible, isBleedHero, canvasProgress) {
-                        derivedStateOf { !isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f) }
+                    val isFullscreenOverlayVisible = isBleedVisible || isWideReady
+                    val showSwipeCover by remember(isFullscreenOverlayVisible, isCoverSwiping, swipeCanvasRevealState) {
+                        derivedStateOf {
+                            isFullscreenOverlayVisible && (isCoverSwiping || swipeCanvasRevealState.value < 0.999f)
+                        }
+                    }
+                    val showCoverSlot by remember(isBleedVisible, isBleedHero, canvasProgress, showSwipeCover) {
+                        derivedStateOf { !isBleedVisible || (isBleedHero && canvasProgress.value < 0.999f) || showSwipeCover }
                     }
 
                     // Keep the cover slot anchored at its full-player height so opening/closing lyrics
@@ -2341,7 +2373,7 @@ fun Player(
                                 Box(
                                     modifier = Modifier
                                         .graphicsLayer {
-                                            val wipe = if (isBleedHero && !spotifyActive) {
+                                            val wipe = if (isBleedHero && !spotifyActive && !showSwipeCover) {
                                                 hero.bleedZoomWipe(
                                                     lyricsProgress = lyricsProgress.value,
                                                     canvasProgress = canvasProgress.value,
@@ -2359,6 +2391,18 @@ fun Player(
                                                 clip = true
                                                 this.shape = hero.cachedRoundedShape(wipe.radius / cScale)
                                                 compositingStrategy = CompositingStrategy.Offscreen
+                                            } else if (showSwipeCover) {
+                                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                                                compositingStrategy = CompositingStrategy.Auto
+                                                hero.applyCoverLayer(
+                                                    scope = this,
+                                                    lyricsProgress = lyricsProgress.value,
+                                                    canvasProgress = 0f,
+                                                    coverRadius = heroCoverRadius,
+                                                    headerRadius = heroHeaderRadius
+                                                )
+                                                clip = false
+                                                alpha = (1f - swipeCanvasRevealState.value).coerceIn(0f, 1f)
                                             } else {
                                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
                                                 compositingStrategy = CompositingStrategy.Auto
@@ -2372,7 +2416,7 @@ fun Player(
                                             }
                                         }
                                         .drawWithContent {
-                                            val wipe = if (isBleedHero && !spotifyActive) {
+                                            val wipe = if (isBleedHero && !spotifyActive && !showSwipeCover) {
                                                 hero.bleedZoomWipe(
                                                     lyricsProgress = lyricsProgress.value,
                                                     canvasProgress = canvasProgress.value,
@@ -2401,7 +2445,7 @@ fun Player(
                             }
                         }
 
-                        if ((isBleedVisible || isWideReady) && !isShowingLyrics) {
+                        if (isFullscreenOverlayVisible && !isShowingLyrics) {
                             FullscreenArtworkOverlay(
                                 binder = binder,
                                 isShowingLyrics = isShowingLyrics,
@@ -2417,6 +2461,8 @@ fun Player(
                                 isShowingLyricsDialog = isShowingLyricsDialog,
                                 onShowLyricsDialog = { isShowingLyricsDialog = true },
                                 onEnterPip = { pipHandler.enterPictureInPictureMode() },
+                                coverSwipeState = coverSwipeState,
+                                horizontalSwipeEdgePadding = 32.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -2807,7 +2853,9 @@ internal fun FullscreenArtworkOverlay(
     onShowLyricsDialog: () -> Unit,
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier,
-    onOverlayTap: (() -> Unit)? = null
+    onOverlayTap: (() -> Unit)? = null,
+    coverSwipeState: CoverSwipeState? = null,
+    horizontalSwipeEdgePadding: Dp = 32.dp
 ) {
     val (colorPalette) = LocalAppearance.current
     val (window, error) = windowState()
@@ -2819,6 +2867,7 @@ internal fun FullscreenArtworkOverlay(
         label = "fullscreenHeartScale",
         transitionSpec = { spring(dampingRatio = Spring.DampingRatioLowBouncy) }
     ) { if (it) 1f else 0f }
+    val isInPip = isInPip()
 
     Box(
         contentAlignment = Alignment.Center,
@@ -2838,16 +2887,28 @@ internal fun FullscreenArtworkOverlay(
                 threshold = 0.95f,
                 onPinch = { onEnterPip() }
             )
-            .onSwipe(
-                onSwipeLeft = {
-                    if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
-                        binder?.player?.forceSeekToNext()
-                    }
-                },
-                onSwipeRight = {
-                    if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
-                        binder?.player?.forceSeekToPrevious(seekToStart = false)
-                    }
+            .then(
+                if (coverSwipeState != null) {
+                    Modifier.coverSwipeGesture(
+                        state = coverSwipeState,
+                        binder = binder,
+                        currentWindow = window,
+                        enabled = !isInPip && !isShowingStatsForNerds && !isShowingLyrics && error == null,
+                        horizontalEdgePadding = horizontalSwipeEdgePadding
+                    )
+                } else {
+                    Modifier.onSwipe(
+                        onSwipeLeft = {
+                            if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
+                                binder?.player?.forceSeekToNext()
+                            }
+                        },
+                        onSwipeRight = {
+                            if (binder?.listenTogether?.isGuestPlaybackLocked != true) {
+                                binder?.player?.forceSeekToPrevious(seekToStart = false)
+                            }
+                        }
+                    )
                 }
             )
             .pointerInput(isShowingLyrics, isShowingStatsForNerds, onOverlayTap) {
