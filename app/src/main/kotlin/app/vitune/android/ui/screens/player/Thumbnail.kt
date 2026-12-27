@@ -226,6 +226,127 @@ internal fun Modifier.coverSwipeGesture(
     val currentBinder by rememberUpdatedState(binder)
     val currentTrackKey by rememberUpdatedState(currentWindow?.mediaItem?.mediaId)
 
+    fun launchCancelSettle(
+        offsetAtCancel: Float,
+        generation: Int
+    ) {
+        state.settleJob = scope.launch {
+            try {
+                state.offset.snapTo(offsetAtCancel)
+                if (state.settleGeneration == generation) state.isDragging = false
+                state.offset.animateTo(0f, settleSpec)
+            } finally {
+                if (state.settleGeneration == generation) {
+                    withContext(NonCancellable) {
+                        if (state.settleGeneration == generation) {
+                            state.offset.snapTo(0f)
+                        }
+                    }
+                    state.isDragging = false
+                    state.dragOffsetPx = 0f
+                    state.isSwiping = false
+                }
+            }
+        }
+    }
+
+    fun launchSettle(
+        settleDirection: Int,
+        keyAtDragStart: String?,
+        activeBinder: PlayerService.Binder,
+        prevUriAtRelease: Uri?,
+        nextUriAtRelease: Uri?,
+        leftUriAtRelease: Uri?,
+        rightUriAtRelease: Uri?,
+        paneWidth: Float,
+        travelPx: Float,
+        velocityX: Float,
+        gestureOffsetPx: Float
+    ) {
+        state.navigationRequested = settleDirection != 0
+        val generation = ++state.settleGeneration
+        state.settleJob = scope.launch {
+            try {
+                state.offset.snapTo(gestureOffsetPx)
+                if (state.settleGeneration == generation) state.isDragging = false
+                if (
+                    settleDirection == 0 ||
+                    currentTrackKey != keyAtDragStart ||
+                    activeBinder.listenTogether.isGuestPlaybackLocked == true
+                ) {
+                    val returnVelocity = velocityX.coerceIn(-paneWidth * 1.5f, paneWidth * 1.5f)
+                    state.offset.animateTo(0f, settleSpec, initialVelocity = returnVelocity)
+                    return@launch
+                }
+
+                val isFromLeft = settleDirection > 0
+                val shouldGoPrev = if (isRtl) !isFromLeft else isFromLeft
+                val previewUri = if (isFromLeft) leftUriAtRelease else rightUriAtRelease
+
+                state.frozenPrevUri = prevUriAtRelease
+                state.frozenNextUri = nextUriAtRelease
+                state.freezePanes = true
+
+                if (previewUri == null) {
+                    if (
+                        currentTrackKey == keyAtDragStart &&
+                        activeBinder.listenTogether.isGuestPlaybackLocked != true
+                    ) {
+                        if (shouldGoPrev) activeBinder.player.forceSeekToPrevious(seekToStart = false)
+                        else activeBinder.player.forceSeekToNext()
+                    }
+                    state.offset.animateTo(0f, settleSpec)
+                    return@launch
+                }
+
+                val targetVelocity = if (isFromLeft) {
+                    velocityX.coerceIn(0f, paneWidth * 1.5f)
+                } else {
+                    velocityX.coerceIn(-paneWidth * 1.5f, 0f)
+                }
+                state.offset.animateTo(
+                    targetValue = settleDirection * travelPx,
+                    animationSpec = settleSpec,
+                    initialVelocity = targetVelocity
+                )
+                if (
+                    currentTrackKey == keyAtDragStart &&
+                    activeBinder.listenTogether.isGuestPlaybackLocked != true
+                ) {
+                    state.suppressTransitionFromMediaId = keyAtDragStart
+                    state.holdSide = -settleDirection
+                    state.offset.snapTo(0f)
+                    if (shouldGoPrev) activeBinder.player.forceSeekToPrevious(seekToStart = false)
+                    else activeBinder.player.forceSeekToNext()
+                    withTimeoutOrNull(ARTWORK_TRACK_CHANGE_TIMEOUT_MS) {
+                        snapshotFlow { currentTrackKey }
+                            .first { it != keyAtDragStart }
+                    }
+                    repeat(ARTWORK_HANDOFF_SETTLE_FRAMES) { withFrameNanos { } }
+                } else {
+                    state.offset.snapTo(0f)
+                }
+            } finally {
+                if (state.settleGeneration == generation) {
+                    withContext(NonCancellable) {
+                        if (state.settleGeneration == generation) {
+                            state.offset.snapTo(0f)
+                        }
+                    }
+                    state.isDragging = false
+                    state.dragOffsetPx = 0f
+                    state.navigationRequested = false
+                    state.holdSide = 0
+                    state.freezePanes = false
+                    state.frozenPrevUri = null
+                    state.frozenNextUri = null
+                    state.suppressTransitionFromMediaId = null
+                    state.isSwiping = false
+                }
+            }
+        }
+    }
+
     return this.pointerInput(state, enabled, isRtl, spacingPx, edgePaddingPx) {
         if (!enabled) return@pointerInput
         val velocityTracker = VelocityTracker()
@@ -288,26 +409,10 @@ internal fun Modifier.coverSwipeGesture(
 
             if (!completed) {
                 velocityTracker.resetTracking()
-                val offsetAtCancel = gestureOffsetPx
-                val generation = state.settleGeneration
-                state.settleJob = scope.launch {
-                    try {
-                        state.offset.snapTo(offsetAtCancel)
-                        if (state.settleGeneration == generation) state.isDragging = false
-                        state.offset.animateTo(0f, settleSpec)
-                    } finally {
-                        if (state.settleGeneration == generation) {
-                            withContext(NonCancellable) {
-                                if (state.settleGeneration == generation) {
-                                    state.offset.snapTo(0f)
-                                }
-                            }
-                            state.isDragging = false
-                            state.dragOffsetPx = 0f
-                            state.isSwiping = false
-                        }
-                    }
-                }
+                launchCancelSettle(
+                    offsetAtCancel = gestureOffsetPx,
+                    generation = state.settleGeneration
+                )
                 return@awaitEachGesture
             }
 
@@ -331,88 +436,19 @@ internal fun Modifier.coverSwipeGesture(
             val leftUriAtRelease = if (isRtl) nextUriAtRelease else prevUriAtRelease
             val rightUriAtRelease = if (isRtl) prevUriAtRelease else nextUriAtRelease
 
-            state.navigationRequested = settleDirection != 0
-            val generation = ++state.settleGeneration
-            state.settleJob = scope.launch {
-                try {
-                    state.offset.snapTo(gestureOffsetPx)
-                    if (state.settleGeneration == generation) state.isDragging = false
-                    if (
-                        settleDirection == 0 ||
-                        currentTrackKey != keyAtDragStart ||
-                        activeBinder.listenTogether.isGuestPlaybackLocked == true
-                    ) {
-                        val returnVelocity = velocityX.coerceIn(-paneWidth * 1.5f, paneWidth * 1.5f)
-                        state.offset.animateTo(0f, settleSpec, initialVelocity = returnVelocity)
-                        return@launch
-                    }
-
-                    val isFromLeft = settleDirection > 0
-                    val shouldGoPrev = if (isRtl) !isFromLeft else isFromLeft
-                    val previewUri = if (isFromLeft) leftUriAtRelease else rightUriAtRelease
-
-                    state.frozenPrevUri = prevUriAtRelease
-                    state.frozenNextUri = nextUriAtRelease
-                    state.freezePanes = true
-
-                    if (previewUri == null) {
-                        if (
-                            currentTrackKey == keyAtDragStart &&
-                            activeBinder.listenTogether.isGuestPlaybackLocked != true
-                        ) {
-                            if (shouldGoPrev) activeBinder.player.forceSeekToPrevious(seekToStart = false)
-                            else activeBinder.player.forceSeekToNext()
-                        }
-                        state.offset.animateTo(0f, settleSpec)
-                        return@launch
-                    }
-
-                    val targetVelocity = if (isFromLeft) {
-                        velocityX.coerceIn(0f, paneWidth * 1.5f)
-                    } else {
-                        velocityX.coerceIn(-paneWidth * 1.5f, 0f)
-                    }
-                    state.offset.animateTo(
-                        targetValue = settleDirection * travelPx,
-                        animationSpec = settleSpec,
-                        initialVelocity = targetVelocity
-                    )
-                    if (
-                        currentTrackKey == keyAtDragStart &&
-                        activeBinder.listenTogether.isGuestPlaybackLocked != true
-                    ) {
-                        state.suppressTransitionFromMediaId = keyAtDragStart
-                        state.holdSide = -settleDirection
-                        state.offset.snapTo(0f)
-                        if (shouldGoPrev) activeBinder.player.forceSeekToPrevious(seekToStart = false)
-                        else activeBinder.player.forceSeekToNext()
-                        withTimeoutOrNull(ARTWORK_TRACK_CHANGE_TIMEOUT_MS) {
-                            snapshotFlow { currentTrackKey }
-                                .first { it != keyAtDragStart }
-                        }
-                        repeat(ARTWORK_HANDOFF_SETTLE_FRAMES) { withFrameNanos { } }
-                    } else {
-                        state.offset.snapTo(0f)
-                    }
-                } finally {
-                    if (state.settleGeneration == generation) {
-                        withContext(NonCancellable) {
-                            if (state.settleGeneration == generation) {
-                                state.offset.snapTo(0f)
-                            }
-                        }
-                        state.isDragging = false
-                        state.dragOffsetPx = 0f
-                        state.navigationRequested = false
-                        state.holdSide = 0
-                        state.freezePanes = false
-                        state.frozenPrevUri = null
-                        state.frozenNextUri = null
-                        state.suppressTransitionFromMediaId = null
-                        state.isSwiping = false
-                    }
-                }
-            }
+            launchSettle(
+                settleDirection = settleDirection,
+                keyAtDragStart = keyAtDragStart,
+                activeBinder = activeBinder,
+                prevUriAtRelease = prevUriAtRelease,
+                nextUriAtRelease = nextUriAtRelease,
+                leftUriAtRelease = leftUriAtRelease,
+                rightUriAtRelease = rightUriAtRelease,
+                paneWidth = paneWidth,
+                travelPx = travelPx,
+                velocityX = velocityX,
+                gestureOffsetPx = gestureOffsetPx
+            )
         }
     }
 }
