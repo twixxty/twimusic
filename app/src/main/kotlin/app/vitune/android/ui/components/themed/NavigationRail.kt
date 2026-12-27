@@ -16,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -522,34 +523,28 @@ inline fun NavigationRail(
         }
     }
 
+    val bottomUp = app.vitune.android.preferences.AppearancePreferences.navVerticalAlignment ==
+        app.vitune.android.preferences.AppearancePreferences.NavVerticalAlignment.BottomUp
     val railScrollState = rememberScrollState()
-    val railButtonsPinned = buttonsAtBottom && !forceHorizontalLayout
-    val railAtTop = railScrollState.value <= 4
+    LaunchedEffect(bottomUp) {
+        railScrollState.scrollTo(0)
+    }
+    val railButtonsPinnedBottom = buttonsAtBottom && !forceHorizontalLayout && !bottomUp
+    val railButtonsPinnedTop = !buttonsAtBottom && !forceHorizontalLayout && bottomUp
+    val railAtEdge = railScrollState.value <= 4
     val pinnedButtonsAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (railAtTop) 1f else 0f,
+        targetValue = if (railAtEdge) 1f else 0f,
         label = "railPinnedButtonsAlpha"
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxHeight()
             .onFocusChanged { isRailFocused = it.hasFocus }
             .padding(paddingValues)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxHeight()
-                .verticalScroll(railScrollState)
-                .padding(bottom = if (buttonsAtBottom && forceHorizontalLayout) 84.dp else 0.dp)
-        ) {
-
-        if (!buttonsAtBottom) {
-            topButtonsBlock()
-        } else {
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
+        val viewportHeight = maxHeight
+        val displayIndices = if (bottomUp) tabs.indices.reversed() else tabs.indices
         val tabFocusRequesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
         val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
 
@@ -569,6 +564,7 @@ inline fun NavigationRail(
             }
         }
 
+        val tabsColumn: @Composable () -> Unit = {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (isExpressive) Arrangement.spacedBy(6.dp) else Arrangement.SpaceBetween,
@@ -591,7 +587,8 @@ inline fun NavigationRail(
         ) {
             val transition = updateTransition(targetState = tabIndex, label = "tabTransition")
 
-            tabs.fastForEachIndexed { index, tab ->
+            displayIndices.forEach { index ->
+                val tab = tabs[index]
                 val tabPainter = painterResource(getAppIcon(tab.icon))
                 AnimatedVisibility(
                     visible = tabIndex == index || tab.key !in hiddenTabs,
@@ -860,34 +857,96 @@ inline fun NavigationRail(
                 }
             }
         }
-        if (railButtonsPinned) {
-            topButtonsBlock()
-        }
         }
 
-        if (buttonsAtBottom) {
-            if (railButtonsPinned) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer { alpha = pinnedButtonsAlpha }
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to androidx.compose.ui.graphics.Color.Transparent,
-                                0.35f to colorPalette.background0,
-                                1f to colorPalette.background0
-                            )
-                        )
-                        .padding(top = 28.dp)
-                ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = when {
+                !bottomUp -> Arrangement.Top
+                railButtonsPinnedTop -> Arrangement.SpaceBetween
+                else -> Arrangement.Bottom
+            },
+            modifier = Modifier
+                .then(
+                    if (bottomUp) Modifier.heightIn(min = viewportHeight)
+                    else Modifier.fillMaxHeight()
+                )
+                .verticalScroll(railScrollState, reverseScrolling = bottomUp)
+                .padding(
+                    top = if (bottomUp && !buttonsAtBottom && forceHorizontalLayout) 84.dp else 0.dp,
+                    bottom = if (buttonsAtBottom && forceHorizontalLayout) 84.dp else 0.dp
+                )
+        ) {
+            if (!bottomUp) {
+                if (!buttonsAtBottom) {
                     topButtonsBlock()
+                } else {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+                tabsColumn()
+                if (railButtonsPinnedBottom) {
+                    topButtonsBlock()
+                }
+            } else if (railButtonsPinnedTop) {
+                topButtonsBlock()
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    tabsColumn()
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
             } else {
-                Box(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                ) {
+                Spacer(modifier = Modifier.height(16.dp))
+                tabsColumn()
+                if (buttonsAtBottom && !forceHorizontalLayout) {
                     topButtonsBlock()
+                } else {
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
+            }
+        }
+
+        if (railButtonsPinnedBottom) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { alpha = pinnedButtonsAlpha }
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to androidx.compose.ui.graphics.Color.Transparent,
+                            0.35f to colorPalette.background0,
+                            1f to colorPalette.background0
+                        )
+                    )
+                    .padding(top = 28.dp)
+            ) {
+                topButtonsBlock()
+            }
+        } else if (railButtonsPinnedTop && railScrollState.maxValue > 0 && pinnedButtonsAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { alpha = pinnedButtonsAlpha }
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to colorPalette.background0,
+                            0.65f to colorPalette.background0,
+                            1f to androidx.compose.ui.graphics.Color.Transparent
+                        )
+                    )
+                    .padding(bottom = 28.dp)
+            ) {
+                topButtonsBlock()
+            }
+        } else if (forceHorizontalLayout && buttonsAtBottom) {
+            Box(
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                topButtonsBlock()
+            }
+        } else if (forceHorizontalLayout && bottomUp) {
+            Box(
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                topButtonsBlock()
             }
         }
     }

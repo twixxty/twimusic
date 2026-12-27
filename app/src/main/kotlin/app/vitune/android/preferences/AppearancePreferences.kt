@@ -96,6 +96,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var drawerCloseAfterChange by boolean(true)
     var navButtonsAtBottom by boolean(false)
     var navAlignment by enum(NavAlignment.Left)
+    var navVerticalAlignment by enum(NavVerticalAlignment.TopDown)
     var navButtonsFollowAlignment by boolean(true)
     var navButtonsAlignment by enum(NavAlignment.Left)
     var navButtonOrder by string("settings,listen_together,incognito,discord")
@@ -116,6 +117,11 @@ object AppearancePreferences : GlobalPreferencesHolder() {
         Left("Left"),
         Center("Center"),
         Right("Right")
+    }
+
+    enum class NavVerticalAlignment(val displayName: String) {
+        TopDown("Top-down"),
+        BottomUp("Bottom-up")
     }
 
     enum class QuickPicksTitleMode(val displayName: String) {

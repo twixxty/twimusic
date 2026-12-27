@@ -284,6 +284,12 @@ fun AppearanceSettings(
                 onValueSelect = { AppearancePreferences.navAlignment = it },
                 valueText = { it.displayName }
             )
+            EnumValueSelectorSettingsEntry(
+                title = "Navigation vertical alignment",
+                selectedValue = AppearancePreferences.navVerticalAlignment,
+                onValueSelect = { AppearancePreferences.navVerticalAlignment = it },
+                valueText = { it.displayName }
+            )
             SwitchSettingsEntry(
                 title = "Menu buttons at bottom",
                 text = "Move the Settings and quick toggle buttons from the top of the home menu to the bottom",
