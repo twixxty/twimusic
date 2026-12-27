@@ -2114,9 +2114,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         /* dataSourceFactory = */
         createYouTubeDataSourceResolverFactory(
             findMediaItem = { videoId ->
-                withContext(Dispatchers.Main) {
-                    player.findNextMediaItemById(videoId)
-                }
+                mediaItemState.value?.takeIf { it.mediaId == videoId }
+                    ?: withContext(Dispatchers.Main) {
+                        player.findNextMediaItemById(videoId)
+                    }
             },
             context = applicationContext,
             cache = cache,
@@ -2541,10 +2542,9 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         else -> chunkLength
                     }
 
-                    val mediaItem = mediaItemState.value?.takeIf { it.mediaId == mediaId }
-                        ?: runCatching {
-                            runBlocking(Dispatchers.IO) { findMediaItem(mediaId) }
-                        }.getOrNull()
+                    val mediaItem = runCatching {
+                        runBlocking(Dispatchers.IO) { findMediaItem(mediaId) }
+                    }.getOrNull()
 
                     if (!DataPreferences.incognitoMode) {
                         val extras = mediaItem?.mediaMetadata?.extras?.songBundle
