@@ -73,6 +73,7 @@ import app.vitune.android.ui.screens.player.metrolist.model.WordTimestamp
 import app.vitune.android.ui.screens.player.metrolist.compat.LocalCompactPlayerLyrics
 import app.vitune.android.ui.screens.player.metrolist.compat.Settings
 import app.vitune.android.ui.screens.player.metrolist.words.LyricsAnimationStyle
+import app.vitune.android.ui.screens.player.metrolist.words.StaticSyllableRomanizedLyrics
 import app.vitune.android.ui.screens.player.metrolist.words.WordLevelLyrics
 import app.vitune.android.ui.screens.player.metrolist.words.isJoiningScript
 import app.vitune.android.ui.screens.player.metrolist.words.isRtlText
@@ -421,7 +422,8 @@ internal fun InlineLyricsLine(
         }
     val hasBg = rawBgWordsForText != null || !entry.backgroundText.isNullOrBlank()
     val hasRealWords = !mainWords.isNullOrEmpty() || !bgWords.isNullOrEmpty()
-    val isWordAnimEnabled = isLrcSynced && !isFrozen && animStyle != LyricsAnimationStyle.NONE && hasRealWords
+    val hasWordAnimLayout = isLrcSynced && animStyle != LyricsAnimationStyle.NONE && hasRealWords
+    val isWordAnimEnabled = hasWordAnimLayout && !isFrozen
 
     val colorScheme = MaterialTheme.colorScheme
     val alwaysShowBackgroundLines = Settings.shared.lyricsAlwaysShowBackgroundLines
@@ -728,7 +730,7 @@ internal fun InlineLyricsLine(
             val translatedStyle = remember(bgStyle, translated) { translated?.let { bgStyle.forDisplayedText(it) } }
 
             val isSyllableRomanizationActive =
-                isWordAnimEnabled &&
+                hasWordAnimLayout &&
                     !mainWords.isNullOrEmpty() &&
                     roman != null &&
                     hasTimedRoman &&
@@ -759,6 +761,18 @@ internal fun InlineLyricsLine(
                             romanizedText = if (romanizeAsMain) entry.text.takeIf { showOriginalLyrics } else roman,
                             showSyllableRomanization = isSyllableRomanizationActive,
                             prewarmMasks = isActive || signedDistance in -1..1,
+                        )
+                    } else if (isSyllableRomanizationActive && !mainWords.isNullOrEmpty()) {
+                        StaticSyllableRomanizedLyrics(
+                            mainText = mainText,
+                            words = mainWords,
+                            lyricStyle = mainStyle,
+                            lineColor = lineColorProvider,
+                            expressiveAccent = textColor,
+                            alignment = visualAlignment,
+                            textMeasurer = textMeasurer,
+                            romanizedWords = if (romanizeAsMain) origWords.takeIf { showOriginalLyrics } else romanMainWords,
+                            romanizedText = if (romanizeAsMain) entry.text.takeIf { showOriginalLyrics } else roman,
                         )
                     } else if (hasJoiningScript) {
                         AnimatedAlphaSafeText(

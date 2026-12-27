@@ -11,6 +11,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1164,8 +1166,11 @@ internal fun DrawScope.drawRomanizedWordClusters(
             continue
         }
 
-        val isLineInPast = activeLineIdx != -1 && li < activeLineIdx
-        val isLineInFuture = activeLineIdx != -1 && li > activeLineIdx
+        val activeWordInLine =
+            activeSylIdx >= 0 && activeSylIdx < line.hasWordIndex.size && line.hasWordIndex[activeSylIdx]
+        val pastLineStart = activeSylIdx >= 0 && curGX >= line.firstMainStart
+        val isLineInPast = activeLineIdx != -1 && li < activeLineIdx && !activeWordInLine
+        val isLineInFuture = activeLineIdx != -1 && li > activeLineIdx && !pastLineStart
 
         val curRomGX: Float =
             when {
@@ -1182,11 +1187,16 @@ internal fun DrawScope.drawRomanizedWordClusters(
                 }
             }
 
-        val activeWordInLine =
-            activeSylIdx >= 0 && activeSylIdx < line.hasWordIndex.size && line.hasWordIndex[activeSylIdx]
         val brushShift =
-            if ((li == activeLineIdx || activeWordInLine) && isActiveSylLastOfLine) {
-                activeSylProgress * halfGradientWidth
+            if (!isLineInFuture && !isLineInPast && isActiveSylLastOfLine) {
+                if (li == activeLineIdx) {
+                    activeSylProgress * halfGradientWidth
+                } else if (activeWordInLine || pastLineStart) {
+                    val lineSpan = maxOf(1f, line.lastMainEnd - line.firstMainStart)
+                    ((curGX - line.firstMainStart) / lineSpan).coerceIn(0f, 1f) * halfGradientWidth
+                } else {
+                    0f
+                }
             } else {
                 0f
             }
@@ -2255,4 +2265,244 @@ internal fun buildClusterStatics(
         pivotY[i] = computePivotY?.invoke(vc) ?: subHeight
     }
     return ClusterStatics(baseX, baseY, rtl, ls, lw, localStart, localEnd, pivotX, pivotY)
+}
+
+private class StaticTextRun(
+    val layout: TextLayoutResult,
+    val x: Float,
+    val y: Float,
+)
+
+/**
+ * Zero-animation static renderer matching [WordLevelLyrics]'s exact syllable-romanized layout,
+ * wrapping, spacing, and 0.7x romanization font size so frozen blurred rows never jump or shrink.
+ */
+@Composable
+internal fun StaticSyllableRomanizedLyrics(
+    mainText: String,
+    words: List<WordTimestamp>,
+    lyricStyle: TextStyle,
+    lineColor: () -> Color,
+    expressiveAccent: Color,
+    alignment: TextAlign,
+    textMeasurer: TextMeasurer,
+    romanizedWords: List<WordTimestamp>? = null,
+    romanizedText: String? = null,
+) {
+    val density = LocalDensity.current
+    val fontSizePx = remember(lyricStyle) { with(density) { lyricStyle.fontSize.toPx() } }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val widthPx = constraints.maxWidth
+        if (widthPx <= 0) return@BoxWithConstraints
+
+        val lineLayout =
+            rememberWordLineLayout(
+                mainText = mainText,
+                words = words,
+                romanizedWords = romanizedWords,
+                romanizedText = romanizedText,
+                showSyllableRomanization = true,
+                lyricStyle = lyricStyle,
+                textMeasurer = textMeasurer,
+                widthPx = widthPx,
+                expressiveAccent = expressiveAccent,
+                fontSizePx = fontSizePx,
+                alignment = alignment,
+            )
+        val formattedMainText = lineLayout.formattedMainText
+        val textLayoutResult = lineLayout.textLayoutResult
+        val lineCount = lineLayout.metrics.lineCount
+        val lineLefts = lineLayout.metrics.lineLefts
+        val lineRights = lineLayout.metrics.lineRights
+        val lineStarts = lineLayout.metrics.lineStarts
+        val totalWidth = lineLayout.metrics.totalWidth
+        val lineIsRtl = lineLayout.metrics.lineIsRtl
+        val lineBaselines = lineLayout.metrics.lineBaselines
+        val lineBottoms = lineLayout.metrics.lineBottoms
+        val alignedSyllables = lineLayout.alignedSyllables
+        val romanClusters = lineLayout.romanClusters
+        val hasSyllableRomanization = lineLayout.hasSyllableRomanization
+        val lineExtraHeight = lineLayout.lineExtraHeight
+        val charXMap = lineLayout.charPositionMaps.charXMap
+        val romanStartShift = lineLayout.charPositionMaps.romanStartShift
+
+        val romanLines = remember(romanClusters, lineCount) { groupRomanClustersByLine(romanClusters, lineCount) }
+        val romanStatics =
+            remember(
+                romanLines,
+                charXMap,
+                formattedMainText,
+                romanStartShift,
+                lineBaselines,
+                lineBottoms,
+                lineLefts,
+                lineRights,
+                lineStarts,
+                lineIsRtl,
+                alignment,
+                widthPx,
+                lineCount,
+                fontSizePx,
+                lineExtraHeight,
+                totalWidth,
+            ) {
+                buildRomanStatics(
+                    romanLines = romanLines,
+                    charXMap = charXMap,
+                    mainText = formattedMainText,
+                    romanStartShift = romanStartShift,
+                    lineBaselines = lineBaselines,
+                    lineBottoms = lineBottoms,
+                    lineLefts = lineLefts,
+                    lineRights = lineRights,
+                    lineStarts = lineStarts,
+                    lineIsRtl = lineIsRtl,
+                    alignment = alignment,
+                    canvasWidthPx = widthPx.toFloat(),
+                    lineCount = lineCount,
+                    fontSizePx = fontSizePx,
+                    lineExtraHeight = lineExtraHeight,
+                    totalWidth = totalWidth,
+                    extraPaddingPx = 0f,
+                )
+            }
+
+        val mainRuns =
+            remember(
+                formattedMainText,
+                textLayoutResult,
+                lineCount,
+                lineLefts,
+                lineIsRtl,
+                lineBaselines,
+                alignedSyllables,
+                romanStartShift,
+                hasSyllableRomanization,
+                lineExtraHeight,
+                lyricStyle,
+                textMeasurer,
+            ) {
+                if (!hasSyllableRomanization || formattedMainText.isEmpty()) {
+                    emptyList()
+                } else {
+                    val runStyle = lyricStyle.copy(textAlign = TextAlign.Start)
+                    val runConstraints = Constraints()
+                    val runs = ArrayList<StaticTextRun>(alignedSyllables.size)
+                    var sylPtr = 0
+
+                    fun shiftAt(offset: Int): Float {
+                        while (sylPtr < alignedSyllables.size && alignedSyllables[sylPtr].endOffset <= offset) {
+                            sylPtr++
+                        }
+                        val s = alignedSyllables.getOrNull(sylPtr)
+                        val sylIdx = if (s != null && offset >= s.startOffset && offset < s.endOffset) sylPtr else -1
+                        return calculateGapShift(sylIdx, romanStartShift)
+                    }
+
+                    for (li in 0 until lineCount) {
+                        val lineStartOff = textLayoutResult.getLineStart(li)
+                        val lineEndOff =
+                            textLayoutResult.getLineEnd(li, visibleEnd = true).coerceIn(lineStartOff, formattedMainText.length)
+                        if (lineStartOff >= lineEndOff) continue
+                        val lineYShift = li * lineExtraHeight
+
+                        if (lineIsRtl[li]) {
+                            val subText = formattedMainText.substring(lineStartOff, lineEndOff)
+                            if (subText.isEmpty()) continue
+                            val subLayout = textMeasurer.measure(subText, runStyle, constraints = runConstraints, skipCache = false)
+                            runs.add(
+                                StaticTextRun(
+                                    layout = subLayout,
+                                    x = lineLefts[li],
+                                    y = lineBaselines[li] - subLayout.getLineBaseline(0) + lineYShift,
+                                )
+                            )
+                        } else {
+                            var runStart = lineStartOff
+                            var runShift = shiftAt(lineStartOff)
+                            var pos = lineStartOff + 1
+                            while (pos < lineEndOff) {
+                                val nextShift = shiftAt(pos)
+                                if (nextShift != runShift) {
+                                    val subText = formattedMainText.substring(runStart, pos)
+                                    if (subText.isNotEmpty()) {
+                                        val subLayout =
+                                            textMeasurer.measure(subText, runStyle, constraints = runConstraints, skipCache = false)
+                                        val x = textLayoutResult.getHorizontalPosition(runStart, true) + runShift
+                                        runs.add(
+                                            StaticTextRun(
+                                                layout = subLayout,
+                                                x = x,
+                                                y = lineBaselines[li] - subLayout.getLineBaseline(0) + lineYShift,
+                                            )
+                                        )
+                                    }
+                                    runStart = pos
+                                    runShift = nextShift
+                                }
+                                pos++
+                            }
+                            if (runStart < lineEndOff) {
+                                val subText = formattedMainText.substring(runStart, lineEndOff)
+                                if (subText.isNotEmpty()) {
+                                    val subLayout =
+                                        textMeasurer.measure(subText, runStyle, constraints = runConstraints, skipCache = false)
+                                    val x = textLayoutResult.getHorizontalPosition(runStart, true) + runShift
+                                    runs.add(
+                                        StaticTextRun(
+                                            layout = subLayout,
+                                            x = x,
+                                            y = lineBaselines[li] - subLayout.getLineBaseline(0) + lineYShift,
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    runs
+                }
+            }
+
+        Canvas(
+            modifier =
+                Modifier.lyricsWordCanvasLayout(
+                    mainText = mainText,
+                    textLayoutResult = textLayoutResult,
+                    lineCount = lineCount,
+                    lineExtraHeight = lineExtraHeight,
+                    hasSyllableRomanization = hasSyllableRomanization,
+                    fontSizePx = fontSizePx,
+                    extraPaddingPx = 0f,
+                ),
+        ) {
+            val brush = SolidColor(lineColor())
+            if (!hasSyllableRomanization) {
+                drawText(textLayoutResult = textLayoutResult, brush = brush, shadow = LyricsClearShadow)
+            } else {
+                for (i in mainRuns.indices) {
+                    val run = mainRuns[i]
+                    drawText(
+                        textLayoutResult = run.layout,
+                        topLeft = Offset(run.x, run.y),
+                        brush = brush,
+                        shadow = LyricsClearShadow,
+                    )
+                }
+                for (li in romanStatics.lines.indices) {
+                    val line = romanStatics.lines[li] ?: continue
+                    val cs = line.clusters
+                    val topY = line.y
+                    for (i in cs.indices) {
+                        drawText(
+                            textLayoutResult = cs[i].subLayout,
+                            topLeft = Offset(line.drawX[i], topY),
+                            brush = brush,
+                            shadow = LyricsClearShadow,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
