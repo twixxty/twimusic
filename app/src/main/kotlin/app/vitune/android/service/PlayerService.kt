@@ -944,6 +944,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     maybeShowSongCoverInLockScreen()
                     updateNotification()
                 }
+            } else {
+                bitmapProvider.clear()
+                maybeShowSongCoverInLockScreen()
+                updateNotification()
             }
         }
 
@@ -1780,12 +1784,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
+    private fun currentMetadataArtworkBitmap(): android.graphics.Bitmap? {
+        val currentUri = player.mediaMetadata.artworkUri ?: return null
+        if (!(isAtLeastAndroid13 || AppearancePreferences.isShowingThumbnailInLockscreen)) return null
+        return if (bitmapProvider.lastLoadedUri == currentUri) bitmapProvider.bitmap else null
+    }
+
     private fun maybeShowSongCoverInLockScreen() = handler.post {
-        val bitmap = if (isAtLeastAndroid13 || AppearancePreferences.isShowingThumbnailInLockscreen) {
-            bitmapProvider.bitmap
-        } else {
-            null
-        }
+        val bitmap = currentMetadataArtworkBitmap()
         val uri = player.mediaMetadata.artworkUri?.toString()?.thumbnail(512)
 
         metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, bitmap)
@@ -1907,8 +1913,14 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
             lastMetadataArtist = artist
             lastMetadataAlbum = album
             lastMetadataDuration = duration
+            val bitmap = currentMetadataArtworkBitmap()
+            val artUri = player.mediaMetadata.artworkUri?.toString()?.thumbnail(512)
             mediaSession.setMetadata(
                 metadataBuilder
+                    .putBitmap(MediaMetadata.METADATA_KEY_ART, bitmap)
+                    .putString(MediaMetadata.METADATA_KEY_ART_URI, artUri)
+                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bitmap)
+                    .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, artUri)
                     .putText(
                         MediaMetadata.METADATA_KEY_TITLE,
                         title

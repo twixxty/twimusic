@@ -18,8 +18,14 @@ class BitmapProvider(
     private val getColor: (isDark: Boolean) -> Int,
     private val context: Context
 ) {
+    @Volatile
     @set:Synchronized
     var lastUri: Uri? = null
+        private set
+
+    @Volatile
+    @set:Synchronized
+    var lastLoadedUri: Uri? = null
         private set
 
     val bitmapState = kotlinx.coroutines.flow.MutableStateFlow<Bitmap?>(null)
@@ -69,43 +75,53 @@ class BitmapProvider(
         uri: Uri?,
         onDone: (Bitmap) -> Unit = { }
     ) {
-        if (lastUri == uri && (lastBitmap != null || uri == null)) {
+        if (lastUri == uri && (uri == null || (lastLoadedUri == uri && lastBitmap != null))) {
             listener?.invoke(lastBitmap)
             return
         }
 
+        val oldTask = currentTask
+        currentTask = null
+        oldTask?.dispose()
+
         lastUri = uri
+        lastLoadedUri = null
+        lastBitmap = null
 
         if (uri == null) {
-            if (lastBitmap == null) {
-                lastUri = null
-                onDone(bitmap)
-            }
+            onDone(bitmap)
             return
         }
 
-        val oldTask = currentTask
         val targetData = uri.thumbnail(512)
-        currentTask = context.applicationContext.imageLoader.enqueue(
-            ImageRequest.Builder(context.applicationContext)
+        val appContext = context.applicationContext
+        currentTask = appContext.imageLoader.enqueue(
+            ImageRequest.Builder(appContext)
                 .data(targetData)
                 .allowHardware(false)
                 .listener(
                     onError = { _, _ ->
-                        if (lastUri == uri && lastBitmap != null) {
+                        if (lastUri != uri) return@listener
+                        if (targetData == uri) {
+                            lastLoadedUri = null
+                            lastBitmap = null
                             onDone(bitmap)
                         } else {
-                            // Try raw URI as fallback before giving up
-                            context.applicationContext.imageLoader.enqueue(
-                                ImageRequest.Builder(context.applicationContext)
+                            // Try raw URI as fallback before giving up.
+                            currentTask = appContext.imageLoader.enqueue(
+                                ImageRequest.Builder(appContext)
                                     .data(uri)
                                     .allowHardware(false)
                                     .listener(
                                         onError = { _, _ ->
+                                            if (lastUri != uri) return@listener
+                                            lastLoadedUri = null
                                             lastBitmap = null
                                             onDone(bitmap)
                                         },
                                         onSuccess = { _, result ->
+                                            if (lastUri != uri) return@listener
+                                            lastLoadedUri = uri
                                             lastBitmap = result.image.run { toBitmap(width, height) }
                                             onDone(bitmap)
                                         }
@@ -115,19 +131,21 @@ class BitmapProvider(
                         }
                     },
                     onSuccess = { _, result ->
+                        if (lastUri != uri) return@listener
+                        lastLoadedUri = uri
                         lastBitmap = result.image.run { toBitmap(width, height) }
                         onDone(bitmap)
                     }
                 )
                 .build()
         )
-        oldTask?.dispose()
     }
 
     fun clear() {
         currentTask?.dispose()
         currentTask = null
         lastUri = null
+        lastLoadedUri = null
         lastBitmap = null
     }
 
