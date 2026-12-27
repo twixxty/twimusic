@@ -63,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.vitune.android.utils.durationTextToMillis
+import app.vitune.core.ui.utils.songBundle
 import app.vitune.android.Database
 import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.lyrics.LyricsEntry
@@ -438,6 +440,8 @@ fun PlayerLyricsLine(
             if (compact) PlayerPreferences.lyricsMiniPlayer else PlayerPreferences.lyricsPlayerLine
         )
     val (_, typography) = LocalAppearance.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val binder = LocalPlayerServiceBinder.current
 
     val lyrics by produceState<Lyrics?>(initialValue = null, mediaId, active) {
         if (!active) {
@@ -451,6 +455,34 @@ fun PlayerLyricsLine(
             ) { dbLyrics, session ->
                 dbLyrics ?: session[mediaId]
             }.distinctUntilChanged().collect { value = it }
+        }
+    }
+
+    LaunchedEffect(mediaId, active) {
+        if (!active || mediaId.isBlank()) return@LaunchedEffect
+        val item = binder?.player?.currentMediaItem?.takeIf { it.mediaId == mediaId } ?: return@LaunchedEffect
+        if (!lyrics?.synced.isNullOrBlank()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val metadata = item.mediaMetadata
+            val rawTitle = metadata.title?.toString().orEmpty()
+            val title = if (mediaId.startsWith(app.vitune.android.service.LOCAL_KEY_PREFIX)) {
+                rawTitle.substringBeforeLast('.').trim()
+            } else {
+                rawTitle
+            }
+            val artist = metadata.artist?.toString().orEmpty()
+            val durationSeconds = (metadata.extras?.songBundle?.durationText.durationTextToMillis() / 1000L)
+                .toInt()
+                .coerceAtLeast(0)
+            app.vitune.android.lyrics.LyricsHelper.fetchAndSaveLyricsIfMissing(
+                context = context.applicationContext,
+                videoId = mediaId,
+                title = title,
+                artist = artist,
+                durationSeconds = durationSeconds,
+                album = metadata.albumTitle?.toString(),
+                mediaItem = item
+            )
         }
     }
 
