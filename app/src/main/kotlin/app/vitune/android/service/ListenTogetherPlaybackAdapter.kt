@@ -59,8 +59,10 @@ internal fun TrackInfo.toMediaItem(): MediaItem = MediaItem.Builder()
 
 /** Exposes the service's ExoPlayer to the Listen Together client. Main thread only. */
 internal class ListenTogetherPlaybackAdapter(
-    private val player: ExoPlayer
+    private val playerProvider: () -> ExoPlayer
 ) : ListenTogetherPlayback {
+    private val player: ExoPlayer
+        get() = playerProvider()
     private val items: List<MediaItem>
         get() = List(player.mediaItemCount) { player.getMediaItemAt(it) }
 

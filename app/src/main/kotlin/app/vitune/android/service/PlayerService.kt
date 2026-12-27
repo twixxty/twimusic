@@ -204,7 +204,12 @@ private const val LOOP_TARGET_BUFFER_BYTES = 24 * 1024 * 1024
 class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListener.Callback {
     private lateinit var mediaSession: MediaSession
     private lateinit var cache: Cache
-    private lateinit var player: ExoPlayer
+    private var activePlayer by mutableStateOf<ExoPlayer?>(null)
+    private var player: ExoPlayer
+        get() = activePlayer!!
+        set(value) {
+            activePlayer = value
+        }
 
     private val defaultActions =
         PlaybackState.ACTION_PLAY or
@@ -276,7 +281,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private var preloadedCrossfadeMediaId: String? = null
     private var isCrossfading: Boolean = false
     private var isApplyingCrossfadeHandoff: Boolean = false
-    private var crossfadeSeekLeadMs: Long = 220L
 
     private var lyricsPreloadJob: Job? = null
     private var lyricsPreloadMonitorJob: Job? = null
@@ -608,7 +612,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         maybeRestorePlayerQueue()
 
         listenTogetherManager = ListenTogetherManager(
-            playback = ListenTogetherPlaybackAdapter(player),
+            playback = ListenTogetherPlaybackAdapter { player },
             scope = mainScope,
             appVersion = BuildConfig.VERSION_NAME
         )
@@ -1194,22 +1198,25 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
+    private fun musicAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
+
     private fun ensureCrossfadePlayer(): ExoPlayer {
         crossfadePlayer?.let { return it }
-        return ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory(readOnlyCache = true))
+        return ExoPlayer.Builder(this, createRendersFactory(), createMediaSourceFactory())
             .setLoadControl(
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 30_000, 1_500, 2_500)
+                    .setBackBuffer(LOOP_BACK_BUFFER_MS, true)
                     .setTargetBufferBytes(LOOP_TARGET_BUFFER_BYTES)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             )
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
+                musicAudioAttributes(),
                 /* handleAudioFocus = */ false
             )
             .setUsePlatformDiagnostics(false)
@@ -1283,13 +1290,10 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         cfPlayer.volume = 0f
                         cfPlayer.skipSilenceEnabled = PlayerPreferences.skipSilence
                         cfPlayer.playbackParameters = player.playbackParameters
+                        cfPlayer.repeatMode = Player.REPEAT_MODE_OFF
+                        cfPlayer.shuffleModeEnabled = false
                         cfPlayer.playWhenReady = false
-                        // Strip heavy MediaMetadata/extras on the silent preload player so
-                        // ExoPlayerImpl.buildUpdatedMediaMetadata does not stall the main thread.
-                        val preloadItem = nextItem.buildUpon()
-                            .setMediaMetadata(androidx.media3.common.MediaMetadata.EMPTY)
-                            .build()
-                        cfPlayer.setMediaItem(preloadItem)
+                        cfPlayer.setMediaItem(nextItem)
                         cfPlayer.prepare()
                         preloadedCrossfadeIndex = nextIndex
                         preloadedCrossfadeMediaId = nextItem.mediaId
@@ -1316,8 +1320,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         isCrossfading = true
         crossfadeJob?.cancel()
         crossfadeJob = mainScope.launch {
-            var handoffBaseParams: PlaybackParameters? = null
-            var handoffAdjustedSpeed = false
             try {
                 cfPlayer.playbackParameters = player.playbackParameters
                 cfPlayer.volume = 0f
@@ -1361,8 +1363,6 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                         player.currentMediaItemIndex == nextIndex &&
                             player.currentMediaItem?.mediaId == nextMediaId
                     val outgoingProgress = if (autoAdvancedToIncoming) {
-                        // Outgoing track ended and player auto-advanced to incoming:
-                        // continue smoothly by wall-clock elapsed time and keep main player muted.
                         val elapsedReal = (android.os.SystemClock.elapsedRealtime() - fadeStartRealMs).coerceAtLeast(0L)
                         (elapsedReal.toFloat() / expectedFadeRealMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                     } else {
@@ -1385,120 +1385,16 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 }
 
                 if (!isActive || !isCrossfading) return@launch
-                val baseParams = player.playbackParameters
-                handoffBaseParams = baseParams
-                val handoffStartRealMs = android.os.SystemClock.elapsedRealtime()
-                val initialTargetPos = (cfPlayer.currentPosition + crossfadeSeekLeadMs).coerceAtLeast(0L)
-                isApplyingCrossfadeHandoff = true
-                player.volume = 0f
-                val didSeekMain = if (player.currentMediaItemIndex != nextIndex && nextIndex < player.mediaItemCount) {
-                    player.seekTo(nextIndex, initialTargetPos)
-                    true
-                } else if (kotlin.math.abs(player.currentPosition - initialTargetPos) > 180L) {
-                    player.seekTo(initialTargetPos)
-                    true
-                } else {
-                    false
-                }
-                // Give ExoPlayer's internal thread a frame to start processing the async seekTo
-                // before checking playbackState/currentPosition.
-                if (didSeekMain) delay(16L)
-                var settleElapsed = if (didSeekMain) 16L else 0L
-                var recoveredHandoffError = false
-                while (
-                    isActive &&
-                    player.playWhenReady &&
-                    (
-                        player.currentMediaItemIndex != nextIndex ||
-                            player.playbackState != Player.STATE_READY ||
-                            !player.isPlaying ||
-                            kotlin.math.abs(player.currentPosition - initialTargetPos) > 1_200L
-                        ) &&
-                    settleElapsed < 2_500L
-                ) {
-                    if ((player.playerError != null || player.playbackState == Player.STATE_IDLE) && !recoveredHandoffError) {
-                        recoveredHandoffError = true
-                        player.prepare()
-                        player.play()
-                    }
-                    delay(8L)
-                    settleElapsed += 8L
-                }
-                if (isActive && player.playWhenReady && player.playbackState == Player.STATE_READY) {
-                    val measuredSeekMs = (android.os.SystemClock.elapsedRealtime() - handoffStartRealMs).coerceIn(40L, 400L)
 
-                    // Only do one corrective seek if the main player landed far away (e.g. slow network).
-                    // Smaller offsets are closed silently by gently nudging the muted main player's speed
-                    // so we never repeatedly flush the AudioTrack or cause an audible stutter/echo.
-                    val initialDrift = cfPlayer.currentPosition - player.currentPosition
-                    val didRetrySeek = kotlin.math.abs(initialDrift) > 500L
-                    if (didSeekMain && !recoveredHandoffError && !didRetrySeek) {
-                        crossfadeSeekLeadMs = ((crossfadeSeekLeadMs * 2L) + measuredSeekMs) / 3L
-                    }
-                    if (didRetrySeek) {
-                        val retryTarget = (cfPlayer.currentPosition + crossfadeSeekLeadMs).coerceAtLeast(0L)
-                        player.seekTo(retryTarget)
-                        delay(16L)
-                        var retrySettle = 16L
-                        while (
-                            isActive &&
-                            player.playWhenReady &&
-                            player.playbackState != Player.STATE_READY &&
-                            retrySettle < 1_000L
-                        ) {
-                            delay(8L)
-                            retrySettle += 8L
-                        }
-                    }
-
-                    var lockElapsed = 0L
-                    var lastSpeedUpdateMs = -180L
-                    while (
-                        isActive &&
-                        player.playWhenReady &&
-                        player.playbackState == Player.STATE_READY &&
-                        cfPlayer.playbackState != Player.STATE_ENDED &&
-                        lockElapsed < 720L
-                    ) {
-                        val drift = cfPlayer.currentPosition - player.currentPosition // >0: main is behind
-                        if (kotlin.math.abs(drift) <= 45L) break
-                        if (lockElapsed - lastSpeedUpdateMs >= 180L) {
-                            val adjustment = (drift / 900f).coerceIn(-0.05f, 0.05f)
-                            val targetSpeed = (baseParams.speed * (1f + adjustment)).coerceIn(0.5f, 2.0f)
-                            if (kotlin.math.abs(player.playbackParameters.speed - targetSpeed) > 0.015f) {
-                                handoffAdjustedSpeed = true
-                                player.playbackParameters = PlaybackParameters(targetSpeed, baseParams.pitch)
-                                lastSpeedUpdateMs = lockElapsed
-                            }
-                        }
-                        delay(20L)
-                        lockElapsed += 20L
-                    }
-                    if (handoffAdjustedSpeed) {
-                        player.playbackParameters = baseParams
-                        handoffAdjustedSpeed = false
-                        // Let Sonic drain cleanly after restoring speed before opening volume.
-                        delay(32L)
-                    }
-
-                    // Smooth 240ms equal-power micro-crossfade once both streams are phase-locked.
-                    val steps = 15
-                    for (step in 1..steps) {
-                        if (!isActive || !player.playWhenReady) break
-                        val (cfOut, mainIn) = playbackCrossfadeGains(step / steps.toFloat())
-                        player.volume = mainIn
-                        cfPlayer.volume = cfOut
-                        delay(16L)
-                    }
+                // Promote the already-playing incoming player directly (Metrolist-style A/B swap)
+                // instead of seeking the old main player into the middle of the track.
+                val promoted = promoteCrossfadePlayer(cfPlayer, nextIndex, nextMediaId)
+                if (!promoted) {
+                    cfPlayer.volume = 0f
+                    cfPlayer.pause()
+                    cfPlayer.clearMediaItems()
                 }
-                player.volume = 1f
-                cfPlayer.volume = 0f
-                cfPlayer.pause()
-                cfPlayer.clearMediaItems()
             } finally {
-                if (handoffAdjustedSpeed) {
-                    handoffBaseParams?.let { player.playbackParameters = it }
-                }
                 isApplyingCrossfadeHandoff = false
                 isCrossfading = false
                 preloadedCrossfadeIndex = C.INDEX_UNSET
@@ -1507,6 +1403,87 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 crossfadeJob = null
             }
         }
+    }
+
+    private fun promoteCrossfadePlayer(
+        incoming: ExoPlayer,
+        nextIndex: Int,
+        nextMediaId: String
+    ): Boolean {
+        if (incoming.playbackState == Player.STATE_IDLE || incoming.currentMediaItem?.mediaId != nextMediaId) {
+            return false
+        }
+        val oldPlayer = player
+        if (oldPlayer === incoming) return true
+
+        isApplyingCrossfadeHandoff = true
+        val oldSessionId = oldPlayer.audioSessionId
+        val oldRepeatMode = oldPlayer.repeatMode
+        val oldShuffleMode = oldPlayer.shuffleModeEnabled
+        val oldParams = oldPlayer.playbackParameters
+        val allItems = oldPlayer.currentTimeline.mediaItems
+        val resolvedNextIndex = when {
+            nextIndex in allItems.indices && allItems[nextIndex].mediaId == nextMediaId -> nextIndex
+            else -> allItems.indexOfFirst { it.mediaId == nextMediaId }
+        }
+
+        // Expand the queue around the active incoming track without touching its decoder/AudioTrack.
+        incoming.repeatMode = oldRepeatMode
+        incoming.shuffleModeEnabled = false
+        incoming.skipSilenceEnabled = PlayerPreferences.skipSilence
+        incoming.playbackParameters = oldParams
+        incoming.volume = 1f
+        if (resolvedNextIndex in allItems.indices && incoming.mediaItemCount == 1) {
+            val beforeItems = allItems.subList(0, resolvedNextIndex)
+            val afterItems = allItems.subList(resolvedNextIndex + 1, allItems.size)
+            if (afterItems.isNotEmpty()) incoming.addMediaItems(afterItems)
+            if (beforeItems.isNotEmpty()) incoming.addMediaItems(0, beforeItems)
+        }
+        if (oldShuffleMode) incoming.shuffleModeEnabled = true
+
+        // Hand off audio focus before pausing the retired player so it never steals focus back.
+        val attrs = musicAudioAttributes()
+        oldPlayer.setAudioAttributes(attrs, /* handleAudioFocus = */ false)
+        incoming.setAudioAttributes(attrs, /* handleAudioFocus = */ PlayerPreferences.handleAudioFocus)
+
+        oldPlayer.removeListener(this@PlayerService)
+        oldPlayer.volume = 0f
+        oldPlayer.playWhenReady = false
+        oldPlayer.pause()
+        oldPlayer.stop()
+        oldPlayer.clearMediaItems()
+
+        incoming.addListener(this@PlayerService)
+        crossfadePlayer = oldPlayer
+        player = incoming
+
+        historyReporter?.rebindPlayer(incoming)
+        discordPresence.rebindPlayer(incoming)
+
+        if (incoming.audioSessionId != oldSessionId) {
+            runCatching {
+                loudnessEnhancer?.enabled = false
+                loudnessEnhancer?.release()
+            }
+            loudnessEnhancer = null
+            runCatching {
+                bassBoost?.enabled = false
+                bassBoost?.release()
+            }
+            bassBoost = null
+            maybeBassBoost()
+            maybeReverb()
+        } else if (reverb != null) {
+            reverb?.id?.let { incoming.setAuxEffectInfo(AuxEffectInfo(it, 1f)) }
+        }
+
+        onMediaItemTransition(incoming.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+        updateMediaSessionQueue(incoming.currentTimeline)
+        maybeSavePlayerQueue()
+        maybeShowSongCoverInLockScreen()
+        updatePlaybackState()
+        updateNotification()
+        return true
     }
 
     private fun cancelCrossfade(releasePlayer: Boolean = false) {

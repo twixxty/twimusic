@@ -79,8 +79,30 @@ private class MetroPreparedLyrics(
 private object MetroLyricsPrepCache {
     private val cache = LruCache<String, MetroPreparedLyrics>(4)
 
-    fun key(entries: List<LyricsEntry>, revision: Any?, romanizedOnly: Boolean): String =
-        "${entries.size}|${entries.firstOrNull()?.time}|${entries.lastOrNull()?.text?.hashCode()}|$revision|$romanizedOnly"
+    fun key(entries: List<LyricsEntry>, romanizedOnly: Boolean): String {
+        var metaHash = 17
+        var romanCount = 0
+        var wordRomanCount = 0
+        var transCount = 0
+        for (e in entries) {
+            val r = e.romanizedTextFlow.value
+            val w = e.wordRomanizationsFlow.value
+            val t = e.translatedTextFlow.value
+            if (!r.isNullOrBlank()) {
+                romanCount++
+                metaHash = 31 * metaHash + r.hashCode()
+            }
+            if (w != null) {
+                wordRomanCount++
+                metaHash = 31 * metaHash + w.hashCode()
+            }
+            if (!t.isNullOrBlank()) {
+                transCount++
+                metaHash = 31 * metaHash + t.hashCode()
+            }
+        }
+        return "${entries.size}|${entries.firstOrNull()?.time}|${entries.lastOrNull()?.text?.hashCode()}|$romanCount:$wordRomanCount:$transCount:$metaHash|$romanizedOnly"
+    }
 
     fun get(key: String): MetroPreparedLyrics? = cache.get(key)
     fun put(key: String, value: MetroPreparedLyrics) { cache.put(key, value) }
@@ -133,7 +155,7 @@ internal fun MetroLyricsView(
 
     val romanizedOnly = PlayerPreferences.lyricsRomanizedOnly
     val prepKey = remember(entries, entriesRevision, romanizedOnly) {
-        MetroLyricsPrepCache.key(entries, entriesRevision, romanizedOnly)
+        MetroLyricsPrepCache.key(entries, romanizedOnly)
     }
     val prepared by produceState(
         initialValue = MetroLyricsPrepCache.get(prepKey),

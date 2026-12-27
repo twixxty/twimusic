@@ -255,7 +255,7 @@ fun Lyrics(
 
     var isPlayerPlaying by remember(binder) { mutableStateOf(binder?.player?.isPlaying == true) }
     var shouldBePlaying by remember(binder) { mutableStateOf(binder?.player?.shouldBePlaying == true) }
-    DisposableEffect(binder) {
+    DisposableEffect(binder?.player) {
         val player = binder?.player ?: return@DisposableEffect onDispose { }
         isPlayerPlaying = player.isPlaying
         shouldBePlaying = player.shouldBePlaying

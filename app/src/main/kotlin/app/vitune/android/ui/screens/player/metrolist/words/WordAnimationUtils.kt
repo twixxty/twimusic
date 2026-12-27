@@ -196,10 +196,19 @@ fun buildFormattedMainText(
             val endX = unconstrainedResult.getHorizontalPosition(groupEndOffsets[idx].coerceIn(0, mainText.length), true)
             val mainWidth = maxOf(1f, abs(endX - startX))
             val romWidth = cluster?.romanWidth ?: 0f
+            val nextIdx = endIdx + 1
+            val nextCluster = clusterMap[nextIdx]
+            val endsWithSpace = cluster?.subLayout?.layoutInput?.text?.text
+                ?.lastOrNull()?.let { it == ' ' || it == '\u00A0' } == true
+            val minRomGap = if (!isRtl && cluster != null && nextCluster != null && !endsWithSpace) {
+                cluster.subLayout.size.height * 0.20f
+            } else {
+                0f
+            }
             sylMainWidths[idx] = mainWidth
-            sylRomWidths[idx] = romWidth
-            sylSlotWidths[idx] = maxOf(mainWidth, romWidth)
-            idx = endIdx + 1
+            sylRomWidths[idx] = romWidth + minRomGap
+            sylSlotWidths[idx] = maxOf(mainWidth, romWidth + minRomGap)
+            idx = nextIdx
         }
     }
 
@@ -406,6 +415,15 @@ private fun isCJKChar(c: Char): Boolean {
     return cp in 0x4E00..0x9FFF || cp in 0x3400..0x4DBF || cp in 0x3040..0x309F || cp in 0x30A0..0x30FF || cp in 0xAC00..0xD7AF
 }
 
+private fun isKanjiChar(c: Char): Boolean {
+    val cp = c.code
+    return cp in 0x4E00..0x9FFF || cp in 0x3400..0x4DBF
+}
+
+private fun isHiraganaChar(c: Char): Boolean = c.code in 0x3040..0x309F
+
+private fun isKatakanaChar(c: Char): Boolean = c.code in 0x30A0..0x30FF
+
 private fun isProhibitedLineStart(c: Char): Boolean =
     when (c) {
         '、', '。', '！', '？', ')', ']', '}', '”', '’', '…', '—',
@@ -415,6 +433,9 @@ private fun isProhibitedLineStart(c: Char): Boolean =
 
         else -> false
     }
+
+private fun isPreferredCjkBreak(before: Char, at: Char): Boolean =
+    (isHiraganaChar(before) || isKatakanaChar(before)) && isKanjiChar(at)
 
 private fun findSafeBreakOffset(
     mainText: String,
@@ -443,6 +464,23 @@ private fun findSafeBreakOffset(
             i--
         }
         if (i <= lineStartOffset) return null
+    } else if (before != null && at != null && isCJKChar(before) && isCJKChar(at) && !isPreferredCjkBreak(before, at)) {
+        // Prefer breaking at a Japanese bunsetsu edge (e.g. も|進 in 逃げ出すよりも|進むことを)
+        // rather than mid-word between kanji and okurigana (e.g. 進|む).
+        var i = rawBreakAt
+        while (i > lineStartOffset) {
+            val prevChar = mainText[i - 1]
+            val curChar = mainText.getOrNull(i)
+            if (prevChar == ' ') {
+                candidate = i
+                break
+            }
+            if (curChar != null && isPreferredCjkBreak(prevChar, curChar) && !isProhibitedLineStart(curChar)) {
+                candidate = i
+                break
+            }
+            i--
+        }
     }
 
     while (candidate > lineStartOffset && mainText.getOrNull(candidate)?.let { isProhibitedLineStart(it) } == true) {
@@ -787,9 +825,21 @@ internal fun buildRomanStartShift(
                 }
             val mainWidth = maxOf(1f, endX - startX)
             val romWidth = cluster.romanWidth
+            val nextIdx = groupEndIdx + 1
+            val nextHasRomanOnLine =
+                nextIdx < alignedSyllables.size &&
+                    clustersByWord[nextIdx]?.any { it.lineIdx == li } == true
+            val endsWithSpace = cluster.subLayout.layoutInput.text.text
+                .lastOrNull()?.let { it == ' ' || it == '\u00A0' } == true
+            val minRomGap = if (nextHasRomanOnLine && !endsWithSpace) {
+                cluster.subLayout.size.height * 0.20f
+            } else {
+                0f
+            }
+            val neededWidth = romWidth + minRomGap
 
-            if (romWidth > mainWidth) {
-                val extra = romWidth - mainWidth
+            if (neededWidth > mainWidth) {
+                val extra = neededWidth - mainWidth
                 runningShift += extra
                 lineTotalExtra[li] += extra
             }

@@ -272,7 +272,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
         var hasActiveMedia by remember(binder) {
             mutableStateOf(binder?.player?.currentMediaItem != null)
         }
-        DisposableEffect(binder) {
+        DisposableEffect(binder?.player) {
             val player = binder?.player
             hasActiveMedia = player?.currentMediaItem != null
             if (player == null) return@DisposableEffect onDispose {}

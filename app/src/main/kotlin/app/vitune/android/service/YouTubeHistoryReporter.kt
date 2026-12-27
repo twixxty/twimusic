@@ -10,7 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal class YouTubeHistoryReporter(
-    private val player: Player,
+    private var player: Player,
     private val scope: CoroutineScope,
     private val thresholdMs: () -> Long,
     private val isEnabled: () -> Boolean,
@@ -50,6 +50,19 @@ internal class YouTubeHistoryReporter(
         override fun onEvents(player: Player, events: AnalyticsListener.Events) {
             if (events.contains(AnalyticsListener.EVENT_PLAYER_RELEASED)) close() else refresh()
         }
+    }
+
+    fun rebindPlayer(newPlayer: androidx.media3.exoplayer.ExoPlayer) {
+        if (player === newPlayer) return
+        (player as? androidx.media3.exoplayer.ExoPlayer)?.let { old ->
+            old.removeAnalyticsListener(statsListener)
+            old.removeAnalyticsListener(listener)
+        }
+        player = newPlayer
+        current = null
+        newPlayer.addAnalyticsListener(statsListener)
+        newPlayer.addAnalyticsListener(listener)
+        refresh()
     }
 
     fun refresh() {

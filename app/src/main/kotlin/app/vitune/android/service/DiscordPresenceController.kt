@@ -31,11 +31,19 @@ import kotlinx.coroutines.withContext
 /** Mirrors the player's current song to Discord Rich Presence. Main thread only. */
 internal class DiscordPresenceController(
     private val context: Context,
-    private val player: ExoPlayer,
+    private var player: ExoPlayer,
     private val scope: CoroutineScope
 ) : Player.Listener {
     private var syncJob: Job? = null
     private var loopJob: Job? = null
+
+    fun rebindPlayer(newPlayer: ExoPlayer) {
+        if (player === newPlayer) return
+        player.removeListener(this)
+        player = newPlayer
+        player.addListener(this)
+        schedule()
+    }
 
     fun start() {
         PlaybackNetworkStateStore.init(context)
