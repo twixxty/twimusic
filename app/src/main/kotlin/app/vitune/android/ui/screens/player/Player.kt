@@ -787,17 +787,36 @@ fun Player(
         var boostDialogOpen by rememberSaveable { mutableStateOf(false) }
 
         val activeLyricsShowing = if (isLandscape) isShowingLyricsInLandscape else isShowingLyrics
+        var pendingLyricsTarget by remember { mutableStateOf<Boolean?>(null) }
+        var pendingLyricsToken by remember { mutableIntStateOf(0) }
+        val clearPendingLyrics: () -> Unit = {
+            pendingLyricsTarget = null
+            pendingLyricsToken++
+        }
         val toggleActiveLyrics: () -> Unit = {
+            val current = pendingLyricsTarget ?: if (isLandscapeMode) isShowingLyricsInLandscape else isShowingLyrics
+            pendingLyricsTarget = !current
+            pendingLyricsToken++
+        }
+
+        LaunchedEffect(pendingLyricsToken) {
+            val target = pendingLyricsTarget ?: return@LaunchedEffect
+            // Let the button commit and draw its new state before triggering the heavier
+            // lyrics/controls/blur transition so taps feel immediate without stalling.
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            if (pendingLyricsTarget != target) return@LaunchedEffect
             if (isLandscapeMode) {
-                isShowingLyricsInLandscape = !isShowingLyricsInLandscape
+                isShowingLyricsInLandscape = target
             } else {
-                if (isShowingLyrics) {
-                    isLyricsFullscreen = false
-                    isShowingLyrics = false
-                } else {
-                    isShowingLyrics = true
-                }
+                if (!target) isLyricsFullscreen = false
+                isShowingLyrics = target
             }
+            pendingLyricsTarget = null
+        }
+
+        LaunchedEffect(isLandscapeMode) {
+            clearPendingLyrics()
         }
 
         var sleepTimerDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -815,6 +834,7 @@ fun Player(
         val launchEqualizer by rememberEqualizerLauncher(audioSessionId = { binder?.player?.audioSessionId ?: 0 })
 
         BackHandler(enabled = !isLandscapeMode && isShowingLyrics) {
+            clearPendingLyrics()
             isLyricsFullscreen = false
             isShowingLyrics = false
         }
@@ -832,8 +852,9 @@ fun Player(
         }
 
         LaunchedEffect(layoutState.expanded) {
-            if (!layoutState.expanded && isLyricsFullscreen) {
-                isLyricsFullscreen = false
+            if (!layoutState.expanded) {
+                clearPendingLyrics()
+                if (isLyricsFullscreen) isLyricsFullscreen = false
             }
         }
 
@@ -858,7 +879,7 @@ fun Player(
                 }
                 actionsToRender.forEachIndexed { actionIndex, bottomAction ->
                     val isActive = when (bottomAction) {
-                        PlayerPreferences.PlayerBottomAction.Lyrics -> activeLyricsShowing
+                        PlayerPreferences.PlayerBottomAction.Lyrics -> pendingLyricsTarget ?: activeLyricsShowing
                         PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled || activeBinder.favouriteLoop != null
                         PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
                         PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
@@ -934,7 +955,8 @@ fun Player(
                                 }
                             }
                             PlayerPreferences.PlayerBottomAction.StatsForNerds -> {
-                                if (!isLandscapeMode && isShowingLyrics && !isShowingStatsForNerds) {
+                                if (!isLandscapeMode && (isShowingLyrics || pendingLyricsTarget == true) && !isShowingStatsForNerds) {
+                                    clearPendingLyrics()
                                     isLyricsFullscreen = false
                                     isShowingLyrics = false
                                     isShowingStatsForNerds = true
@@ -1339,7 +1361,10 @@ fun Player(
             ) {
                 Thumbnail(
                     isShowingLyrics = if (isLandscape) false else isShowingLyrics,
-                    onShowLyrics = { isShowingLyrics = it },
+                    onShowLyrics = {
+                        clearPendingLyrics()
+                        isShowingLyrics = it
+                    },
                     isShowingStatsForNerds = isShowingStatsForNerds,
                     onShowStatsForNerds = { isShowingStatsForNerds = it },
                     onOpenDialog = { isShowingLyricsDialog = true },
@@ -1483,6 +1508,7 @@ fun Player(
                     mediaId = currentMedia.mediaId,
                     isDisplayed = true,
                     onDismiss = {
+                        clearPendingLyrics()
                         if (isLandscapeMode) {
                             isShowingLyricsInLandscape = false
                         } else {
@@ -2371,7 +2397,10 @@ fun Player(
                             FullscreenArtworkOverlay(
                                 binder = binder,
                                 isShowingLyrics = isShowingLyrics,
-                                onShowLyrics = { isShowingLyrics = it },
+                                onShowLyrics = {
+                                    clearPendingLyrics()
+                                    isShowingLyrics = it
+                                },
                                 isShowingStatsForNerds = isShowingStatsForNerds,
                                 onShowStatsForNerds = { isShowingStatsForNerds = it },
                                 likedAt = likedAt,

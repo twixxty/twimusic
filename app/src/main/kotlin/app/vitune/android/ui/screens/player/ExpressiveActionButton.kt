@@ -63,7 +63,7 @@ fun RowScope.ExpressiveActionButton(
     val inner = 8.dp
     val pressedInner = 4.dp
     val pressedCorner = 28.dp
-    val spec = spring<Dp>(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
+    val spec = spring<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)
     // Corners: outer ends of the group are round, inner ones small (sharpening when pressed).
     val startCorner by animateDpAsState(
         if (index == 0) outer else if (pressed) pressedInner else inner, spec, label = "start"
