@@ -841,7 +841,20 @@ fun Player(
                 if (!target) isLyricsFullscreen = false
                 isShowingLyrics = target
             }
-            pendingLyricsTarget = null
+            // SharedPreferences writes commit asynchronously on Dispatchers.IO; keep
+            // pendingLyricsTarget until the Compose preference state actually reflects
+            // `target` so the lyrics button doesn't flash back to the stale state.
+            val currentShowing = if (isLandscapeMode) isShowingLyricsInLandscape else isShowingLyrics
+            if (currentShowing == target) {
+                pendingLyricsTarget = null
+            }
+        }
+
+        LaunchedEffect(isShowingLyrics, isShowingLyricsInLandscape, isLandscapeMode) {
+            val currentShowing = if (isLandscapeMode) isShowingLyricsInLandscape else isShowingLyrics
+            if (pendingLyricsTarget == currentShowing) {
+                pendingLyricsTarget = null
+            }
         }
 
         LaunchedEffect(isLandscapeMode) {

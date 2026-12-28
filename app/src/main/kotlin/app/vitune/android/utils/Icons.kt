@@ -91,7 +91,6 @@ fun resolveAppIcon(@DrawableRes id: Int, useMaterial: Boolean = AppearancePrefer
         R.drawable.local_only -> R.drawable.ms_cloud_off
         R.drawable.medical -> R.drawable.ms_bar_chart
         R.drawable.menu -> R.drawable.ms_menu
-        R.drawable.remove_circle_outline -> R.drawable.ms_remove
         R.drawable.restart_alt -> R.drawable.ms_restart
         R.drawable.speed -> R.drawable.ms_speed
         R.drawable.warning_outline -> R.drawable.ms_warning
