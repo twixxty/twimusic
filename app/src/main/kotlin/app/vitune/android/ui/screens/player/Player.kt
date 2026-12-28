@@ -691,7 +691,7 @@ fun Player(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .height(Dimensions.items.collapsedPlayerHeight)
-                        .padding(end = MiniCoverInset)
+                        .padding(end = (Dimensions.items.collapsedPlayerHeight - 36.dp) / 2)
                 ) {
                     val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
                     if (isGuest) {
