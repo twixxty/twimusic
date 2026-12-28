@@ -162,7 +162,7 @@ fun BottomSheet(
                 }
                 .then(
                     if (verticalSlide || state.value <= state.collapsedBound) Modifier
-                    else sheetDragModifier(state, onDismiss)
+                    else sheetDragModifier(state, currentOnDismiss)
                 )
         ) {
             content()
@@ -178,7 +178,7 @@ fun BottomSheet(
                 }
                 .fillMaxWidth()
                 .height(state.collapsedBound)
-                .then(if (verticalSlide || !collapsedInteractionEnabled) Modifier else sheetDragModifier(state, onDismiss))
+                .then(if (verticalSlide || !collapsedInteractionEnabled) Modifier else sheetDragModifier(state, currentOnDismiss))
         ) {
             collapsedContent(
                 Modifier.clickable(

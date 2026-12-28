@@ -488,7 +488,7 @@ private fun ClassicControls(
                     )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = true, color = iconColor),
+                        indication = ripple(bounded = true, color = centerIconColor),
                         onClick = {
                             if (isGuest) {
                                 if (binder.player.volume == 0f) {
