@@ -325,18 +325,26 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     currentOrder.forEachIndexed { index, providerName ->
                         val isEnabled = remember(providerName, enabledVersion) {
                             LyricsPreferences.isProviderEnabled(providerName)
                         }
+                        val isFirst = index == 0
+                        val isLast = index == currentOrder.lastIndex
+                        val itemShape = RoundedCornerShape(
+                            topStart = if (isFirst) 16.dp else 6.dp,
+                            topEnd = if (isFirst) 16.dp else 6.dp,
+                            bottomStart = if (isLast) 16.dp else 6.dp,
+                            bottomEnd = if (isLast) 16.dp else 6.dp
+                        )
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(itemShape)
                                 .background(colorPalette.background1)
                                 .clickable {
                                     LyricsPreferences.setProviderEnabled(providerName, !isEnabled)
@@ -344,36 +352,40 @@ fun LyricsSettings() = with(PlayerPreferences) {
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 IconButton(
                                     icon = R.drawable.chevron_up,
                                     color = if (index > 0) colorPalette.text else colorPalette.textDisabled,
                                     onClick = { moveItem(index, index - 1) },
                                     enabled = index > 0,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 IconButton(
                                     icon = R.drawable.chevron_down,
                                     color = if (index < currentOrder.size - 1) colorPalette.text else colorPalette.textDisabled,
                                     onClick = { moveItem(index, index + 1) },
                                     enabled = index < currentOrder.size - 1,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
                                 BasicText(
                                     text = providerName,
-                                    style = typography.xs.semiBold
+                                    style = typography.xs.semiBold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                                 BasicText(
                                     text = "#${index + 1} Priority",
-                                    style = typography.xxs.secondary.medium
+                                    style = typography.xxs.secondary.medium,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
 
@@ -382,7 +394,9 @@ fun LyricsSettings() = with(PlayerPreferences) {
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
                         horizontalArrangement = Arrangement.End
                     ) {
                         SecondaryTextButton(
@@ -394,6 +408,7 @@ fun LyricsSettings() = with(PlayerPreferences) {
                                 defaultOrder.forEach { provider ->
                                     LyricsPreferences.setProviderEnabled(provider, provider != "Spotify")
                                 }
+                                enabledVersion++
                             }
                         )
                     }

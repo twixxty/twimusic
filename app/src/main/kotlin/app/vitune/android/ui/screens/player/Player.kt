@@ -2401,6 +2401,26 @@ fun Player(
                     derivedStateOf { controlsVisible || controlsAlphaState.value > 0.001f }
                 }
 
+                val handleAlphaState = animateFloatAsState(
+                    targetValue = if (isShowingLyrics && isLyricsFullscreen) 0f else 1f,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    label = "playerTopHandleAlpha"
+                )
+                val handleColor = lerpColor(
+                    colorPalette.textDisabled,
+                    controlsInk,
+                    whiteControlsProgress
+                ).copy(alpha = 0.4f)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .zIndex(2f)
+                        .graphicsLayer { alpha = handleAlphaState.value }
+                        .background(handleColor, CircleShape)
+                )
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2447,14 +2467,18 @@ fun Player(
                     // never relayouts the hero slot or bumps layoutTick every frame mid-morph.
                     val coverSlack = (availableHeight - fullPlayerControlsHeight - (totalWidth - 64.dp) - 16.dp)
                         .coerceAtLeast(0.dp)
-                    // Use the original centered 8.dp padding when the active lyrics line is disabled
-                    // or the current song has no synced lyrics; adjust only while the line is shown.
+                    // When the active lyrics line is shown, leave a bit more room above the title;
+                    // when it's hidden, shift the cover down gently below the top handle so it sits
+                    // closer to the title without shrinking on compact screens.
                     val activeLineShowing = PlayerPreferences.lyricsPlayerLine && PlayerLyricsLineState.available
                     var lastCoverTopPad by remember { mutableStateOf(8.dp) }
                     var lastCoverBottomPad by remember { mutableStateOf(8.dp) }
-                    val targetCoverTopPad = if (activeLineShowing && coverSlack >= 40.dp) {
-                        8.dp + ((coverSlack - 40.dp) * 0.28f).coerceIn(0.dp, 20.dp)
-                    } else 8.dp
+                    val handleOffset = (coverSlack * 0.45f).coerceIn(0.dp, 24.dp)
+                    val targetCoverTopPad = if (activeLineShowing) {
+                        if (coverSlack >= 40.dp) 8.dp + ((coverSlack - 40.dp) * 0.28f).coerceIn(0.dp, 20.dp) else 8.dp
+                    } else {
+                        8.dp + handleOffset
+                    }
                     val targetCoverBottomPad = if (activeLineShowing && coverSlack < 36.dp) {
                         8.dp + ((36.dp - coverSlack) * 0.5f).coerceIn(0.dp, 16.dp)
                     } else 8.dp
