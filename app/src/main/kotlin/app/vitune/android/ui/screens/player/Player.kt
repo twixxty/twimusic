@@ -686,96 +686,175 @@ fun Player(
                     }
                 }
 
-                val miniSecondaryBg = colorPalette.text.copy(alpha = if (colorPalette.isDark) 0.12f else 0.08f)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .height(Dimensions.items.collapsedPlayerHeight)
-                        .padding(end = (Dimensions.items.collapsedPlayerHeight - 36.dp) / 2)
-                ) {
-                    val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
-                    if (isGuest) {
-                        var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
-                        MiniPlayerButton(
-                            onClick = {
-                                if (binder?.player?.volume == 0f) {
-                                    binder?.player?.volume = 1f
-                                    isMuted = false
-                                } else {
-                                    binder?.player?.volume = 0f
-                                    isMuted = true
+                val useExpressiveMiniButtons =
+                    LocalIsExpressiveTheme.current && PlayerPreferences.expressiveMiniPlayerButtons
+                val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
+                if (useExpressiveMiniButtons) {
+                    val miniSecondaryBg = colorPalette.text.copy(alpha = if (colorPalette.isDark) 0.12f else 0.08f)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .height(Dimensions.items.collapsedPlayerHeight)
+                            .padding(end = (Dimensions.items.collapsedPlayerHeight - 36.dp) / 2)
+                    ) {
+                        if (isGuest) {
+                            var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
+                            MiniPlayerButton(
+                                onClick = {
+                                    if (binder?.player?.volume == 0f) {
+                                        binder?.player?.volume = 1f
+                                        isMuted = false
+                                    } else {
+                                        binder?.player?.volume = 0f
+                                        isMuted = true
+                                    }
+                                },
+                                containerColor = if (isMuted) colorPalette.accent else miniSecondaryBg,
+                                size = 38.dp,
+                                restCornerRadius = 19.dp,
+                                pressedCornerRadius = 10.dp
+                            ) {
+                                Image(
+                                    painter = painterResource(getAppIcon(if (isMuted) R.drawable.volume_mute else R.drawable.volume_up)),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(if (isMuted) colorPalette.onAccent else colorPalette.text),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        } else {
+                            AnimatedVisibility(visible = isShowingPrevButtonCollapsed) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    MiniPlayerButton(
+                                        onClick = { binder?.player?.forceSeekToPrevious() },
+                                        containerColor = miniSecondaryBg,
+                                        size = 36.dp,
+                                        restCornerRadius = 18.dp,
+                                        pressedCornerRadius = 10.dp
+                                    ) {
+                                        Image(
+                                            painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(colorPalette.text),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
                                 }
-                            },
-                            containerColor = if (isMuted) colorPalette.accent else miniSecondaryBg,
-                            size = 38.dp,
-                            restCornerRadius = 19.dp,
-                            pressedCornerRadius = 10.dp
-                        ) {
-                            Image(
-                                painter = painterResource(getAppIcon(if (isMuted) R.drawable.volume_mute else R.drawable.volume_up)),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(if (isMuted) colorPalette.onAccent else colorPalette.text),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    } else {
-                        AnimatedVisibility(visible = isShowingPrevButtonCollapsed) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                MiniPlayerButton(
-                                    onClick = { binder?.player?.forceSeekToPrevious() },
-                                    containerColor = miniSecondaryBg,
-                                    size = 36.dp,
-                                    restCornerRadius = 18.dp,
-                                    pressedCornerRadius = 10.dp
-                                ) {
-                                    Image(
-                                        painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
-                                        contentDescription = null,
-                                        colorFilter = ColorFilter.tint(colorPalette.text),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+
+                            MiniPlayerButton(
+                                onClick = {
+                                    if (shouldBePlaying) binder?.player?.pause()
+                                    else {
+                                        if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
+                                        binder?.player?.play()
+                                    }
+                                },
+                                containerColor = colorPalette.accent,
+                                size = 40.dp,
+                                restCornerRadius = if (shouldBePlaying) 14.dp else 20.dp,
+                                pressedCornerRadius = 10.dp
+                            ) {
+                                AnimatedPlayPauseButton(
+                                    playing = shouldBePlaying,
+                                    color = colorPalette.onAccent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            MiniPlayerButton(
+                                onClick = { binder?.player?.forceSeekToNext() },
+                                containerColor = miniSecondaryBg,
+                                size = 36.dp,
+                                restCornerRadius = 18.dp,
+                                pressedCornerRadius = 10.dp
+                            ) {
+                                Image(
+                                    painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(colorPalette.text),
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(2.dp))
 
-                        MiniPlayerButton(
-                            onClick = {
-                                if (shouldBePlaying) binder?.player?.pause()
-                                else {
-                                    if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
-                                    binder?.player?.play()
-                                }
-                            },
-                            containerColor = colorPalette.accent,
-                            size = 40.dp,
-                            restCornerRadius = if (shouldBePlaying) 14.dp else 20.dp,
-                            pressedCornerRadius = 10.dp
-                        ) {
-                            AnimatedPlayPauseButton(
-                                playing = shouldBePlaying,
-                                color = colorPalette.onAccent,
-                                modifier = Modifier.size(20.dp)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.height(Dimensions.items.collapsedPlayerHeight)
+                    ) {
+                        if (isGuest) {
+                            var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
+                            IconButton(
+                                icon = if (isMuted) R.drawable.volume_mute else R.drawable.volume_up,
+                                color = colorPalette.text,
+                                onClick = {
+                                    if (binder?.player?.volume == 0f) {
+                                        binder?.player?.volume = 1f
+                                        isMuted = false
+                                    } else {
+                                        binder?.player?.volume = 0f
+                                        isMuted = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    .size(23.dp)
                             )
-                        }
+                        } else {
+                            AnimatedVisibility(visible = isShowingPrevButtonCollapsed) {
+                                IconButton(
+                                    icon = R.drawable.play_skip_back,
+                                    color = colorPalette.text,
+                                    onClick = { binder?.player?.forceSeekToPrevious() },
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 8.dp)
+                                        .size(20.dp)
+                                )
+                            }
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clickable(
+                                        onClick = {
+                                            if (shouldBePlaying) binder?.player?.pause()
+                                            else {
+                                                if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
+                                                binder?.player?.play()
+                                            }
+                                        },
+                                        indication = ripple(bounded = false),
+                                        interactionSource = remember { MutableInteractionSource() }
+                                    )
+                                    .clip(CircleShape)
+                            ) {
+                                AnimatedPlayPauseButton(
+                                    playing = shouldBePlaying,
+                                    color = colorPalette.text,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = 4.dp, vertical = 8.dp)
+                                        .size(23.dp)
+                                )
+                            }
 
-                        MiniPlayerButton(
-                            onClick = { binder?.player?.forceSeekToNext() },
-                            containerColor = miniSecondaryBg,
-                            size = 36.dp,
-                            restCornerRadius = 18.dp,
-                            pressedCornerRadius = 10.dp
-                        ) {
-                            Image(
-                                painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(colorPalette.text),
-                                modifier = Modifier.size(18.dp)
+                            IconButton(
+                                icon = R.drawable.play_skip_forward,
+                                color = colorPalette.text,
+                                onClick = { binder?.player?.forceSeekToNext() },
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    .size(20.dp)
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.width(2.dp))
                 }
             }
 

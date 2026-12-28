@@ -701,6 +701,12 @@ fun ExpressiveElementsDialog(onDismiss: () -> Unit) {
                 onCheckedChange = { PlayerPreferences.expressiveBottomBar = it }
             )
             SwitchSettingsEntry(
+                title = stringResource(R.string.expressive_mini_player_buttons),
+                text = stringResource(R.string.expressive_mini_player_buttons_desc),
+                isChecked = PlayerPreferences.expressiveMiniPlayerButtons,
+                onCheckedChange = { PlayerPreferences.expressiveMiniPlayerButtons = it }
+            )
+            SwitchSettingsEntry(
                 title = stringResource(R.string.use_material_symbols),
                 text = stringResource(R.string.use_material_symbols_desc),
                 isChecked = AppearancePreferences.useMaterialSymbols,

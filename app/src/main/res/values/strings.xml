@@ -60,6 +60,8 @@
     <string name="expressive_card_backgrounds_desc">Use rounded Expressive cards, dialogs, menus, and buttons instead of Classic</string>
     <string name="expressive_bottom_bar">Expressive bottom bar</string>
     <string name="expressive_bottom_bar_desc">Use the pill-shaped connected button group; turn off for the classic bottom bar</string>
+    <string name="expressive_mini_player_buttons">Miniplayer button backgrounds</string>
+    <string name="expressive_mini_player_buttons_desc">Use expressive buttons with backgrounds in the miniplayer; turn off for classic borderless buttons</string>
     <string name="search">Search</string>
     <string name="search_settings">Search settings…</string>
     <string name="colors">Colors</string>
