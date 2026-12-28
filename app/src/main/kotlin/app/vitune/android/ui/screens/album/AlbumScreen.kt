@@ -167,6 +167,7 @@ fun AlbumScreen(browseId: String) {
                                 else R.drawable.bookmark,
                                 color = colorPalette.accent,
                                 active = album?.bookmarkedAt != null,
+                                tooltip = if (album?.bookmarkedAt == null) "Bookmark" else "Remove bookmark",
                                 shape = segmentedHeaderIconShape(0, 2, checked = album?.bookmarkedAt != null),
                                 onClick = {
                                     val bookmarkedAt =
@@ -187,6 +188,7 @@ fun AlbumScreen(browseId: String) {
                             HeaderIconButton(
                                 icon = R.drawable.share_social,
                                 color = colorPalette.text,
+                                tooltip = "Share",
                                 shape = segmentedHeaderIconShape(1, 2),
                                 onClick = {
                                     album?.shareUrl?.let { url ->

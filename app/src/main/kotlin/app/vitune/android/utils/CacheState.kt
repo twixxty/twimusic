@@ -67,6 +67,7 @@ fun PlaylistDownloadIcon(
             } -> HeaderIconButton(
                 icon = R.drawable.download,
                 color = colorPalette.text,
+                tooltip = "Download",
                 onClick = {
                     songs.forEach {
                         PrecacheService.scheduleCache(context.applicationContext, it)

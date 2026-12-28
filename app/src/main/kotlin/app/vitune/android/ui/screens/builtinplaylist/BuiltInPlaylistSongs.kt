@@ -177,6 +177,7 @@ fun BuiltInPlaylistSongs(
                             color = if (songs.isNotEmpty()) colorPalette.accent else colorPalette.textDisabled,
                             enabled = songs.isNotEmpty(),
                             active = songs.isNotEmpty(),
+                            tooltip = stringResource(R.string.enqueue),
                             onClick = {
                                 binder?.player?.enqueue(songs.map(Song::asMediaItem))
                             }

@@ -175,6 +175,7 @@ fun ArtistScreen(browseId: String) {
                                     else R.drawable.bookmark,
                                     color = colorPalette.accent,
                                     active = artist?.bookmarkedAt != null,
+                                    tooltip = if (artist?.bookmarkedAt == null) "Bookmark" else "Remove bookmark",
                                     shape = segmentedHeaderIconShape(0, 2, checked = artist?.bookmarkedAt != null),
                                     onClick = {
                                         val bookmarkedAt = if (artist?.bookmarkedAt == null)
@@ -195,6 +196,7 @@ fun ArtistScreen(browseId: String) {
                                 HeaderIconButton(
                                     icon = R.drawable.share_social,
                                     color = colorPalette.text,
+                                    tooltip = "Share",
                                     shape = segmentedHeaderIconShape(1, 2),
                                     onClick = {
                                         val sendIntent = Intent().apply {

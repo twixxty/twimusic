@@ -166,6 +166,7 @@ fun PlaylistSongList(
                     color = if (enqueueEnabled) colorPalette.accent else colorPalette.textDisabled,
                     enabled = enqueueEnabled,
                     active = enqueueEnabled,
+                    tooltip = stringResource(R.string.enqueue),
                     onClick = onEnqueueClick
                 )
             } else {
@@ -185,6 +186,7 @@ fun PlaylistSongList(
                 HeaderIconButton(
                     icon = R.drawable.add,
                     color = colorPalette.text,
+                    tooltip = "Import playlist",
                     shape = segmentedHeaderIconShape(0, 2),
                     onClick = { isImportingPlaylist = true }
                 )
@@ -192,6 +194,7 @@ fun PlaylistSongList(
                 HeaderIconButton(
                     icon = R.drawable.share_social,
                     color = colorPalette.text,
+                    tooltip = "Share",
                     shape = segmentedHeaderIconShape(1, 2),
                     onClick = {
                         val url = playlistPage?.url

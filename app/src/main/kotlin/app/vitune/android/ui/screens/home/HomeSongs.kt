@@ -262,7 +262,8 @@ fun HomeSongs(
                                         searching = true
                                     },
                                     icon = R.drawable.filter,
-                                    color = colorPalette.text
+                                    color = colorPalette.text,
+                                    tooltip = "Filter"
                                 )
 
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -436,6 +437,7 @@ fun RowScope.HeaderSongSortBy(
             icon = R.drawable.trending,
             enabled = sortBy == SongSortBy.PlayTime,
             onClick = { setSortBy(SongSortBy.PlayTime) },
+            tooltip = "Sort by play time",
             shape = segmentedHeaderIconShape(0, 3, checked = sortBy == SongSortBy.PlayTime)
         )
 
@@ -443,6 +445,7 @@ fun RowScope.HeaderSongSortBy(
             icon = R.drawable.text,
             enabled = sortBy == SongSortBy.Title,
             onClick = { setSortBy(SongSortBy.Title) },
+            tooltip = "Sort by title",
             shape = segmentedHeaderIconShape(1, 3, checked = sortBy == SongSortBy.Title)
         )
 
@@ -450,6 +453,7 @@ fun RowScope.HeaderSongSortBy(
             icon = R.drawable.time,
             enabled = sortBy == SongSortBy.DateAdded,
             onClick = { setSortBy(SongSortBy.DateAdded) },
+            tooltip = "Sort by date added",
             shape = segmentedHeaderIconShape(2, 3, checked = sortBy == SongSortBy.DateAdded)
         )
     }
@@ -457,6 +461,7 @@ fun RowScope.HeaderSongSortBy(
     HeaderIconButton(
         icon = R.drawable.arrow_up,
         color = colorPalette.text,
+        tooltip = if (sortOrder == SortOrder.Ascending) "Ascending" else "Descending",
         onClick = { setSortOrder(!sortOrder) },
         iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
     )

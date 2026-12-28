@@ -370,6 +370,7 @@ fun LoginScreen(
                     HeaderIconButton(
                         icon = R.drawable.chevron_back,
                         color = colorPalette.text,
+                        tooltip = "Back",
                         onClick = { coroutineScope.launch { dismissLogin() } }
                     )
                 }

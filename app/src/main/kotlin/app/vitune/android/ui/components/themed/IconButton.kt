@@ -302,17 +302,25 @@ fun HeaderIconButton(
         return
     }
 
-    IconButton(
-        icon = icon,
-        color = color,
-        onClick = onClick,
-        enabled = enabled,
-        indication = indication,
-        modifier = modifier
-            .padding(all = 4.dp)
-            .size(18.dp)
-            .then(iconModifier)
-    )
+    val iconButton: @Composable () -> Unit = {
+        IconButton(
+            icon = icon,
+            color = color,
+            onClick = onClick,
+            enabled = enabled,
+            indication = indication,
+            contentDescription = tooltip,
+            modifier = modifier
+                .padding(all = 4.dp)
+                .size(18.dp)
+                .then(iconModifier)
+        )
+    }
+    if (tooltip != null) {
+        AccessibleTooltip(text = tooltip, content = iconButton)
+    } else {
+        iconButton()
+    }
 }
 
 @Composable
@@ -344,12 +352,13 @@ fun IconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     indication: Indication? = ripple(bounded = false),
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    contentDescription: String? = null
 ) {
     val view = androidx.compose.ui.platform.LocalView.current
     Image(
     painter = painterResource(getAppIcon(icon)),
-    contentDescription = null,
+    contentDescription = contentDescription,
     colorFilter = ColorFilter.tint(color),
     modifier = Modifier
         .combinedClickable(

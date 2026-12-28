@@ -119,6 +119,7 @@ fun HomeAlbums(
                             icon = R.drawable.calendar,
                             enabled = albumSortBy == AlbumSortBy.Year,
                             onClick = { albumSortBy = AlbumSortBy.Year },
+                            tooltip = "Sort by year",
                             shape = segmentedHeaderIconShape(0, 3, checked = albumSortBy == AlbumSortBy.Year)
                         )
 
@@ -126,6 +127,7 @@ fun HomeAlbums(
                             icon = R.drawable.text,
                             enabled = albumSortBy == AlbumSortBy.Title,
                             onClick = { albumSortBy = AlbumSortBy.Title },
+                            tooltip = "Sort by title",
                             shape = segmentedHeaderIconShape(1, 3, checked = albumSortBy == AlbumSortBy.Title)
                         )
 
@@ -133,6 +135,7 @@ fun HomeAlbums(
                             icon = R.drawable.time,
                             enabled = albumSortBy == AlbumSortBy.DateAdded,
                             onClick = { albumSortBy = AlbumSortBy.DateAdded },
+                            tooltip = "Sort by date added",
                             shape = segmentedHeaderIconShape(2, 3, checked = albumSortBy == AlbumSortBy.DateAdded)
                         )
                     }
@@ -140,6 +143,7 @@ fun HomeAlbums(
                     HeaderIconButton(
                         icon = R.drawable.arrow_up,
                         color = colorPalette.text,
+                        tooltip = if (albumSortOrder == SortOrder.Ascending) "Ascending" else "Descending",
                         onClick = { albumSortOrder = !albumSortOrder },
                         iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
                     )

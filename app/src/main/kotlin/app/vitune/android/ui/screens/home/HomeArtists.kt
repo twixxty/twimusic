@@ -132,6 +132,7 @@ fun HomeArtistList(
                             icon = R.drawable.text,
                             enabled = artistSortBy == ArtistSortBy.Name,
                             onClick = { artistSortBy = ArtistSortBy.Name },
+                            tooltip = "Sort by name",
                             shape = segmentedHeaderIconShape(0, 2, checked = artistSortBy == ArtistSortBy.Name)
                         )
 
@@ -139,6 +140,7 @@ fun HomeArtistList(
                             icon = R.drawable.time,
                             enabled = artistSortBy == ArtistSortBy.DateAdded,
                             onClick = { artistSortBy = ArtistSortBy.DateAdded },
+                            tooltip = "Sort by date added",
                             shape = segmentedHeaderIconShape(1, 2, checked = artistSortBy == ArtistSortBy.DateAdded)
                         )
                     }
@@ -146,6 +148,7 @@ fun HomeArtistList(
                     HeaderIconButton(
                         icon = R.drawable.arrow_up,
                         color = colorPalette.text,
+                        tooltip = if (artistSortOrder == SortOrder.Ascending) "Ascending" else "Descending",
                         onClick = { artistSortOrder = !artistSortOrder },
                         iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
                     )

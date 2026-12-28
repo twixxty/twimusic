@@ -183,6 +183,7 @@ fun HomePlaylists(
                             icon = R.drawable.add,
                             color = colorPalette.accent,
                             active = true,
+                            tooltip = stringResource(R.string.new_playlist),
                             onClick = { isCreatingANewPlaylist = true }
                         )
                     } else {
@@ -197,6 +198,7 @@ fun HomePlaylists(
                     HeaderIconButton(
                         icon = if (UIStatePreferences.playlistsAsGrid) R.drawable.grid else R.drawable.list,
                         color = colorPalette.text,
+                        tooltip = if (UIStatePreferences.playlistsAsGrid) "List view" else "Grid view",
                         onClick = {
                             UIStatePreferences.playlistsAsGrid = !UIStatePreferences.playlistsAsGrid
                         }
@@ -207,6 +209,7 @@ fun HomePlaylists(
                             icon = R.drawable.medical,
                             enabled = playlistSortBy == PlaylistSortBy.SongCount,
                             onClick = { playlistSortBy = PlaylistSortBy.SongCount },
+                            tooltip = "Sort by song count",
                             shape = segmentedHeaderIconShape(0, 3, checked = playlistSortBy == PlaylistSortBy.SongCount)
                         )
 
@@ -214,6 +217,7 @@ fun HomePlaylists(
                             icon = R.drawable.text,
                             enabled = playlistSortBy == PlaylistSortBy.Name,
                             onClick = { playlistSortBy = PlaylistSortBy.Name },
+                            tooltip = "Sort by name",
                             shape = segmentedHeaderIconShape(1, 3, checked = playlistSortBy == PlaylistSortBy.Name)
                         )
 
@@ -221,6 +225,7 @@ fun HomePlaylists(
                             icon = R.drawable.time,
                             enabled = playlistSortBy == PlaylistSortBy.DateAdded,
                             onClick = { playlistSortBy = PlaylistSortBy.DateAdded },
+                            tooltip = "Sort by date added",
                             shape = segmentedHeaderIconShape(2, 3, checked = playlistSortBy == PlaylistSortBy.DateAdded)
                         )
                     }
@@ -228,6 +233,7 @@ fun HomePlaylists(
                     HeaderIconButton(
                         icon = R.drawable.arrow_up,
                         color = colorPalette.text,
+                        tooltip = if (playlistSortOrder == SortOrder.Ascending) "Ascending" else "Descending",
                         onClick = { playlistSortOrder = !playlistSortOrder },
                         iconModifier = Modifier.graphicsLayer { rotationZ = sortOrderIconRotation }
                     )
