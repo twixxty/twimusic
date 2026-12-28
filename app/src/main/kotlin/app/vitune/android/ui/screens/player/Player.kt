@@ -2382,7 +2382,11 @@ fun Player(
                 val topPadding = 24.dp
                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
-                val fullPlayerControlsHeight = availableHeight * (1f / 2.5f)
+                val fullPlayerControlsHeight = if (isExpressive) {
+                    (availableHeight * 0.34f).coerceIn(210.dp, 256.dp)
+                } else {
+                    availableHeight * (1f / 2.5f)
+                }
                 // Keep controls height completely steady across lyrics/normal modes so opening lyrics
                 // never collapses the SeekBar or relayouts the Controls tree on frame 1.
                 val restingControlsHeight = fullPlayerControlsHeight
@@ -2503,23 +2507,39 @@ fun Player(
 
                     // Keep the cover slot anchored at its full-player height so opening/closing lyrics
                     // never relayouts the hero slot or bumps layoutTick every frame mid-morph.
-                    val coverSlack = (availableHeight - fullPlayerControlsHeight - (totalWidth - 64.dp) - 16.dp)
+                    val coverBoxHeight = (availableHeight - fullPlayerControlsHeight).coerceAtLeast(0.dp)
+                    val coverSlack = (coverBoxHeight - (totalWidth - 64.dp) - 16.dp)
                         .coerceAtLeast(0.dp)
                     // When the active lyrics line is shown, leave a bit more room above the title;
-                    // when it's hidden and the top handle is enabled, shift the cover down gently
-                    // below the handle so it sits closer to the title without shrinking on compact screens.
+                    // keep Expressive cover anchored lower with extra slack below the top handle so
+                    // it never hugs the handle or leaves a large gap above the lyrics line / title.
                     val activeLineShowing = PlayerPreferences.lyricsPlayerLine && PlayerLyricsLineState.available
                     var lastCoverTopPad by remember { mutableStateOf(8.dp) }
                     var lastCoverBottomPad by remember { mutableStateOf(8.dp) }
-                    val handleOffset = if (showTopHandle) (coverSlack * 0.45f).coerceIn(0.dp, 24.dp) else 0.dp
-                    val targetCoverTopPad = if (activeLineShowing) {
-                        if (coverSlack >= 40.dp) 8.dp + ((coverSlack - 40.dp) * 0.28f).coerceIn(0.dp, 20.dp) else 8.dp
+                    val targetCoverTopPad: Dp
+                    val targetCoverBottomPad: Dp
+                    if (isExpressive) {
+                        val minLineClearance = if (activeLineShowing) {
+                            (248.dp - fullPlayerControlsHeight).coerceAtLeast(0.dp) + 8.dp
+                        } else 8.dp
+                        val maxBottomPad = (coverBoxHeight - (totalWidth - 64.dp) - 8.dp).coerceAtLeast(8.dp)
+                        val remainingSlack = (coverBoxHeight - (totalWidth - 64.dp) - 8.dp - minLineClearance)
+                            .coerceAtLeast(0.dp)
+                        val bottomShareCap = if (activeLineShowing) 32.dp else 28.dp
+                        targetCoverTopPad = 8.dp
+                        targetCoverBottomPad = (minLineClearance + (remainingSlack * 0.30f).coerceAtMost(bottomShareCap))
+                            .coerceAtMost(maxBottomPad)
                     } else {
-                        8.dp + handleOffset
+                        val handleOffset = if (showTopHandle) (coverSlack * 0.45f).coerceIn(0.dp, 24.dp) else 0.dp
+                        targetCoverTopPad = if (activeLineShowing) {
+                            if (coverSlack >= 40.dp) 8.dp + ((coverSlack - 40.dp) * 0.28f).coerceIn(0.dp, 20.dp) else 8.dp
+                        } else {
+                            8.dp + handleOffset
+                        }
+                        targetCoverBottomPad = if (activeLineShowing && coverSlack < 36.dp) {
+                            8.dp + ((36.dp - coverSlack) * 0.5f).coerceIn(0.dp, 16.dp)
+                        } else 8.dp
                     }
-                    val targetCoverBottomPad = if (activeLineShowing && coverSlack < 36.dp) {
-                        8.dp + ((36.dp - coverSlack) * 0.5f).coerceIn(0.dp, 16.dp)
-                    } else 8.dp
                     if (!isShowingLyrics) {
                         lastCoverTopPad = targetCoverTopPad
                         lastCoverBottomPad = targetCoverBottomPad
@@ -2527,7 +2547,7 @@ fun Player(
                     val coverTopPad = lastCoverTopPad
                     val coverBottomPad = lastCoverBottomPad
                     Box(
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = if (isExpressive) Alignment.BottomCenter else Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
                             .zIndex(if (lyricsProgress.value < 0.999f) 1f else -1f)
