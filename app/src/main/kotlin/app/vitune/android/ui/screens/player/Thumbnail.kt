@@ -591,6 +591,9 @@ fun Thumbnail(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .graphicsLayer {
+                    val s = if (isInPip) 1f else coverScale()
+                    scaleX = s
+                    scaleY = s
                     val displayed = coverSwipeState.displayedOffsetPx
                     val held = coverSwipeState.holdSide == side
                     val paneWidth = if (coverSwipeState.paneWidthPx > 1f) {

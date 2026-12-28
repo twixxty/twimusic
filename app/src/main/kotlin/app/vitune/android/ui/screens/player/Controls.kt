@@ -479,9 +479,16 @@ private fun ClassicControls(
             Box(
                 modifier = Modifier
                     .clip(playButtonRadius.roundedShape)
+                    .background(
+                        when {
+                            isExpressiveTheme -> colorPalette.accent
+                            isBleedMode -> colorPalette.accent
+                            else -> colorPalette.background2
+                        }
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = true),
+                        indication = ripple(bounded = true, color = iconColor),
                         onClick = {
                             if (isGuest) {
                                 if (binder.player.volume == 0f) {
@@ -498,13 +505,6 @@ private fun ClassicControls(
                                     binder.player.play()
                                 }
                             }
-                        }
-                    )
-                    .background(
-                        when {
-                            isExpressiveTheme -> colorPalette.accent
-                            isBleedMode -> colorPalette.accent
-                            else -> colorPalette.background2
                         }
                     )
                     .size(64.dp)
@@ -1323,12 +1323,12 @@ internal fun ExpressiveMuteButton(
                 scaleY = 1f
             }
             .clip(radius.roundedShape)
+            .background(colorPalette.accent)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = ripple(bounded = true, color = colorPalette.onAccent),
                 onClick = onClick
-            )
-            .background(colorPalette.accent),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -1369,17 +1369,17 @@ internal fun ExpressivePlayButton(
                 scaleY = 1f
             }
             .clip(radius.roundedShape)
+            .background(colorPalette.accent)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = ripple(bounded = true, color = colorPalette.onAccent),
                 onClick = {
                     if (shouldBePlaying) binder?.player?.pause() else {
                         if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
                         binder?.player?.play()
                     }
                 }
-            )
-            .background(colorPalette.accent),
+            ),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
@@ -1443,13 +1443,13 @@ internal fun SkipButton(
                 } else it
             }
             .clip(shape)
+            .background(colorPalette.background2)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = ripple(bounded = true, color = colorPalette.text),
                 onClick = onClick
-            )
-            .background(colorPalette.background2),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -1479,12 +1479,12 @@ private fun MuteButton(
                 scaleY = 1f
             }
             .clip(radius.roundedShape)
+            .background(colorPalette.accent)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = ripple(bounded = true, color = colorPalette.onAccent),
                 onClick = onClick
-            )
-            .background(colorPalette.accent),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -1514,17 +1514,17 @@ private fun PlayButton(
                 scaleY = 1f
             }
             .clip(radius.roundedShape)
+            .background(colorPalette.accent)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true),
+                indication = ripple(bounded = true, color = colorPalette.onAccent),
                 onClick = {
                     if (shouldBePlaying) binder?.player?.pause() else {
                         if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
                         binder?.player?.play()
                     }
                 }
-            )
-            .background(colorPalette.accent),
+            ),
         contentAlignment = Alignment.Center
     ) {
         AnimatedPlayPauseButton(

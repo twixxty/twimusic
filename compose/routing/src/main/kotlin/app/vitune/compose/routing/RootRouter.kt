@@ -240,6 +240,35 @@ private fun RouteHandler(
                         )
                     )
                 }
+            } else if (
+                child != null &&
+                transitionState.currentState == child &&
+                transitionState.targetState == null
+            ) {
+                val startFraction = transitionState.fraction.coerceIn(0f, 1f)
+                if (startFraction <= 0.01f) {
+                    transitionState.snapTo(child)
+                } else {
+                    val rewindMs = (startFraction * 180f).toInt().coerceIn(50, 180)
+                    val rewindAnim = androidx.compose.animation.core.TargetBasedAnimation(
+                        animationSpec = tween(durationMillis = rewindMs, easing = FastOutSlowInEasing),
+                        typeConverter = androidx.compose.animation.core.TwoWayConverter(
+                            convertToVector = { androidx.compose.animation.core.AnimationVector1D(it) },
+                            convertFromVector = { it.value }
+                        ),
+                        initialValue = startFraction,
+                        targetValue = 0f
+                    )
+                    val startTime = androidx.compose.runtime.withFrameNanos { it }
+                    var finished = false
+                    while (!finished) {
+                        val elapsed = androidx.compose.runtime.withFrameNanos { it } - startTime
+                        val value = rewindAnim.getValueFromNanos(elapsed).coerceIn(0f, 1f)
+                        transitionState.seekTo(fraction = value, targetState = null)
+                        finished = rewindAnim.isFinishedFromNanos(elapsed)
+                    }
+                    transitionState.snapTo(child)
+                }
             } else {
                 transitionState.animateTo(child)
             }
