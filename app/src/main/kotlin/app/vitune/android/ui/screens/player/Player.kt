@@ -2198,14 +2198,10 @@ fun Player(
             if (isPortraitWideLayerPresent) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // The slot itself never moves, only the layer inside it does: that keeps the
-                    // measured "natural" bounds stable while the video is morphing.
-                    // A square, like the cover: the video is cropped to it instead of filling a tall
-                    // box, and its lower edge melts into the background below.
+                    // measured "natural" bounds stable while the video or artwork is morphing.
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .align(Alignment.TopCenter)
+                            .fillMaxSize()
                             .heroCanvasSlot(hero)
                     ) {
                         Box(
@@ -2218,25 +2214,14 @@ fun Player(
                                         canvasProgress = canvasProgress.value,
                                         coverRadius = heroCoverRadius,
                                         headerRadius = heroHeaderRadius,
+                                        squareFlight = true,
                                         isStaticCover = isWideStaticLayer && !isWideCanvasActive
                                     )
                                     alpha *= swipeCanvasRevealState.value
-                                    compositingStrategy = CompositingStrategy.Offscreen
-                                }
-                                .drawWithContent {
-                                    drawContent()
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            0.0f to Color.Black,
-                                            0.82f to Color.Black,
-                                            1.0f to Color.Transparent
-                                        ),
-                                        blendMode = BlendMode.DstIn
-                                    )
                                 }
                         ) {
                             if (isWideStaticLayer) {
-                                // Static cover in the wide style; a canvas fades in over it.
+                                // Static cover in the wide/fullscreen style; a canvas fades in over it.
                                 val wideArtworkUri = mediaItem?.mediaMetadata?.artworkUri
                                 Crossfade(
                                     targetState = wideArtworkUri,
@@ -2265,44 +2250,26 @@ fun Player(
                     }
                 }
 
-                // Bleed background behind the controls: the cover's blurred extension fills the lower
-                // part of the screen, and the canvas melts into it. Nothing is pushed under the canvas.
                 val wideBgAlphaState = animateFloatAsState(
                     targetValue = if (!isShowingLyrics && !isLyricsFullscreen && isWideReady) 1f else 0f,
                     animationSpec = tween(350, easing = FastOutSlowInEasing),
-                    label = "playerWideBleedAlpha"
+                    label = "playerWideScrimAlpha"
                 )
                 val wideBgVisible by remember(wideBgAlphaState, swipeCanvasRevealState) {
                     derivedStateOf { wideBgAlphaState.value * swipeCanvasRevealState.value > 0.001f }
                 }
-                if (wideBgVisible && mediaItem != null) {
-                    FullscreenThumbnailBackground(
-                        artworkUri = mediaItem?.mediaMetadata?.artworkUri,
-                        fallbackBackgroundColor = colorPalette.background0,
-                        alpha = { wideBgAlphaState.value * swipeCanvasRevealState.value },
-                        transitionBounds = null,
-                        isLandscape = false,
-                        isBlurredBackgroundStyle = true,
-                        overlayMode = true,
-                        blurFrame = wideCanvasFrame
-                    )
-                }
                 if (wideBgVisible) {
-                    // Protective dark gradient so white controls remain crisp over bright Wide covers/canvases.
+                    // Protective gradient so white controls remain crisp over bright fullscreen covers/canvases.
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.62f)
-                            .align(Alignment.BottomCenter)
+                            .fillMaxSize()
                             .graphicsLayer { alpha = wideBgAlphaState.value * swipeCanvasRevealState.value }
                             .background(
                                 Brush.verticalGradient(
-                                    0.0f to Color.Transparent,
-                                    0.22f to Color.Black.copy(alpha = 0.08f),
-                                    0.42f to Color.Black.copy(alpha = 0.22f),
-                                    0.64f to Color.Black.copy(alpha = 0.40f),
-                                    0.84f to Color.Black.copy(alpha = 0.54f),
-                                    1.0f to Color.Black.copy(alpha = 0.64f)
+                                    0.0f to Color.Black.copy(alpha = 0.08f),
+                                    0.50f to Color.Transparent,
+                                    0.78f to Color.Black.copy(alpha = 0.32f),
+                                    1.0f to Color.Black.copy(alpha = 0.58f)
                                 )
                             )
                     )
