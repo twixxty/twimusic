@@ -47,6 +47,9 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Cover Morph**: Fixed the miniplayer-to-player cover morph flying to the top-left corner after corner radius calibration.
 - **Listen Together**: Auto-enables Listen Together when tapping **Create room** or **Join room** while disabled, and wired/verified all Listen Together flows to match Metrolist behavior.
 
+### Contributors
+- **[@AnonymousX1025](https://github.com/AnonymousX1025)** made their first contribution in [#7](https://github.com/twixxty/twimusic/pull/7) — moved the explicit badge from the artist name to the song title.
+
 ## [1.3.7] - 2026-12-13
 
 ### Added
