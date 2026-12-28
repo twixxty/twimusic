@@ -114,7 +114,7 @@ fun LyricsSettings() = with(PlayerPreferences) {
 
             SwitchSettingsEntry(
                 title = "Slide up when opening",
-                text = "Smoothly glide the lyrics upward as they fade in (GPU-only, low cost)",
+                text = "Smoothly glide the lyrics upward as they fade in",
                 isChecked = lyricsOpenSlideUp,
                 onCheckedChange = { lyricsOpenSlideUp = it }
             )

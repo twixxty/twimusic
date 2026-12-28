@@ -380,7 +380,7 @@ internal fun MetroLyricsView(
                                     blurEnabled &&
                                     !suppressBlur &&
                                     scroller.followPlayback &&
-                                    isRowReadyToBlur
+                                    if (optimizedBlur) isRowReadyToBlur else !isActive
                                 ) {
                                     with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
                                 } else 0f
@@ -404,8 +404,12 @@ internal fun MetroLyricsView(
                                         else -> 0f
                                     }
                                 } else {
-                                    val animated by animateFloatAsState(blurTarget, tween(300), label = "lyricBlur")
-                                    if (isInBlurViewport && isRowReadyToBlur) animated else 0f
+                                    val animated by animateFloatAsState(
+                                        targetValue = blurTarget,
+                                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                                        label = "lyricBlur"
+                                    )
+                                    if (isInBlurViewport) animated else 0f
                                 }
                                 val freezeStaticBlur =
                                     optimizedBlur && isRowReadyToBlur && blurFadeDone && activeBlur > 0.5f
@@ -477,9 +481,12 @@ internal fun MetroLyricsView(
                                     onSettledChanged = { lineSettled = it },
                                     modifier = rowModifier.graphicsLayer {
                                         renderEffect = if (isInBlurViewport && activeBlur > 0.5f) {
-                                            val quantized = activeBlur.toInt().coerceAtLeast(1)
-                                            blurEffectCache.getOrPut(quantized) {
-                                                BlurEffect(quantized.toFloat(), quantized.toFloat(), TileMode.Decal)
+                                            val step = if (optimizedBlur) 1f else 4f
+                                            val quantized = (activeBlur * step).toInt().coerceAtLeast(1)
+                                            val radius = quantized / step
+                                            val cacheKey = quantized * 2 + (if (optimizedBlur) 1 else 0)
+                                            blurEffectCache.getOrPut(cacheKey) {
+                                                BlurEffect(radius, radius, TileMode.Decal)
                                             }
                                         } else null
                                     },
