@@ -59,7 +59,7 @@ fun SongItem(
     isPlaying: Boolean = false,
     alternative: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit,
-    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = Dimensions.items.verticalPadding
 ) = SongItem(
     modifier = modifier,
@@ -121,7 +121,7 @@ fun SongItem(
     clip: Boolean = true,
     isPlaying: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit,
-    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = Dimensions.items.verticalPadding
 ) = SongItem(
     modifier = modifier,
@@ -159,7 +159,7 @@ private fun SongItem(
     isPlaying: Boolean = false,
     alternative: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit,
-    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = Dimensions.items.verticalPadding
 ) {
     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
@@ -228,7 +228,7 @@ private fun SongItem(
     isPlaying: Boolean = false,
     alternative: Boolean = false,
     hideExplicit: Boolean = AppearancePreferences.hideExplicit,
-    horizontalPadding: Dp = Dimensions.items.horizontalPadding,
+    horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = Dimensions.items.verticalPadding
 ) {
     val (colorPalette, typography, thumbnailShapeCorners) = LocalAppearance.current
@@ -365,7 +365,7 @@ private fun SongItem(
 fun SongItemPlaceholder(
     thumbnailSize: Dp,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = Dimensions.items.horizontalPadding
+    horizontalPadding: Dp = 16.dp
 ) = ItemContainer(
     alternative = false,
     thumbnailSize = thumbnailSize,
