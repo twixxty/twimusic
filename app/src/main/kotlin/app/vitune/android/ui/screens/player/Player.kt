@@ -2401,8 +2401,9 @@ fun Player(
                     derivedStateOf { controlsVisible || controlsAlphaState.value > 0.001f }
                 }
 
+                val handleVisible = !(isShowingLyrics && isLyricsFullscreen)
                 val handleAlphaState = animateFloatAsState(
-                    targetValue = if (isShowingLyrics && isLyricsFullscreen) 0f else 1f,
+                    targetValue = if (handleVisible) 1f else 0f,
                     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                     label = "playerTopHandleAlpha"
                 )
@@ -2410,16 +2411,27 @@ fun Player(
                     colorPalette.textDisabled,
                     controlsInk,
                     whiteControlsProgress
-                ).copy(alpha = 0.4f)
+                ).copy(alpha = 0.22f)
                 Box(
+                    contentAlignment = Alignment.TopCenter,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 8.dp)
-                        .size(width = 36.dp, height = 4.dp)
                         .zIndex(2f)
                         .graphicsLayer { alpha = handleAlphaState.value }
-                        .background(handleColor, CircleShape)
-                )
+                        .clickable(
+                            enabled = handleVisible,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { layoutState.collapseSoft() }
+                        )
+                        .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 36.dp, height = 4.dp)
+                            .background(handleColor, CircleShape)
+                    )
+                }
 
                 Box(
                     modifier = Modifier
