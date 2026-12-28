@@ -2578,8 +2578,6 @@ fun Player(
                     // and either the active lyrics line (~264.dp) or the title (~224.dp), clamping
                     // extra padding so compact screens never shrink the cover unnecessarily.
                     val activeLineShowing = PlayerPreferences.lyricsPlayerLine && PlayerLyricsLineState.available
-                    var lastCoverTopPad by remember { mutableStateOf(8.dp) }
-                    var lastCoverBottomPad by remember { mutableStateOf(8.dp) }
                     val targetCoverTopPad: Dp
                     val targetCoverBottomPad: Dp
                     if (isExpressive) {
@@ -2603,12 +2601,25 @@ fun Player(
                             8.dp + ((36.dp - coverSlack) * 0.5f).coerceIn(0.dp, 16.dp)
                         } else 8.dp
                     }
+                    var lastCoverTopPad by remember { mutableStateOf(targetCoverTopPad) }
+                    var lastCoverBottomPad by remember { mutableStateOf(targetCoverBottomPad) }
                     if (!isShowingLyrics) {
                         lastCoverTopPad = targetCoverTopPad
                         lastCoverBottomPad = targetCoverBottomPad
                     }
-                    val coverTopPad = lastCoverTopPad
-                    val coverBottomPad = lastCoverBottomPad
+                    val coverPadSpec = remember {
+                        tween<Dp>(durationMillis = 350, easing = FastOutSlowInEasing)
+                    }
+                    val coverTopPad by animateDpAsState(
+                        targetValue = lastCoverTopPad,
+                        animationSpec = coverPadSpec,
+                        label = "coverTopPad"
+                    )
+                    val coverBottomPad by animateDpAsState(
+                        targetValue = lastCoverBottomPad,
+                        animationSpec = coverPadSpec,
+                        label = "coverBottomPad"
+                    )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
