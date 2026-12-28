@@ -465,7 +465,9 @@ internal fun InlineLyricsLine(
             translationAlpha = targetTranslationAlpha,
             focusedAlpha = targetFocusedAlpha,
             visibility = if (alwaysShowBackgroundLines || isActive || isSelectionMode) 1f else 0f,
-            scale = targetScale,
+            // Scale is animated independently by animatedScale above; keeping it constant here
+            // stops distant lines (distance 4+) from resetting lineSettled and dropping blur.
+            scale = 1f,
         )
     val lineLook = remember(entry) { LineLookState(lineLookTarget) }
     // Animate distance/active scale independently on the GPU so frozen blurred rows still scale up
@@ -485,7 +487,12 @@ internal fun InlineLyricsLine(
         }
     }
     LaunchedEffect(lineLook, lineLookTarget, isFrozen) {
-        if (isFrozen) {
+        val needsLookTransition =
+            lineLook.alpha != lineLookTarget.alpha ||
+                lineLook.translationAlpha != lineLookTarget.translationAlpha ||
+                lineLook.focusedAlpha != lineLookTarget.focusedAlpha ||
+                lineLook.visibility != lineLookTarget.visibility
+        if (isFrozen || !needsLookTransition) {
             lineLook.snapTo(lineLookTarget)
             onSettledChanged?.invoke(true)
         } else {

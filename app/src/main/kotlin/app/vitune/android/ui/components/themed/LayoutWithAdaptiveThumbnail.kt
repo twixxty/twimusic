@@ -8,12 +8,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import app.vitune.android.utils.thumbnail
 import app.vitune.core.ui.Dimensions
@@ -30,16 +33,18 @@ fun LayoutWithAdaptiveThumbnail(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val content = remember { movableContentOf(content) }
-    val thumbnailContent = remember { movableContentOf(thumbnailContent) }
+    val currentContent by rememberUpdatedState(content)
+    val currentThumbnailContent by rememberUpdatedState(thumbnailContent)
+    val movableContent = remember { movableContentOf { currentContent() } }
+    val movableThumbnailContent = remember { movableContentOf { currentThumbnailContent() } }
 
     if (isLandscape) Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
     ) {
-        thumbnailContent()
-        content()
-    } else Box(modifier = modifier) { content() }
+        movableThumbnailContent()
+        movableContent()
+    } else Box(modifier = modifier) { movableContent() }
 }
 
 fun adaptiveThumbnailContent(
@@ -53,9 +58,10 @@ fun adaptiveThumbnailContent(
         modifier = modifier.padding(horizontal = 8.dp, vertical = 16.dp)
     ) {
         val [colorPalette, _, _, thumbnailShape] = LocalAppearance.current
-        val thumbnailSize =
+        val thumbnailSize = (
             if (isLandscape) (maxHeight - 96.dp - Dimensions.items.collapsedPlayerHeight)
             else maxWidth
+            ).coerceAtLeast(0.dp)
 
         val innerModifier = Modifier
             .clip(shape ?: thumbnailShape)
@@ -68,6 +74,7 @@ fun adaptiveThumbnailContent(
         ) else AsyncImage(
             model = url?.thumbnail(thumbnailSize.px),
             contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = innerModifier.background(colorPalette.background1)
         )
     }

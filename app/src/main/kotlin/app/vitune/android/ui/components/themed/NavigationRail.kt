@@ -512,14 +512,23 @@ inline fun NavigationRail(
                 topButtons()
             }
         } else {
+            val columnAlignment = if (isLandscape) {
+                when (buttonsAlignment) {
+                    app.vitune.android.preferences.AppearancePreferences.NavAlignment.Left -> Alignment.Start
+                    app.vitune.android.preferences.AppearancePreferences.NavAlignment.Center -> Alignment.CenterHorizontally
+                    app.vitune.android.preferences.AppearancePreferences.NavAlignment.Right -> Alignment.End
+                }
+            } else Alignment.CenterHorizontally
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = columnAlignment,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .width(railWidth)
                     .padding(
                         top = 16.dp,
-                        bottom = 8.dp
+                        bottom = 8.dp,
+                        start = if (isLandscape) 12.dp else 0.dp,
+                        end = if (isLandscape) 12.dp else 0.dp
                     )
             ) {
                 topButtons()

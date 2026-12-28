@@ -275,7 +275,7 @@ internal fun MetroLyricsView(
                 PlayerPreferences.LyricsTextPosition.Center -> KaraokeAlignment.Start
                 PlayerPreferences.LyricsTextPosition.Right -> KaraokeAlignment.End
             }
-            val multiplier = (if (isLandscape) 24f else 34f) / Settings.shared.lyricsTextSize
+            val multiplier = (if (isLandscape) 28f else 34f) / Settings.shared.lyricsTextSize
             val baseTypography = MaterialTheme.typography
             val bodyLarge = baseTypography.bodyLarge
             val typography = remember(baseTypography, bodyLarge, appFontFamily) {
@@ -378,7 +378,6 @@ internal fun MetroLyricsView(
                                 val maxBlurDist = if (optimizedBlur) 2 else 4
                                 val blurTarget = if (
                                     blurEnabled &&
-                                    isInBlurViewport &&
                                     !suppressBlur &&
                                     scroller.followPlayback &&
                                     isRowReadyToBlur
@@ -386,7 +385,7 @@ internal fun MetroLyricsView(
                                     with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
                                 } else 0f
                                 val shouldAnimateBlurIn =
-                                    optimizedBlur && isRowReadyToBlur && blurTarget > 0.5f && !blurFadeDone
+                                    optimizedBlur && isInBlurViewport && isRowReadyToBlur && blurTarget > 0.5f && !blurFadeDone
                                 val blurAnimProgress = remember(item.entry) {
                                     Animatable(if (!isActive) 1f else 0f)
                                 }
