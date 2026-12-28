@@ -98,6 +98,7 @@ private data class SearchSettingEntry(
     val description: String? = null,
     val categoryName: String,
     val tabIndex: Int,
+    val keywords: String = "",
     val onInteract: () -> Unit,
     val trailingContent: @Composable () -> Unit
 )
@@ -127,17 +128,26 @@ fun SettingsSearchScreen(
     val allSettings = remember(
         AppearancePreferences.themeMode,
         AppearancePreferences.useMaterialSymbols,
+        AppearancePreferences.drawerMode,
         AppearancePreferences.navRailOnRight,
         AppearancePreferences.darkness,
         AppearancePreferences.fontFamily,
         AppearancePreferences.colorSource,
+        AppearancePreferences.grainEnabled,
+        AppearancePreferences.showTooltips,
+        AppearancePreferences.explicitBadgeOnTitle,
         AppearancePreferences.autoPip,
         AppearancePreferences.openPlayer,
         PlayerPreferences.enableCanvas,
         PlayerPreferences.pauseCanvasWithSong,
+        PlayerPreferences.coverMorphTransitions,
         PlayerPreferences.hideStatusBar,
         PlayerPreferences.miniPlayerTransition,
         PlayerPreferences.miniPlayerRevealBlur,
+        PlayerPreferences.floatingMiniPlayer,
+        PlayerPreferences.expressiveBottomBar,
+        PlayerPreferences.expressiveMiniPlayerButtons,
+        PlayerPreferences.showPlayerTopHandle,
         PlayerPreferences.hideNavigationBar,
         PlayerPreferences.systemBarsScope,
         PlayerPreferences.showStatusBarGradient,
@@ -149,6 +159,8 @@ fun SettingsSearchScreen(
         PlayerPreferences.stopOnMinimumVolume,
         PlayerPreferences.skipSilence,
         PlayerPreferences.volumeNormalization,
+        PlayerPreferences.crossfadeEnabled,
+        PlayerPreferences.crossfadeGapless,
         PlayerPreferences.bassBoost,
         PlayerPreferences.handleAudioFocus,
         PlayerPreferences.playerLayout,
@@ -165,7 +177,9 @@ fun SettingsSearchScreen(
         PlayerPreferences.lyricsLineBlur,
         PlayerPreferences.lyricsShine,
         PlayerPreferences.lyricsFade,
+        PlayerPreferences.lyricsOpenSlideUp,
         PlayerPreferences.lyricsGlow,
+        PlayerPreferences.lyricsBounce,
         PlayerPreferences.lyricsPlayerLine,
         PlayerPreferences.lyricsPlayerLineBlur,
         PlayerPreferences.lyricsPlayerLineRomanized,
@@ -174,9 +188,12 @@ fun SettingsSearchScreen(
         PlayerPreferences.lyricsScrollSpeed,
         PlayerPreferences.lyricsShowTranslation,
         PlayerPreferences.hideLyricsFullscreenButton,
+        PlayerPreferences.dimBottomBarInFullscreen,
         PlayerPreferences.pauseCache,
         PlayerPreferences.sponsorBlockEnabled,
-        PlayerPreferences.isInvincibilityEnabled
+        PlayerPreferences.isInvincibilityEnabled,
+        LyricsPreferences.lyricsPreloadCount,
+        LyricsPreferences.lyricsPreloadWifiOnly
     ) {
         listOf(
             // --- Appearance (tab 0) ---
@@ -251,6 +268,51 @@ fun SettingsSearchScreen(
                     }
                 },
                 trailingContent = { Switch(isChecked = AppearancePreferences.fontFamily == BuiltInFontFamily.System) }
+            ),
+            SearchSettingEntry(
+                title = "Drawer mode",
+                description = "Replace the navigation rail with a slide-out navigation drawer",
+                categoryName = "Appearance",
+                tabIndex = 0,
+                keywords = "sidebar menu rail navigation drawer",
+                onInteract = { AppearancePreferences.drawerMode = !AppearancePreferences.drawerMode },
+                trailingContent = { Switch(isChecked = AppearancePreferences.drawerMode) }
+            ),
+            SearchSettingEntry(
+                title = "Film grain overlay",
+                description = "Render a subtle tileable grain texture over the entire app",
+                categoryName = "Appearance",
+                tabIndex = 0,
+                keywords = "grain noise texture film overlay",
+                onInteract = { AppearancePreferences.grainEnabled = !AppearancePreferences.grainEnabled },
+                trailingContent = { Switch(isChecked = AppearancePreferences.grainEnabled) }
+            ),
+            SearchSettingEntry(
+                title = "Tooltips",
+                description = "Show labels on long-press and hover for icon buttons",
+                categoryName = "Appearance",
+                tabIndex = 0,
+                keywords = "tooltip tooltips accessibility hint hints label labels hover long press popup",
+                onInteract = { AppearancePreferences.showTooltips = !AppearancePreferences.showTooltips },
+                trailingContent = { Switch(isChecked = AppearancePreferences.showTooltips) }
+            ),
+            SearchSettingEntry(
+                title = "Expressive bottom bar",
+                description = "Use the pill-shaped connected button group; turn off for the classic bottom bar",
+                categoryName = "Appearance",
+                tabIndex = 0,
+                keywords = "expressive classic pill connected bottom bar buttons",
+                onInteract = { PlayerPreferences.expressiveBottomBar = !PlayerPreferences.expressiveBottomBar },
+                trailingContent = { Switch(isChecked = PlayerPreferences.expressiveBottomBar) }
+            ),
+            SearchSettingEntry(
+                title = "Miniplayer button backgrounds",
+                description = "Use expressive buttons with backgrounds in the miniplayer; turn off for classic borderless buttons",
+                categoryName = "Appearance",
+                tabIndex = 0,
+                keywords = "classic borderless no background miniplayer buttons expressive",
+                onInteract = { PlayerPreferences.expressiveMiniPlayerButtons = !PlayerPreferences.expressiveMiniPlayerButtons },
+                trailingContent = { Switch(isChecked = PlayerPreferences.expressiveMiniPlayerButtons) }
             ),
             SearchSettingEntry(
                 title = "Picture-in-Picture (PiP)",
@@ -338,6 +400,7 @@ fun SettingsSearchScreen(
                 description = "Customize, reorder, add, and remove player bottom bar buttons",
                 categoryName = "Player",
                 tabIndex = 1,
+                keywords = "repeat loop lyrics queue canvas share sleep timer reorder customize",
                 onInteract = { showBottomBarEditor = true },
                 trailingContent = {
                     BasicText(
@@ -345,6 +408,24 @@ fun SettingsSearchScreen(
                         style = typography.xs.semiBold.copy(color = colorPalette.accent)
                     )
                 }
+            ),
+            SearchSettingEntry(
+                title = "Player top handle",
+                description = "Show a subtle handle at the top of the player that closes it when tapped and shifts the cover closer to the title",
+                categoryName = "Player",
+                tabIndex = 1,
+                keywords = "top handle pill drag collapse close cover spacing",
+                onInteract = { PlayerPreferences.showPlayerTopHandle = !PlayerPreferences.showPlayerTopHandle },
+                trailingContent = { Switch(isChecked = PlayerPreferences.showPlayerTopHandle) }
+            ),
+            SearchSettingEntry(
+                title = "Floating miniplayer",
+                description = "Rounded pill that floats above the navigation; turn off for the classic full-width bar",
+                categoryName = "Player",
+                tabIndex = 1,
+                keywords = "floating pill classic full width mini player",
+                onInteract = { PlayerPreferences.floatingMiniPlayer = !PlayerPreferences.floatingMiniPlayer },
+                trailingContent = { Switch(isChecked = PlayerPreferences.floatingMiniPlayer) }
             ),
 
             // --- Player (tab 1) ---
@@ -684,6 +765,35 @@ fun SettingsSearchScreen(
                 onInteract = { PlayerPreferences.hideLyricsFullscreenButton = !PlayerPreferences.hideLyricsFullscreenButton },
                 trailingContent = { Switch(isChecked = PlayerPreferences.hideLyricsFullscreenButton) }
             ),
+            SearchSettingEntry(
+                title = "Slide up when opening",
+                description = "Smoothly glide the lyrics upward as they fade in",
+                categoryName = "Lyrics",
+                tabIndex = 3,
+                keywords = "lyrics opening slide up animation transition glide",
+                onInteract = { PlayerPreferences.lyricsOpenSlideUp = !PlayerPreferences.lyricsOpenSlideUp },
+                trailingContent = { Switch(isChecked = PlayerPreferences.lyricsOpenSlideUp) }
+            ),
+            SearchSettingEntry(
+                title = "Dim bottom menu in fullscreen",
+                description = "Reduce the opacity of the bottom action bar while lyrics are in fullscreen",
+                categoryName = "Lyrics",
+                tabIndex = 3,
+                keywords = "fullscreen lyrics bottom bar menu opacity dim",
+                onInteract = { PlayerPreferences.dimBottomBarInFullscreen = !PlayerPreferences.dimBottomBarInFullscreen },
+                trailingContent = { Switch(isChecked = PlayerPreferences.dimBottomBarInFullscreen) }
+            ),
+
+            // --- Library & search (tab 4) ---
+            SearchSettingEntry(
+                title = "Explicit badge next to title",
+                description = "Show the explicit badge next to the song title instead of the artist name",
+                categoryName = "Library & search",
+                tabIndex = 4,
+                keywords = "explicit icon badge in front of name before title song artist nsfw e",
+                onInteract = { AppearancePreferences.explicitBadgeOnTitle = !AppearancePreferences.explicitBadgeOnTitle },
+                trailingContent = { Switch(isChecked = AppearancePreferences.explicitBadgeOnTitle) }
+            ),
 
             // --- Cache (tab 3) ---
             SearchSettingEntry(
@@ -810,9 +920,9 @@ fun SettingsSearchScreen(
             10 to "System", 11 to "About"
         )
         val indexed = SettingsSearchIndex.mapNotNull { item ->
-            val title = context.getString(item.title)
-            val text = item.text?.let(context::getString)?.takeIf { '%' !in it }
-            val group = item.group?.let(context::getString)
+            val title = item.rawTitle ?: item.title?.let(context::getString) ?: return@mapNotNull null
+            val text = (item.rawText ?: item.text?.let(context::getString))?.takeIf { '%' !in it }
+            val group = item.rawGroup ?: item.group?.let(context::getString)
             val tabName = tabNames[item.tab] ?: return@mapNotNull null
             // Settings that can already be changed from the results are not listed twice.
             if (allSettings.any { it.tabIndex == item.tab && looksLikeSameSetting(it.title, title) }) {
@@ -825,6 +935,7 @@ fun SettingsSearchScreen(
                     !group.equals(tabName, ignoreCase = true)
                 ) "$tabName · $group" else tabName,
                 tabIndex = item.tab,
+                keywords = item.keywords,
                 onInteract = { onNavigateToCategory(item.tab) },
                 trailingContent = {
                     Image(
@@ -840,7 +951,7 @@ fun SettingsSearchScreen(
     }
     val searchDocs = remember(searchableSettings) {
         searchableSettings.mapIndexed { index, entry ->
-            SearchDoc(index, entry.title, entry.description, entry.categoryName)
+            SearchDoc(index, entry.title, entry.description, entry.categoryName, entry.keywords)
         }
     }
 
