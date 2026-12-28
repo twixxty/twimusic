@@ -21,15 +21,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,8 +59,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -71,6 +79,7 @@ import app.vitune.core.ui.LocalIsTelevision
 import app.vitune.core.ui.LocalTvMiniPlayerFocusRequester
 import app.vitune.core.ui.TvMiniPlayerState
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Shared drawer offset so the collapsed miniplayer and overlay FABs move alongside the main content. */
@@ -269,6 +278,28 @@ fun Scaffold(
         }
     }
 
+    val systemGestures = WindowInsets.systemGestures
+    val layoutDirection = LocalLayoutDirection.current
+    val fallbackEdgePx = with(density) { 24.dp.toPx() }
+    val leftEdgePx = maxOf(systemGestures.getLeft(density, layoutDirection).toFloat(), fallbackEdgePx)
+    val rightEdgePx = maxOf(systemGestures.getRight(density, layoutDirection).toFloat(), fallbackEdgePx)
+    var dragStartedInSystemGestureEdge by remember { mutableStateOf(false) }
+    var pointerReleaseToken by remember { mutableIntStateOf(0) }
+    var isPredictiveClosingDrawer by remember { mutableStateOf(false) }
+    var drawerBackStartProgress by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(pointerReleaseToken) {
+        if (pointerReleaseToken == 0) return@LaunchedEffect
+        delay(50L)
+        if (!drawerProgress.isRunning &&
+            !isPredictiveClosingDrawer &&
+            drawerProgress.value > 0.001f &&
+            drawerProgress.value < 0.999f
+        ) {
+            settleDrawer(0f)
+        }
+    }
+
     val nestedScrollConnection = remember(drawerWidthPx, directionSign) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -290,8 +321,9 @@ fun Scaffold(
                 source: NestedScrollSource
             ): Offset {
                 val signedX = available.x * directionSign
-                // Only open when the user swipes away from the drawer edge and the content didn't consume the drag.
-                if (source == NestedScrollSource.UserInput && signedX > 0f) {
+                // Only open when the user swipes away from the drawer edge, didn't start in the
+                // system back gesture edge, and the content didn't consume the drag.
+                if (source == NestedScrollSource.UserInput && signedX > 0f && !dragStartedInSystemGestureEdge) {
                     val delta = signedX / drawerWidthPx
                     val next = (drawerProgress.value + delta).coerceIn(0f, 1f)
                     val used = (next - drawerProgress.value) * drawerWidthPx * directionSign
@@ -321,15 +353,13 @@ fun Scaffold(
     }
 
     val draggableState = rememberDraggableState { delta ->
+        if (dragStartedInSystemGestureEdge) return@rememberDraggableState
         val next = (drawerProgress.value + (delta * directionSign) / drawerWidthPx).coerceIn(0f, 1f)
         scope.launch { drawerProgress.snapTo(next) }
     }
 
-    var isPredictiveClosingDrawer by remember { mutableStateOf(false) }
-    var drawerBackStartProgress by remember { mutableFloatStateOf(0f) }
-
     CallbackPredictiveBackHandler(
-        enabled = drawerProgress.value > 0.01f || isPredictiveClosingDrawer,
+        enabled = drawerProgress.value > 0.05f || isPredictiveClosingDrawer,
         onStart = {
             drawerBackStartProgress = drawerProgress.value.coerceIn(0f, 1f)
             isPredictiveClosingDrawer = true
@@ -378,11 +408,35 @@ fun Scaffold(
             modifier = modifier
                 .background(colorPalette.background1)
                 .fillMaxSize()
+                .pointerInput(leftEdgePx, rightEdgePx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial
+                        )
+                        dragStartedInSystemGestureEdge = drawerProgress.value <= 0.01f && (
+                            down.position.x <= leftEdgePx ||
+                                down.position.x >= size.width - rightEdgePx
+                            )
+                        try {
+                            do {
+                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            dragStartedInSystemGestureEdge = false
+                            pointerReleaseToken++
+                        }
+                    }
+                }
                 .nestedScroll(nestedScrollConnection)
                 .draggable(
                     orientation = Orientation.Horizontal,
                     state = draggableState,
-                    onDragStopped = { velocity -> settleDrawer(velocity) }
+                    onDragStopped = { velocity ->
+                        if (drawerProgress.value > 0.001f && drawerProgress.value < 0.999f) {
+                            settleDrawer(velocity)
+                        }
+                    }
                 )
         ) {
             // Drawer options behind the main screen — fade in with subtle parallax as screen slides out.
