@@ -2383,7 +2383,7 @@ fun Player(
                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
                 val fullPlayerControlsHeight = if (isExpressive) {
-                    (availableHeight * 0.34f).coerceIn(210.dp, 256.dp)
+                    (availableHeight * 0.34f).coerceIn(220.dp, 260.dp)
                 } else {
                     availableHeight * (1f / 2.5f)
                 }
@@ -2414,7 +2414,6 @@ fun Player(
                         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                         label = "playerTopHandleAlpha"
                     )
-                    val handleInteraction = remember { MutableInteractionSource() }
                     var handlePressed by remember { mutableStateOf(false) }
                     val handleView = androidx.compose.ui.platform.LocalView.current
                     LaunchedEffect(handlePressed) {
@@ -2442,30 +2441,52 @@ fun Player(
                             .graphicsLayer {
                                 alpha = handleAlphaState.value * layoutState.progress.coerceIn(0f, 1f)
                             }
-                            .pointerInput(handleVisible) {
+                            .pointerInput(handleVisible, layoutState) {
                                 if (!handleVisible) {
                                     handlePressed = false
                                     return@pointerInput
                                 }
                                 try {
                                     awaitPointerEventScope {
+                                        var wasPressed = false
+                                        var downPosition: androidx.compose.ui.geometry.Offset? = null
+                                        var downSheetValue = layoutState.value
+                                        var hasDragged = false
                                         while (true) {
                                             val event = awaitPointerEvent(
                                                 androidx.compose.ui.input.pointer.PointerEventPass.Initial
                                             )
-                                            handlePressed = event.changes.any { it.pressed }
+                                            val activeChange = event.changes.firstOrNull { it.pressed }
+                                            val isPressed = activeChange != null
+                                            if (isPressed && !wasPressed) {
+                                                downPosition = activeChange!!.position
+                                                downSheetValue = layoutState.value
+                                                hasDragged = false
+                                            }
+                                            if (isPressed) {
+                                                val start = downPosition
+                                                val movedLocally = start != null &&
+                                                    (activeChange!!.position - start).getDistance() > viewConfiguration.touchSlop
+                                                val movedSheet = kotlin.math.abs(layoutState.value.value - downSheetValue.value) > 4f
+                                                if (movedLocally || movedSheet || layoutState.isUserDragging || activeChange!!.isConsumed) {
+                                                    hasDragged = true
+                                                }
+                                            } else if (wasPressed) {
+                                                val movedSheet = kotlin.math.abs(layoutState.value.value - downSheetValue.value) > 4f
+                                                if (!hasDragged && !movedSheet && !layoutState.isUserDragging && layoutState.progress > 0.98f) {
+                                                    layoutState.collapseSoft()
+                                                }
+                                                downPosition = null
+                                                hasDragged = false
+                                            }
+                                            wasPressed = isPressed
+                                            handlePressed = isPressed
                                         }
                                     }
                                 } finally {
                                     handlePressed = false
                                 }
                             }
-                            .clickable(
-                                enabled = handleVisible,
-                                interactionSource = handleInteraction,
-                                indication = null,
-                                onClick = { layoutState.collapseSoft() }
-                            )
                             .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp)
                             .size(width = 48.dp, height = 5.dp)
                     ) {
@@ -2524,25 +2545,24 @@ fun Player(
                     val coverBoxHeight = (availableHeight - fullPlayerControlsHeight).coerceAtLeast(0.dp)
                     val coverSlack = (coverBoxHeight - (totalWidth - 64.dp) - 16.dp)
                         .coerceAtLeast(0.dp)
-                    // When the active lyrics line is shown, leave a bit more room above the title;
-                    // keep Expressive cover anchored lower with extra slack below the top handle so
-                    // it never hugs the handle or leaves a large gap above the lyrics line / title.
+                    // Match Metrolist's vertical Arrangement.Center symmetry between the top handle
+                    // and either the active lyrics line (~264.dp) or the title (~224.dp), clamping
+                    // extra padding so compact screens never shrink the cover unnecessarily.
                     val activeLineShowing = PlayerPreferences.lyricsPlayerLine && PlayerLyricsLineState.available
                     var lastCoverTopPad by remember { mutableStateOf(8.dp) }
                     var lastCoverBottomPad by remember { mutableStateOf(8.dp) }
                     val targetCoverTopPad: Dp
                     val targetCoverBottomPad: Dp
                     if (isExpressive) {
-                        val minLineClearance = if (activeLineShowing) {
-                            (248.dp - fullPlayerControlsHeight).coerceAtLeast(0.dp) + 8.dp
+                        val maxExtraPad = coverSlack
+                        targetCoverTopPad = if (activeLineShowing) {
+                            8.dp
+                        } else {
+                            8.dp + (fullPlayerControlsHeight - 224.dp).coerceAtLeast(0.dp).coerceAtMost(maxExtraPad)
+                        }
+                        targetCoverBottomPad = if (activeLineShowing) {
+                            8.dp + (264.dp - fullPlayerControlsHeight).coerceAtLeast(0.dp).coerceAtMost(maxExtraPad)
                         } else 8.dp
-                        val maxBottomPad = (coverBoxHeight - (totalWidth - 64.dp) - 8.dp).coerceAtLeast(8.dp)
-                        val remainingSlack = (coverBoxHeight - (totalWidth - 64.dp) - 8.dp - minLineClearance)
-                            .coerceAtLeast(0.dp)
-                        val bottomShareCap = if (activeLineShowing) 32.dp else 28.dp
-                        targetCoverTopPad = 8.dp
-                        targetCoverBottomPad = (minLineClearance + (remainingSlack * 0.30f).coerceAtMost(bottomShareCap))
-                            .coerceAtMost(maxBottomPad)
                     } else {
                         val handleOffset = if (showTopHandle) (coverSlack * 0.45f).coerceIn(0.dp, 24.dp) else 0.dp
                         targetCoverTopPad = if (activeLineShowing) {
@@ -2561,7 +2581,7 @@ fun Player(
                     val coverTopPad = lastCoverTopPad
                     val coverBottomPad = lastCoverBottomPad
                     Box(
-                        contentAlignment = if (isExpressive) Alignment.BottomCenter else Alignment.Center,
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
                             .zIndex(if (lyricsProgress.value < 0.999f) 1f else -1f)

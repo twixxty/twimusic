@@ -601,7 +601,9 @@ private fun ModernControls(
         SkipButton(
             iconId = R.drawable.play_skip_back,
             onClick = binder.player::forceSeekToPrevious,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .height(64.dp),
             offsetOnPress = -DefaultOffset
         )
     }
@@ -876,7 +878,7 @@ private fun ExpressiveControls(
     isShowingLyrics: Boolean = false,
     isLyricsFullscreen: Boolean = false,
     onToggleLyrics: (() -> Unit)? = null,
-    controlHeight: Dp = 64.dp,
+    controlHeight: Dp = 72.dp,
     hero: CoverHeroState? = null,
     onOpenLyricsMenu: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
@@ -1162,25 +1164,26 @@ private fun ExpressiveControls(
                     label = "prevScale"
                 )
 
-                val isCompactControl = controlHeight < 52.dp
+                val effectiveControlHeight = if (!isLandscape && LocalConfiguration.current.screenHeightDp < 640) {
+                    64.dp
+                } else controlHeight
+                val isCompactControl = effectiveControlHeight < 52.dp
+                val sideShape = androidx.compose.foundation.shape.RoundedCornerShape(effectiveControlHeight / 2)
+                val sideButtonShapes = androidx.compose.material3.ButtonDefaults.shapes(shape = sideShape)
+                val sideButtonColors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colorPalette.background2,
+                    contentColor = colorPalette.text,
+                    disabledContainerColor = colorPalette.background2.copy(alpha = 0.38f),
+                    disabledContentColor = colorPalette.text.copy(alpha = 0.38f)
+                )
                 val currentPlayRadius by animateDpAsState(
                     targetValue = when {
                         isPlayPressed -> 8.dp
-                        isCompactControl -> if (shouldBePlaying) 14.dp else (controlHeight / 2)
-                        else -> if (shouldBePlaying) 20.dp else (controlHeight / 2)
+                        isCompactControl -> if (shouldBePlaying) 14.dp else (effectiveControlHeight / 2)
+                        else -> if (shouldBePlaying) 20.dp else (effectiveControlHeight / 2)
                     },
                     animationSpec = expressiveSpringDp,
                     label = "playRadius"
-                )
-                val currentNextRadius by animateDpAsState(
-                    targetValue = if (isNextPressed) 8.dp else (controlHeight / 2),
-                    animationSpec = expressiveSpringDp,
-                    label = "nextRadius"
-                )
-                val currentPrevRadius by animateDpAsState(
-                    targetValue = if (isTopPrevPressed) 8.dp else (controlHeight / 2),
-                    animationSpec = expressiveSpringDp,
-                    label = "prevRadius"
                 )
 
                 val seekBarContent = @Composable {
@@ -1220,17 +1223,26 @@ private fun ExpressiveControls(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SkipButton(
-                        iconId = R.drawable.play_skip_back,
-                        enabled = !isGuest,
+                    androidx.compose.material3.FilledTonalButton(
                         onClick = { if (!isGuest) binder.player.forceSeekToPrevious() },
-                        modifier = Modifier
-                            .height(controlHeight)
-                            .weight(prevWeight),
+                        enabled = !isGuest,
+                        shapes = sideButtonShapes,
                         interactionSource = topPrevInteractionSource,
-                        scale = prevScale,
-                        shape = currentPrevRadius.roundedShape
-                    )
+                        colors = sideButtonColors,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        modifier = Modifier
+                            .height(effectiveControlHeight)
+                            .weight(prevWeight)
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            colorFilter = ColorFilter.tint(
+                                if (!isGuest) colorPalette.text else colorPalette.text.copy(alpha = 0.38f)
+                            )
+                        )
+                    }
                     if (isGuest) {
                         ExpressiveMuteButton(
                             radius = currentPlayRadius,
@@ -1245,7 +1257,7 @@ private fun ExpressiveControls(
                                 }
                             },
                             modifier = Modifier
-                                .height(controlHeight)
+                                .height(effectiveControlHeight)
                                 .weight(playWeight),
                             interactionSource = playInteractionSource,
                             scale = playScale
@@ -1255,23 +1267,32 @@ private fun ExpressiveControls(
                             radius = currentPlayRadius,
                             shouldBePlaying = shouldBePlaying,
                             modifier = Modifier
-                                .height(controlHeight)
+                                .height(effectiveControlHeight)
                                 .weight(playWeight),
                             interactionSource = playInteractionSource,
                             scale = playScale
                         )
                     }
-                    SkipButton(
-                        iconId = R.drawable.play_skip_forward,
-                        enabled = !isGuest,
+                    androidx.compose.material3.FilledTonalButton(
                         onClick = { if (!isGuest) binder.player.forceSeekToNext() },
-                        modifier = Modifier
-                            .height(controlHeight)
-                            .weight(nextWeight),
+                        enabled = !isGuest,
+                        shapes = sideButtonShapes,
                         interactionSource = nextInteractionSource,
-                        scale = nextScale,
-                        shape = currentNextRadius.roundedShape
-                    )
+                        colors = sideButtonColors,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                        modifier = Modifier
+                            .height(effectiveControlHeight)
+                            .weight(nextWeight)
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            colorFilter = ColorFilter.tint(
+                                if (!isGuest) colorPalette.text else colorPalette.text.copy(alpha = 0.38f)
+                            )
+                        )
+                    }
                 }
 
                 if (!PlayerPreferences.showSeekBarOnTop) {
@@ -1428,8 +1449,7 @@ internal fun SkipButton(
                 indication = ripple(bounded = true),
                 onClick = onClick
             )
-            .background(colorPalette.background2)
-            .height(64.dp),
+            .background(colorPalette.background2),
         contentAlignment = Alignment.Center
     ) {
         Image(

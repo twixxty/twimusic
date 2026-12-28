@@ -74,7 +74,7 @@ private fun sheetDragModifier(state: BottomSheetState, onDismiss: (() -> Unit)?)
                 onDragCancel = {
                     state.isUserDragging = false
                     velocityTracker.resetTracking()
-                    state.snapTo(state.collapsedBound)
+                    state.fling(0f, onDismiss = null)
                 },
                 onDragEnd = {
                     state.isUserDragging = false
