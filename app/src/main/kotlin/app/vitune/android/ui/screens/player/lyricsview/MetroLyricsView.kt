@@ -488,17 +488,19 @@ internal fun MetroLyricsView(
                             is LyricsListItem.Indicator -> {
                                 val indicatorAlign = remember(items, row, hasMultipleSingers, align, primaryAgent, dotsAlign) {
                                     var nextRow = row + 1
-                                    var nextEntry: LyricsEntry? = null
+                                    var nextAgent: String? = null
+                                    var foundNextLine = false
                                     while (nextRow < items.size) {
                                         val candidate = items[nextRow]
                                         if (candidate is LyricsListItem.Line) {
-                                            nextEntry = candidate.entry
+                                            nextAgent = candidate.entry.agent
+                                            foundNextLine = true
                                             break
                                         }
                                         nextRow++
                                     }
-                                    val normalized = nextEntry?.agent?.trim()?.lowercase()
-                                    val nextTextAlign = if (nextEntry == null || !hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
+                                    val normalized = nextAgent?.trim()?.lowercase()
+                                    val nextTextAlign = if (!foundNextLine || !hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
                                         align
                                     } else {
                                         when {
