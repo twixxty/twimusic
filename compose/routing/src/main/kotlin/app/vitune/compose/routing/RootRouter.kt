@@ -6,8 +6,10 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -159,12 +161,14 @@ private fun RouteHandler(
 
     var isPredictiveBackActive by remember { mutableStateOf(false) }
     var hasPredictiveSwipe by remember { mutableStateOf(false) }
+    var committedFromPredictive by remember { mutableStateOf(false) }
     var predictiveBackProgress by remember { mutableFloatStateOf(0f) }
     var swipeEdgeDirection by remember { mutableFloatStateOf(1f) }
 
     PredictiveBackHandler(enabled = child != null || isPredictiveBackActive) { progress ->
         isPredictiveBackActive = true
         hasPredictiveSwipe = false
+        committedFromPredictive = false
         predictiveBackProgress = 0f
 
         // CancellationException signals a cancelled predictive back gesture.
@@ -177,12 +181,15 @@ private fun RouteHandler(
                 }
                 predictiveBackProgress = event.progress.coerceIn(0f, 1f)
             }
+            // Do NOT reset predictiveBackProgress here: resetting it to 0f can emit into
+            // snapshotFlow before cancellation and snap the page back to 0%, causing the
+            // entire exit animation to replay after release.
+            committedFromPredictive = hasPredictiveSwipe
             isPredictiveBackActive = false
-            predictiveBackProgress = 0f
             setChild(null)
         } catch (e: CancellationException) {
+            committedFromPredictive = false
             isPredictiveBackActive = false
-            predictiveBackProgress = 0f
         }
     }
 
@@ -200,7 +207,7 @@ private fun RouteHandler(
         if (isPredictiveBackActive) {
             snapshotFlow { predictiveBackProgress }
                 .collect { fraction ->
-                    if (transitionState.currentState != null) {
+                    if (isPredictiveBackActive && transitionState.currentState != null) {
                         transitionState.seekTo(
                             fraction = fraction.coerceIn(0f, 1f),
                             targetState = null
@@ -212,13 +219,38 @@ private fun RouteHandler(
             transitionState.targetState != child ||
             transitionState.fraction != 0f
         ) {
-            transitionState.animateTo(child)
+            if (child == null && committedFromPredictive && transitionState.currentState != null) {
+                val currentFraction = if (transitionState.targetState == null) {
+                    transitionState.fraction.coerceIn(0f, 1f)
+                } else {
+                    predictiveBackProgress.coerceIn(0f, 1f)
+                }
+                if (currentFraction >= 0.98f) {
+                    transitionState.snapTo(null)
+                } else {
+                    val remainingMs = ((1f - currentFraction) * 200f).toInt().coerceIn(50, 200)
+                    if (transitionState.targetState != null) {
+                        transitionState.seekTo(currentFraction, null)
+                    }
+                    transitionState.animateTo(
+                        targetState = null,
+                        animationSpec = tween(
+                            durationMillis = remainingMs,
+                            easing = FastOutSlowInEasing
+                        )
+                    )
+                }
+            } else {
+                transitionState.animateTo(child)
+            }
         }
     }
 
     LaunchedEffect(transitionState.currentState, transitionState.targetState, isPredictiveBackActive) {
         if (!isPredictiveBackActive && transitionState.currentState == transitionState.targetState) {
             hasPredictiveSwipe = false
+            committedFromPredictive = false
+            predictiveBackProgress = 0f
         }
     }
 

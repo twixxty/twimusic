@@ -5,6 +5,7 @@ package app.vitune.android.ui.components.themed
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.Down
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Companion.Up
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -202,22 +203,7 @@ fun Scaffold(
                         }
                         .focusGroup(),
                     targetState = tabIndex,
-                    transitionSpec = {
-                        val bottomUp = AppearancePreferences.navVerticalAlignment ==
-                            AppearancePreferences.NavVerticalAlignment.BottomUp
-                        val slideDirection = if ((targetState > initialState) != bottomUp) Up else Down
-                        val animationSpec = spring(
-                            dampingRatio = 0.9f,
-                            stiffness = Spring.StiffnessLow,
-                            visibilityThreshold = IntOffset.VisibilityThreshold
-                        )
-
-                        ContentTransform(
-                            targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
-                            initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
-                            sizeTransform = null
-                        )
-                    },
+                    transitionSpec = { tabSlideTransform() },
                     content = content,
                     label = ""
                 )
@@ -476,7 +462,11 @@ fun Scaffold(
                         .focusGroup(),
                     targetState = tabIndex,
                     transitionSpec = {
-                        fadeIn() togetherWith fadeOut()
+                        if (drawerProgress.value > 0.01f) {
+                            fadeIn() togetherWith fadeOut()
+                        } else {
+                            tabSlideTransform()
+                        }
                     },
                     content = content,
                     label = ""
@@ -500,4 +490,21 @@ fun Scaffold(
             }
         }
     }
+}
+
+private fun AnimatedContentTransitionScope<Int>.tabSlideTransform(): ContentTransform {
+    val bottomUp = AppearancePreferences.navVerticalAlignment ==
+        AppearancePreferences.NavVerticalAlignment.BottomUp
+    val slideDirection = if ((targetState > initialState) != bottomUp) Up else Down
+    val animationSpec = spring(
+        dampingRatio = 0.9f,
+        stiffness = Spring.StiffnessLow,
+        visibilityThreshold = IntOffset.VisibilityThreshold
+    )
+
+    return ContentTransform(
+        targetContentEnter = slideIntoContainer(slideDirection, animationSpec),
+        initialContentExit = slideOutOfContainer(slideDirection, animationSpec),
+        sizeTransform = null
+    )
 }
