@@ -23,11 +23,12 @@ import app.vitune.core.ui.LocalAppearance
 fun AccessibleTooltip(
     text: String,
     modifier: Modifier = Modifier,
-    positioning: TooltipAnchorPosition = TooltipAnchorPosition.Above,
+    above: Boolean = true,
     enableUserInput: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val (colorPalette, typography) = LocalAppearance.current
+    val positioning = if (above) TooltipAnchorPosition.Above else TooltipAnchorPosition.Below
 
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
