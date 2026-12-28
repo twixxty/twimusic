@@ -58,8 +58,11 @@ import kotlinx.coroutines.launch
  * really is, so the handler sits on the whole sheet; a non sliding one (landscape) fills the screen
  * even when it is just a small bar, so there it is attached to the visible bar / opened sheet only.
  */
-private fun sheetDragModifier(state: BottomSheetState, onDismiss: (() -> Unit)?): Modifier =
-    Modifier.pointerInput(state, onDismiss) {
+private fun sheetDragModifier(
+    state: BottomSheetState,
+    onDismissState: androidx.compose.runtime.State<(() -> Unit)?>
+): Modifier =
+    Modifier.pointerInput(state) {
         val velocityTracker = VelocityTracker()
 
         // A gesture killed by the app going to the background never reports its end, which used to
@@ -80,7 +83,7 @@ private fun sheetDragModifier(state: BottomSheetState, onDismiss: (() -> Unit)?)
                     state.isUserDragging = false
                     val velocity = -velocityTracker.calculateVelocity().y
                     velocityTracker.resetTracking()
-                    state.fling(velocity, onDismiss)
+                    state.fling(velocity, onDismissState.value)
                 }
             )
         } finally {
@@ -101,21 +104,23 @@ fun BottomSheet(
     collapsedInteractionEnabled: Boolean = true,
     contentModifier: Modifier = Modifier.fillMaxSize(),
     content: @Composable BoxScope.() -> Unit
-) = Box(
-    modifier = modifier
-        .let {
-            if (verticalSlide) {
-                it.offset {
-                    IntOffset(0, (state.expandedBound - state.value).coerceAtLeast(0.dp).roundToPx())
-                }
-            } else it
-        }
-        .then(
-            if (verticalSlide && (collapsedInteractionEnabled || state.value > state.collapsedBound)) {
-                sheetDragModifier(state, onDismiss)
-            } else Modifier
-        )
 ) {
+    val currentOnDismiss = androidx.compose.runtime.rememberUpdatedState(onDismiss)
+    Box(
+        modifier = modifier
+            .let {
+                if (verticalSlide) {
+                    it.offset {
+                        IntOffset(0, (state.expandedBound - state.value).coerceAtLeast(0.dp).roundToPx())
+                    }
+                } else it
+            }
+            .then(
+                if (verticalSlide && (collapsedInteractionEnabled || state.value > state.collapsedBound)) {
+                    sheetDragModifier(state, currentOnDismiss)
+                } else Modifier
+            )
+    ) {
     // A small tick when the sheet settles open or closed (follows the phone's touch-feedback setting).
     // Only the player sheet vibrates: when it is fully open, and when the miniplayer starts to bounce.
     val sheetHaptics = androidx.compose.ui.platform.LocalView.current
@@ -200,6 +205,7 @@ fun BottomSheet(
             }
         }
     }
+}
 }
 
 @Suppress("TooManyFunctions")

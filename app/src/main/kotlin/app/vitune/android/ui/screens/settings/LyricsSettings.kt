@@ -305,116 +305,119 @@ fun LyricsSettings() = with(PlayerPreferences) {
                     }
                 }
             )
+        }
 
-            AnimatedVisibility(visible = LyricsPreferences.lyricsPriorityMode == LyricsPriorityMode.Custom) {
-                var currentOrder by remember(LyricsPreferences.lyricsProviderOrder) {
-                    mutableStateOf(LyricsProviderRegistry.deserializeProviderOrder(LyricsPreferences.lyricsProviderOrder))
-                }
+        AnimatedVisibility(visible = LyricsPreferences.lyricsPriorityMode == LyricsPriorityMode.Custom) {
+            var currentOrder by remember(LyricsPreferences.lyricsProviderOrder) {
+                mutableStateOf(LyricsProviderRegistry.deserializeProviderOrder(LyricsPreferences.lyricsProviderOrder))
+            }
 
-                var enabledVersion by remember { mutableStateOf(0) }
+            var enabledVersion by remember { mutableStateOf(0) }
 
-                fun moveItem(from: Int, to: Int) {
-                    if (from !in currentOrder.indices || to !in currentOrder.indices || from == to) return
-                    val mutable = currentOrder.toMutableList()
-                    val moved = mutable.removeAt(from)
-                    mutable.add(to, moved)
-                    currentOrder = mutable
-                    LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(mutable)
-                }
+            fun moveItem(from: Int, to: Int) {
+                if (from !in currentOrder.indices || to !in currentOrder.indices || from == to) return
+                val mutable = currentOrder.toMutableList()
+                val moved = mutable.removeAt(from)
+                mutable.add(to, moved)
+                currentOrder = mutable
+                LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(mutable)
+            }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    currentOrder.forEachIndexed { index, providerName ->
-                        val isEnabled = remember(providerName, enabledVersion) {
-                            LyricsPreferences.isProviderEnabled(providerName)
-                        }
-                        val isFirst = index == 0
-                        val isLast = index == currentOrder.lastIndex
-                        val itemShape = RoundedCornerShape(
-                            topStart = if (isFirst) 16.dp else 6.dp,
-                            topEnd = if (isFirst) 16.dp else 6.dp,
-                            bottomStart = if (isLast) 16.dp else 6.dp,
-                            bottomEnd = if (isLast) 16.dp else 6.dp
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(itemShape)
-                                .background(colorPalette.background1)
-                                .clickable {
-                                    LyricsPreferences.setProviderEnabled(providerName, !isEnabled)
-                                    enabledVersion++
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                IconButton(
-                                    icon = R.drawable.chevron_up,
-                                    color = if (index > 0) colorPalette.text else colorPalette.textDisabled,
-                                    onClick = { moveItem(index, index - 1) },
-                                    enabled = index > 0,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                IconButton(
-                                    icon = R.drawable.chevron_down,
-                                    color = if (index < currentOrder.size - 1) colorPalette.text else colorPalette.textDisabled,
-                                    onClick = { moveItem(index, index + 1) },
-                                    enabled = index < currentOrder.size - 1,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                BasicText(
-                                    text = providerName,
-                                    style = typography.xs.semiBold,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                BasicText(
-                                    text = "#${index + 1} Priority",
-                                    style = typography.xxs.secondary.medium,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Switch(isChecked = isEnabled)
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (app.vitune.android.ui.theme.LocalIsExpressiveCards.current) 16.dp else 0.dp)
+                    .padding(top = 2.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                currentOrder.forEachIndexed { index, providerName ->
+                    val isEnabled = remember(providerName, enabledVersion) {
+                        LyricsPreferences.isProviderEnabled(providerName)
                     }
+                    val isFirst = index == 0
+                    val isLast = index == currentOrder.lastIndex
+                    val itemShape = RoundedCornerShape(
+                        topStart = if (isFirst) 16.dp else 6.dp,
+                        topEnd = if (isFirst) 16.dp else 6.dp,
+                        bottomStart = if (isLast) 16.dp else 6.dp,
+                        bottomEnd = if (isLast) 16.dp else 6.dp
+                    )
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        SecondaryTextButton(
-                            text = stringResource(R.string.reset),
-                            onClick = {
-                                val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
-                                currentOrder = defaultOrder
-                                LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(defaultOrder)
-                                defaultOrder.forEach { provider ->
-                                    LyricsPreferences.setProviderEnabled(provider, provider != "Spotify")
-                                }
+                            .clip(itemShape)
+                            .background(colorPalette.background1)
+                            .clickable {
+                                LyricsPreferences.setProviderEnabled(providerName, !isEnabled)
                                 enabledVersion++
                             }
-                        )
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            IconButton(
+                                icon = R.drawable.chevron_up,
+                                color = if (index > 0) colorPalette.text else colorPalette.textDisabled,
+                                onClick = { moveItem(index, index - 1) },
+                                enabled = index > 0,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            IconButton(
+                                icon = R.drawable.chevron_down,
+                                color = if (index < currentOrder.size - 1) colorPalette.text else colorPalette.textDisabled,
+                                onClick = { moveItem(index, index + 1) },
+                                enabled = index < currentOrder.size - 1,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            BasicText(
+                                text = providerName,
+                                style = typography.xs.semiBold,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            BasicText(
+                                text = "#${index + 1} Priority",
+                                style = typography.xxs.secondary.medium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Switch(isChecked = isEnabled)
                     }
                 }
-            }
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    SecondaryTextButton(
+                        text = stringResource(R.string.reset),
+                        onClick = {
+                            val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
+                            currentOrder = defaultOrder
+                            LyricsPreferences.lyricsProviderOrder = LyricsProviderRegistry.serializeProviderOrder(defaultOrder)
+                            defaultOrder.forEach { provider ->
+                                LyricsPreferences.setProviderEnabled(provider, provider != "Spotify")
+                            }
+                            enabledVersion++
+                        }
+                    )
+                }
+            }
+        }
+
+        SettingsGroup(title = "Preloading") {
             var preloadCountSlider by remember(LyricsPreferences.lyricsPreloadCount) {
                 mutableFloatStateOf(LyricsPreferences.lyricsPreloadCount.toFloat())
             }
