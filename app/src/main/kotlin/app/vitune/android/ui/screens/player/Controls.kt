@@ -1003,33 +1003,36 @@ private fun ExpressiveControls(
                 label = "lyricsMenuOuterRadius"
             )
 
+            val likeLabel = if (likedAt == null) stringResource(R.string.like) else "Remove from favorites"
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(
-                            RoundedCornerShape(
-                                topStart = likeOuterRadius,
-                                bottomStart = likeOuterRadius,
-                                topEnd = likeRightRadius,
-                                bottomEnd = likeRightRadius
+                app.vitune.android.ui.components.themed.AccessibleTooltip(text = likeLabel) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = likeOuterRadius,
+                                    bottomStart = likeOuterRadius,
+                                    topEnd = likeRightRadius,
+                                    bottomEnd = likeRightRadius
+                                )
                             )
+                            .background(colorPalette.background2)
+                            .clickable(
+                                interactionSource = likeInteractionSource,
+                                indication = ripple()
+                            ) {
+                                setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
+                            }
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(if (likedAt == null) R.drawable.heart_outline else R.drawable.heart)),
+                            contentDescription = likeLabel,
+                            colorFilter = ColorFilter.tint(likeHeartColor),
+                            modifier = Modifier.size(22.dp)
                         )
-                        .background(colorPalette.background2)
-                        .clickable(
-                            interactionSource = likeInteractionSource,
-                            indication = ripple()
-                        ) {
-                            setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
-                        }
-                ) {
-                    Image(
-                        painter = painterResource(getAppIcon(if (likedAt == null) R.drawable.heart_outline else R.drawable.heart)),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(likeHeartColor),
-                        modifier = Modifier.size(22.dp)
-                    )
+                    }
                 }
 
                 AnimatedVisibility(
@@ -1045,32 +1048,34 @@ private fun ExpressiveControls(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.width(3.dp))
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 6.dp,
-                                        bottomStart = 6.dp,
-                                        topEnd = lyricsMenuOuterRadius,
-                                        bottomEnd = lyricsMenuOuterRadius
+                        app.vitune.android.ui.components.themed.AccessibleTooltip(text = "Lyrics options") {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(
+                                        RoundedCornerShape(
+                                            topStart = 6.dp,
+                                            bottomStart = 6.dp,
+                                            topEnd = lyricsMenuOuterRadius,
+                                            bottomEnd = lyricsMenuOuterRadius
+                                        )
                                     )
+                                    .background(colorPalette.background2)
+                                    .clickable(
+                                        interactionSource = lyricsMenuInteractionSource,
+                                        indication = ripple()
+                                    ) {
+                                        onOpenLyricsMenu?.invoke()
+                                    }
+                            ) {
+                                Image(
+                                    painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
+                                    contentDescription = "Lyrics options",
+                                    colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                                    modifier = Modifier.size(22.dp)
                                 )
-                                .background(colorPalette.background2)
-                                .clickable(
-                                    interactionSource = lyricsMenuInteractionSource,
-                                    indication = ripple()
-                                ) {
-                                    onOpenLyricsMenu?.invoke()
-                                }
-                        ) {
-                            Image(
-                                painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
-                                contentDescription = "Lyrics options",
-                                colorFilter = ColorFilter.tint(colorPalette.textSecondary),
-                                modifier = Modifier.size(22.dp)
-                            )
+                            }
                         }
                     }
                 }
@@ -1223,75 +1228,97 @@ private fun ExpressiveControls(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { if (!isGuest) binder.player.forceSeekToPrevious() },
-                        enabled = !isGuest,
-                        shapes = sideButtonShapes,
-                        interactionSource = topPrevInteractionSource,
-                        colors = sideButtonColors,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    app.vitune.android.ui.components.themed.AccessibleTooltip(
+                        text = "Previous",
                         modifier = Modifier
                             .height(effectiveControlHeight)
                             .weight(prevWeight)
                     ) {
-                        Image(
-                            painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            colorFilter = ColorFilter.tint(
-                                if (!isGuest) colorPalette.text else colorPalette.text.copy(alpha = 0.38f)
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { if (!isGuest) binder.player.forceSeekToPrevious() },
+                            enabled = !isGuest,
+                            shapes = sideButtonShapes,
+                            interactionSource = topPrevInteractionSource,
+                            colors = sideButtonColors,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Image(
+                                painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
+                                contentDescription = "Previous",
+                                modifier = Modifier.size(24.dp),
+                                colorFilter = ColorFilter.tint(
+                                    if (!isGuest) colorPalette.text else colorPalette.text.copy(alpha = 0.38f)
+                                )
                             )
-                        )
+                        }
                     }
                     if (isGuest) {
-                        ExpressiveMuteButton(
-                            radius = currentPlayRadius,
-                            isMuted = isMuted,
-                            onClick = {
-                                if (binder.player.volume == 0f) {
-                                    binder.player.volume = 1f
-                                    isMuted = false
-                                } else {
-                                    binder.player.volume = 0f
-                                    isMuted = true
-                                }
-                            },
+                        val muteLabel = if (isMuted) "Unmute" else "Mute"
+                        app.vitune.android.ui.components.themed.AccessibleTooltip(
+                            text = muteLabel,
                             modifier = Modifier
                                 .height(effectiveControlHeight)
-                                .weight(playWeight),
-                            interactionSource = playInteractionSource,
-                            scale = playScale
-                        )
+                                .weight(playWeight)
+                        ) {
+                            ExpressiveMuteButton(
+                                radius = currentPlayRadius,
+                                isMuted = isMuted,
+                                onClick = {
+                                    if (binder.player.volume == 0f) {
+                                        binder.player.volume = 1f
+                                        isMuted = false
+                                    } else {
+                                        binder.player.volume = 0f
+                                        isMuted = true
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                                interactionSource = playInteractionSource,
+                                scale = playScale
+                            )
+                        }
                     } else {
-                        ExpressivePlayButton(
-                            radius = currentPlayRadius,
-                            shouldBePlaying = shouldBePlaying,
+                        val playLabel = if (shouldBePlaying) stringResource(R.string.pause) else stringResource(R.string.play)
+                        app.vitune.android.ui.components.themed.AccessibleTooltip(
+                            text = playLabel,
                             modifier = Modifier
                                 .height(effectiveControlHeight)
-                                .weight(playWeight),
-                            interactionSource = playInteractionSource,
-                            scale = playScale
-                        )
+                                .weight(playWeight)
+                        ) {
+                            ExpressivePlayButton(
+                                radius = currentPlayRadius,
+                                shouldBePlaying = shouldBePlaying,
+                                modifier = Modifier.fillMaxSize(),
+                                interactionSource = playInteractionSource,
+                                scale = playScale
+                            )
+                        }
                     }
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { if (!isGuest) binder.player.forceSeekToNext() },
-                        enabled = !isGuest,
-                        shapes = sideButtonShapes,
-                        interactionSource = nextInteractionSource,
-                        colors = sideButtonColors,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    app.vitune.android.ui.components.themed.AccessibleTooltip(
+                        text = "Next",
                         modifier = Modifier
                             .height(effectiveControlHeight)
                             .weight(nextWeight)
                     ) {
-                        Image(
-                            painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            colorFilter = ColorFilter.tint(
-                                if (!isGuest) colorPalette.text else colorPalette.text.copy(alpha = 0.38f)
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { if (!isGuest) binder.player.forceSeekToNext() },
+                            enabled = !isGuest,
+                            shapes = sideButtonShapes,
+                            interactionSource = nextInteractionSource,
+                            colors = sideButtonColors,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Image(
+                                painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
+                                contentDescription = "Next",
+                                modifier = Modifier.size(24.dp),
+                                colorFilter = ColorFilter.tint(
+                                    if (!isGuest) colorPalette.text else colorPalette.text.copy(alpha = 0.38f)
+                                )
                             )
-                        )
+                        }
                     }
                 }
 

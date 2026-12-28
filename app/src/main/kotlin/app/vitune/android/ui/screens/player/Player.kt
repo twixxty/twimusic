@@ -156,6 +156,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtMost
@@ -700,84 +702,94 @@ fun Player(
                     ) {
                         if (isGuest) {
                             var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
-                            MiniPlayerButton(
-                                onClick = {
-                                    if (binder?.player?.volume == 0f) {
-                                        binder?.player?.volume = 1f
-                                        isMuted = false
-                                    } else {
-                                        binder?.player?.volume = 0f
-                                        isMuted = true
-                                    }
-                                },
-                                containerColor = if (isMuted) colorPalette.accent else miniSecondaryBg,
-                                size = 38.dp,
-                                restCornerRadius = 19.dp,
-                                pressedCornerRadius = 10.dp
-                            ) {
-                                Image(
-                                    painter = painterResource(getAppIcon(if (isMuted) R.drawable.volume_mute else R.drawable.volume_up)),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(if (isMuted) colorPalette.onAccent else colorPalette.text),
-                                    modifier = Modifier.size(19.dp)
-                                )
+                            val muteLabel = if (isMuted) "Unmute" else "Mute"
+                            app.vitune.android.ui.components.themed.AccessibleTooltip(text = muteLabel) {
+                                MiniPlayerButton(
+                                    onClick = {
+                                        if (binder?.player?.volume == 0f) {
+                                            binder?.player?.volume = 1f
+                                            isMuted = false
+                                        } else {
+                                            binder?.player?.volume = 0f
+                                            isMuted = true
+                                        }
+                                    },
+                                    containerColor = if (isMuted) colorPalette.accent else miniSecondaryBg,
+                                    size = 38.dp,
+                                    restCornerRadius = 19.dp,
+                                    pressedCornerRadius = 10.dp
+                                ) {
+                                    Image(
+                                        painter = painterResource(getAppIcon(if (isMuted) R.drawable.volume_mute else R.drawable.volume_up)),
+                                        contentDescription = muteLabel,
+                                        colorFilter = ColorFilter.tint(if (isMuted) colorPalette.onAccent else colorPalette.text),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
                         } else {
                             AnimatedVisibility(visible = isShowingPrevButtonCollapsed) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    MiniPlayerButton(
-                                        onClick = { binder?.player?.forceSeekToPrevious() },
-                                        containerColor = miniSecondaryBg,
-                                        size = 36.dp,
-                                        restCornerRadius = 18.dp,
-                                        pressedCornerRadius = 10.dp
-                                    ) {
-                                        Image(
-                                            painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
-                                            contentDescription = null,
-                                            colorFilter = ColorFilter.tint(colorPalette.text),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                    app.vitune.android.ui.components.themed.AccessibleTooltip(text = "Previous") {
+                                        MiniPlayerButton(
+                                            onClick = { binder?.player?.forceSeekToPrevious() },
+                                            containerColor = miniSecondaryBg,
+                                            size = 36.dp,
+                                            restCornerRadius = 18.dp,
+                                            pressedCornerRadius = 10.dp
+                                        ) {
+                                            Image(
+                                                painter = painterResource(getAppIcon(R.drawable.play_skip_back)),
+                                                contentDescription = "Previous",
+                                                colorFilter = ColorFilter.tint(colorPalette.text),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
                             }
 
-                            MiniPlayerButton(
-                                onClick = {
-                                    if (shouldBePlaying) binder?.player?.pause()
-                                    else {
-                                        if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
-                                        binder?.player?.play()
-                                    }
-                                },
-                                containerColor = colorPalette.accent,
-                                size = 40.dp,
-                                restCornerRadius = if (shouldBePlaying) 14.dp else 20.dp,
-                                pressedCornerRadius = 10.dp
-                            ) {
-                                AnimatedPlayPauseButton(
-                                    playing = shouldBePlaying,
-                                    color = colorPalette.onAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                            val miniPlayLabel = if (shouldBePlaying) stringResource(R.string.pause) else stringResource(R.string.play)
+                            app.vitune.android.ui.components.themed.AccessibleTooltip(text = miniPlayLabel) {
+                                MiniPlayerButton(
+                                    onClick = {
+                                        if (shouldBePlaying) binder?.player?.pause()
+                                        else {
+                                            if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
+                                            binder?.player?.play()
+                                        }
+                                    },
+                                    containerColor = colorPalette.accent,
+                                    size = 40.dp,
+                                    restCornerRadius = if (shouldBePlaying) 14.dp else 20.dp,
+                                    pressedCornerRadius = 10.dp
+                                ) {
+                                    AnimatedPlayPauseButton(
+                                        playing = shouldBePlaying,
+                                        color = colorPalette.onAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            MiniPlayerButton(
-                                onClick = { binder?.player?.forceSeekToNext() },
-                                containerColor = miniSecondaryBg,
-                                size = 36.dp,
-                                restCornerRadius = 18.dp,
-                                pressedCornerRadius = 10.dp
-                            ) {
-                                Image(
-                                    painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(colorPalette.text),
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            app.vitune.android.ui.components.themed.AccessibleTooltip(text = "Next") {
+                                MiniPlayerButton(
+                                    onClick = { binder?.player?.forceSeekToNext() },
+                                    containerColor = miniSecondaryBg,
+                                    size = 36.dp,
+                                    restCornerRadius = 18.dp,
+                                    pressedCornerRadius = 10.dp
+                                ) {
+                                    Image(
+                                        painter = painterResource(getAppIcon(R.drawable.play_skip_forward)),
+                                        contentDescription = "Next",
+                                        colorFilter = ColorFilter.tint(colorPalette.text),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -791,67 +803,77 @@ fun Player(
                     ) {
                         if (isGuest) {
                             var isMuted by remember(binder?.player) { mutableStateOf(binder?.player?.volume == 0f) }
-                            IconButton(
-                                icon = if (isMuted) R.drawable.volume_mute else R.drawable.volume_up,
-                                color = colorPalette.text,
-                                onClick = {
-                                    if (binder?.player?.volume == 0f) {
-                                        binder?.player?.volume = 1f
-                                        isMuted = false
-                                    } else {
-                                        binder?.player?.volume = 0f
-                                        isMuted = true
-                                    }
-                                },
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp, vertical = 8.dp)
-                                    .size(23.dp)
-                            )
+                            val muteLabel = if (isMuted) "Unmute" else "Mute"
+                            app.vitune.android.ui.components.themed.AccessibleTooltip(text = muteLabel) {
+                                IconButton(
+                                    icon = if (isMuted) R.drawable.volume_mute else R.drawable.volume_up,
+                                    color = colorPalette.text,
+                                    onClick = {
+                                        if (binder?.player?.volume == 0f) {
+                                            binder?.player?.volume = 1f
+                                            isMuted = false
+                                        } else {
+                                            binder?.player?.volume = 0f
+                                            isMuted = true
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 8.dp)
+                                        .size(23.dp)
+                                )
+                            }
                         } else {
                             AnimatedVisibility(visible = isShowingPrevButtonCollapsed) {
+                                app.vitune.android.ui.components.themed.AccessibleTooltip(text = "Previous") {
+                                    IconButton(
+                                        icon = R.drawable.play_skip_back,
+                                        color = colorPalette.text,
+                                        onClick = { binder?.player?.forceSeekToPrevious() },
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 8.dp)
+                                            .size(20.dp)
+                                    )
+                                }
+                            }
+
+                            val miniPlayLabel = if (shouldBePlaying) stringResource(R.string.pause) else stringResource(R.string.play)
+                            app.vitune.android.ui.components.themed.AccessibleTooltip(text = miniPlayLabel) {
+                                Box(
+                                    modifier = Modifier
+                                        .clickable(
+                                            onClick = {
+                                                if (shouldBePlaying) binder?.player?.pause()
+                                                else {
+                                                    if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
+                                                    binder?.player?.play()
+                                                }
+                                            },
+                                            indication = ripple(bounded = false),
+                                            interactionSource = remember { MutableInteractionSource() }
+                                        )
+                                        .clip(CircleShape)
+                                ) {
+                                    AnimatedPlayPauseButton(
+                                        playing = shouldBePlaying,
+                                        color = colorPalette.text,
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .padding(horizontal = 4.dp, vertical = 8.dp)
+                                            .size(23.dp)
+                                    )
+                                }
+                            }
+
+                            app.vitune.android.ui.components.themed.AccessibleTooltip(text = "Next") {
                                 IconButton(
-                                    icon = R.drawable.play_skip_back,
+                                    icon = R.drawable.play_skip_forward,
                                     color = colorPalette.text,
-                                    onClick = { binder?.player?.forceSeekToPrevious() },
+                                    onClick = { binder?.player?.forceSeekToNext() },
                                     modifier = Modifier
                                         .padding(horizontal = 4.dp, vertical = 8.dp)
                                         .size(20.dp)
                                 )
                             }
-
-                            Box(
-                                modifier = Modifier
-                                    .clickable(
-                                        onClick = {
-                                            if (shouldBePlaying) binder?.player?.pause()
-                                            else {
-                                                if (binder?.player?.playbackState == Player.STATE_IDLE) binder.player.prepare()
-                                                binder?.player?.play()
-                                            }
-                                        },
-                                        indication = ripple(bounded = false),
-                                        interactionSource = remember { MutableInteractionSource() }
-                                    )
-                                    .clip(CircleShape)
-                            ) {
-                                AnimatedPlayPauseButton(
-                                    playing = shouldBePlaying,
-                                    color = colorPalette.text,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(horizontal = 4.dp, vertical = 8.dp)
-                                        .size(23.dp)
-                                )
-                            }
-
-                            IconButton(
-                                icon = R.drawable.play_skip_forward,
-                                color = colorPalette.text,
-                                onClick = { binder?.player?.forceSeekToNext() },
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp, vertical = 8.dp)
-                                    .size(20.dp)
-                            )
                         }
                     }
 
@@ -1115,6 +1137,7 @@ fun Player(
                             }
                         }
                     }
+                    val actionLabel = bottomAction.displayName()
                     if (LocalIsExpressiveTheme.current && expressiveBottomBar) {
                         ExpressiveActionButton(
                             icon = iconRes,
@@ -1125,21 +1148,24 @@ fun Player(
                             onActiveColor = onActivePill,
                             idleContainer = idleContainerColor,
                             idleContent = baseTint,
-                            onClick = onActionClick
+                            onClick = onActionClick,
+                            tooltip = actionLabel
                         )
                     } else {
-                        IconButton(
-                            icon = iconRes,
-                            color = if (isActive) activeColor else baseTint,
-                            onClick = onActionClick,
-                            modifier = app.vitune.core.ui.applyTvFocusHighlight(
-                                modifier = Modifier
-                                    .padding(vertical = 8.dp)
-                                    .size(22.dp),
-                                shape = CircleShape,
-                                scaleOnFocus = 1.15f
+                        app.vitune.android.ui.components.themed.AccessibleTooltip(text = actionLabel) {
+                            IconButton(
+                                icon = iconRes,
+                                color = if (isActive) activeColor else baseTint,
+                                onClick = onActionClick,
+                                modifier = app.vitune.core.ui.applyTvFocusHighlight(
+                                    modifier = Modifier
+                                        .padding(vertical = 8.dp)
+                                        .size(22.dp),
+                                    shape = CircleShape,
+                                    scaleOnFocus = 1.15f
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -2383,7 +2409,7 @@ fun Player(
                 val availableHeight = (totalHeight - topPadding).coerceAtLeast(0.dp)
                 val isExpressive = playerLayout == PlayerPreferences.PlayerLayout.Expressive
                 val fullPlayerControlsHeight = if (isExpressive) {
-                    (availableHeight * 0.34f).coerceIn(220.dp, 260.dp)
+                    (availableHeight * 0.35f).coerceIn(244.dp, 268.dp)
                 } else {
                     availableHeight * (1f / 2.5f)
                 }
@@ -2438,6 +2464,9 @@ fun Player(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .zIndex(2f)
+                            .semantics {
+                                contentDescription = "Collapse player"
+                            }
                             .graphicsLayer {
                                 alpha = handleAlphaState.value * layoutState.progress.coerceIn(0f, 1f)
                             }

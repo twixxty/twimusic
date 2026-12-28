@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -54,7 +55,8 @@ fun RowScope.ExpressiveActionButton(
     idleContent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    tooltip: String? = null
 ) {
     val motion = remember { MotionScheme.expressive() }
     val colorSpec = remember(motion) { motion.fastEffectsSpec<Color>() }
@@ -126,32 +128,47 @@ fun RowScope.ExpressiveActionButton(
 
     val shape = RoundedCornerShape(topStart = topStart, topEnd = topEnd, bottomEnd = topEnd, bottomStart = topStart)
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .weight(weight)
-            .fillMaxHeight()
-            .let {
-                app.vitune.core.ui.applyTvFocusHighlight(
-                    modifier = it,
-                    shape = shape,
-                    scaleOnFocus = 1.05f
+    val buttonContent: @Composable (Modifier) -> Unit = { boxModifier ->
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = boxModifier
+                .fillMaxHeight()
+                .let {
+                    app.vitune.core.ui.applyTvFocusHighlight(
+                        modifier = it,
+                        shape = shape,
+                        scaleOnFocus = 1.05f
+                    )
+                }
+                .clip(shape)
+                .background(container)
+                .combinedClickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = onLongClick
                 )
-            }
-            .clip(shape)
-            .background(container)
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick
+        ) {
+            Image(
+                painter = painterResource(app.vitune.android.utils.getAppIcon(icon)),
+                contentDescription = tooltip,
+                colorFilter = ColorFilter.tint(content),
+                modifier = Modifier.size(24.dp)
             )
-    ) {
-        Image(
-            painter = painterResource(app.vitune.android.utils.getAppIcon(icon)),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(content),
-            modifier = Modifier.size(24.dp)
-        )
+        }
+    }
+
+    if (tooltip != null) {
+        app.vitune.android.ui.components.themed.AccessibleTooltip(
+            text = tooltip,
+            enableUserInput = onLongClick == null,
+            modifier = modifier
+                .weight(weight)
+                .fillMaxHeight()
+        ) {
+            buttonContent(Modifier.fillMaxSize())
+        }
+    } else {
+        buttonContent(modifier.weight(weight))
     }
 }

@@ -157,7 +157,8 @@ fun HeaderIconButton(
     enabled: Boolean = true,
     indication: Indication? = ripple(bounded = false),
     shape: Shape = CircleShape,
-    iconModifier: Modifier = Modifier
+    iconModifier: Modifier = Modifier,
+    tooltip: String? = null
 ) {
     val (colorPalette) = LocalAppearance.current
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
@@ -182,24 +183,31 @@ fun HeaderIconButton(
             animationSpec = colorSpec,
             label = "headerBtnContent"
         )
-        androidx.compose.material3.FilledTonalIconButton(
-            onClick = onClick,
-            shape = animatedShape,
-            interactionSource = interactionSource,
-            colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = containerColor,
-                contentColor = contentColor
-            ),
-            modifier = modifier.requiredSize(34.dp)
-        ) {
-            Image(
-                painter = painterResource(getAppIcon(icon)),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(contentColor),
-                modifier = Modifier
-                    .size(18.dp)
-                    .then(iconModifier)
-            )
+        val button: @Composable () -> Unit = {
+            androidx.compose.material3.FilledTonalIconButton(
+                onClick = onClick,
+                shape = animatedShape,
+                interactionSource = interactionSource,
+                colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = containerColor,
+                    contentColor = contentColor
+                ),
+                modifier = modifier.requiredSize(34.dp)
+            ) {
+                Image(
+                    painter = painterResource(getAppIcon(icon)),
+                    contentDescription = tooltip,
+                    colorFilter = ColorFilter.tint(contentColor),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .then(iconModifier)
+                )
+            }
+        }
+        if (tooltip != null) {
+            AccessibleTooltip(text = tooltip, content = button)
+        } else {
+            button()
         }
         return
     }
@@ -212,7 +220,8 @@ fun HeaderIconButton(
         enabled = true,
         color = if (enabled) colorPalette.text else colorPalette.textDisabled,
         shape = shape,
-        iconModifier = iconModifier
+        iconModifier = iconModifier,
+        tooltip = tooltip
     )
 }
 
@@ -227,7 +236,8 @@ fun HeaderIconButton(
     indication: Indication? = ripple(bounded = false),
     shape: Shape = CircleShape,
     active: Boolean = false,
-    iconModifier: Modifier = Modifier
+    iconModifier: Modifier = Modifier,
+    tooltip: String? = null
 ) {
     val (colorPalette) = LocalAppearance.current
     val isExpressive = app.vitune.android.ui.theme.LocalIsExpressiveCards.current
@@ -260,27 +270,34 @@ fun HeaderIconButton(
             animationSpec = colorSpec,
             label = "headerBtnColorContent"
         )
-        androidx.compose.material3.FilledTonalIconButton(
-            onClick = onClick,
-            enabled = enabled,
-            shape = animatedShape,
-            interactionSource = interactionSource,
-            colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = containerColor,
-                contentColor = contentColor,
-                disabledContainerColor = containerColor,
-                disabledContentColor = contentColor
-            ),
-            modifier = modifier.requiredSize(34.dp)
-        ) {
-            Image(
-                painter = painterResource(getAppIcon(icon)),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(contentColor),
-                modifier = Modifier
-                    .size(18.dp)
-                    .then(iconModifier)
-            )
+        val button: @Composable () -> Unit = {
+            androidx.compose.material3.FilledTonalIconButton(
+                onClick = onClick,
+                enabled = enabled,
+                shape = animatedShape,
+                interactionSource = interactionSource,
+                colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    disabledContainerColor = containerColor,
+                    disabledContentColor = contentColor
+                ),
+                modifier = modifier.requiredSize(34.dp)
+            ) {
+                Image(
+                    painter = painterResource(getAppIcon(icon)),
+                    contentDescription = tooltip,
+                    colorFilter = ColorFilter.tint(contentColor),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .then(iconModifier)
+                )
+            }
+        }
+        if (tooltip != null) {
+            AccessibleTooltip(text = tooltip, content = button)
+        } else {
+            button()
         }
         return
     }
