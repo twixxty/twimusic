@@ -70,10 +70,12 @@ align="center">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/ht
 i mostly glued other people's work together, so:
 
 - [**ViTune**](https://github.com/25huizengek1/ViTune): the codebase i forked
-- [**Metrolist**](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0): Listen Together protocol & UI, Discord RPC preview & integration, InnerTube streaming, library sync, lrc.red `/api/v1` provider, lyrics animation styles (Apple Music, Braccato, Expressive, Simple), color styles & Color Spec 2025
+- [**Metrolist**](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0): Listen Together protocol & UI, Discord RPC preview & integration, InnerTube streaming, library sync, lrc.red `/api/v1` provider, cover swiping, Control Center persistence, lyrics animation styles (Apple Music, Braccato, Expressive, Simple), Material Symbols, color styles & Color Spec 2025
 - [**Mochy Music**](https://github.com/realidkroo/Mochy-Music) (GPL-3.0): player lyrics engine & transition references
 - [**ViMusic**](https://github.com/vfsfitvnm/ViMusic): where all of this started (and headphones icon)
 - [**BetterLyrics**](https://github.com/better-lyrics/better-lyrics) by [Boidushya](https://github.com/boidushya) (`boidu.dev`, GPL-3.0): **Spotify Canvas** (`artwork.boidu.dev`) looping video endpoint and word-synced TTML lyrics (`lyrics-api.boidu.dev`)
+- [**Braccato**](https://github.com/better-lyrics/braccato) (MIT): word-by-word lyrics animation
+- **CarpeLines** (by `jayfunc` & [BetterLyrics](https://github.com/better-lyrics/better-lyrics) contributors, GPL-3.0): `FluidBackgroundEffect` shader
 - [**Unison**](https://unison.boidu.dev) ([better-lyrics/unison](https://github.com/better-lyrics/unison), ODbL-1.0): lyrics from Unison (`https://unison.boidu.dev`)
 - [**Vivi-Music**](https://github.com/vivizzz007/vivi-music) (GPL-3.0) & [**vivimusicanvas**](https://github.com/ViviMusicGroup/vivimusicanvas): Apple Music, Tidal & ViviMusic motion artwork canvas providers and upgraded TTML parser
 - [**Accord**](https://github.com/FoedusProgramme/AccordLegacy) (GPL-3.0): `BlendView` lava lamp background
@@ -84,13 +86,16 @@ i mostly glued other people's work together, so:
 - [**Paxsenix**](https://github.com/Paxsenix0): synced & Apple Music lyrics API (`lyrics.paxsenix.org`)
 - [**Zemer**](https://search.zemer.io): verified Jewish music lyrics provider
 - [**InnerTune**](https://github.com/z-huang/InnerTune): dynamic colors, equalizer, replaygain
-- [**Metrolist InnerTube**](https://github.com/metrolistgroup/innertube): the innertube client
+- [**Metrolist InnerTube / innertubex**](https://github.com/MetrolistGroup/innertubex) (Apache-2.0): the innertube client
+- [**Piped**](https://github.com/TeamPiped/Piped) (AGPL-3.0): playlist synchronization integration
 - [**LRCLIB**](https://lrclib.net), [**KuGou**](https://www.kugou.com) & [**Musixmatch**](https://www.musixmatch.com): synced lyrics providers
 - [**SponsorBlock**](https://sponsor.ajay.app) by [Ajay Ramachandran](https://github.com/ajayyy): skipping non-music segments
 - thx broaz for that edit
 - [**YouTube-Internal-Clients**](https://github.com/zerodytrash/YouTube-Internal-Clients): hidden youtube api client research
 - [**Kuromoji**](https://github.com/atilika/kuromoji) & [**TinyPinyin**](https://github.com/promeG/TinyPinyin) (Apache-2.0): Japanese and Chinese lyrics romanization
-- [**MonetCompat**](https://github.com/KieronQuinn/MonetCompat) (MIT), [**Lottie**](https://github.com/airbnb/lottie-android), [**AndroidX Media3**](https://github.com/androidx/media), [**Ktor**](https://github.com/ktorio/ktor), [**Coil**](https://github.com/coil-kt/coil) & [**Compose Shimmer**](https://github.com/valentinilk/compose-shimmer)
+- [**MonetCompat**](https://github.com/KieronQuinn/MonetCompat) (MIT), [**Lottie**](https://github.com/airbnb/lottie-android), [**AndroidX Media3**](https://github.com/androidx/media), [**Ktor**](https://github.com/ktorio/ktor), [**OkHttp**](https://github.com/square/okhttp), [**Brotli**](https://github.com/google/brotli) (MIT), [**Coil**](https://github.com/coil-kt/coil), [**Compose Shimmer**](https://github.com/valentinilk/compose-shimmer), [**Timber**](https://github.com/JakeWharton/timber) & [**Logback Android**](https://github.com/tony19/logback-android)
+- [**Material Symbols**](https://fonts.google.com/icons) (Apache-2.0): filled expressive icons
+- [**Google Sans Flex, Inter & Poppins**](https://fonts.google.com) (OFL-1.1): bundled UI typefaces
 - [**ionicons**](https://github.com/ionic-team/ionicons): icons
 - [**Flaticon: Ilham Fitrotul Hayat**](https://www.flaticon.com/authors/ilham-fitrotul-hayat): the music note in the logo
 

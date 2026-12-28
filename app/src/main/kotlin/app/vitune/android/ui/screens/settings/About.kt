@@ -173,7 +173,23 @@ fun About() = SettingsCategoryScreen(
                     author = "mostafaalagamy & MetrolistGroup",
                     license = "GPL-3.0",
                     url = "https://github.com/MetrolistGroup/Metrolist",
-                    description = "Listen Together, Discord RPC, InnerTube streaming, library sync, lrc.red /api/v1, color styles, Color Spec 2025 & UI references",
+                    description = "Listen Together, Discord RPC, library sync, lrc.red /api/v1, cover swiping, Control Center persistence, color styles, Color Spec 2025, Material Symbols & UI references",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Braccato",
+                    author = "better-lyrics contributors",
+                    license = "MIT",
+                    url = "https://github.com/better-lyrics/braccato",
+                    description = "Word-by-word lyrics animation",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "CarpeLines (FluidBackgroundEffect)",
+                    author = "jayfunc & BetterLyrics contributors",
+                    license = "GPL-3.0",
+                    url = "https://github.com/better-lyrics/better-lyrics",
+                    description = "Fluid background shader adapted from CarpeLines via BetterLyrics",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -273,11 +289,19 @@ fun About() = SettingsCategoryScreen(
                     uriHandler = uriHandler
                 )
                 LicenseItem(
-                    name = "Metrolist InnerTube",
-                    author = "metrolistgroup",
+                    name = "Metrolist InnerTube / innertubex",
+                    author = "MetrolistGroup",
                     license = "Apache-2.0",
-                    url = "https://github.com/metrolistgroup/innertube",
+                    url = "https://github.com/MetrolistGroup/innertubex",
                     description = "YouTube Music InnerTube client",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Piped",
+                    author = "TeamPiped",
+                    license = "AGPL-3.0",
+                    url = "https://github.com/TeamPiped/Piped",
+                    description = "Playlist synchronization integration",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
@@ -353,6 +377,14 @@ fun About() = SettingsCategoryScreen(
                     uriHandler = uriHandler
                 )
                 LicenseItem(
+                    name = "Brotli",
+                    author = "Google",
+                    license = "MIT",
+                    url = "https://github.com/google/brotli",
+                    description = "Brotli decompression decoder",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
                     name = "Coil & Lottie",
                     author = "Coil / Airbnb",
                     license = "Apache-2.0",
@@ -366,6 +398,30 @@ fun About() = SettingsCategoryScreen(
                     license = "Apache-2.0",
                     url = "https://github.com/valentinilk/compose-shimmer",
                     description = "Loading shimmer effects & logging",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Logback Android",
+                    author = "tony19",
+                    license = "EPL-1.0 / LGPL-2.1",
+                    url = "https://github.com/tony19/logback-android",
+                    description = "SLF4J logging backend",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Material Symbols",
+                    author = "Google",
+                    license = "Apache-2.0",
+                    url = "https://fonts.google.com/icons",
+                    description = "Filled expressive icons",
+                    uriHandler = uriHandler
+                )
+                LicenseItem(
+                    name = "Google Sans Flex, Inter & Poppins",
+                    author = "Google / Rasmus Andersson / Indian Type Foundry",
+                    license = "OFL-1.1",
+                    url = "https://fonts.google.com",
+                    description = "Bundled UI typefaces",
                     uriHandler = uriHandler
                 )
                 LicenseItem(
