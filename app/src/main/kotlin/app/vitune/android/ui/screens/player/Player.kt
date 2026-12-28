@@ -199,6 +199,7 @@ import app.vitune.android.utils.DisposableListener
 import app.vitune.android.utils.Pip
 import app.vitune.android.utils.forceSeekToNext
 import app.vitune.android.utils.forceSeekToPrevious
+import app.vitune.android.utils.impactHaptic
 import app.vitune.android.utils.isInPip
 import app.vitune.android.utils.positionAndDurationState
 import app.vitune.android.utils.rememberEqualizerLauncher
@@ -2409,28 +2410,48 @@ fun Player(
                         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                         label = "playerTopHandleAlpha"
                     )
+                    val handleInteraction = remember { MutableInteractionSource() }
+                    val handlePressed by handleInteraction.collectIsPressedAsState()
+                    val handleView = androidx.compose.ui.platform.LocalView.current
+                    LaunchedEffect(handlePressed) {
+                        if (handlePressed) handleView.impactHaptic()
+                    }
+                    val handleSizeSpec = remember {
+                        spring<Dp>(dampingRatio = 0.65f, stiffness = 500f)
+                    }
+                    val handleWidth by animateDpAsState(
+                        targetValue = if (handlePressed) 38.dp else 48.dp,
+                        animationSpec = handleSizeSpec,
+                        label = "playerTopHandleWidth"
+                    )
+                    val handleHeight by animateDpAsState(
+                        targetValue = if (handlePressed) 3.5.dp else 5.dp,
+                        animationSpec = handleSizeSpec,
+                        label = "playerTopHandleHeight"
+                    )
                     val handleColor = lerpColor(
                         colorPalette.textDisabled,
                         controlsInk,
                         whiteControlsProgress
                     ).copy(alpha = 0.22f)
                     Box(
-                        contentAlignment = Alignment.TopCenter,
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .zIndex(2f)
                             .graphicsLayer { alpha = handleAlphaState.value }
                             .clickable(
                                 enabled = handleVisible,
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = handleInteraction,
                                 indication = null,
                                 onClick = { layoutState.collapseSoft() }
                             )
                             .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp)
+                            .size(width = 48.dp, height = 5.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 36.dp, height = 4.dp)
+                                .size(width = handleWidth, height = handleHeight)
                                 .background(handleColor, CircleShape)
                         )
                     }
