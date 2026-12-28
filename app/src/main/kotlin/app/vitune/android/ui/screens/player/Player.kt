@@ -2415,7 +2415,7 @@ fun Player(
                         label = "playerTopHandleAlpha"
                     )
                     val handleInteraction = remember { MutableInteractionSource() }
-                    val handlePressed by handleInteraction.collectIsPressedAsState()
+                    var handlePressed by remember { mutableStateOf(false) }
                     val handleView = androidx.compose.ui.platform.LocalView.current
                     LaunchedEffect(handlePressed) {
                         if (handlePressed) handleView.impactHaptic()
@@ -2433,11 +2433,7 @@ fun Player(
                         animationSpec = handleSizeSpec,
                         label = "playerTopHandleHeight"
                     )
-                    val handleColor = lerpColor(
-                        colorPalette.textDisabled,
-                        controlsInk,
-                        whiteControlsProgress
-                    ).copy(alpha = 0.22f)
+                    val handleColor = controlsInk.copy(alpha = 0.22f)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -2445,6 +2441,24 @@ fun Player(
                             .zIndex(2f)
                             .graphicsLayer {
                                 alpha = handleAlphaState.value * layoutState.progress.coerceIn(0f, 1f)
+                            }
+                            .pointerInput(handleVisible) {
+                                if (!handleVisible) {
+                                    handlePressed = false
+                                    return@pointerInput
+                                }
+                                try {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(
+                                                androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                            )
+                                            handlePressed = event.changes.any { it.pressed }
+                                        }
+                                    }
+                                } finally {
+                                    handlePressed = false
+                                }
                             }
                             .clickable(
                                 enabled = handleVisible,
