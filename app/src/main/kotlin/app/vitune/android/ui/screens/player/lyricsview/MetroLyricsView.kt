@@ -272,7 +272,7 @@ internal fun MetroLyricsView(
             }
             val dotsAlign = when (PlayerPreferences.lyricsTextPosition) {
                 PlayerPreferences.LyricsTextPosition.Left -> KaraokeAlignment.Start
-                PlayerPreferences.LyricsTextPosition.Center -> KaraokeAlignment.Start
+                PlayerPreferences.LyricsTextPosition.Center -> KaraokeAlignment.Center
                 PlayerPreferences.LyricsTextPosition.Right -> KaraokeAlignment.End
             }
             val multiplier = (if (isLandscape) 28f else 34f) / Settings.shared.lyricsTextSize
@@ -417,8 +417,8 @@ internal fun MetroLyricsView(
                                         // without dropping blur or forcing a re-blur during scroll.
                                         translationY = scroller.stagger.lagOf(row)
                                     }
-                                val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, primaryAgent) {
-                                    val normalized = item.entry.agent?.trim()?.lowercase()
+                                val resolveLineAlign: (String?) -> TextAlign = { agent ->
+                                    val normalized = agent?.trim()?.lowercase()
                                     if (!hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
                                         align
                                     } else {
@@ -430,6 +430,9 @@ internal fun MetroLyricsView(
                                             else -> align
                                         }
                                     }
+                                }
+                                val lineAlign = remember(item.entry.agent, hasMultipleSingers, align, primaryAgent) {
+                                    resolveLineAlign(item.entry.agent)
                                 }
                                 InlineLyricsLine(
                                     entry = item.entry,
@@ -483,11 +486,40 @@ internal fun MetroLyricsView(
                                 )
                             }
                             is LyricsListItem.Indicator -> {
+                                val indicatorAlign = remember(items, row, hasMultipleSingers, align, primaryAgent, dotsAlign) {
+                                    var nextRow = row + 1
+                                    var nextEntry: LyricsEntry? = null
+                                    while (nextRow < items.size) {
+                                        val candidate = items[nextRow]
+                                        if (candidate is LyricsListItem.Line) {
+                                            nextEntry = candidate.entry
+                                            break
+                                        }
+                                        nextRow++
+                                    }
+                                    val normalized = nextEntry?.agent?.trim()?.lowercase()
+                                    val nextTextAlign = if (nextEntry == null || !hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
+                                        align
+                                    } else {
+                                        when {
+                                            normalized == "v1" -> TextAlign.Start
+                                            normalized == "v2" || normalized == "v1000" -> TextAlign.End
+                                            normalized.startsWith("v") && normalized.removePrefix("v").toIntOrNull()?.rem(2) == 0 -> TextAlign.End
+                                            normalized != primaryAgent -> TextAlign.End
+                                            else -> align
+                                        }
+                                    }
+                                    when (nextTextAlign) {
+                                        TextAlign.End -> KaraokeAlignment.End
+                                        TextAlign.Center -> KaraokeAlignment.Center
+                                        else -> KaraokeAlignment.Start
+                                    }
+                                }
                                 val rowModifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer { translationY = scroller.stagger.lagOf(row) }
                                 KaraokeBreathingDots(
-                                    alignment = dotsAlign,
+                                    alignment = indicatorAlign,
                                     startTimeMs = item.gapStartMs.toInt(),
                                     endTimeMs = item.gapEndMs.toInt(),
                                     currentTimeProvider = { position().toInt().coerceAtLeast(0) },
