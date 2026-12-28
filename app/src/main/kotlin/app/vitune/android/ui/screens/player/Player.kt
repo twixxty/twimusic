@@ -2439,7 +2439,9 @@ fun Player(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .zIndex(2f)
-                            .graphicsLayer { alpha = handleAlphaState.value }
+                            .graphicsLayer {
+                                alpha = handleAlphaState.value * layoutState.progress.coerceIn(0f, 1f)
+                            }
                             .clickable(
                                 enabled = handleVisible,
                                 interactionSource = handleInteraction,
