@@ -495,6 +495,15 @@ fun AppearanceSettings(
             }
         }
 
+        SettingsGroup(title = "Accessibility") {
+            SwitchSettingsEntry(
+                title = "Tooltips",
+                text = "Show labels on long-press and hover for icon buttons",
+                isChecked = AppearancePreferences.showTooltips,
+                onCheckedChange = { AppearancePreferences.showTooltips = it }
+            )
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SettingsGroup(title = "Performance") {
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_optimized_android_12),

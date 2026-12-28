@@ -114,6 +114,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var grainMonochrome by boolean(true)
     var grainBlendMode by enum(GrainBlendMode.Normal)
     var grainAnimate by boolean(false)
+    var showTooltips by boolean(true)
     var grainFps by int(12)
 
     enum class GrainBlendMode(val displayName: String) {

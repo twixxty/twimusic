@@ -30,30 +30,35 @@ fun AccessibleTooltip(
     val (colorPalette, typography) = LocalAppearance.current
     val positioning = if (above) TooltipAnchorPosition.Above else TooltipAnchorPosition.Below
 
+    val showTooltips = app.vitune.android.preferences.AppearancePreferences.showTooltips
     androidx.compose.foundation.layout.Box(
         modifier = modifier,
         propagateMinConstraints = true
     ) {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-                positioning = positioning,
-                spacingBetweenTooltipAndAnchor = 4.dp
-            ),
-            tooltip = {
-                PlainTooltip(
-                    containerColor = colorPalette.background2,
-                    contentColor = colorPalette.text,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    BasicText(
-                        text = text,
-                        style = typography.xxs.medium.copy(color = colorPalette.text)
-                    )
-                }
-            },
-            state = rememberTooltipState(),
-            enableUserInput = enableUserInput,
-            content = content
-        )
+        if (showTooltips && enableUserInput) {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                    positioning = positioning,
+                    spacingBetweenTooltipAndAnchor = 4.dp
+                ),
+                tooltip = {
+                    PlainTooltip(
+                        containerColor = colorPalette.background2,
+                        contentColor = colorPalette.text,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        BasicText(
+                            text = text,
+                            style = typography.xxs.medium.copy(color = colorPalette.text)
+                        )
+                    }
+                },
+                state = rememberTooltipState(),
+                enableUserInput = true,
+                content = content
+            )
+        } else {
+            content()
+        }
     }
 }
