@@ -1013,6 +1013,28 @@ fun Player(
             expandedBound = layoutState.expandedBound
         )
 
+        var pendingRepeatTarget by remember { mutableStateOf<Boolean?>(null) }
+        var pendingLikeTarget by remember(mediaItem?.mediaId) { mutableStateOf<Boolean?>(null) }
+        var pendingCanvasTarget by remember { mutableStateOf<Boolean?>(null) }
+
+        val actualRepeatActive = trackLoopEnabled || binder?.favouriteLoop != null
+        LaunchedEffect(actualRepeatActive, pendingRepeatTarget) {
+            if (pendingRepeatTarget != null && actualRepeatActive == pendingRepeatTarget) {
+                pendingRepeatTarget = null
+            }
+        }
+        val actualLikeActive = likedAt != null
+        LaunchedEffect(actualLikeActive, pendingLikeTarget) {
+            if (pendingLikeTarget != null && actualLikeActive == pendingLikeTarget) {
+                pendingLikeTarget = null
+            }
+        }
+        LaunchedEffect(enableCanvas, pendingCanvasTarget) {
+            if (pendingCanvasTarget != null && enableCanvas == pendingCanvasTarget) {
+                pendingCanvasTarget = null
+            }
+        }
+
         val renderBottomActions: @Composable RowScope.(Color, Color, Boolean, () -> Unit) -> Unit = { baseTint, idleContainerColor, ensureQueue, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
@@ -1022,14 +1044,17 @@ fun Player(
                 } else {
                     activeActions
                 }
+                val repeatActive = pendingRepeatTarget ?: (trackLoopEnabled || activeBinder.favouriteLoop != null)
+                val likeActive = pendingLikeTarget ?: (likedAt != null)
+                val canvasActive = pendingCanvasTarget ?: enableCanvas
                 actionsToRender.forEachIndexed { actionIndex, bottomAction ->
                     val isActive = when (bottomAction) {
                         PlayerPreferences.PlayerBottomAction.Lyrics -> pendingLyricsTarget ?: activeLyricsShowing
-                        PlayerPreferences.PlayerBottomAction.Repeat -> trackLoopEnabled || activeBinder.favouriteLoop != null
-                        PlayerPreferences.PlayerBottomAction.Like -> likedAt != null
+                        PlayerPreferences.PlayerBottomAction.Repeat -> repeatActive
+                        PlayerPreferences.PlayerBottomAction.Like -> likeActive
                         PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
                         PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
-                        PlayerPreferences.PlayerBottomAction.CanvasToggle -> enableCanvas
+                        PlayerPreferences.PlayerBottomAction.CanvasToggle -> canvasActive
                         else -> false
                     }
                     val activeColor = if (bottomAction == PlayerPreferences.PlayerBottomAction.Like)
@@ -1044,7 +1069,7 @@ fun Player(
                     }
                     val iconRes = when (bottomAction) {
                         PlayerPreferences.PlayerBottomAction.Like ->
-                            if (likedAt != null) R.drawable.heart else R.drawable.heart_outline
+                            if (likeActive) R.drawable.heart else R.drawable.heart_outline
                         else -> bottomAction.icon
                     }
                     val onActionClick: () -> Unit = {
@@ -1054,16 +1079,25 @@ fun Player(
                             PlayerPreferences.PlayerBottomAction.Repeat -> {
                                 if (!isGuestLocked) {
                                     // Lit by a lyrics loop too; switching it off ends that loop.
-                                    if (activeBinder.favouriteLoop != null) activeBinder.stopFavouriteLoop()
-                                    else trackLoopEnabled = !trackLoopEnabled
+                                    if (activeBinder.favouriteLoop != null) {
+                                        pendingRepeatTarget = false
+                                        activeBinder.stopFavouriteLoop()
+                                    } else {
+                                        val nextRepeat = !repeatActive
+                                        pendingRepeatTarget = nextRepeat
+                                        trackLoopEnabled = nextRepeat
+                                    }
                                 }
                             }
                             PlayerPreferences.PlayerBottomAction.Queue ->
                                 playerBottomSheetState.expandSoft()
                             PlayerPreferences.PlayerBottomAction.Shuffle ->
                                 if (!isGuestLocked) activeBinder.player.shuffleQueue()
-                            PlayerPreferences.PlayerBottomAction.Like ->
-                                likedAt = if (likedAt == null) System.currentTimeMillis() else null
+                            PlayerPreferences.PlayerBottomAction.Like -> {
+                                val nextLike = !likeActive
+                                pendingLikeTarget = nextLike
+                                likedAt = if (nextLike) System.currentTimeMillis() else null
+                            }
                             PlayerPreferences.PlayerBottomAction.SleepTimer ->
                                 sleepTimerDialogOpen = true
                             PlayerPreferences.PlayerBottomAction.AudioSettings ->
@@ -1118,8 +1152,11 @@ fun Player(
                             }
                             PlayerPreferences.PlayerBottomAction.VolumeBoost ->
                                 boostDialogOpen = true
-                            PlayerPreferences.PlayerBottomAction.CanvasToggle ->
-                                enableCanvas = !enableCanvas
+                            PlayerPreferences.PlayerBottomAction.CanvasToggle -> {
+                                val nextCanvas = !canvasActive
+                                pendingCanvasTarget = nextCanvas
+                                enableCanvas = nextCanvas
+                            }
                             PlayerPreferences.PlayerBottomAction.MoreOptions -> {
                                 mediaItem?.let {
                                     menuState.display {
