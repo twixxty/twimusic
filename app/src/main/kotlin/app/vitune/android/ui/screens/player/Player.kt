@@ -2401,36 +2401,39 @@ fun Player(
                     derivedStateOf { controlsVisible || controlsAlphaState.value > 0.001f }
                 }
 
-                val handleVisible = !(isShowingLyrics && isLyricsFullscreen)
-                val handleAlphaState = animateFloatAsState(
-                    targetValue = if (handleVisible) 1f else 0f,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                    label = "playerTopHandleAlpha"
-                )
-                val handleColor = lerpColor(
-                    colorPalette.textDisabled,
-                    controlsInk,
-                    whiteControlsProgress
-                ).copy(alpha = 0.22f)
-                Box(
-                    contentAlignment = Alignment.TopCenter,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .zIndex(2f)
-                        .graphicsLayer { alpha = handleAlphaState.value }
-                        .clickable(
-                            enabled = handleVisible,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { layoutState.collapseSoft() }
-                        )
-                        .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 36.dp, height = 4.dp)
-                            .background(handleColor, CircleShape)
+                val showTopHandle = PlayerPreferences.showPlayerTopHandle
+                if (showTopHandle) {
+                    val handleVisible = !(isShowingLyrics && isLyricsFullscreen)
+                    val handleAlphaState = animateFloatAsState(
+                        targetValue = if (handleVisible) 1f else 0f,
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                        label = "playerTopHandleAlpha"
                     )
+                    val handleColor = lerpColor(
+                        colorPalette.textDisabled,
+                        controlsInk,
+                        whiteControlsProgress
+                    ).copy(alpha = 0.22f)
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(2f)
+                            .graphicsLayer { alpha = handleAlphaState.value }
+                            .clickable(
+                                enabled = handleVisible,
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { layoutState.collapseSoft() }
+                            )
+                            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .background(handleColor, CircleShape)
+                        )
+                    }
                 }
 
                 Box(
@@ -2480,12 +2483,12 @@ fun Player(
                     val coverSlack = (availableHeight - fullPlayerControlsHeight - (totalWidth - 64.dp) - 16.dp)
                         .coerceAtLeast(0.dp)
                     // When the active lyrics line is shown, leave a bit more room above the title;
-                    // when it's hidden, shift the cover down gently below the top handle so it sits
-                    // closer to the title without shrinking on compact screens.
+                    // when it's hidden and the top handle is enabled, shift the cover down gently
+                    // below the handle so it sits closer to the title without shrinking on compact screens.
                     val activeLineShowing = PlayerPreferences.lyricsPlayerLine && PlayerLyricsLineState.available
                     var lastCoverTopPad by remember { mutableStateOf(8.dp) }
                     var lastCoverBottomPad by remember { mutableStateOf(8.dp) }
-                    val handleOffset = (coverSlack * 0.45f).coerceIn(0.dp, 24.dp)
+                    val handleOffset = if (showTopHandle) (coverSlack * 0.45f).coerceIn(0.dp, 24.dp) else 0.dp
                     val targetCoverTopPad = if (activeLineShowing) {
                         if (coverSlack >= 40.dp) 8.dp + ((coverSlack - 40.dp) * 0.28f).coerceIn(0.dp, 20.dp) else 8.dp
                     } else {

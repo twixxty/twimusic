@@ -196,6 +196,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var miniPlayerRevealBlurRadius by float(36f)
     var liveCanvasBleed by boolean(true)
     var showQueueSwipeIndicator by boolean(true)
+    var showPlayerTopHandle by boolean(true)
 
     /** Comma-separated list of active bottom-bar button keys (enum names). */
     const val DEFAULT_PLAYER_BOTTOM_BAR_ACTIONS = "Lyrics,Repeat,MoreOptions"

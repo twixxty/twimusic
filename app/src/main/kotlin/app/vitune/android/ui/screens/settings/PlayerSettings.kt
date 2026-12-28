@@ -162,6 +162,13 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 },
                 onClick = { showCornerCalibration = true }
             )
+
+            SwitchSettingsEntry(
+                title = "Player top handle",
+                text = "Show a subtle handle at the top of the player that closes it when tapped and shifts the cover closer to the title",
+                isChecked = showPlayerTopHandle,
+                onCheckedChange = { showPlayerTopHandle = it }
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.background)) {
