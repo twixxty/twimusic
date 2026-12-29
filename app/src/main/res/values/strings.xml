@@ -804,7 +804,7 @@
     <string name="incognito">Incognito</string>
     <string name="playback_and_stats">Playback &amp; stats</string>
     <string name="cover_animations">Cover animations</string>
-    <string name="cover_animations_description">Cover art glides between the player, canvas, lyrics and miniplayer. Off gives simple fades</string>
+    <string name="cover_animations_description">Cover art glides between the player, canvas and lyrics. Off gives simple fades</string>
     <string name="audio_quality">Audio quality</string>
     <string name="audio_quality_description">Preferred streaming audio bitrate</string>
     <string name="audio_quality_auto">Auto</string>

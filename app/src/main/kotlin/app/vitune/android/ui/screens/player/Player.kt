@@ -439,8 +439,7 @@ fun Player(
     // Classic and Morph slide the sheet up from the bar; Reveal grows a window out of the bar.
     // Only Morph flies the cover between the miniplayer and the player.
     val sheetSlides = !isTelevision && miniTransition != PlayerPreferences.MiniPlayerTransition.Reveal
-    val coverFlies = sheetSlides && coverMorphTransitions &&
-        miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
+    val coverFlies = sheetSlides && miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
     val hero = remember { CoverHeroState() }
     LaunchedEffect(miniTransition) {
         hero.resetForTransitionChange()
@@ -1361,10 +1360,11 @@ fun Player(
         // Grows the cover into the canvas once its first frame is ready. If the canvas goes away
         // (e.g. next track without one) there is nothing left to animate, so snap back.
         // Bleed uses the very same morph in portrait and landscape: the cover box grows into the Bleed window.
-        val isBleedHero = isFullscreenArtworkStyle && coverMorphTransitions
+        val isBleedHero = isFullscreenArtworkStyle && (coverMorphTransitions || coverFlies)
         val canvasProgress = animateFloatAsState(
             targetValue = if (isWideReady || (isBleedHero && isBleedVisible)) 1f else 0f,
             animationSpec = when {
+                !coverMorphTransitions -> snap()
                 spotifyActive && isBleedHero ->
                     tween(HeroLyricsDurationMillis, easing = HeroEasing)
                 isWideLayerPresent || (isBleedHero && isBleedActive) ->
@@ -2185,7 +2185,7 @@ fun Player(
             // Portrait Bleed: the blurred backdrop follows the hero morph and is gone before the
             // artwork has landed in the lyrics header. Landscape Bleed fades with canvasProgress.
             val isAppleBleedZoomWipe: () -> Boolean = {
-                isBleedHero && !spotifyActive && ((isCanvasActive && isVideoReady) || staticUsesCanvasStyle) &&
+                coverMorphTransitions && isBleedHero && !spotifyActive && ((isCanvasActive && isVideoReady) || staticUsesCanvasStyle) &&
                     !isLandscapeMode && !isShowingLyrics && lyricsProgress.value <= 0.001f
             }
             val fullscreenBgAlpha: () -> Float = {
