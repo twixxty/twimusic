@@ -56,6 +56,7 @@ fun LocalOnlySyncDialog() {
                         val label = when (it.kind) {
                             "album" -> "Album"
                             "artist" -> "Artist"
+                            "playlist" -> "Playlist"
                             else -> "Liked song"
                         }
                         Text(

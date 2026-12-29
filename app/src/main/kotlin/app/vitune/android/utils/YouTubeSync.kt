@@ -194,6 +194,21 @@ object YouTubeSync {
                         if (upload) addPending("artist\t${item.id}\t1")
                         else Database.artist(item.id).first()
                             ?.let { Database.upsert(it.copy(bookmarkedAt = null)) }
+                    "playlist" -> {
+                        val cleanId = normalizePlaylistId(item.id)
+                        if (upload) {
+                            addPending("psave\t$cleanId\t1")
+                        } else {
+                            Database.allPlaylists().first()
+                                .firstOrNull { it.browseId?.let(::normalizePlaylistId) == cleanId }
+                                ?.let { removed ->
+                                    inTransaction {
+                                        Database.clearPlaylist(removed.id)
+                                        Database.delete(removed)
+                                    }
+                                }
+                        }
+                    }
                     "song" ->
                         if (upload) YouTube.likeVideo(item.id, true)
                         else Database.like(item.id, null)
@@ -380,6 +395,16 @@ object YouTubeSync {
                 "like" -> runCatching { YouTube.likeVideo(p[1], on).isSuccess }.getOrDefault(false)
                 "pcreate", "padd" -> runCatching { flushPlaylistOp(p[0], p[1]) }.getOrDefault(false)
                 "prename" -> runCatching { flushPlaylistRename(p[1], p[2]) }.getOrDefault(false)
+                "psave" -> runCatching {
+                    val cleanId = normalizePlaylistId(p[1])
+                    val saved = YouTube.likePlaylist(cleanId, on).isSuccess
+                    if (saved && on) {
+                        val key = "playlist:$cleanId"
+                        AccountPreferences.lastRemoteKeys = (keySet(AccountPreferences.lastRemoteKeys) + key).joinToString("\n")
+                        AccountPreferences.pendingRemovalKeys = (keySet(AccountPreferences.pendingRemovalKeys) - key).joinToString("\n")
+                    }
+                    saved
+                }.getOrDefault(false)
                 "pdel" -> runCatching { YouTube.deletePlaylist(normalizePlaylistId(p[1])).isSuccess }.getOrDefault(false)
                 "prem" -> runCatching { flushPlaylistRemove(p[1]) }.getOrDefault(false)
                 "pmove" -> runCatching { flushPlaylistMove(p[1], p[2].toIntOrNull() ?: -1) }.getOrDefault(false)
@@ -979,11 +1004,17 @@ object YouTubeSync {
                     val linkedLocal = existingPlaylists.filter {
                         it.browseId != null && !isPlaylistLocalOnly(it.id) && it.id !in pendingCreateOrAdd
                     }
+                    val pendingSaves = synchronized(pendingLock) {
+                        pendingOps().mapNotNull { op ->
+                            val p = op.split('\t')
+                            if (p.size >= 2 && p[0] == "psave") normalizePlaylistId(p[1]) else null
+                        }.toSet()
+                    }
                     reconcileLibrary(
                         kind = "playlist",
                         remoteIds = remoteCleanIds,
                         local = linkedLocal.associate { normalizePlaylistId(it.browseId!!) to it.name },
-                        pendingChoices = emptySet()
+                        pendingChoices = pendingSaves
                     ) { removedCleanId ->
                         linkedLocal.firstOrNull { normalizePlaylistId(it.browseId!!) == removedCleanId }?.let { removed ->
                             inTransaction {
