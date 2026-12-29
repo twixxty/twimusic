@@ -687,8 +687,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                             playerBottomSheetState.dismissSoft()
                         }
 
-                        (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED ||
-                            reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
                             mediaItem.mediaMetadata.extras?.songBundle?.isFromPersistentQueue != true -> {
                             if (AppearancePreferences.openPlayer) playerBottomSheetState.expandSoft()
                             else if (playerBottomSheetState.dismissed) playerBottomSheetState.collapseSoft()
