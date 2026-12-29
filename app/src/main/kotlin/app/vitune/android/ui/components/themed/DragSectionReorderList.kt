@@ -17,7 +17,12 @@
 
 package app.vitune.android.ui.components.themed
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -71,11 +77,14 @@ import app.vitune.android.R
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
+import kotlinx.coroutines.launch
 
 /**
- * Scrollable drag-and-drop list split into an Active section and a Disabled section.
- * Users can drag items up/down to reorder within either section, or drag across the
- * Disabled header to disable/enable items without arrow buttons or toggle switches.
+ * Scrollable drag-and-drop list split into an Active section and an optional Disabled section.
+ *
+ * Items are NOT committed or moved between sections while dragging; instead, sibling rows and the
+ * Disabled divider smoothly slide to open a drop slot under the dragged card. Changes only commit
+ * after the user releases and the card settles smoothly into place.
  */
 @Composable
 fun <T> DragSectionReorderList(
@@ -98,6 +107,7 @@ fun <T> DragSectionReorderList(
     val (colorPalette, typography) = LocalAppearance.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
 
     val currentActive by rememberUpdatedState(activeItems)
@@ -107,143 +117,216 @@ fun <T> DragSectionReorderList(
     val currentOnDisableBlocked by rememberUpdatedState(onDisableBlocked)
     val currentShowDisabled by rememberUpdatedState(showDisabledSection)
 
+    val itemSpacing = 6.dp
+    val spacingPx = with(density) { itemSpacing.toPx() }
+    val autoScrollEdgePx = with(density) { 48.dp.toPx() }
+    val autoScrollMaxStepPx = with(density) { 10.dp.toPx() }
+
     // Un-transformed layout coordinates inside the scrolling Column (key -> topY, height).
     val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     var disabledHeaderTopY by remember { mutableFloatStateOf(0f) }
     var disabledHeaderHeight by remember { mutableFloatStateOf(0f) }
+    var emptyActiveTopY by remember { mutableFloatStateOf(0f) }
+    var emptyDisabledTopY by remember { mutableFloatStateOf(0f) }
     var viewportHeightPx by remember { mutableIntStateOf(0) }
 
+    // Active drag state (lists stay untouched until drop settles).
     var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragFromDisabled by remember { mutableStateOf(false) }
+    var dragFromIndex by remember { mutableIntStateOf(-1) }
     var dragStartTopY by remember { mutableFloatStateOf(0f) }
+    var dragStartHeight by remember { mutableFloatStateOf(0f) }
     var dragAccumulatedY by remember { mutableFloatStateOf(0f) }
+    var hoverDisabled by remember { mutableStateOf(false) }
+    var hoverIndex by remember { mutableIntStateOf(-1) }
+    var isSettling by remember { mutableStateOf(false) }
     var dragBlockedNotified by remember { mutableStateOf(false) }
+    val settleOffsetAnim = remember { Animatable(0f) }
 
     val cardBg = itemBackgroundColor ?: colorPalette.background1
-    val autoScrollEdgePx = with(density) { 48.dp.toPx() }
-    val autoScrollMaxStepPx = with(density) { 10.dp.toPx() }
+    val shiftSpring = remember {
+        spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+    }
+    val slotStride = if (dragStartHeight > 0f) dragStartHeight + spacingPx else 0f
 
-    fun performSwapOrMove() {
+    fun findDraggedItem(key: String): T? =
+        if (dragFromDisabled) currentDisabled.firstOrNull { itemKey(it) == key }
+        else currentActive.firstOrNull { itemKey(it) == key }
+
+    fun updateHoverTarget() {
         val activeKey = draggingKey ?: return
-        val bounds = itemBounds[activeKey] ?: return
-        val itemHeight = bounds.second
+        if (isSettling) return
+        val item = findDraggedItem(activeKey) ?: return
         val desiredTopY = dragStartTopY + dragAccumulatedY
-        var dragCenterY = desiredTopY + itemHeight / 2f
+        var dragCenterY = desiredTopY + dragStartHeight / 2f
 
-        val activeList = currentActive
-        val disabledList = currentDisabled
-        val activeIdx = activeList.indexOfFirst { itemKey(it) == activeKey }
-        val disabledIdx = disabledList.indexOfFirst { itemKey(it) == activeKey }
-
-        if (activeIdx >= 0) {
-            val item = activeList[activeIdx]
-            val itemCanDisable = currentShowDisabled && currentCanDisable(item)
-            // Check crossing into Disabled section.
-            if (currentShowDisabled && disabledHeaderHeight > 0f && dragCenterY > disabledHeaderTopY + disabledHeaderHeight * 0.4f) {
-                if (itemCanDisable) {
-                    val newActive = activeList.toMutableList().also { it.removeAt(activeIdx) }
-                    val newDisabled = disabledList.toMutableList().also { it.add(0, item) }
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    currentOnUpdate(newActive, newDisabled)
-                    return
+        val targetDisabled: Boolean
+        if (!currentShowDisabled) {
+            targetDisabled = false
+        } else if (disabledHeaderHeight > 0f) {
+            val dividerY = disabledHeaderTopY + disabledHeaderHeight * 0.5f
+            if (dragCenterY > dividerY) {
+                if (dragFromDisabled || currentCanDisable(item)) {
+                    targetDisabled = true
                 } else {
+                    targetDisabled = false
                     if (!dragBlockedNotified) {
                         dragBlockedNotified = true
                         currentOnDisableBlocked(item)
                     }
-                    // Clamp to the bottom of Active so non-disableable items can still reorder
-                    // to the last Active position without ever entering Disabled.
-                    dragCenterY = disabledHeaderTopY - itemHeight / 2f
+                    dragCenterY = disabledHeaderTopY - dragStartHeight / 2f
                 }
-            } else if (dragCenterY < disabledHeaderTopY) {
+            } else {
+                targetDisabled = false
                 dragBlockedNotified = false
             }
+        } else {
+            targetDisabled = dragFromDisabled
+        }
 
-            // Reorder within Active section.
-            if (activeIdx > 0) {
-                val prevKey = itemKey(activeList[activeIdx - 1])
-                val prevBounds = itemBounds[prevKey]
-                if (prevBounds != null) {
-                    val prevCenterY = prevBounds.first + prevBounds.second / 2f
-                    if (dragCenterY < prevCenterY) {
-                        val newActive = activeList.toMutableList()
-                        val moved = newActive.removeAt(activeIdx)
-                        newActive.add(activeIdx - 1, moved)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        currentOnUpdate(newActive, disabledList)
-                        return
-                    }
-                }
+        val targetList = if (targetDisabled) currentDisabled else currentActive
+        var insertIdx = 0
+        for (other in targetList) {
+            val otherKey = itemKey(other)
+            if (otherKey == activeKey) continue
+            val b = itemBounds[otherKey] ?: continue
+            if (dragCenterY > b.first + b.second / 2f) {
+                insertIdx++
             }
-            if (activeIdx < activeList.lastIndex) {
-                val nextKey = itemKey(activeList[activeIdx + 1])
-                val nextBounds = itemBounds[nextKey]
-                if (nextBounds != null) {
-                    val nextCenterY = nextBounds.first + nextBounds.second / 2f
-                    if (dragCenterY > nextCenterY) {
-                        val newActive = activeList.toMutableList()
-                        val moved = newActive.removeAt(activeIdx)
-                        newActive.add(activeIdx + 1, moved)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        currentOnUpdate(newActive, disabledList)
-                        return
-                    }
-                }
-            }
-        } else if (disabledIdx >= 0) {
-            val item = disabledList[disabledIdx]
-            // Check crossing back up into Active section.
-            if (disabledHeaderHeight > 0f && dragCenterY < disabledHeaderTopY + disabledHeaderHeight * 0.2f) {
-                val newDisabled = disabledList.toMutableList().also { it.removeAt(disabledIdx) }
-                val newActive = activeList.toMutableList().also { it.add(item) }
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                currentOnUpdate(newActive, newDisabled)
-                return
-            }
+        }
 
-            // Reorder within Disabled section.
-            if (disabledIdx > 0) {
-                val prevKey = itemKey(disabledList[disabledIdx - 1])
-                val prevBounds = itemBounds[prevKey]
-                if (prevBounds != null) {
-                    val prevCenterY = prevBounds.first + prevBounds.second / 2f
-                    if (dragCenterY < prevCenterY) {
-                        val newDisabled = disabledList.toMutableList()
-                        val moved = newDisabled.removeAt(disabledIdx)
-                        newDisabled.add(disabledIdx - 1, moved)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        currentOnUpdate(activeList, newDisabled)
-                        return
-                    }
+        if (targetDisabled != hoverDisabled || insertIdx != hoverIndex) {
+            hoverDisabled = targetDisabled
+            hoverIndex = insertIdx
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    fun computeSettleOffsetY(): Float {
+        if (draggingKey == null) return 0f
+        if (hoverDisabled == dragFromDisabled) {
+            return (hoverIndex - dragFromIndex) * slotStride
+        }
+        return if (!dragFromDisabled && hoverDisabled) {
+            // Active -> Disabled: Disabled header shifts up by -slotStride.
+            val targetTopY = when {
+                currentDisabled.isEmpty() -> emptyDisabledTopY - slotStride
+                hoverIndex < currentDisabled.size -> {
+                    val b = itemBounds[itemKey(currentDisabled[hoverIndex])]
+                    if (b != null) b.first - slotStride else dragStartTopY
+                }
+                else -> {
+                    val b = itemBounds[itemKey(currentDisabled.last())]
+                    if (b != null) b.first + b.second + spacingPx - slotStride else dragStartTopY
                 }
             }
-            if (disabledIdx < disabledList.lastIndex) {
-                val nextKey = itemKey(disabledList[disabledIdx + 1])
-                val nextBounds = itemBounds[nextKey]
-                if (nextBounds != null) {
-                    val nextCenterY = nextBounds.first + nextBounds.second / 2f
-                    if (dragCenterY > nextCenterY) {
-                        val newDisabled = disabledList.toMutableList()
-                        val moved = newDisabled.removeAt(disabledIdx)
-                        newDisabled.add(disabledIdx + 1, moved)
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        currentOnUpdate(activeList, newDisabled)
-                        return
-                    }
+            targetTopY - dragStartTopY
+        } else {
+            // Disabled -> Active: Active opens a slot at hoverIndex.
+            val targetTopY = when {
+                currentActive.isEmpty() -> emptyActiveTopY
+                hoverIndex < currentActive.size -> {
+                    val b = itemBounds[itemKey(currentActive[hoverIndex])]
+                    b?.first ?: dragStartTopY
+                }
+                else -> {
+                    val b = itemBounds[itemKey(currentActive.last())]
+                    if (b != null) b.first + b.second + spacingPx else dragStartTopY
                 }
             }
+            targetTopY - dragStartTopY
+        }
+    }
+
+    fun resetDragState() {
+        draggingKey = null
+        dragFromIndex = -1
+        hoverIndex = -1
+        dragAccumulatedY = 0f
+        isSettling = false
+        dragBlockedNotified = false
+    }
+
+    fun startDrag(k: String) {
+        if (isSettling || draggingKey != null) return
+        val bounds = itemBounds[k] ?: return
+        val activeIdx = currentActive.indexOfFirst { itemKey(it) == k }
+        val disabledIdx = currentDisabled.indexOfFirst { itemKey(it) == k }
+        val isDisabled: Boolean
+        val index: Int
+        when {
+            activeIdx >= 0 -> {
+                isDisabled = false
+                index = activeIdx
+            }
+            disabledIdx >= 0 -> {
+                isDisabled = true
+                index = disabledIdx
+            }
+            else -> return
+        }
+        draggingKey = k
+        dragFromDisabled = isDisabled
+        dragFromIndex = index
+        dragStartTopY = bounds.first
+        dragStartHeight = bounds.second
+        dragAccumulatedY = 0f
+        hoverDisabled = isDisabled
+        hoverIndex = index
+        dragBlockedNotified = false
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    fun updateDrag(deltaY: Float) {
+        if (draggingKey == null || isSettling) return
+        dragAccumulatedY += deltaY
+        updateHoverTarget()
+    }
+
+    fun endDrag(commit: Boolean) {
+        val activeKey = draggingKey ?: return
+        if (isSettling) return
+        val fromDisabled = dragFromDisabled
+        val fromIdx = dragFromIndex
+        val toDisabled = hoverDisabled
+        val toIdx = hoverIndex
+        val startOffset = dragAccumulatedY
+        val targetOffset = if (commit) computeSettleOffsetY() else 0f
+
+        isSettling = true
+        scope.launch {
+            settleOffsetAnim.snapTo(startOffset)
+            settleOffsetAnim.animateTo(
+                targetValue = targetOffset,
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            )
+            if (commit && (fromDisabled != toDisabled || fromIdx != toIdx)) {
+                val newActive = currentActive.toMutableList()
+                val newDisabled = currentDisabled.toMutableList()
+                val source = if (fromDisabled) newDisabled else newActive
+                val realFrom = source.indexOfFirst { itemKey(it) == activeKey }
+                if (realFrom >= 0) {
+                    val item = source.removeAt(realFrom)
+                    val target = if (toDisabled) newDisabled else newActive
+                    val clampedTo = toIdx.coerceIn(0, target.size)
+                    target.add(clampedTo, item)
+                    currentOnUpdate(newActive, newDisabled)
+                }
+            }
+            resetDragState()
         }
     }
 
     // Smooth auto-scroll while dragging near the top or bottom edge of the list viewport.
-    LaunchedEffect(draggingKey) {
+    LaunchedEffect(draggingKey, isSettling) {
         val activeKey = draggingKey ?: return@LaunchedEffect
-        while (draggingKey == activeKey) {
+        if (isSettling) return@LaunchedEffect
+        while (draggingKey == activeKey && !isSettling) {
             withFrameNanos { }
             val vh = viewportHeightPx.toFloat()
-            val bounds = itemBounds[activeKey]
-            if (vh > 0f && bounds != null) {
+            if (vh > 0f && dragStartHeight > 0f) {
                 val currentTopInViewport = (dragStartTopY + dragAccumulatedY) - scrollState.value
-                val currentBottomInViewport = currentTopInViewport + bounds.second
+                val currentBottomInViewport = currentTopInViewport + dragStartHeight
                 val scrollDelta = when {
                     currentTopInViewport < autoScrollEdgePx && scrollState.canScrollBackward -> {
                         val strength = ((autoScrollEdgePx - currentTopInViewport) / autoScrollEdgePx).coerceIn(0f, 1f)
@@ -259,46 +342,80 @@ fun <T> DragSectionReorderList(
                     val consumed = scrollState.scrollBy(scrollDelta)
                     if (consumed != 0f) {
                         dragAccumulatedY += consumed
-                        performSwapOrMove()
+                        updateHoverTarget()
                     }
                 }
             }
         }
     }
 
-    fun startDrag(k: String) {
-        val bounds = itemBounds[k] ?: return
-        draggingKey = k
-        dragStartTopY = bounds.first
-        dragAccumulatedY = 0f
-        dragBlockedNotified = false
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    fun targetShiftForItem(isDisabled: Boolean, index: Int): Float {
+        if (draggingKey == null || slotStride <= 0f) return 0f
+        return when {
+            // Same section reorder.
+            hoverDisabled == dragFromDisabled && isDisabled == dragFromDisabled -> {
+                when {
+                    hoverIndex > dragFromIndex && index in (dragFromIndex + 1)..hoverIndex -> -slotStride
+                    hoverIndex < dragFromIndex && index in hoverIndex until dragFromIndex -> slotStride
+                    else -> 0f
+                }
+            }
+            // Active -> Disabled.
+            !dragFromDisabled && hoverDisabled -> {
+                if (!isDisabled) {
+                    if (index > dragFromIndex) -slotStride else 0f
+                } else {
+                    // Header itself shifts by -slotStride, so items below insertion stay at 0f.
+                    if (index < hoverIndex) -slotStride else 0f
+                }
+            }
+            // Disabled -> Active.
+            dragFromDisabled && !hoverDisabled -> {
+                if (!isDisabled) {
+                    if (index >= hoverIndex) slotStride else 0f
+                } else {
+                    // Header itself shifts by +slotStride, so items after source stay at 0f.
+                    if (index < dragFromIndex) slotStride else 0f
+                }
+            }
+            else -> 0f
+        }
     }
 
-    fun updateDrag(deltaY: Float) {
-        dragAccumulatedY += deltaY
-        performSwapOrMove()
+    val headerTargetShift = when {
+        draggingKey == null || slotStride <= 0f -> 0f
+        !dragFromDisabled && hoverDisabled -> -slotStride
+        dragFromDisabled && !hoverDisabled -> slotStride
+        else -> 0f
     }
+    val animatedHeaderShift by animateFloatAsState(
+        targetValue = headerTargetShift,
+        animationSpec = if (draggingKey != null) shiftSpring else tween(0),
+        label = "disabledHeaderShift"
+    )
 
-    fun endDrag() {
-        draggingKey = null
-        dragAccumulatedY = 0f
-        dragBlockedNotified = false
-    }
+    val hoveringEmptyActive = draggingKey != null && dragFromDisabled && !hoverDisabled && activeItems.isEmpty()
+    val hoveringEmptyDisabled = draggingKey != null && !dragFromDisabled && hoverDisabled && disabledItems.isEmpty()
 
     @Composable
-    fun RenderRow(item: T, isDisabled: Boolean) {
+    fun RenderRow(item: T, isDisabled: Boolean, index: Int) {
         val k = itemKey(item)
         val isDragging = draggingKey == k
         val canBeDisabled = currentCanDisable(item)
         val label = itemLabel(item)
         val iconRes = itemIcon?.invoke(item)
         val scale by animateFloatAsState(
-            targetValue = if (isDragging) 1.03f else 1f,
+            targetValue = if (isDragging && !isSettling) 1.03f else 1f,
             animationSpec = tween(140),
             label = "dragItemScale"
         )
+        val siblingShift by animateFloatAsState(
+            targetValue = if (isDragging) 0f else targetShiftForItem(isDisabled, index),
+            animationSpec = if (draggingKey != null) shiftSpring else tween(0),
+            label = "dragSiblingShift"
+        )
         val shape = RoundedCornerShape(12.dp)
+        val visuallyDisabled = if (isDragging) hoverDisabled else isDisabled
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -306,35 +423,40 @@ fun <T> DragSectionReorderList(
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { coords ->
-                    itemBounds[k] = coords.positionInParent().y to coords.size.height.toFloat()
+                    if (draggingKey == null) {
+                        itemBounds[k] = coords.positionInParent().y to coords.size.height.toFloat()
+                    }
                 }
                 .zIndex(if (isDragging) 10f else 0f)
                 .graphicsLayer {
-                    val layoutTopY = itemBounds[k]?.first ?: dragStartTopY
-                    val rawOffset = if (isDragging) (dragStartTopY + dragAccumulatedY) - layoutTopY else 0f
-                    translationY = if (currentShowDisabled && isDragging && !isDisabled && !canBeDisabled && disabledHeaderHeight > 0f) {
-                        val maxY = (disabledHeaderTopY - (itemBounds[k]?.second ?: 0f)) - layoutTopY
-                        rawOffset.coerceAtMost(maxY.coerceAtLeast(rawOffset.coerceAtMost(0f)))
+                    translationY = if (isDragging) {
+                        val raw = if (isSettling) settleOffsetAnim.value else dragAccumulatedY
+                        if (!isSettling && currentShowDisabled && !dragFromDisabled && !canBeDisabled && disabledHeaderHeight > 0f) {
+                            val maxOffset = (disabledHeaderTopY - dragStartHeight - spacingPx) - dragStartTopY
+                            raw.coerceAtMost(maxOffset.coerceAtLeast(raw.coerceAtMost(0f)))
+                        } else {
+                            raw
+                        }
                     } else {
-                        rawOffset
+                        siblingShift
                     }
                     scaleX = scale
                     scaleY = scale
                     alpha = when {
-                        isDragging -> 0.96f
-                        isDisabled -> 0.62f
+                        isDragging && !isSettling -> 0.96f
+                        visuallyDisabled -> 0.62f
                         else -> 1f
                     }
                 }
                 .shadow(
-                    elevation = if (isDragging) 8.dp else 0.dp,
+                    elevation = if (isDragging && !isSettling) 8.dp else 0.dp,
                     shape = shape,
                     clip = false
                 )
                 .clip(shape)
-                .background(if (isDragging) colorPalette.background2 else cardBg)
+                .background(if (isDragging && !isSettling) colorPalette.background2 else cardBg)
                 .then(
-                    if (isDragging) {
+                    if (isDragging && !isSettling) {
                         Modifier.border(1.dp, colorPalette.accent.copy(alpha = 0.65f), shape)
                     } else {
                         Modifier
@@ -347,8 +469,8 @@ fun <T> DragSectionReorderList(
                             change.consume()
                             updateDrag(dragAmount.y)
                         },
-                        onDragEnd = { endDrag() },
-                        onDragCancel = { endDrag() }
+                        onDragEnd = { endDrag(commit = true) },
+                        onDragCancel = { endDrag(commit = false) }
                     )
                 }
                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -358,7 +480,7 @@ fun <T> DragSectionReorderList(
                     painter = painterResource(getAppIcon(iconRes)),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(
-                        if (isDisabled) colorPalette.textDisabled else colorPalette.text
+                        if (visuallyDisabled) colorPalette.textDisabled else colorPalette.text
                     ),
                     modifier = Modifier.size(20.dp)
                 )
@@ -366,7 +488,7 @@ fun <T> DragSectionReorderList(
             BasicText(
                 text = label,
                 style = typography.xs.semiBold.copy(
-                    color = if (isDisabled) colorPalette.textSecondary else colorPalette.text
+                    color = if (visuallyDisabled) colorPalette.textSecondary else colorPalette.text
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -383,8 +505,8 @@ fun <T> DragSectionReorderList(
                                 change.consume()
                                 updateDrag(dragAmount.y)
                             },
-                            onDragEnd = { endDrag() },
-                            onDragCancel = { endDrag() }
+                            onDragEnd = { endDrag(commit = true) },
+                            onDragCancel = { endDrag(commit = false) }
                         )
                     }
             ) {
@@ -392,7 +514,7 @@ fun <T> DragSectionReorderList(
                     painter = painterResource(getAppIcon(R.drawable.reorder)),
                     contentDescription = "Drag to reorder",
                     colorFilter = ColorFilter.tint(
-                        if (isDragging) colorPalette.accent else colorPalette.textDisabled
+                        if (isDragging && !isSettling) colorPalette.accent else colorPalette.textDisabled
                     ),
                     modifier = Modifier.size(18.dp)
                 )
@@ -401,7 +523,7 @@ fun <T> DragSectionReorderList(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(itemSpacing),
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { viewportHeightPx = it.size.height }
@@ -416,23 +538,37 @@ fun <T> DragSectionReorderList(
         }
 
         if (activeItems.isEmpty() && showDisabledSection) {
+            val activeDropBorder by animateColorAsState(
+                targetValue = if (hoveringEmptyActive) colorPalette.accent else colorPalette.textDisabled.copy(alpha = 0.35f),
+                animationSpec = tween(150),
+                label = "emptyActiveBorder"
+            )
+            val activeDropBg by animateColorAsState(
+                targetValue = if (hoveringEmptyActive) colorPalette.accent.copy(alpha = 0.12f) else Color.Transparent,
+                animationSpec = tween(150),
+                label = "emptyActiveBg"
+            )
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { emptyActiveTopY = it.positionInParent().y }
                     .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, colorPalette.textDisabled.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .background(activeDropBg)
+                    .border(1.dp, activeDropBorder, RoundedCornerShape(12.dp))
                     .padding(vertical = 14.dp, horizontal = 12.dp)
             ) {
                 BasicText(
                     text = emptyActiveHint,
-                    style = typography.xxs.copy(color = colorPalette.textDisabled)
+                    style = typography.xxs.copy(
+                        color = if (hoveringEmptyActive) colorPalette.accent else colorPalette.textDisabled
+                    )
                 )
             }
         } else {
-            activeItems.forEach { item ->
+            activeItems.forEachIndexed { index, item ->
                 key(itemKey(item)) {
-                    RenderRow(item = item, isDisabled = false)
+                    RenderRow(item = item, isDisabled = false, index = index)
                 }
             }
         }
@@ -443,9 +579,12 @@ fun <T> DragSectionReorderList(
                     .fillMaxWidth()
                     .padding(top = 10.dp)
                     .onGloballyPositioned { coords ->
-                        disabledHeaderTopY = coords.positionInParent().y
-                        disabledHeaderHeight = coords.size.height.toFloat()
+                        if (draggingKey == null) {
+                            disabledHeaderTopY = coords.positionInParent().y
+                            disabledHeaderHeight = coords.size.height.toFloat()
+                        }
                     }
+                    .graphicsLayer { translationY = animatedHeaderShift }
             ) {
                 Box(
                     modifier = Modifier
@@ -462,23 +601,40 @@ fun <T> DragSectionReorderList(
             }
 
             if (disabledItems.isEmpty()) {
+                val disabledDropBorder by animateColorAsState(
+                    targetValue = if (hoveringEmptyDisabled) colorPalette.accent else colorPalette.textDisabled.copy(alpha = 0.35f),
+                    animationSpec = tween(150),
+                    label = "emptyDisabledBorder"
+                )
+                val disabledDropBg by animateColorAsState(
+                    targetValue = if (hoveringEmptyDisabled) colorPalette.accent.copy(alpha = 0.12f) else Color.Transparent,
+                    animationSpec = tween(150),
+                    label = "emptyDisabledBg"
+                )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onGloballyPositioned {
+                            if (draggingKey == null) emptyDisabledTopY = it.positionInParent().y
+                        }
+                        .graphicsLayer { translationY = animatedHeaderShift }
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, colorPalette.textDisabled.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .background(disabledDropBg)
+                        .border(1.dp, disabledDropBorder, RoundedCornerShape(12.dp))
                         .padding(vertical = 14.dp, horizontal = 12.dp)
                 ) {
                     BasicText(
                         text = emptyDisabledHint,
-                        style = typography.xxs.copy(color = colorPalette.textDisabled)
+                        style = typography.xxs.copy(
+                            color = if (hoveringEmptyDisabled) colorPalette.accent else colorPalette.textDisabled
+                        )
                     )
                 }
             } else {
-                disabledItems.forEach { item ->
+                disabledItems.forEachIndexed { index, item ->
                     key(itemKey(item)) {
-                        RenderRow(item = item, isDisabled = true)
+                        RenderRow(item = item, isDisabled = true, index = index)
                     }
                 }
             }
