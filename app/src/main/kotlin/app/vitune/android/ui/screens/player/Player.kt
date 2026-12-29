@@ -442,6 +442,9 @@ fun Player(
     val coverFlies = sheetSlides && coverMorphTransitions &&
         miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
     val hero = remember { CoverHeroState() }
+    LaunchedEffect(miniTransition) {
+        hero.resetForTransitionChange()
+    }
 
     OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
 
@@ -925,10 +928,41 @@ fun Player(
             pendingLyricsTarget = null
             pendingLyricsToken++
         }
+        val trackLyricsAvailable by produceState<Boolean?>(initialValue = null, mediaItem?.mediaId) {
+            val id = mediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: run {
+                value = null
+                return@produceState
+            }
+            withContext(Dispatchers.IO) {
+                kotlinx.coroutines.flow.combine(
+                    Database.lyrics(id),
+                    app.vitune.android.lyrics.LyricsHelper.sessionLyrics,
+                    app.vitune.android.lyrics.LyricsHelper.noLyricsIds
+                ) { dbLyrics, session, noLyrics ->
+                    val current = dbLyrics ?: session[id]
+                    when {
+                        current != null -> {
+                            val synced = current.synced
+                            val fixed = current.fixed
+                            val hasSynced = !synced.isNullOrBlank() &&
+                                !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(synced)
+                            val hasFixed = !fixed.isNullOrBlank() &&
+                                !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(fixed)
+                            hasSynced || hasFixed
+                        }
+                        id in noLyrics -> false
+                        else -> null
+                    }
+                }.distinctUntilChanged().collect { value = it }
+            }
+        }
+
         val toggleActiveLyrics: () -> Unit = {
             val current = pendingLyricsTarget ?: if (isLandscapeMode) isShowingLyricsInLandscape else isShowingLyrics
-            pendingLyricsTarget = !current
-            pendingLyricsToken++
+            if (current || trackLyricsAvailable != false) {
+                pendingLyricsTarget = !current
+                pendingLyricsToken++
+            }
         }
 
         LaunchedEffect(pendingLyricsToken) {
@@ -1036,35 +1070,6 @@ fun Player(
             }
         }
 
-        val trackLyricsAvailable by produceState<Boolean?>(initialValue = null, mediaItem?.mediaId) {
-            val id = mediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: run {
-                value = null
-                return@produceState
-            }
-            withContext(Dispatchers.IO) {
-                kotlinx.coroutines.flow.combine(
-                    Database.lyrics(id),
-                    app.vitune.android.lyrics.LyricsHelper.sessionLyrics,
-                    app.vitune.android.lyrics.LyricsHelper.noLyricsIds
-                ) { dbLyrics, session, noLyrics ->
-                    val current = dbLyrics ?: session[id]
-                    when {
-                        current != null -> {
-                            val synced = current.synced
-                            val fixed = current.fixed
-                            val hasSynced = !synced.isNullOrBlank() &&
-                                !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(synced)
-                            val hasFixed = !fixed.isNullOrBlank() &&
-                                !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(fixed)
-                            hasSynced || hasFixed
-                        }
-                        id in noLyrics -> false
-                        else -> null
-                    }
-                }.distinctUntilChanged().collect { value = it }
-            }
-        }
-
         val renderBottomActions: @Composable RowScope.(Color, Color, Boolean, () -> Unit) -> Unit = { baseTint, idleContainerColor, ensureQueue, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
@@ -1103,6 +1108,11 @@ fun Player(
                         else -> bottomAction.icon
                     }
                     val onActionClick: () -> Unit = {
+                        if (bottomAction == PlayerPreferences.PlayerBottomAction.Lyrics &&
+                            trackLyricsAvailable == false && !isActive
+                        ) {
+                            // No-op when track has confirmed no lyrics
+                        } else {
                         onAfterAction()
                         when (bottomAction) {
                             PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
@@ -1203,6 +1213,7 @@ fun Player(
                                 }
                             }
                         }
+                        }
                     }
                     val actionLabel = bottomAction.displayName()
                     val lyricsUnavailable = bottomAction == PlayerPreferences.PlayerBottomAction.Lyrics &&
@@ -1220,6 +1231,7 @@ fun Player(
                             idleContainer = actionIdleContainer,
                             idleContent = actionIdleContent,
                             onClick = onActionClick,
+                            enabled = !lyricsUnavailable,
                             tooltip = actionLabel
                         )
                     } else {
@@ -1227,6 +1239,7 @@ fun Player(
                             IconButton(
                                 icon = iconRes,
                                 color = if (isActive) activeColor else actionIdleContent,
+                                enabled = !lyricsUnavailable,
                                 onClick = onActionClick,
                                 modifier = app.vitune.core.ui.applyTvFocusHighlight(
                                     modifier = Modifier
@@ -1614,6 +1627,7 @@ fun Player(
                 Thumbnail(
                     isShowingLyrics = if (isLandscape) false else isShowingLyrics,
                     onShowLyrics = {
+                        if (it && trackLyricsAvailable == false) return@Thumbnail
                         clearPendingLyrics()
                         isShowingLyrics = it
                     },
@@ -1627,6 +1641,7 @@ fun Player(
                     squareCanvasAlpha = { hero.squareCanvasAlpha() * swipeCanvasRevealState.value },
                     coverScale = { staticCoverScale },
                     isCoverInteractive = isCoverInteractive,
+                    allowLyricsTap = trackLyricsAvailable != false,
                     onCoverTap = onCoverTap,
                     coverSwipeState = coverSwipeState,
                     clipSwipeToBounds = isLandscape,
@@ -2157,7 +2172,7 @@ fun Player(
             // Portrait Bleed: the blurred backdrop follows the hero morph and is gone before the
             // artwork has landed in the lyrics header. Landscape Bleed fades with canvasProgress.
             val isAppleBleedZoomWipe: () -> Boolean = {
-                isBleedHero && !spotifyActive && isCanvasActive && isVideoReady &&
+                isBleedHero && !spotifyActive && ((isCanvasActive && isVideoReady) || staticUsesCanvasStyle) &&
                     !isLandscapeMode && !isShowingLyrics && lyricsProgress.value <= 0.001f
             }
             val fullscreenBgAlpha: () -> Float = {
@@ -2167,7 +2182,7 @@ fun Player(
                     } else if (isAppleBleedZoomWipe()) {
                         if (canvasProgress.value > 0.0005f) 1f else 0f
                     } else {
-                        val span = if (isShowingLyrics) 0.45f else if (isCanvasActive) 0.35f else 0.03f
+                        val span = if (isShowingLyrics) 0.45f else if (isCanvasActive || staticUsesCanvasStyle) 0.35f else 0.03f
                         canvasProgress.value * (1f - (lyricsProgress.value / span).coerceIn(0f, 1f))
                     }
                 } else {
@@ -2712,7 +2727,7 @@ fun Player(
                                 Box(
                                     modifier = Modifier
                                         .graphicsLayer {
-                                            val wipe = if (isBleedHero && !spotifyActive && !showSwipeCover) {
+                                            val wipe = if ((isBleedHero || (isWideStaticLayer && coverMorphTransitions)) && !spotifyActive && !showSwipeCover) {
                                                 hero.bleedZoomWipe(
                                                     lyricsProgress = lyricsProgress.value,
                                                     canvasProgress = canvasProgress.value,
@@ -2755,7 +2770,7 @@ fun Player(
                                             }
                                         }
                                         .drawWithContent {
-                                            val wipe = if (isBleedHero && !spotifyActive && !showSwipeCover) {
+                                            val wipe = if ((isBleedHero || (isWideStaticLayer && coverMorphTransitions)) && !spotifyActive && !showSwipeCover) {
                                                 hero.bleedZoomWipe(
                                                     lyricsProgress = lyricsProgress.value,
                                                     canvasProgress = canvasProgress.value,
@@ -2789,6 +2804,7 @@ fun Player(
                                 binder = binder,
                                 isShowingLyrics = isShowingLyrics,
                                 onShowLyrics = {
+                                    if (it && trackLyricsAvailable == false) return@FullscreenArtworkOverlay
                                     clearPendingLyrics()
                                     isShowingLyrics = it
                                 },
@@ -2800,6 +2816,7 @@ fun Player(
                                 isShowingLyricsDialog = isShowingLyricsDialog,
                                 onShowLyricsDialog = { isShowingLyricsDialog = true },
                                 onEnterPip = { pipHandler.enterPictureInPictureMode() },
+                                allowLyricsTap = trackLyricsAvailable != false,
                                 coverSwipeState = coverSwipeState,
                                 horizontalSwipeEdgePadding = 32.dp,
                                 modifier = Modifier.fillMaxSize()
@@ -3073,7 +3090,10 @@ fun Player(
                     .build()
             }
             LaunchedEffect(overlayRequest) {
-                coil3.SingletonImageLoader.get(overlayContext).enqueue(overlayRequest)
+                val result = coil3.SingletonImageLoader.get(overlayContext).execute(overlayRequest)
+                if (result is coil3.request.SuccessResult && hero.overlayExpectedUri == overlayArtwork) {
+                    hero.overlayReadyUri = overlayArtwork
+                }
             }
             val overlayBaseSidePx = overlaySizePx.toFloat()
             SideEffect {
@@ -3192,6 +3212,7 @@ internal fun FullscreenArtworkOverlay(
     onShowLyricsDialog: () -> Unit,
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier,
+    allowLyricsTap: Boolean = true,
     onOverlayTap: (() -> Unit)? = null,
     coverSwipeState: CoverSwipeState? = null,
     horizontalSwipeEdgePadding: Dp = 32.dp
@@ -3250,10 +3271,14 @@ internal fun FullscreenArtworkOverlay(
                     )
                 }
             )
-            .pointerInput(isShowingLyrics, isShowingStatsForNerds, onOverlayTap) {
+            .pointerInput(isShowingLyrics, isShowingStatsForNerds, onOverlayTap, allowLyricsTap) {
                 if (!isShowingLyrics || onOverlayTap != null) {
                     detectTapGestures(
-                        onTap = { onOverlayTap?.invoke() ?: onShowLyrics(true) },
+                        onTap = if (onOverlayTap != null) {
+                            { onOverlayTap() }
+                        } else if (allowLyricsTap) {
+                            { onShowLyrics(true) }
+                        } else null,
                         onLongPress = { onShowStatsForNerds(!isShowingStatsForNerds) },
                         onDoubleTap = {
                             if (likedAt == null) setLikedAt(System.currentTimeMillis())

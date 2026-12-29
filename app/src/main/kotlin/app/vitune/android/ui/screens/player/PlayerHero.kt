@@ -239,6 +239,18 @@ class CoverHeroState {
         layoutTick++
     }
 
+    /** Clears detached cached rects when switching miniplayer transition modes (e.g. Classic/Reveal -> Morph). */
+    fun resetForTransitionChange() {
+        val freshCover = boundsOf(cover)
+        val freshCanvas = boundsOf(canvas)
+        val freshHeader = boundsOf(header)
+        lastCoverRect = freshCover
+        lastCanvasRect = freshCanvas
+        lastHeaderRect = freshHeader
+        cachedHeader = freshHeader
+        layoutTick++
+    }
+
     /** The header slot is going away for good (e.g. the player layout changed). */
     fun clearHeader() {
         header = null
@@ -515,8 +527,11 @@ class CoverHeroState {
     ): Frame? {
         val canvasSlot = canvasRect()
         val headerBounds = headerRect()
-        val coverBounds = coverRect() ?: canvasSlot ?: headerBounds
-            ?: fallbackStartRect(lyrics, canvasProgress)
+        val coverBounds = if (!canvasIsSeparateVideo && canvasProgress >= 0.99f && canvasSlot != null && isMiniInFlight()) {
+            canvasSlot
+        } else {
+            coverRect() ?: canvasSlot ?: headerBounds
+        } ?: fallbackStartRect(lyrics, canvasProgress)
             ?: return null
         val canvasBounds = if (canvasProgress > 0f) canvasSlot else null
         val morph = headerBounds != null
@@ -589,7 +604,6 @@ class CoverHeroState {
             lerp(1f, miniOverlayCrossfade(mini), canvasWeight)
         } else 0f
         val canvasMiniHidden = miniTarget != null && mini >= MiniCanvasHideThreshold
-        val staticCanvasHandedOff = canvasIsStaticCover && miniTarget != null && isMiniInFlight() && overlayActive && overlayImageReady()
 
         return Frame(
             zoom = false,
@@ -606,14 +620,12 @@ class CoverHeroState {
                 canvasWeight <= 0.0005f -> 0f
                 lyricsHandedOff -> 0f
                 canvasMiniHidden -> 0f
-                staticCanvasHandedOff -> 0f
                 else -> 1f
             },
             overlayAlpha = when {
                 !isMiniInFlight() -> 0f
                 lyricsHandedOff || lyrics >= 0.99f -> 1f
                 canvasWeight <= 0.0005f -> 1f
-                staticCanvasHandedOff -> 1f
                 else -> maxOf(miniCrossfade, lyricsCoverAlpha)
             },
             atRest = lyrics <= 0.0005f && canvasWeight <= 0.0005f && mini <= 0.0005f,
@@ -1013,10 +1025,6 @@ class CoverHeroState {
             return
         }
         if (safeMini() >= 0.998f) {
-            scope.alpha = 0f
-            return
-        }
-        if (isStaticCover && overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
             scope.alpha = 0f
             return
         }

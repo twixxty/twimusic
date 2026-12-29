@@ -55,6 +55,7 @@ fun RowScope.ExpressiveActionButton(
     idleContent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     tooltip: String? = null
 ) {
@@ -68,8 +69,10 @@ fun RowScope.ExpressiveActionButton(
     // button transitions directly to its new state instead of bouncing back to its previous shape.
     var effectivePressed by remember { mutableStateOf(false) }
     var releaseStartActive by remember { mutableStateOf(active) }
-    LaunchedEffect(pressed, active) {
-        if (pressed) {
+    LaunchedEffect(pressed, active, enabled) {
+        if (!enabled) {
+            effectivePressed = false
+        } else if (pressed) {
             effectivePressed = true
             releaseStartActive = active
         } else if (effectivePressed) {
@@ -143,6 +146,7 @@ fun RowScope.ExpressiveActionButton(
                 .clip(shape)
                 .background(container)
                 .combinedClickable(
+                    enabled = enabled,
                     interactionSource = interaction,
                     indication = null,
                     onClick = onClick,

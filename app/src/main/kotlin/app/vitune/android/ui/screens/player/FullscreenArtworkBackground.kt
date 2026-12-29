@@ -255,7 +255,7 @@ internal fun FullscreenThumbnailBackground(
                         }
                     },
         ) {
-        if (showStaticBleed) {
+        if (showStaticBleed && (hasVideo || !heroMorph)) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -401,6 +401,89 @@ internal fun FullscreenThumbnailBackground(
                     canvasContent(Modifier.fillMaxSize(), null)
                 }
             }
+        } else if (showStaticBleed && hero != null && heroMorph) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val wipe = if (!isSpotifyCanvas) {
+                                hero.bleedZoomWipe(lyricsProgress(), heroProgress())
+                            } else null
+                            if (wipe != null) {
+                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = s
+                                scaleY = s
+                                translationX = wipe.left
+                                translationY = wipe.top
+                                this.alpha = alpha().coerceIn(0f, 1f)
+                                clip = true
+                                shape = hero.cachedRoundedShape(wipe.radius / s)
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            } else {
+                                val lp = lyricsProgress()
+                                val restAlpha = if (lp <= 0.0005f && !hero.isMiniFlying()) alpha() else 1f
+                                hero.applyBleedCanvasLayer(
+                                    scope = this,
+                                    lyricsProgress = lp,
+                                    canvasProgress = heroProgress(),
+                                    coverRadius = hero.lastCoverRadius,
+                                    headerRadius = headerRadiusPx,
+                                    baseAlpha = restAlpha,
+                                )
+                            }
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val wipe = if (!isSpotifyCanvas) {
+                                hero?.bleedZoomWipe(lyricsProgress(), heroProgress())
+                            } else null
+                            if (wipe != null) {
+                                val s = (wipe.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+                                val startY = (wipe.wipeScreenY - wipe.top) / s + wipe.featherPx / s
+                                val endY = startY + wipe.featherPx / s
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Black,
+                                        1f to Color.Transparent,
+                                        startY = startY,
+                                        endY = endY
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                        },
+            ) {
+                Crossfade(
+                    targetState = shownUri,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
+                    label = "fullscreenPortraitStaticBleedMorphCrossfade",
+                ) { currentUri ->
+                    val artworkBitmap = if (currentUri == shownUri) {
+                        shownBitmap ?: currentUri?.let { loadedArtworkCache[it] }
+                    } else {
+                        currentUri?.let { loadedArtworkCache[it] }
+                    }
+                    if (artworkBitmap != null) {
+                        FullscreenArtworkBleed(
+                            url = currentUri.toString(),
+                            artwork = artworkBitmap,
+                            viewport = viewport,
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize().background(fallbackBackgroundColor)) {
+                            AsyncImage(
+                                model = currentUri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (hero != null && heroMorph) {
@@ -467,13 +550,10 @@ internal fun FullscreenThumbnailBackground(
                                             scaleX = k
                                             scaleY = k
                                             translationY = ty
-                                            this.alpha =
-                                                if (hasVideo) {
-                                                    val t = ((progress - 0.50f) / 0.42f).coerceIn(0f, 1f)
-                                                    t * t * (3f - 2f * t)
-                                                } else {
-                                                    (progress * 2.5f).coerceIn(0f, 1f)
-                                                }
+                                            this.alpha = run {
+                                                val t = ((progress - 0.50f) / 0.42f).coerceIn(0f, 1f)
+                                                t * t * (3f - 2f * t)
+                                            }
                                         },
                             ) {
                                 // The whole square art (not pre-cropped to the screen width) so the
@@ -616,7 +696,9 @@ private fun LandscapeFullscreenThumbnailBackground(
                         }
                     }
                     .drawBehind {
-                        drawRect(fallbackBackgroundColor)
+                        if (hero?.bleedZoomWipe(lyricsProgress(), heroProgress(), horizontal = true) == null) {
+                            drawRect(fallbackBackgroundColor)
+                        }
                     },
         ) {
         if (showStaticBleed) {
@@ -705,7 +787,7 @@ private fun LandscapeFullscreenThumbnailBackground(
                         maxRadius = 56.dp,
                     ),
         ) {
-            if (showStaticBleed) {
+            if (showStaticBleed && (hasVideo || !heroMorph)) {
                 Crossfade(
                     targetState = shownUri,
                     modifier = Modifier
@@ -818,6 +900,100 @@ private fun LandscapeFullscreenThumbnailBackground(
                     LocalCanvasLiveSamplingEnabled provides false,
                 ) {
                     canvasContent(Modifier.fillMaxSize(), null)
+                }
+            }
+        } else if (showStaticBleed && hero != null && heroMorph) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val wipe = if (!isSpotifyCanvas) {
+                                hero.bleedZoomWipe(lyricsProgress(), heroProgress(), horizontal = true)
+                            } else null
+                            if (wipe != null) {
+                                val fullW = size.width.coerceAtLeast(1f)
+                                val fullH = size.height.coerceAtLeast(1f)
+                                val p = wipe.progress
+                                val s0 = (wipe.coverRect.height / fullH).coerceIn(0.2f, 1f)
+                                val s = s0 + (1f - s0) * p
+                                val scaledW = fullW * s
+                                val scaledH = fullH * s
+                                val winLeft = wipe.left
+                                val winTop = wipe.top
+                                val winRight = winLeft + wipe.width
+                                val winBottom = winTop + wipe.height
+                                val tx0 = wipe.coverRect.center.x - (wipe.canvasWidth / 2f) * s0
+                                val ty0 = wipe.coverRect.top
+                                val rawTx = tx0 + (0f - tx0) * p
+                                val rawTy = ty0 + (0f - ty0) * p
+                                val tx = rawTx.coerceIn((winRight - scaledW).coerceAtMost(winLeft), winLeft)
+                                val ty = rawTy.coerceIn((winBottom - scaledH).coerceAtMost(winTop), winTop)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = s
+                                scaleY = s
+                                translationX = tx
+                                translationY = ty
+                                this.alpha = alpha().coerceIn(0f, 1f)
+                                clip = true
+                                shape = hero.cachedWindowShape(
+                                    left = (winLeft - tx) / s,
+                                    top = (winTop - ty) / s,
+                                    right = (winRight - tx) / s,
+                                    bottom = (winBottom - ty) / s,
+                                    radius = wipe.radius / s
+                                )
+                                compositingStrategy = CompositingStrategy.Auto
+                            } else {
+                                val lp = lyricsProgress()
+                                val restAlpha = if (lp <= 0.0005f && !hero.isMiniFlying()) alpha() else 1f
+                                hero.applyBleedCanvasLayer(
+                                    scope = this,
+                                    lyricsProgress = lp,
+                                    canvasProgress = heroProgress(),
+                                    coverRadius = hero.lastCoverRadius,
+                                    headerRadius = headerRadiusPx,
+                                    baseAlpha = restAlpha.coerceIn(0f, 1f),
+                                )
+                            }
+                        },
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxHeight()
+                            .width(artWidth)
+                            .align(Alignment.CenterStart)
+                            .artworkHorizontalProgressiveBlur(
+                                leftStartFraction = if (leftProgressiveFraction > 0f) 0.02f else 0f,
+                                leftEndFraction = leftProgressiveFraction,
+                                rightStartFraction = 0.82f,
+                                rightEndFraction = 0.98f,
+                                maxRadius = 56.dp,
+                            ),
+                ) {
+                    Crossfade(
+                        targetState = shownUri,
+                        modifier = Modifier.fillMaxSize(),
+                        animationSpec = tween(CANVAS_CROSSFADE_DURATION_MS, easing = LinearEasing),
+                        label = "landscapeFullscreenStaticBleedMorphCrossfade",
+                    ) { currentUri ->
+                        AsyncImage(
+                            model = currentUri?.thumbnail(max(fullWidthPx, fullHeightPx).coerceAtLeast(1080)),
+                            contentDescription = null,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        compositingStrategy = CompositingStrategy.Offscreen
+                                    }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(brush = artworkFadeMask, blendMode = BlendMode.DstIn)
+                                    },
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
                 }
             }
         }
