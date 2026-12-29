@@ -239,7 +239,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                 /* name   = */
                 getString(R.string.like),
                 /* icon   = */
-                if (isLikedState.value) R.drawable.heart else R.drawable.heart_outline
+                app.vitune.android.utils.resolveAppIcon(
+                    id = if (isLikedState.value) R.drawable.heart else R.drawable.heart_outline,
+                    useMaterial = AppearancePreferences.useMaterialSymbols ||
+                        AppearancePreferences.themeMode == AppearancePreferences.ThemeMode.Material3Expressive
+                )
             ).build()
         ).addCustomAction(
             PlaybackState.CustomAction.Builder(
@@ -2060,7 +2064,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                                 notificationActionReceiver.mute.pendingIntent
                             )
                             .addAction(
-                                if (isLikedState.value) R.drawable.heart else R.drawable.heart_outline,
+                                app.vitune.android.utils.resolveAppIcon(
+                                    id = if (isLikedState.value) R.drawable.heart else R.drawable.heart_outline,
+                                    useMaterial = AppearancePreferences.useMaterialSymbols ||
+                                        AppearancePreferences.themeMode == AppearancePreferences.ThemeMode.Material3Expressive
+                                ),
                                 getString(R.string.like),
                                 notificationActionReceiver.like.pendingIntent
                             )
@@ -2097,7 +2105,11 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                                 notificationActionReceiver.next.pendingIntent
                             )
                             .addAction(
-                                if (isLikedState.value) R.drawable.heart else R.drawable.heart_outline,
+                                app.vitune.android.utils.resolveAppIcon(
+                                    id = if (isLikedState.value) R.drawable.heart else R.drawable.heart_outline,
+                                    useMaterial = AppearancePreferences.useMaterialSymbols ||
+                                        AppearancePreferences.themeMode == AppearancePreferences.ThemeMode.Material3Expressive
+                                ),
                                 getString(R.string.like),
                                 notificationActionReceiver.like.pendingIntent
                             )
