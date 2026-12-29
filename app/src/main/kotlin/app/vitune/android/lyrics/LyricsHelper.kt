@@ -111,7 +111,7 @@ object LyricsHelper {
         val rawLyrics = fetched.lyrics
         if (rawLyrics.isBlank() || LyricsUtils.isInstrumentalPlaceholder(rawLyrics)) {
             _noLyricsIds.update { current ->
-                if (videoId in current) current else (current + videoId).takeLast(64).toSet()
+                if (videoId in current) current else (current + videoId).toList().takeLast(64).toSet()
             }
             return
         }
@@ -328,7 +328,7 @@ object LyricsHelper {
                         _noLyricsIds.update { it - videoId }
                     } else {
                         _noLyricsIds.update { current ->
-                            if (videoId in current) current else (current + videoId).takeLast(64).toSet()
+                            if (videoId in current) current else (current + videoId).toList().takeLast(64).toSet()
                         }
                     }
                     res
