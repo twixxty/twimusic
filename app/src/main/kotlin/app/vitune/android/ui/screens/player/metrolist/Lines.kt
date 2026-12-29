@@ -352,6 +352,7 @@ internal fun InlineLyricsLine(
     isPlusLighter: Boolean = false,
     translationShimmer: State<Float>? = null,
     backgroundTranslationShimmer: State<Float>? = null,
+    legacyBlurPx: Float = 0f,
     onSettledChanged: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -746,9 +747,21 @@ internal fun InlineLyricsLine(
 
             val showRomanBg = !romanizeAsMainSetting && roman != null && romanBgText.isNotBlank()
 
+            val useLegacyBlur = !isActive && legacyBlurPx > 0.5f
+
             val mainContent: @Composable () -> Unit = {
                 Box(Modifier.lyricsTranslationShimmer(translationShimmer, colorScheme.primary)) {
-                    if (isWordAnimEnabled && !mainWords.isNullOrEmpty()) {
+                    if (useLegacyBlur) {
+                        LegacyBlurredText(
+                            text = mainText,
+                            style = mainStyle,
+                            color = lineColorProvider,
+                            alignment = visualAlignment,
+                            blurPx = legacyBlurPx,
+                            textMeasurer = textMeasurer,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (isWordAnimEnabled && !mainWords.isNullOrEmpty()) {
                         WordLevelLyrics(
                             mainText = mainText,
                             words = mainWords,
@@ -910,7 +923,17 @@ internal fun InlineLyricsLine(
                                     .fillMaxWidth()
                                     .padding(top = 4.dp),
                         ) {
-                            if (isWordAnimEnabled && !origWords.isNullOrEmpty()) {
+                            if (useLegacyBlur) {
+                                LegacyBlurredText(
+                                    text = entry.text,
+                                    style = origDisplayStyle,
+                                    color = lineColorProvider,
+                                    alignment = visualAlignment,
+                                    blurPx = legacyBlurPx,
+                                    textMeasurer = textMeasurer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else if (isWordAnimEnabled && !origWords.isNullOrEmpty()) {
                                 WordLevelLyrics(
                                     mainText = entry.text,
                                     words = origWords,
@@ -952,7 +975,17 @@ internal fun InlineLyricsLine(
                                     .fillMaxWidth()
                                     .padding(top = 4.dp),
                         ) {
-                            if (isWordAnimEnabled && !romanMainWords.isNullOrEmpty()) {
+                            if (useLegacyBlur) {
+                                LegacyBlurredText(
+                                    text = romanMainText,
+                                    style = romanMainStyle,
+                                    color = lineColorProvider,
+                                    alignment = visualAlignment,
+                                    blurPx = legacyBlurPx,
+                                    textMeasurer = textMeasurer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else if (isWordAnimEnabled && !romanMainWords.isNullOrEmpty()) {
                                 WordLevelLyrics(
                                     mainText = romanMainText,
                                     words = romanMainWords,
@@ -984,16 +1017,30 @@ internal fun InlineLyricsLine(
 
             val mainTranslationContent: @Composable () -> Unit = {
                 if (translated != null) {
-                    Text(
-                        text = translated,
-                        style = translatedStyle ?: bgStyle,
-                        color = translationColor,
-                        textAlign = visualAlignment,
-                        modifier =
-                            Modifier
+                    if (useLegacyBlur) {
+                        LegacyBlurredText(
+                            text = translated,
+                            style = translatedStyle ?: bgStyle,
+                            color = { translationColor() },
+                            alignment = visualAlignment,
+                            blurPx = legacyBlurPx,
+                            textMeasurer = textMeasurer,
+                            modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp),
-                    )
+                        )
+                    } else {
+                        Text(
+                            text = translated,
+                            style = translatedStyle ?: bgStyle,
+                            color = translationColor,
+                            textAlign = visualAlignment,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                        )
+                    }
                 }
             }
 

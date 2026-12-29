@@ -20,7 +20,7 @@ abstract class ActionReceiver(private val base: String) : BroadcastReceiver() {
     @OptIn(ExperimentalAtomicApi::class)
     companion object {
         private val requestCode = AtomicInt(100)
-        val nextCode = requestCode.fetchAndIncrement()
+        val nextCode: Int get() = requestCode.fetchAndIncrement()
     }
 
     class Action internal constructor(
@@ -30,11 +30,13 @@ abstract class ActionReceiver(private val base: String) : BroadcastReceiver() {
         val contentDescription: String?,
         internal val onReceive: (Context, Intent) -> Unit
     ) {
+        private val code: Int = nextCode
+
         context(context: Context)
         val pendingIntent: PendingIntent
             get() = PendingIntent.getBroadcast(
                 /* context = */ context,
-                /* requestCode = */ nextCode,
+                /* requestCode = */ code,
                 /* intent = */ Intent(value).setPackage(context.packageName),
                 /* flags = */ PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (isAtLeastAndroid6) PendingIntent.FLAG_IMMUTABLE else 0)

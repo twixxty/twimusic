@@ -17,7 +17,7 @@ internal const val SCROLL_LOOK_AHEAD_MIN_MS = 350L
 internal const val SCROLL_LOOK_AHEAD_MAX_MS = 500L
 internal const val SCROLL_ANIMATION_MAX_DURATION_MS = 450L
 internal const val SCROLL_DELAY_INCREMENT_RATIO = 0.1f
-internal const val HIGHLIGHT_LOOK_AHEAD_MS = 190L
+internal const val HIGHLIGHT_LOOK_AHEAD_MS = 0L
 
 internal const val SCROLL_LEAD_GAP_MIN_MS = 200L
 internal const val SCROLL_LEAD_GAP_MAX_MS = 750L

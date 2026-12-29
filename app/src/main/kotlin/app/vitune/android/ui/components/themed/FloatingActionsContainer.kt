@@ -248,57 +248,62 @@ private fun BoxScope.ExpressiveFloatingActions(
             exit = slideOutVertically(tween(250, easing = FastOutSlowInEasing)) { it * 2 } +
                 fadeOut(tween(200, delayMillis = 50))
         ) {
-            Surface(
-                onClick = { coroutineScope.launch { onScrollToTop?.invoke() } },
-                shape = RoundedCornerShape(22.dp),
-                color = colorPalette.background2,
-                contentColor = colorPalette.text,
-                shadowElevation = 3.dp,
-                // Only the width animates, growing to the left away from the search button
-                // (which stays anchored at the end), so the two never overlap or clip.
-                modifier = Modifier.height(SMALL_FAB)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .defaultMinSize(minWidth = SMALL_FAB)
-                        .padding(horizontal = labelPadding)
+            val scrollToTopLabel = stringResource(R.string.scroll_to_top)
+            AccessibleTooltip(text = scrollToTopLabel) {
+                Surface(
+                    onClick = { coroutineScope.launch { onScrollToTop?.invoke() } },
+                    shape = RoundedCornerShape(22.dp),
+                    color = colorPalette.background2,
+                    contentColor = colorPalette.text,
+                    shadowElevation = 3.dp,
+                    // Only the width animates, growing to the left away from the search button
+                    // (which stays anchored at the end), so the two never overlap or clip.
+                    modifier = Modifier.height(SMALL_FAB)
                 ) {
-                    Icon(
-                        painter = painterResource(getAppIcon(scrollIcon ?: R.drawable.chevron_up)),
-                        contentDescription = stringResource(R.string.scroll_to_top),
-                        modifier = Modifier.size(24.dp)
-                    )
-                    AnimatedVisibility(
-                        visible = expanded,
-                        enter = expandHorizontally(tween(300, easing = FastOutSlowInEasing)) +
-                            fadeIn(tween(250, delayMillis = 40)),
-                        exit = shrinkHorizontally(tween(300, easing = FastOutSlowInEasing)) +
-                            fadeOut(tween(150))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .defaultMinSize(minWidth = SMALL_FAB)
+                            .padding(horizontal = labelPadding)
                     ) {
-                        BasicText(
-                            text = stringResource(R.string.scroll_to_top),
-                            maxLines = 1,
-                            softWrap = false,
-                            style = typography.xs.copy(
-                                color = colorPalette.text,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            modifier = Modifier.padding(start = 8.dp)
+                        Icon(
+                            painter = painterResource(getAppIcon(scrollIcon ?: R.drawable.chevron_up)),
+                            contentDescription = scrollToTopLabel,
+                            modifier = Modifier.size(24.dp)
                         )
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = expandHorizontally(tween(300, easing = FastOutSlowInEasing)) +
+                                fadeIn(tween(250, delayMillis = 40)),
+                            exit = shrinkHorizontally(tween(300, easing = FastOutSlowInEasing)) +
+                                fadeOut(tween(150))
+                        ) {
+                            BasicText(
+                                text = scrollToTopLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = typography.xs.copy(
+                                    color = colorPalette.text,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
         if (showPrimary) {
+            val primaryIcon = icon ?: R.drawable.search
             FabSurface(
-                icon = icon ?: R.drawable.search,
+                icon = primaryIcon,
                 onClick = { onClick?.invoke() },
                 size = primarySize,
-                corner = primaryCorner
+                corner = primaryCorner,
+                tooltip = fabTooltipFor(primaryIcon)
             )
         }
     }
@@ -311,28 +316,43 @@ val FabBottomClearance = 88.dp
 private val BIG_FAB = 74.dp
 
 @Composable
+private fun fabTooltipFor(@DrawableRes icon: Int): String = when (icon) {
+    R.drawable.search -> stringResource(R.string.search)
+    R.drawable.chevron_up -> stringResource(R.string.scroll_to_top)
+    R.drawable.add -> stringResource(R.string.add_to_playlist)
+    R.drawable.shuffle -> stringResource(R.string.shuffle)
+    R.drawable.radio -> stringResource(R.string.start_radio)
+    R.drawable.play -> stringResource(R.string.play)
+    R.drawable.share_social -> "Share"
+    else -> "Action"
+}
+
+@Composable
 private fun FabSurface(
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     size: androidx.compose.ui.unit.Dp,
     corner: androidx.compose.ui.unit.Dp,
+    tooltip: String = fabTooltipFor(icon),
     modifier: Modifier = Modifier
 ) {
     val (colorPalette) = LocalAppearance.current
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(corner),
-        color = colorPalette.accent,
-        contentColor = colorPalette.onAccent,
-        shadowElevation = 3.dp,
-        modifier = modifier.size(size)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Icon(
-                painter = painterResource(getAppIcon(icon)),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp)
-            )
+    AccessibleTooltip(text = tooltip, modifier = modifier) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(corner),
+            color = colorPalette.accent,
+            contentColor = colorPalette.onAccent,
+            shadowElevation = 3.dp,
+            modifier = Modifier.size(size)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    painter = painterResource(getAppIcon(icon)),
+                    contentDescription = tooltip,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
     }
 }
@@ -369,15 +389,19 @@ private fun BoxScope.LegacyFloatingActions(
             enter = slideInVertically(tween(500, if (icon == null) 0 else 100)) { it },
             exit = slideOutVertically(tween(500, 0)) { it }
         ) {
-            SecondaryButton(
-                onClick = {
-                    coroutineScope.launch { onScrollToTop() }
-                },
-                iconId = scrollIcon ?: R.drawable.chevron_up,
+            AccessibleTooltip(
+                text = stringResource(R.string.scroll_to_top),
                 modifier = Modifier
                     .padding(bottom = 16.dp)
                     .padding(bottomPaddingValues)
-            )
+            ) {
+                SecondaryButton(
+                    onClick = {
+                        coroutineScope.launch { onScrollToTop() }
+                    },
+                    iconId = scrollIcon ?: R.drawable.chevron_up
+                )
+            }
         }
     }
 
@@ -394,14 +418,18 @@ private fun BoxScope.LegacyFloatingActions(
                     targetOffsetY = { it }
                 )
             ) {
-                PrimaryButton(
-                    icon = icon,
-                    onClick = onClick,
-                    enabled = transition.targetState?.isScrollingDown == false,
+                AccessibleTooltip(
+                    text = fabTooltipFor(icon),
                     modifier = Modifier
                         .padding(bottom = 16.dp)
                         .padding(bottomPaddingValues)
-                )
+                ) {
+                    PrimaryButton(
+                        icon = icon,
+                        onClick = onClick,
+                        enabled = transition.targetState?.isScrollingDown == false
+                    )
+                }
             }
         }
     }
@@ -412,11 +440,15 @@ private fun BoxScope.LegacyFloatingActions(
 fun PrimaryActionButton(
     @DrawableRes icon: Int,
     onClick: () -> Unit,
+    tooltip: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val label = tooltip ?: fabTooltipFor(icon)
     if (LocalIsExpressiveCards.current) {
-        FabSurface(icon = icon, onClick = onClick, size = BIG_FAB, corner = 22.dp, modifier = modifier)
-    } else PrimaryButton(icon = icon, onClick = onClick, modifier = modifier)
+        FabSurface(icon = icon, onClick = onClick, size = BIG_FAB, corner = 22.dp, tooltip = label, modifier = modifier)
+    } else AccessibleTooltip(text = label, modifier = modifier) {
+        PrimaryButton(icon = icon, onClick = onClick)
+    }
 }
 
 /** Adds room for the shrunk floating button below a list, so its last item can scroll clear of it. */

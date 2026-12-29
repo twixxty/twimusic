@@ -2372,18 +2372,23 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
         }
     }
 
-    private fun likeAction() = mediaItemState.value?.let { mediaItem ->
+    private fun likeAction() {
+        val mediaItem = mediaItemState.value ?: player.currentMediaItem ?: return
         val newLiked = !isLikedState.value
+        val likedAt = if (newLiked) System.currentTimeMillis() else null
         query {
             runCatching {
-                Database.like(
+                val updated = Database.like(
                     songId = mediaItem.mediaId,
-                    likedAt = if (newLiked) System.currentTimeMillis() else null
+                    likedAt = likedAt
                 )
+                if (updated == 0) {
+                    Database.insert(mediaItem) { song -> song.copy(likedAt = likedAt) }
+                }
             }
         }
         YouTubeSync.pushLikeToYouTube(mediaItem.mediaId, newLiked)
-    }.let { }
+    }
 
     private fun loopAction() {
         PlayerPreferences.trackLoopEnabled = !PlayerPreferences.trackLoopEnabled

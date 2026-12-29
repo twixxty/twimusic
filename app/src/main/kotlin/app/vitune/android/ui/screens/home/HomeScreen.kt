@@ -94,7 +94,7 @@ fun HomeScreen() {
             Scaffold(
                 key = "home",
                 topIconButtonId = R.drawable.settings,
-                onTopIconButtonClick = { settingsRoute() },
+                onTopIconButtonClick = { replace(settingsRoute) },
                 tabIndex = railTabIndex,
                 focusRailOnBack = true,
                 onTabChange = { pos ->

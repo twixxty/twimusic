@@ -439,7 +439,8 @@ fun Player(
     // Classic and Morph slide the sheet up from the bar; Reveal grows a window out of the bar.
     // Only Morph flies the cover between the miniplayer and the player.
     val sheetSlides = !isTelevision && miniTransition != PlayerPreferences.MiniPlayerTransition.Reveal
-    val coverFlies = sheetSlides && miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
+    val coverFlies = sheetSlides && coverMorphTransitions &&
+        miniTransition == PlayerPreferences.MiniPlayerTransition.Morph
     val hero = remember { CoverHeroState() }
 
     OnGlobalRoute { if (!layoutState.collapsed) layoutState.collapseSoft() }
@@ -1035,6 +1036,35 @@ fun Player(
             }
         }
 
+        val trackLyricsAvailable by produceState<Boolean?>(initialValue = null, mediaItem?.mediaId) {
+            val id = mediaItem?.mediaId?.takeIf { it.isNotBlank() } ?: run {
+                value = null
+                return@produceState
+            }
+            withContext(Dispatchers.IO) {
+                kotlinx.coroutines.flow.combine(
+                    Database.lyrics(id),
+                    app.vitune.android.lyrics.LyricsHelper.sessionLyrics,
+                    app.vitune.android.lyrics.LyricsHelper.noLyricsIds
+                ) { dbLyrics, session, noLyrics ->
+                    val current = dbLyrics ?: session[id]
+                    when {
+                        current != null -> {
+                            val synced = current.synced
+                            val fixed = current.fixed
+                            val hasSynced = !synced.isNullOrBlank() &&
+                                !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(synced)
+                            val hasFixed = !fixed.isNullOrBlank() &&
+                                !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(fixed)
+                            hasSynced || hasFixed
+                        }
+                        id in noLyrics -> false
+                        else -> null
+                    }
+                }.distinctUntilChanged().collect { value = it }
+            }
+        }
+
         val renderBottomActions: @Composable RowScope.(Color, Color, Boolean, () -> Unit) -> Unit = { baseTint, idleContainerColor, ensureQueue, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
@@ -1175,6 +1205,10 @@ fun Player(
                         }
                     }
                     val actionLabel = bottomAction.displayName()
+                    val lyricsUnavailable = bottomAction == PlayerPreferences.PlayerBottomAction.Lyrics &&
+                        trackLyricsAvailable == false && !isActive
+                    val actionIdleContent = if (lyricsUnavailable) baseTint.copy(alpha = baseTint.alpha * 0.38f) else baseTint
+                    val actionIdleContainer = if (lyricsUnavailable) idleContainerColor.copy(alpha = idleContainerColor.alpha * 0.55f) else idleContainerColor
                     if (LocalIsExpressiveTheme.current && expressiveBottomBar) {
                         ExpressiveActionButton(
                             icon = iconRes,
@@ -1183,8 +1217,8 @@ fun Player(
                             active = isActive,
                             activeColor = activeColor,
                             onActiveColor = onActivePill,
-                            idleContainer = idleContainerColor,
-                            idleContent = baseTint,
+                            idleContainer = actionIdleContainer,
+                            idleContent = actionIdleContent,
                             onClick = onActionClick,
                             tooltip = actionLabel
                         )
@@ -1192,7 +1226,7 @@ fun Player(
                         app.vitune.android.ui.components.themed.AccessibleTooltip(text = actionLabel) {
                             IconButton(
                                 icon = iconRes,
-                                color = if (isActive) activeColor else baseTint,
+                                color = if (isActive) activeColor else actionIdleContent,
                                 onClick = onActionClick,
                                 modifier = app.vitune.core.ui.applyTvFocusHighlight(
                                     modifier = Modifier

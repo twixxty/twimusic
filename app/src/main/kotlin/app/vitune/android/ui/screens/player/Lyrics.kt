@@ -241,9 +241,10 @@ fun Lyrics(
     var error by remember(mediaId, shouldShowSynchronizedLyrics) { mutableStateOf(false) }
 
     val text = remember(lyrics, showSynchronizedLyrics, isFetchingOnline) {
-        if (showSynchronizedLyrics) lyrics?.synced
+        val candidate = if (showSynchronizedLyrics) lyrics?.synced
         else if (isFetchingOnline) null
         else lyrics?.fixed
+        candidate?.takeUnless { LyricsUtils.isInstrumentalPlaceholder(it) }
     }
     var invalidLrc by remember(text) { mutableStateOf(false) }
 
@@ -560,7 +561,7 @@ fun Lyrics(
             key1 = lyrics?.synced
         ) {
             val synced = lyrics?.synced
-            value = if (!synced.isNullOrBlank()) {
+            value = if (!synced.isNullOrBlank() && !LyricsUtils.isInstrumentalPlaceholder(synced)) {
                 val cached = SyncedLyricsParseCache.get(synced)
                 val parsed = cached ?: withContext(Dispatchers.Default) {
                     LyricsUtils.parseLyrics(synced)
@@ -571,6 +572,7 @@ fun Lyrics(
             }
         }
         val isParsingSynced = !lyrics?.synced.isNullOrBlank() &&
+            !LyricsUtils.isInstrumentalPlaceholder(lyrics?.synced.orEmpty()) &&
             (parsedSyncState == null || parsedSyncState?.first != lyrics?.synced)
         val baseEntries = parsedSyncState?.takeIf { it.first == lyrics?.synced }?.second.orEmpty()
 

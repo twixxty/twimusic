@@ -292,6 +292,18 @@ private fun RouteHandler(
     ) {
         val scope = remember(it) { it.scope() }
 
+        val currentIsPredictive by androidx.compose.runtime.rememberUpdatedState(isPredictiveBackActive)
+        androidx.compose.runtime.DisposableEffect(scope) {
+            val previous = router.current
+            if (scope.child == null && !currentIsPredictive) {
+                router.current = scope
+            }
+            onDispose {
+                if (router.current === scope) {
+                    router.current = previous
+                }
+            }
+        }
         LaunchedEffect(isPredictiveBackActive, scope) {
             if (!isPredictiveBackActive && scope.child == null) router.current = scope
         }

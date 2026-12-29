@@ -261,8 +261,9 @@ internal fun MetroLyricsView(
                 delay(220L)
                 effectsReady = true
             }
-            val blurEnabled = effectsReady && PlayerPreferences.lyricsLineBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            val optimizedBlur = PlayerPreferences.lyricsOptimizedAndroid12
+            val blurEnabled = effectsReady && PlayerPreferences.lyricsLineBlur
+            val isLegacyBlur = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+            val optimizedBlur = isLegacyBlur || PlayerPreferences.lyricsOptimizedAndroid12
             // Pre-baked quantized BlurEffect cache (avoids allocating new RenderEffects every frame).
             val blurEffectCache = remember { HashMap<Int, BlurEffect>() }
             val align = when (PlayerPreferences.lyricsTextPosition) {
@@ -478,9 +479,10 @@ internal fun MetroLyricsView(
                                     isPlaying = if (freezeStaticBlur) false else isPlaying,
                                     isFrozen = freezeStaticBlur,
                                     isPlusLighter = shine,
+                                    legacyBlurPx = if (isLegacyBlur && isInBlurViewport) activeBlur else 0f,
                                     onSettledChanged = { lineSettled = it },
                                     modifier = rowModifier.graphicsLayer {
-                                        renderEffect = if (isInBlurViewport && activeBlur > 0.5f) {
+                                        renderEffect = if (!isLegacyBlur && isInBlurViewport && activeBlur > 0.5f) {
                                             val step = if (optimizedBlur) 1f else 4f
                                             val quantized = (activeBlur * step).toInt().coerceAtLeast(1)
                                             val radius = quantized / step

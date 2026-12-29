@@ -495,7 +495,7 @@ fun PlayerLyricsLine(
     val parsed by produceState<ParsedPair?>(initialValue = null, mediaId, synced, syncMode, useRomanized, isCleanLineStyle) {
         value = withContext(Dispatchers.Default) {
             val rawEntries = synced
-                ?.takeIf { it.isNotBlank() }
+                ?.takeIf { it.isNotBlank() && !LyricsUtils.isInstrumentalPlaceholder(it) }
                 ?.let { runCatching { LyricsUtils.parseLyrics(it) }.getOrNull() }
                 ?: return@withContext null
             val romanizedEntries = if (useRomanized) {

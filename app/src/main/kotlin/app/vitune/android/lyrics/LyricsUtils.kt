@@ -124,6 +124,58 @@ object LyricsUtils {
         }.joinToString("\n")
     }
 
+    private val INSTRUMENTAL_PATTERNS: List<Regex> = listOf(
+        Regex("^(?:此歌曲为没有填词的)?纯音乐[，,。.!！\\s]*(?:请欣赏|敬请欣赏)?[。.!！\\s]*$"),
+        Regex("^纯伴奏[，,。.!！\\s]*(?:请欣赏)?[。.!！\\s]*$"),
+        Regex("^(?:暂无|没有)歌词[。.!！\\s]*$"),
+        Regex("^pure\\s+music[,\\s]*(?:please\\s+enjoy)?[.!\\s]*$", RegexOption.IGNORE_CASE),
+        Regex("^\\[?\\s*(?:instrumental(?:\\s+(?:track|music|only|version))?|music\\s+only|no\\s+lyrics(?:\\s+available)?)\\s*\\]?[.!\\s]*$", RegexOption.IGNORE_CASE),
+        Regex("^(?:chun\\s*yin\\s*(?:le|yue)[,\\s]*qing\\s*xin\\s*shang|mei\\s*you\\s*ge\\s*ci)[.!\\s]*$", RegexOption.IGNORE_CASE),
+        Regex("^(?:インストゥルメンタル|歌詞なし|歌詞はありません)[。.!！\\s]*$"),
+        Regex("^(?:연주곡|가사\\s*없음)[.!\\s]*$"),
+        Regex("^[♪♫♩♬\\s\\-—–·•.]+$")
+    )
+
+    /**
+     * Returns true when every meaningful lyric line is an instrumental/placeholder notice
+     * (e.g. KuGou's "纯音乐，请欣赏" / "Pure music, please enjoy") rather than actual lyrics.
+     */
+    fun isInstrumentalPlaceholder(lyrics: String): Boolean {
+        if (lyrics.isBlank()) return true
+        var sawContentLine = false
+        for (rawLine in lyrics.lineSequence()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || INLINE_META_LINE_REGEX.matches(trimmed)) continue
+            var text = trimmed
+            var stripping = true
+            while (stripping) {
+                val prev = text.length
+                text = text
+                    .replaceFirst(LEADING_TIMESTAMP_REGEX, "")
+                    .replaceFirst(LEADING_AGENT_REGEX, "")
+                    .replaceFirst(LEADING_BG_REGEX, "")
+                    .replaceFirst(LEADING_ROMAN_REGEX, "")
+                    .replaceFirst(LEADING_TR_REGEX, "")
+                    .replaceFirst(LEADING_BG_BLOCK_REGEX, "")
+                    .replaceFirst(LEADING_VOICE_REGEX, "")
+                    .trim()
+                stripping = text.length < prev
+            }
+            text = text
+                .replace(Regex("<[^>]+>"), "")
+                .replace(ROMAN_REGEX, "")
+                .replace(TRANSLATION_REGEX, "")
+                .replace(AGENT_REGEX, "")
+                .replace(BG_TAG_REGEX, "")
+                .trim()
+            if (text.isEmpty()) continue
+            sawContentLine = true
+            val isPlaceholder = INSTRUMENTAL_PATTERNS.any { it.matches(text) }
+            if (!isPlaceholder) return false
+        }
+        return true
+    }
+
     private val KANA_ROMAJI_MAP: Map<String, String> = mapOf(
         // Digraphs (Yōon - combinations like kya, sho)
         "キャ" to "kya", "キュ" to "kyu", "キョ" to "kyo",

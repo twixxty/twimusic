@@ -37,6 +37,8 @@ object LyricsHelper {
     private val cache = LruCache<String, LyricsWithProvider>(MAX_CACHE_SIZE)
     private val _sessionLyrics = MutableStateFlow<Map<String, Lyrics>>(emptyMap())
     val sessionLyrics: StateFlow<Map<String, Lyrics>> = _sessionLyrics.asStateFlow()
+    private val _noLyricsIds = MutableStateFlow<Set<String>>(emptySet())
+    val noLyricsIds: StateFlow<Set<String>> = _noLyricsIds.asStateFlow()
     private val helperScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeFetches = mutableMapOf<String, Deferred<LyricsWithProvider>>()
     private val fetchesMutex = Mutex()
@@ -79,7 +81,14 @@ object LyricsHelper {
     ) {
         if (videoId.isBlank() || title.isBlank()) return
         val existing = runCatching { Database.lyrics(videoId).firstOrNull() }.getOrNull()
-        if (existing != null && (!existing.synced.isNullOrBlank() || !existing.fixed.isNullOrBlank())) {
+        val existingSynced = existing?.synced
+        val existingFixed = existing?.fixed
+        val hasRealSynced = !existingSynced.isNullOrBlank() &&
+            !LyricsUtils.isInstrumentalPlaceholder(existingSynced)
+        val hasRealFixed = !existingFixed.isNullOrBlank() &&
+            !LyricsUtils.isInstrumentalPlaceholder(existingFixed)
+        if (hasRealSynced || hasRealFixed) {
+            _noLyricsIds.update { it - videoId }
             return
         }
 
@@ -100,7 +109,13 @@ object LyricsHelper {
         }
 
         val rawLyrics = fetched.lyrics
-        if (rawLyrics.isBlank()) return
+        if (rawLyrics.isBlank() || LyricsUtils.isInstrumentalPlaceholder(rawLyrics)) {
+            _noLyricsIds.update { current ->
+                if (videoId in current) current else (current + videoId).takeLast(64).toSet()
+            }
+            return
+        }
+        _noLyricsIds.update { it - videoId }
 
         val isSynced = rawLyrics.contains(SYNC_DETECT_REGEX)
         val plainBody = if (isSynced) {
@@ -200,7 +215,7 @@ object LyricsHelper {
                                 result.onSuccess { rawLyrics ->
                                     if (rawLyrics.isNotBlank()) {
                                         val filtered = LyricsUtils.filterLyricsCreditLines(rawLyrics)
-                                        if (filtered.isNotBlank()) {
+                                        if (filtered.isNotBlank() && !LyricsUtils.isInstrumentalPlaceholder(filtered)) {
                                             val tagged = if (LyricsUtils.extractMetadata(filtered).provider != null) {
                                                 filtered
                                             } else {
@@ -310,6 +325,11 @@ object LyricsHelper {
                     val res = LyricsWithProvider(bestLyrics, bestProvider)
                     if (bestLyrics.isNotBlank()) {
                         cache.put(videoId, res)
+                        _noLyricsIds.update { it - videoId }
+                    } else {
+                        _noLyricsIds.update { current ->
+                            if (videoId in current) current else (current + videoId).takeLast(64).toSet()
+                        }
                     }
                     res
                 }
@@ -342,7 +362,7 @@ object LyricsHelper {
                 provider.getAllLyrics(context, videoId, cleanedTitle, artist, durationSeconds, album) { rawLyrics ->
                     if (rawLyrics.isNotBlank()) {
                         val filtered = LyricsUtils.filterLyricsCreditLines(rawLyrics)
-                        if (filtered.isNotBlank()) {
+                        if (filtered.isNotBlank() && !LyricsUtils.isInstrumentalPlaceholder(filtered)) {
                             val tagged = if (LyricsUtils.extractMetadata(filtered).provider != null) {
                                 filtered
                             } else {

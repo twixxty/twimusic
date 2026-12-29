@@ -54,10 +54,23 @@ object KuGou {
     suspend fun getLyrics(title: String, artist: String, duration: Int, album: String? = null): Result<String> =
         runCatching {
             val keyword = generateKeyword(title, artist, album)
-            getLyricsCandidate(keyword, duration)?.let { candidate ->
-                Base64.Default.decode(downloadLyrics(candidate.id, candidate.accesskey).content).decodeToString()
+            val candidates = buildList {
+                searchSongs(keyword).data.info.forEach { song ->
+                    if (duration == -1 || abs(song.duration - duration) <= DURATION_TOLERANCE) {
+                        searchLyricsByHash(song.hash).candidates.firstOrNull()?.let(::add)
+                    }
+                }
+                addAll(searchLyricsByKeyword(keyword, duration).candidates)
+            }
+            for (candidate in candidates) {
+                val decoded = Base64.Default.decode(downloadLyrics(candidate.id, candidate.accesskey).content)
+                    .decodeToString()
                     .normalize()
-            } ?: throw IllegalStateException("No lyrics candidate")
+                if (decoded.isNotBlank() && !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(decoded)) {
+                    return@runCatching decoded
+                }
+            }
+            throw IllegalStateException("No lyrics candidate")
         }
 
     suspend fun getAllPossibleLyricsOptions(
@@ -67,14 +80,22 @@ object KuGou {
         searchSongs(keyword).data.info.forEach {
             if (duration == -1 || abs(it.duration - duration) <= DURATION_TOLERANCE) {
                 searchLyricsByHash(it.hash).candidates.firstOrNull()?.let { candidate ->
-                    Base64.Default.decode(downloadLyrics(candidate.id, candidate.accesskey).content).decodeToString()
-                        .normalize().let(callback)
+                    val decoded = Base64.Default.decode(downloadLyrics(candidate.id, candidate.accesskey).content)
+                        .decodeToString()
+                        .normalize()
+                    if (decoded.isNotBlank() && !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(decoded)) {
+                        callback(decoded)
+                    }
                 }
             }
         }
         searchLyricsByKeyword(keyword, duration).candidates.forEach { candidate ->
-            Base64.Default.decode(downloadLyrics(candidate.id, candidate.accesskey).content).decodeToString()
-                .normalize().let(callback)
+            val decoded = Base64.Default.decode(downloadLyrics(candidate.id, candidate.accesskey).content)
+                .decodeToString()
+                .normalize()
+            if (decoded.isNotBlank() && !app.vitune.android.lyrics.LyricsUtils.isInstrumentalPlaceholder(decoded)) {
+                callback(decoded)
+            }
         }
     }
 
