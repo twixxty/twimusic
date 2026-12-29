@@ -20,6 +20,7 @@ object UIStatePreferences : GlobalPreferencesHolder() {
     var playlistsAsGrid by boolean(true)
 
     private var visibleTabs by json(mapOf<String, List<String>>())
+    private var tabOrders by json(mapOf<String, List<String>>())
 
     @Composable
     fun mutableTabStateOf(
@@ -35,6 +36,26 @@ object UIStatePreferences : GlobalPreferencesHolder() {
                 ): Boolean {
                     val eq = a == b
                     if (!eq) visibleTabs += key to b
+                    return eq
+                }
+            }
+        )
+    }
+
+    @Composable
+    fun mutableTabOrderStateOf(
+        key: String,
+        default: ImmutableList<String> = persistentListOf()
+    ): MutableState<ImmutableList<String>> = remember(key, default, tabOrders) {
+        mutableStateOf(
+            value = tabOrders.getOrDefault(key, default).toImmutableList(),
+            policy = object : SnapshotMutationPolicy<ImmutableList<String>> {
+                override fun equivalent(
+                    a: ImmutableList<String>,
+                    b: ImmutableList<String>
+                ): Boolean {
+                    val eq = a == b
+                    if (!eq) tabOrders += key to b
                     return eq
                 }
             }

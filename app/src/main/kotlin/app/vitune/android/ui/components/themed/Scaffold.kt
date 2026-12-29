@@ -159,8 +159,12 @@ fun Scaffold(
 ) {
     val (colorPalette) = LocalAppearance.current
     var hiddenTabs by UIStatePreferences.mutableTabStateOf(key)
+    var tabOrder by UIStatePreferences.mutableTabOrderStateOf(key)
     val tabs = TabsBuilder.rememberTabs(tabColumnContent)
-    val firstVisibleTabIndex = tabs.indexOfFirst { it.key !in hiddenTabs }.takeIf { it >= 0 } ?: 0
+    val orderedIndices = remember(tabs, tabOrder) { orderedTabIndices(tabs, tabOrder) }
+    val firstVisibleTabIndex = orderedIndices.firstOrNull { tabs[it].key !in hiddenTabs }
+        ?: orderedIndices.firstOrNull()
+        ?: 0
     // Universal back behaviour for every page with tabs: any tab but the first visible goes back
     // to the first visible one, which then does the usual back. (Content only composes for the top route.)
     BackHandler(
@@ -189,6 +193,8 @@ fun Scaffold(
                 onTabIndexChange = onTabChange,
                 hiddenTabs = hiddenTabs,
                 setHiddenTabs = { hiddenTabs = it.toImmutableList() },
+                tabOrder = tabOrder,
+                setTabOrder = { tabOrder = it.toImmutableList() },
                 tabsEditingTitle = tabsEditingTitle,
                 focusRailOnBack = focusRailOnBack,
                 content = tabColumnContent
@@ -227,6 +233,8 @@ fun Scaffold(
                 onTabIndexChange = onTabChange,
                 hiddenTabs = hiddenTabs,
                 setHiddenTabs = { hiddenTabs = it.toImmutableList() },
+                tabOrder = tabOrder,
+                setTabOrder = { tabOrder = it.toImmutableList() },
                 tabsEditingTitle = tabsEditingTitle,
                 focusRailOnBack = focusRailOnBack,
                 content = tabColumnContent
@@ -478,6 +486,8 @@ fun Scaffold(
                         },
                         hiddenTabs = hiddenTabs,
                         setHiddenTabs = { hiddenTabs = it.toImmutableList() },
+                        tabOrder = tabOrder,
+                        setTabOrder = { tabOrder = it.toImmutableList() },
                         tabsEditingTitle = tabsEditingTitle,
                         focusRailOnBack = focusRailOnBack,
                         forceHorizontalLayout = true,

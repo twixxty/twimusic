@@ -202,6 +202,21 @@ sealed class Tab : Parcelable {
     }
 }
 
+fun orderedTabIndices(tabs: List<Tab>, tabOrder: List<String>): List<Int> {
+    val result = ArrayList<Int>(tabs.size)
+    val seen = HashSet<Int>(tabs.size)
+    if (tabOrder.isNotEmpty()) {
+        for (key in tabOrder) {
+            val idx = tabs.indexOfFirst { it.key == key }
+            if (idx >= 0 && seen.add(idx)) result.add(idx)
+        }
+    }
+    for (idx in tabs.indices) {
+        if (seen.add(idx)) result.add(idx)
+    }
+    return result
+}
+
 @Composable
 inline fun NavigationRail(
     topIconButtonId: Int,
@@ -214,11 +229,14 @@ inline fun NavigationRail(
     tabsEditingTitle: String = stringResource(R.string.tabs),
     focusRailOnBack: Boolean = false,
     forceHorizontalLayout: Boolean = false,
+    tabOrder: ImmutableList<String> = kotlinx.collections.immutable.persistentListOf(),
+    crossinline setTabOrder: (List<String>) -> Unit = {},
     crossinline content: TabsBuilder.() -> Unit
 ) {
     val (colorPalette, typography) = LocalAppearance.current
 
     val tabs = TabsBuilder.rememberTabs(content)
+    val orderedIndices = remember(tabs, tabOrder) { orderedTabIndices(tabs, tabOrder) }
     val isLandscape = isLandscape
     val useHorizontalLayout = isLandscape || forceHorizontalLayout
     val railWidth = when {
@@ -245,31 +263,67 @@ inline fun NavigationRail(
         onDismiss = { editing = false },
         horizontalPadding = 0.dp
     ) {
+        val hasHideableTabs = tabs.any { it.canHide }
+        val orderedTabs = orderedIndices.map { tabs[it] }
+        val activeTabs = orderedTabs.filter { it.key !in hiddenTabs || !it.canHide }
+        val disabledTabs = if (hasHideableTabs) {
+            orderedTabs.filter { it.key in hiddenTabs && it.canHide }
+        } else {
+            emptyList()
+        }
+
         BasicText(
             text = tabsEditingTitle,
             style = typography.s.center.semiBold,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 24.dp)
         )
 
         Spacer(Modifier.height(12.dp))
 
-        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-            items(
-                items = tabs,
-                key = { it.key }
-            ) { tab ->
-                SwitchSettingsEntry(
-                    title = tab.title(),
-                    text = null,
-                    isChecked = tab.key !in hiddenTabs,
-                    onCheckedChange = {
-                        if (!it && hiddenTabs.size == tabs.size - 1) return@SwitchSettingsEntry
+        DragSectionReorderList(
+            activeItems = activeTabs,
+            disabledItems = disabledTabs,
+            itemKey = { it.key },
+            itemLabel = { it.title() },
+            itemIcon = { it.icon },
+            activeLabel = if (hasHideableTabs) "Active" else null,
+            disabledLabel = "Disabled",
+            emptyDisabledHint = "Drag items here to disable",
+            showDisabledSection = hasHideableTabs,
+            itemBackgroundColor = colorPalette.background1,
+            canDisable = { tab -> tab.canHide && activeTabs.size > 1 },
+            onUpdate = { newActive, newDisabled ->
+                val forcedActive = newDisabled.filter { !it.canHide }
+                var ensuredActive = newActive + forcedActive
+                val cleanedDisabled = newDisabled.filter { it.canHide }.toMutableList()
+                if (ensuredActive.isEmpty() && cleanedDisabled.isNotEmpty()) {
+                    ensuredActive = listOf(cleanedDisabled.removeAt(0))
+                }
+                setTabOrder((ensuredActive + cleanedDisabled).map { it.key })
+                if (hasHideableTabs) {
+                    setHiddenTabs(cleanedDisabled.map { it.key })
+                }
+            },
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .heightIn(max = 360.dp)
+        )
 
-                        setHiddenTabs(if (it) hiddenTabs - tab.key else hiddenTabs + tab.key)
-                    },
-                    isEnabled = tab.canHide && (tab.key in hiddenTabs || hiddenTabs.size < tabs.size - 1)
-                )
-            }
+        Spacer(Modifier.height(12.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+        ) {
+            DialogTextButton(
+                text = stringResource(R.string.done),
+                primary = true,
+                onClick = { editing = false },
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
         }
     }
 
@@ -557,7 +611,7 @@ inline fun NavigationRail(
             .padding(paddingValues)
     ) {
         val viewportHeight = maxHeight
-        val displayIndices = if (bottomUp) tabs.indices.reversed() else tabs.indices
+        val displayIndices = if (bottomUp) orderedIndices.reversed() else orderedIndices
         val tabFocusRequesters = remember(tabs.size) { List(tabs.size) { FocusRequester() } }
         val isTelevision = app.vitune.core.ui.LocalIsTelevision.current
 

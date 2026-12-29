@@ -86,10 +86,11 @@ fun <T> DragSectionReorderList(
     onUpdate: (active: List<T>, disabled: List<T>) -> Unit,
     modifier: Modifier = Modifier,
     itemIcon: ((T) -> Int?)? = null,
-    activeLabel: String = "Active",
+    activeLabel: String? = "Active",
     disabledLabel: String = "Disabled",
     emptyActiveHint: String = "Drag items here to enable",
     emptyDisabledHint: String = "Drag items here to disable",
+    showDisabledSection: Boolean = true,
     itemBackgroundColor: Color? = null,
     canDisable: (T) -> Boolean = { true },
     onDisableBlocked: (T) -> Unit = {}
@@ -104,6 +105,7 @@ fun <T> DragSectionReorderList(
     val currentOnUpdate by rememberUpdatedState(onUpdate)
     val currentCanDisable by rememberUpdatedState(canDisable)
     val currentOnDisableBlocked by rememberUpdatedState(onDisableBlocked)
+    val currentShowDisabled by rememberUpdatedState(showDisabledSection)
 
     // Un-transformed layout coordinates inside the scrolling Column (key -> topY, height).
     val itemBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
@@ -125,7 +127,7 @@ fun <T> DragSectionReorderList(
         val bounds = itemBounds[activeKey] ?: return
         val itemHeight = bounds.second
         val desiredTopY = dragStartTopY + dragAccumulatedY
-        val dragCenterY = desiredTopY + itemHeight / 2f
+        var dragCenterY = desiredTopY + itemHeight / 2f
 
         val activeList = currentActive
         val disabledList = currentDisabled
@@ -134,18 +136,24 @@ fun <T> DragSectionReorderList(
 
         if (activeIdx >= 0) {
             val item = activeList[activeIdx]
+            val itemCanDisable = currentShowDisabled && currentCanDisable(item)
             // Check crossing into Disabled section.
-            if (disabledHeaderHeight > 0f && dragCenterY > disabledHeaderTopY + disabledHeaderHeight * 0.4f) {
-                if (currentCanDisable(item)) {
+            if (currentShowDisabled && disabledHeaderHeight > 0f && dragCenterY > disabledHeaderTopY + disabledHeaderHeight * 0.4f) {
+                if (itemCanDisable) {
                     val newActive = activeList.toMutableList().also { it.removeAt(activeIdx) }
                     val newDisabled = disabledList.toMutableList().also { it.add(0, item) }
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     currentOnUpdate(newActive, newDisabled)
-                } else if (!dragBlockedNotified) {
-                    dragBlockedNotified = true
-                    currentOnDisableBlocked(item)
+                    return
+                } else {
+                    if (!dragBlockedNotified) {
+                        dragBlockedNotified = true
+                        currentOnDisableBlocked(item)
+                    }
+                    // Clamp to the bottom of Active so non-disableable items can still reorder
+                    // to the last Active position without ever entering Disabled.
+                    dragCenterY = disabledHeaderTopY - itemHeight / 2f
                 }
-                return
             } else if (dragCenterY < disabledHeaderTopY) {
                 dragBlockedNotified = false
             }
@@ -304,7 +312,7 @@ fun <T> DragSectionReorderList(
                 .graphicsLayer {
                     val layoutTopY = itemBounds[k]?.first ?: dragStartTopY
                     val rawOffset = if (isDragging) (dragStartTopY + dragAccumulatedY) - layoutTopY else 0f
-                    translationY = if (isDragging && !isDisabled && !canBeDisabled && disabledHeaderHeight > 0f) {
+                    translationY = if (currentShowDisabled && isDragging && !isDisabled && !canBeDisabled && disabledHeaderHeight > 0f) {
                         val maxY = (disabledHeaderTopY - (itemBounds[k]?.second ?: 0f)) - layoutTopY
                         rawOffset.coerceAtMost(maxY.coerceAtLeast(rawOffset.coerceAtMost(0f)))
                     } else {
@@ -399,13 +407,15 @@ fun <T> DragSectionReorderList(
             .onGloballyPositioned { viewportHeightPx = it.size.height }
             .verticalScroll(scrollState, enabled = draggingKey == null)
     ) {
-        BasicText(
-            text = activeLabel,
-            style = typography.xs.semiBold.copy(color = colorPalette.textSecondary),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-        )
+        if (activeLabel != null) {
+            BasicText(
+                text = activeLabel,
+                style = typography.xs.semiBold.copy(color = colorPalette.textSecondary),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
 
-        if (activeItems.isEmpty()) {
+        if (activeItems.isEmpty() && showDisabledSection) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -427,47 +437,49 @@ fun <T> DragSectionReorderList(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp)
-                .onGloballyPositioned { coords ->
-                    disabledHeaderTopY = coords.positionInParent().y
-                    disabledHeaderHeight = coords.size.height.toFloat()
-                }
-        ) {
-            Box(
+        if (showDisabledSection) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(colorPalette.textDisabled.copy(alpha = 0.2f))
-            )
-            Spacer(Modifier.height(10.dp))
-            BasicText(
-                text = disabledLabel,
-                style = typography.xs.semiBold.copy(color = colorPalette.textSecondary),
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
-
-        if (disabledItems.isEmpty()) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, colorPalette.textDisabled.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                    .padding(vertical = 14.dp, horizontal = 12.dp)
+                    .padding(top = 10.dp)
+                    .onGloballyPositioned { coords ->
+                        disabledHeaderTopY = coords.positionInParent().y
+                        disabledHeaderHeight = coords.size.height.toFloat()
+                    }
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colorPalette.textDisabled.copy(alpha = 0.2f))
+                )
+                Spacer(Modifier.height(10.dp))
                 BasicText(
-                    text = emptyDisabledHint,
-                    style = typography.xxs.copy(color = colorPalette.textDisabled)
+                    text = disabledLabel,
+                    style = typography.xs.semiBold.copy(color = colorPalette.textSecondary),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
-        } else {
-            disabledItems.forEach { item ->
-                key(itemKey(item)) {
-                    RenderRow(item = item, isDisabled = true)
+
+            if (disabledItems.isEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, colorPalette.textDisabled.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(vertical = 14.dp, horizontal = 12.dp)
+                ) {
+                    BasicText(
+                        text = emptyDisabledHint,
+                        style = typography.xxs.copy(color = colorPalette.textDisabled)
+                    )
+                }
+            } else {
+                disabledItems.forEach { item ->
+                    key(itemKey(item)) {
+                        RenderRow(item = item, isDisabled = true)
+                    }
                 }
             }
         }
