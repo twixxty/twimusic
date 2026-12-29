@@ -56,50 +56,63 @@ fun Material3ExpressiveTheme(
     val colorPalette = appearance.colorPalette
     val isDark = colorPalette.background0.luminance() < 0.5f
 
-    val colorScheme = if (isDark) {
-        darkColorScheme(
-            primary = colorPalette.accent,
-            onPrimary = colorPalette.onAccent,
-            primaryContainer = colorPalette.background2,
-            onPrimaryContainer = colorPalette.text,
-            secondary = colorPalette.accent,
-            onSecondary = colorPalette.onAccent,
-            secondaryContainer = colorPalette.background2,
-            onSecondaryContainer = colorPalette.text,
-            background = colorPalette.background0,
-            onBackground = colorPalette.text,
-            surface = colorPalette.background1,
-            onSurface = colorPalette.text,
-            surfaceVariant = colorPalette.background2,
-            onSurfaceVariant = colorPalette.textSecondary
-        )
-    } else {
-        lightColorScheme(
-            primary = colorPalette.accent,
-            onPrimary = colorPalette.onAccent,
-            primaryContainer = colorPalette.background2,
-            onPrimaryContainer = colorPalette.text,
-            secondary = colorPalette.accent,
-            onSecondary = colorPalette.onAccent,
-            secondaryContainer = colorPalette.background2,
-            onSecondaryContainer = colorPalette.text,
-            background = colorPalette.background0,
-            onBackground = colorPalette.text,
-            surface = colorPalette.background1,
-            onSurface = colorPalette.text,
-            surfaceVariant = colorPalette.background2,
-            onSurfaceVariant = colorPalette.textSecondary
-        )
+    val colorScheme = androidx.compose.runtime.remember(
+        isDark,
+        colorPalette.accent,
+        colorPalette.onAccent,
+        colorPalette.background0,
+        colorPalette.background1,
+        colorPalette.background2,
+        colorPalette.text,
+        colorPalette.textSecondary
+    ) {
+        if (isDark) {
+            darkColorScheme(
+                primary = colorPalette.accent,
+                onPrimary = colorPalette.onAccent,
+                primaryContainer = colorPalette.background2,
+                onPrimaryContainer = colorPalette.text,
+                secondary = colorPalette.accent,
+                onSecondary = colorPalette.onAccent,
+                secondaryContainer = colorPalette.background2,
+                onSecondaryContainer = colorPalette.text,
+                background = colorPalette.background0,
+                onBackground = colorPalette.text,
+                surface = colorPalette.background1,
+                onSurface = colorPalette.text,
+                surfaceVariant = colorPalette.background2,
+                onSurfaceVariant = colorPalette.textSecondary
+            )
+        } else {
+            lightColorScheme(
+                primary = colorPalette.accent,
+                onPrimary = colorPalette.onAccent,
+                primaryContainer = colorPalette.background2,
+                onPrimaryContainer = colorPalette.text,
+                secondary = colorPalette.accent,
+                onSecondary = colorPalette.onAccent,
+                secondaryContainer = colorPalette.background2,
+                onSecondaryContainer = colorPalette.text,
+                background = colorPalette.background0,
+                onBackground = colorPalette.text,
+                surface = colorPalette.background1,
+                onSurface = colorPalette.text,
+                surfaceVariant = colorPalette.background2,
+                onSurfaceVariant = colorPalette.textSecondary
+            )
+        }
     }
 
     // Material 3 Expressive shapes emphasizing high curvature and rounded pill geometry
-    val expressiveShapes = Shapes(
-        extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(20.dp),
-        large = RoundedCornerShape(28.dp),
-        extraLarge = RoundedCornerShape(36.dp)
-    )
+    val expressiveShapes = androidx.compose.runtime.remember {
+        Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(28.dp),
+            extraLarge = RoundedCornerShape(36.dp)
+        )
+    }
 
     CompositionLocalProvider(
         LocalIsExpressiveTheme provides true,

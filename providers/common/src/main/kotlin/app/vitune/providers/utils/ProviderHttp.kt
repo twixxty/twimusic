@@ -13,14 +13,31 @@ object ProviderHttp {
     @Volatile
     private var sharedEngine: HttpClientEngine? = null
 
+    @Volatile
+    private var sharedEngineProvider: (() -> HttpClientEngine)? = null
+
     private val fallbackEngine: HttpClientEngine by lazy {
         OkHttp.create()
     }
 
     fun useSharedEngine(engine: HttpClientEngine) {
         sharedEngine = engine
+        sharedEngineProvider = null
+    }
+
+    fun useSharedEngine(provider: () -> HttpClientEngine) {
+        sharedEngine = null
+        sharedEngineProvider = provider
+    }
+
+    private fun resolveEngine(): HttpClientEngine {
+        sharedEngine?.let { return it }
+        val provider = sharedEngineProvider ?: return fallbackEngine
+        return synchronized(this) {
+            sharedEngine ?: provider().also { sharedEngine = it }
+        }
     }
 
     fun ktorClient(block: HttpClientConfig<*>.() -> Unit = {}): HttpClient =
-        HttpClient(sharedEngine ?: fallbackEngine, block)
+        HttpClient(resolveEngine(), block)
 }

@@ -116,6 +116,8 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var grainAnimate by boolean(false)
     var showTooltips by boolean(true)
     var grainFps by int(12)
+    var lastSyncedAppLogo by string("")
+    var lastSyncedAppVersion by int(-1)
 
     enum class GrainBlendMode(val displayName: String) {
         Normal("Normal (AMOLED-friendly)"),

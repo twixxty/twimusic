@@ -38,6 +38,7 @@ object DataPreferences : GlobalPreferencesHolder() {
     var openAllTabOnSearch by boolean(true)
     var preCacheArtwork by boolean(true)
     var preCacheLyrics by boolean(true)
+    var legacyVersionCheckCancelled by boolean(false)
 
     enum class TopListPeriod(
         val displayName: @Composable () -> String,

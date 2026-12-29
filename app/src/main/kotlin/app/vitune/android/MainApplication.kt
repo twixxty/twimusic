@@ -222,12 +222,19 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Ensure MainActivity stays enabled and the selected launcher alias is active (no-op if already synced).
-        runCatching {
-            app.vitune.android.ui.screens.settings.updateAppIcon(
-                this,
-                AppearancePreferences.appLogo
-            )
+        // Ensure MainActivity stays enabled and the selected launcher alias is active only when
+        // the chosen icon or app version changed (avoids PackageManager IPC on every cold start).
+        val targetAppLogo = AppearancePreferences.appLogo
+        if (
+            AppearancePreferences.lastSyncedAppLogo != targetAppLogo.name ||
+            AppearancePreferences.lastSyncedAppVersion != BuildConfig.VERSION_CODE
+        ) {
+            val appCtx = applicationContext
+            coroutineScope.launch {
+                runCatching {
+                    app.vitune.android.ui.screens.settings.updateAppIcon(appCtx, targetAppLogo)
+                }
+            }
         }
 
         if (BuildConfig.DEBUG) {
@@ -255,9 +262,13 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
             listener = this,
             notifySelf = false
         )
-        monet.updateMonetColors()
-        monet.invokeOnReady {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             setContent()
+        } else {
+            monet.updateMonetColors()
+            monet.invokeOnReady {
+                setContent()
+            }
         }
 
         intent?.let { handleIntent(it) }
@@ -943,7 +954,9 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
             )
         }
         Dependencies.init(this)
-        app.vitune.providers.utils.ProviderHttp.useSharedEngine(app.vitune.android.utils.SharedHttp.ktorEngine)
+        app.vitune.providers.utils.ProviderHttp.useSharedEngine {
+            app.vitune.android.utils.SharedHttp.ktorEngine
+        }
         InnerTubeXPlayer.initialize(this)
 
         AccountPreferences.sanitizeStoredCredentials()
@@ -973,17 +986,24 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
         MonetCompat.enablePaletteCompat()
         ServiceNotifications.createAll()
 
-        // Cancel legacy background version check worker from previous versions
-        runCatching {
-            WorkManager.getInstance(this).cancelUniqueWork("version_check_worker")
-            WorkManager.getInstance(this).cancelAllWorkByTag("version_check_worker")
-        }
+        val appContext = this
+        coroutineScope.launch {
+            // Cancel legacy background version check worker once (avoids WorkManager/SQLite init on every cold start).
+            if (!DataPreferences.legacyVersionCheckCancelled) {
+                runCatching {
+                    val wm = WorkManager.getInstance(appContext)
+                    wm.cancelUniqueWork("version_check_worker")
+                    wm.cancelAllWorkByTag("version_check_worker")
+                    DataPreferences.legacyVersionCheckCancelled = true
+                }
+            }
 
-        // Auto-sync library in background when logged in
-        if (AccountPreferences.isLoggedIn) {
-            YouTubeSync.schedulePeriodicSync(this)
-            // Fires immediately when online and again whenever the network comes back
-            YouTubeSync.registerNetworkCallback(this)
+            // Auto-sync library in background when logged in
+            if (AccountPreferences.isLoggedIn) {
+                YouTubeSync.schedulePeriodicSync(appContext)
+                // Fires immediately when online and again whenever the network comes back
+                YouTubeSync.registerNetworkCallback(appContext)
+            }
         }
     }
 

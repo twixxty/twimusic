@@ -604,6 +604,8 @@ fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
     val classicComponent = ComponentName(context, "app.vitune.android.MainActivityClassic")
     val viMusicComponent = ComponentName(context, "app.vitune.android.MainActivityViMusic")
 
+    var allSucceeded = true
+
     // Keep MainActivity permanently enabled so notifications, widgets, shortcuts, and deep links always resolve.
     try {
         val mainState = pm.getComponentEnabledSetting(mainActivityComponent)
@@ -619,6 +621,7 @@ fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
             )
         }
     } catch (e: Exception) {
+        allSucceeded = false
         Timber.e(e, "Failed to keep MainActivity enabled")
     }
 
@@ -655,6 +658,7 @@ fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
                 )
             }
         } catch (e: Exception) {
+            allSucceeded = false
             Timber.e(e, "Failed to update app icon for $component")
         }
     }
@@ -665,6 +669,10 @@ fun updateAppIcon(context: Context, appLogo: AppearancePreferences.AppLogo) {
         if (component != activeAlias) {
             setAliasIfNeeded(component, shouldBeEnabled = false)
         }
+    }
+    if (allSucceeded) {
+        AppearancePreferences.lastSyncedAppLogo = appLogo.name
+        AppearancePreferences.lastSyncedAppVersion = app.vitune.android.BuildConfig.VERSION_CODE
     }
 }
 
