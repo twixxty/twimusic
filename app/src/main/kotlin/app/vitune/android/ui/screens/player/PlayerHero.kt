@@ -111,6 +111,12 @@ class CoverHeroState {
 
     /** Bumped when any tracked node is re-positioned so draw-phase readers re-run. */
     private var layoutTick by mutableIntStateOf(0)
+    /** Bumped when transition configuration / lambdas change so early-returning layers re-subscribe. */
+    private var configVersion by mutableIntStateOf(0)
+
+    fun notifyConfigChanged() {
+        configVersion++
+    }
 
     internal fun onRoot(coordinates: LayoutCoordinates) {
         val sizeChanged = root?.size != coordinates.size
@@ -249,6 +255,7 @@ class CoverHeroState {
         lastHeaderRect = freshHeader
         cachedHeader = freshHeader
         layoutTick++
+        configVersion++
     }
 
     /** The header slot is going away for good (e.g. the player layout changed). */
@@ -262,6 +269,13 @@ class CoverHeroState {
     private fun observeLayout() {
         @Suppress("UNUSED_VARIABLE")
         val ignored = layoutTick
+    }
+
+    private fun observeState() {
+        @Suppress("UNUSED_VARIABLE")
+        val ignoredLayout = layoutTick
+        @Suppress("UNUSED_VARIABLE")
+        val ignoredConfig = configVersion
     }
 
     private fun boundsOf(target: LayoutCoordinates?): Rect? {
@@ -373,6 +387,7 @@ class CoverHeroState {
 
     /** Alpha of the real cover in the lyrics / corner header: hard swap right before the flight lands. */
     fun headerArtAlpha(): Float {
+        observeState()
         if (!morphEnabled && !isMiniInFlight()) {
             if (safeMini() > 0.02f) return 0f
             val l = lyricsProgress().coerceIn(0f, 1f)
@@ -480,8 +495,10 @@ class CoverHeroState {
     }
 
     /** Alpha of the real miniplayer cover: hidden strictly while the flying overlay owns it. */
-    fun miniCoverAlpha(): Float =
-        if (overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)) 0f else 1f
+    fun miniCoverAlpha(): Float {
+        observeState()
+        return if (overlayTakesOver(lyricsProgress(), canvasProgress(), lastCoverRadius, lastHeaderRadius)) 0f else 1f
+    }
 
     private fun overlayTakesOver(
         lyrics: Float,
@@ -772,6 +789,7 @@ class CoverHeroState {
         coverRadius: Float,
         headerRadius: Float
     ) {
+        observeState()
         if (!morphEnabled && safeMini() <= 0.002f) {
             scope.resetTransform()
             val c = canvasProgress.coerceIn(0f, 1f)
@@ -834,6 +852,7 @@ class CoverHeroState {
         coverScale: Float = 1f,
         addMiniShift: Boolean = false
     ) {
+        observeState()
         if (!overlayTakesOver(lyricsProgress, canvasProgress, coverRadius, headerRadius)) {
             scope.alpha = 0f
             return
@@ -1017,6 +1036,7 @@ class CoverHeroState {
         squareFlight: Boolean = false,
         isStaticCover: Boolean = false
     ) {
+        observeState()
         if (!morphEnabled && safeMini() <= 0.002f) {
             scope.resetTransform()
             val c = canvasProgress.coerceIn(0f, 1f)
@@ -1061,6 +1081,7 @@ class CoverHeroState {
         headerRadius: Float,
         baseAlpha: Float
     ) {
+        observeState()
         val mini = safeMini()
         val safeBase = if (baseAlpha.isFinite()) baseAlpha.coerceIn(0f, 1f) else 0f
         if (mini >= 0.9995f) {

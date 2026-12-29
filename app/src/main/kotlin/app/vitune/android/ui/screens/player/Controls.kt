@@ -976,10 +976,9 @@ private fun ExpressiveControls(
             val likeInteractionSource = remember { MutableInteractionSource() }
             val isLikePressed by likeInteractionSource.collectIsPressedAsState()
             val lyricsMenuInteractionSource = remember { MutableInteractionSource() }
-            val isLyricsMenuPressed by lyricsMenuInteractionSource.collectIsPressedAsState()
 
             val likeOuterRadius by animateDpAsState(
-                targetValue = if (isLikePressed) 8.dp else 16.dp,
+                targetValue = if (isLikePressed && (!isShowingLyrics || isLyricsFullscreen)) 8.dp else 16.dp,
                 animationSpec = headerRadiusSpec,
                 label = "likeOuterRadius"
             )
@@ -997,11 +996,7 @@ private fun ExpressiveControls(
                 animationSpec = headerColorSpec,
                 label = "likeHeartColor"
             )
-            val lyricsMenuOuterRadius by animateDpAsState(
-                targetValue = if (isLyricsMenuPressed) 8.dp else 16.dp,
-                animationSpec = headerRadiusSpec,
-                label = "lyricsMenuOuterRadius"
-            )
+            val lyricsMenuOuterRadius = 16.dp
 
             val likeLabel = if (likedAt == null) stringResource(R.string.like) else "Remove from favorites"
             Row(verticalAlignment = Alignment.CenterVertically) {

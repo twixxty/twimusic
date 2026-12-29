@@ -997,14 +997,15 @@ fun NavButtonsEditorDialog(onDismiss: () -> Unit) {
         mutableStateOf(parseNavButtonOrder(app.vitune.android.preferences.AppearancePreferences.navButtonOrder))
     }
 
-    fun move(from: Int, to: Int) {
-        if (to !in order.indices) return
-        val next = order.toMutableList()
-        val item = next.removeAt(from)
-        next.add(to, item)
-        order = next
-        app.vitune.android.preferences.AppearancePreferences.navButtonOrder = next.joinToString(",")
+    fun isEnabled(key: String): Boolean = when (key) {
+        "settings" -> true
+        "listen_together" -> ListenTogetherPreferences.showQuickAccess
+        "incognito" -> app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle
+        else -> DiscordPreferences.showQuickToggle
     }
+
+    val activeKeys = order.filter { isEnabled(it) }
+    val disabledKeys = order.filter { !isEnabled(it) }
 
     DefaultDialog(
         onDismiss = onDismiss,
@@ -1020,84 +1021,48 @@ fun NavButtonsEditorDialog(onDismiss: () -> Unit) {
 
         Spacer(Modifier.height(12.dp))
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            order.forEachIndexed { index, key ->
-                val label = when (key) {
+        DragSectionReorderList(
+            activeItems = activeKeys,
+            disabledItems = disabledKeys,
+            itemKey = { it },
+            itemLabel = { key ->
+                when (key) {
                     "settings" -> stringResource(R.string.settings)
                     "listen_together" -> stringResource(R.string.listen_together)
                     "incognito" -> stringResource(R.string.incognito_mode)
                     else -> stringResource(R.string.discord_rich_presence)
                 }
-                val iconRes = when (key) {
+            },
+            itemIcon = { key ->
+                when (key) {
                     "settings" -> R.drawable.settings
                     "listen_together" -> R.drawable.group
                     "incognito" -> R.drawable.ms_incognito
                     else -> R.drawable.discord
                 }
-                val isChecked = when (key) {
-                    "settings" -> true
-                    "listen_together" -> ListenTogetherPreferences.showQuickAccess
-                    "incognito" -> app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle
-                    else -> DiscordPreferences.showQuickToggle
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colorPalette.background1)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Image(
-                        painter = painterResource(getAppIcon(iconRes)),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(colorPalette.text),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    BasicText(
-                        text = label,
-                        style = typography.xs.semiBold.color(colorPalette.text),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = { move(index, index - 1) },
-                        icon = R.drawable.chevron_up,
-                        color = if (index > 0) colorPalette.text else colorPalette.textDisabled,
-                        enabled = index > 0,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    IconButton(
-                        onClick = { move(index, index + 1) },
-                        icon = R.drawable.chevron_down,
-                        color = if (index < order.lastIndex) colorPalette.text else colorPalette.textDisabled,
-                        enabled = index < order.lastIndex,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    androidx.compose.material3.Switch(
-                        checked = isChecked,
-                        onCheckedChange = { checked ->
-                            when (key) {
-                                "settings" -> {
-                                    android.widget.Toast.makeText(context, "no", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                                "listen_together" -> ListenTogetherPreferences.showQuickAccess = checked
-                                "incognito" -> app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle = checked
-                                "discord" -> DiscordPreferences.showQuickToggle = checked
-                            }
-                        }
-                    )
-                }
-            }
-        }
+            },
+            activeLabel = "Active",
+            disabledLabel = "Disabled",
+            emptyDisabledHint = "Drag buttons here to disable",
+            itemBackgroundColor = colorPalette.background1,
+            canDisable = { it != "settings" },
+            onDisableBlocked = {
+                android.widget.Toast.makeText(context, "no", android.widget.Toast.LENGTH_SHORT).show()
+            },
+            onUpdate = { newActive, newDisabled ->
+                val ensuredActive = if ("settings" in newActive) newActive else listOf("settings") + newActive
+                val cleanedDisabled = newDisabled.filter { it != "settings" }
+                val combined = ensuredActive + cleanedDisabled
+                order = combined
+                app.vitune.android.preferences.AppearancePreferences.navButtonOrder = combined.joinToString(",")
+                ListenTogetherPreferences.showQuickAccess = "listen_together" in ensuredActive
+                app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle = "incognito" in ensuredActive
+                DiscordPreferences.showQuickToggle = "discord" in ensuredActive
+            },
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .heightIn(max = 360.dp)
+        )
 
         Spacer(Modifier.height(12.dp))
 

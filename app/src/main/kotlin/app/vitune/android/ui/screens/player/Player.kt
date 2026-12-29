@@ -1386,6 +1386,16 @@ fun Player(
         val blockLandscapeSpotifyMiniMorph = isLandscape && spotifyActive
         val effectiveCoverFlies = coverFlies && !blockLandscapeSpotifyMiniMorph
         val isPortraitWideStaticOnly = !isLandscapeMode && isWideStaticLayer && !isWideCanvasActive
+        var lastHeroConfigKey by remember { mutableStateOf<List<Any>?>(null) }
+        val currentHeroConfigKey = listOf(
+            effectiveCoverFlies,
+            sheetSlides,
+            coverMorphTransitions,
+            spotifyActive,
+            blockLandscapeSpotifyMiniMorph,
+            miniTransition
+        )
+        val heroConfigChanged = lastHeroConfigKey != currentHeroConfigKey
         SideEffect {
             hero.lyricsProgress = { lyricsProgress.value }
             hero.canvasProgress = { canvasProgress.value }
@@ -1470,6 +1480,10 @@ fun Player(
             hero.miniRadius = {
                 val s = hero.miniCoverScale().let { if (it.isFinite()) it.coerceIn(0.5f, 1.5f) else 1f }
                 resolvedMiniRadiusPx * s
+            }
+            if (heroConfigChanged) {
+                lastHeroConfigKey = currentHeroConfigKey
+                hero.notifyConfigChanged()
             }
         }
         // Safety net: after the app sat in the background every measured position and the sheet's
@@ -1850,7 +1864,6 @@ fun Player(
             revealBlurCloseEntry = null
             revealBlurCloseCaptured = false
             revealWasExpanded = layoutState.expanded
-            hero.resetAfterBackground()
             layoutState.settleAfterResume()
         }
         LaunchedEffect(layoutState) {

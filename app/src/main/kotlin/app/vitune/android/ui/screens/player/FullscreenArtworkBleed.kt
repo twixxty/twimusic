@@ -128,9 +128,10 @@ private const val BLEED_CACHE_SIZE = 4
 private const val BLEED_SOURCE = 0.18f
 private const val CROSSFADE_ROWS = 48
 
-// The cover reaches up to 60% of viewport height (capped at 1.6x horizontal zoom).
+// Keep static covers at their natural width (1.0x) so expanding from the miniplayer matches 1:1
+// without zooming in and cropping left/right edges; the progressive blur fills the height below.
 private const val COVER_HEIGHT_FRACTION = 0.6f
-private const val MAX_COVER_ZOOM = 1.6f
+private const val MAX_COVER_ZOOM = 1f
 
 internal const val ARTWORK_TEXTURE_SIZE = 128
 internal const val ARTWORK_TEXTURE_PADDING = 48
