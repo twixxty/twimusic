@@ -1078,28 +1078,165 @@ fun Player(
             }
         }
 
+        val isGuestLocked by remember(binder) {
+            binder?.listenTogether?.guestPlaybackLocked ?: kotlinx.coroutines.flow.MutableStateFlow(false)
+        }.collectAsState()
+        val repeatActive = pendingRepeatTarget ?: (trackLoopEnabled || binder?.favouriteLoop != null)
+        val likeActive = pendingLikeTarget ?: (likedAt != null)
+        val canvasActive = pendingCanvasTarget ?: enableCanvas
+        val classicLeftActionsList = remember(classicLeftActions) {
+            parsePlayerBottomActions(classicLeftActions)
+        }
+        val classicRightActionsList = remember(classicRightActions) {
+            parsePlayerBottomActions(classicRightActions)
+        }
+        val classicHeaderActionsList = remember(classicHeaderActions) {
+            parsePlayerBottomActions(classicHeaderActions)
+        }
+
+        val isPlayerActionActive: (PlayerPreferences.PlayerBottomAction) -> Boolean = { bottomAction ->
+            when (bottomAction) {
+                PlayerPreferences.PlayerBottomAction.Lyrics -> pendingLyricsTarget ?: activeLyricsShowing
+                PlayerPreferences.PlayerBottomAction.Repeat -> repeatActive
+                PlayerPreferences.PlayerBottomAction.Like -> likeActive
+                PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
+                PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
+                PlayerPreferences.PlayerBottomAction.CanvasToggle -> canvasActive
+                else -> false
+            }
+        }
+        val isPlayerActionEnabled: (PlayerPreferences.PlayerBottomAction) -> Boolean = { bottomAction ->
+            val lyricsUnavailable = bottomAction == PlayerPreferences.PlayerBottomAction.Lyrics &&
+                trackLyricsAvailable == false && !isPlayerActionActive(bottomAction)
+            val guestBlocked = isGuestLocked && (
+                bottomAction == PlayerPreferences.PlayerBottomAction.Repeat ||
+                    bottomAction == PlayerPreferences.PlayerBottomAction.Shuffle
+                )
+            !lyricsUnavailable && !guestBlocked
+        }
+        val performPlayerAction: (PlayerPreferences.PlayerBottomAction, () -> Unit) -> Unit = { bottomAction, onAfterAction ->
+            val activeBinder = binder
+            if (activeBinder != null) {
+                val isActive = isPlayerActionActive(bottomAction)
+                if (bottomAction == PlayerPreferences.PlayerBottomAction.Lyrics &&
+                    trackLyricsAvailable == false && !isActive
+                ) {
+                    // No-op when track has confirmed no lyrics
+                } else {
+                    onAfterAction()
+                    when (bottomAction) {
+                        PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
+                        PlayerPreferences.PlayerBottomAction.Repeat -> {
+                            if (!isGuestLocked) {
+                                // Lit by a lyrics loop too; switching it off ends that loop.
+                                if (activeBinder.favouriteLoop != null) {
+                                    pendingRepeatTarget = false
+                                    activeBinder.stopFavouriteLoop()
+                                } else {
+                                    val nextRepeat = !repeatActive
+                                    pendingRepeatTarget = nextRepeat
+                                    trackLoopEnabled = nextRepeat
+                                }
+                            }
+                        }
+                        PlayerPreferences.PlayerBottomAction.Queue ->
+                            playerBottomSheetState.expandSoft()
+                        PlayerPreferences.PlayerBottomAction.Shuffle ->
+                            if (!isGuestLocked) activeBinder.player.shuffleQueue()
+                        PlayerPreferences.PlayerBottomAction.Like -> {
+                            val nextLike = !likeActive
+                            pendingLikeTarget = nextLike
+                            likedAt = if (nextLike) System.currentTimeMillis() else null
+                        }
+                        PlayerPreferences.PlayerBottomAction.SleepTimer ->
+                            sleepTimerDialogOpen = true
+                        PlayerPreferences.PlayerBottomAction.AudioSettings ->
+                            audioDialogOpen = true
+                        PlayerPreferences.PlayerBottomAction.Equalizer ->
+                            launchEqualizer()
+                        PlayerPreferences.PlayerBottomAction.Radio -> {
+                            mediaItem?.let { item ->
+                                if (isGuestLocked) {
+                                    activeBinder.pendingSuggestMediaItem = item
+                                } else {
+                                    activeBinder.stopRadio()
+                                    activeBinder.player.seamlessPlay(item)
+                                    activeBinder.setupRadio(
+                                        NavigationEndpoint.Endpoint.Watch(videoId = item.mediaId)
+                                    )
+                                }
+                            }
+                        }
+                        PlayerPreferences.PlayerBottomAction.Share -> {
+                            mediaItem?.let { item ->
+                                val sendIntent = Intent().apply {
+                                    this.action = Intent.ACTION_SEND
+                                    type = "text/plain"
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "https://music.youtube.com/watch?v=${item.mediaId}"
+                                    )
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, null))
+                            }
+                        }
+                        PlayerPreferences.PlayerBottomAction.PreCache -> {
+                            mediaItem?.let { item ->
+                                runCatching {
+                                    PrecacheService.scheduleCache(
+                                        context = context.applicationContext,
+                                        mediaItem = item
+                                    )
+                                }
+                            }
+                        }
+                        PlayerPreferences.PlayerBottomAction.StatsForNerds -> {
+                            if (!isLandscapeMode && (isShowingLyrics || pendingLyricsTarget == true) && !isShowingStatsForNerds) {
+                                clearPendingLyrics()
+                                isLyricsFullscreen = false
+                                isShowingLyrics = false
+                                isShowingStatsForNerds = true
+                            } else {
+                                isShowingStatsForNerds = !isShowingStatsForNerds
+                            }
+                        }
+                        PlayerPreferences.PlayerBottomAction.VolumeBoost ->
+                            boostDialogOpen = true
+                        PlayerPreferences.PlayerBottomAction.CanvasToggle -> {
+                            val nextCanvas = !canvasActive
+                            pendingCanvasTarget = nextCanvas
+                            enableCanvas = nextCanvas
+                        }
+                        PlayerPreferences.PlayerBottomAction.MoreOptions -> {
+                            mediaItem?.let {
+                                menuState.display {
+                                    PlayerMenu(
+                                        onDismiss = menuState::hide,
+                                        mediaItem = it,
+                                        binder = activeBinder,
+                                        onShowSpeedDialog = { audioDialogOpen = true },
+                                        onShowNormalizationDialog = {
+                                            boostDialogOpen = true
+                                        }.takeIf { volumeNormalization }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         val renderBottomActions: @Composable RowScope.(Color, Color, Boolean, () -> Unit) -> Unit = { baseTint, idleContainerColor, ensureQueue, onAfterAction ->
             val activeBinder = binder
             if (activeBinder != null) {
-                val isGuestLocked by activeBinder.listenTogether.guestPlaybackLocked.collectAsState()
                 val actionsToRender = if (ensureQueue && PlayerPreferences.PlayerBottomAction.Queue !in activeActions) {
                     activeActions + PlayerPreferences.PlayerBottomAction.Queue
                 } else {
                     activeActions
                 }
-                val repeatActive = pendingRepeatTarget ?: (trackLoopEnabled || activeBinder.favouriteLoop != null)
-                val likeActive = pendingLikeTarget ?: (likedAt != null)
-                val canvasActive = pendingCanvasTarget ?: enableCanvas
                 actionsToRender.forEachIndexed { actionIndex, bottomAction ->
-                    val isActive = when (bottomAction) {
-                        PlayerPreferences.PlayerBottomAction.Lyrics -> pendingLyricsTarget ?: activeLyricsShowing
-                        PlayerPreferences.PlayerBottomAction.Repeat -> repeatActive
-                        PlayerPreferences.PlayerBottomAction.Like -> likeActive
-                        PlayerPreferences.PlayerBottomAction.SleepTimer -> sleepTimerMillisLeft > 0L
-                        PlayerPreferences.PlayerBottomAction.StatsForNerds -> isShowingStatsForNerds
-                        PlayerPreferences.PlayerBottomAction.CanvasToggle -> canvasActive
-                        else -> false
-                    }
+                    val isActive = isPlayerActionActive(bottomAction)
                     val activeColor = if (bottomAction == PlayerPreferences.PlayerBottomAction.Like)
                         colorPalette.favoritesIcon else colorPalette.accent
                     // Icon on the filled active pill needs >= 3:1 against the fill (matters on light themes).
@@ -1116,112 +1253,7 @@ fun Player(
                         else -> bottomAction.icon
                     }
                     val onActionClick: () -> Unit = {
-                        if (bottomAction == PlayerPreferences.PlayerBottomAction.Lyrics &&
-                            trackLyricsAvailable == false && !isActive
-                        ) {
-                            // No-op when track has confirmed no lyrics
-                        } else {
-                        onAfterAction()
-                        when (bottomAction) {
-                            PlayerPreferences.PlayerBottomAction.Lyrics -> toggleActiveLyrics()
-                            PlayerPreferences.PlayerBottomAction.Repeat -> {
-                                if (!isGuestLocked) {
-                                    // Lit by a lyrics loop too; switching it off ends that loop.
-                                    if (activeBinder.favouriteLoop != null) {
-                                        pendingRepeatTarget = false
-                                        activeBinder.stopFavouriteLoop()
-                                    } else {
-                                        val nextRepeat = !repeatActive
-                                        pendingRepeatTarget = nextRepeat
-                                        trackLoopEnabled = nextRepeat
-                                    }
-                                }
-                            }
-                            PlayerPreferences.PlayerBottomAction.Queue ->
-                                playerBottomSheetState.expandSoft()
-                            PlayerPreferences.PlayerBottomAction.Shuffle ->
-                                if (!isGuestLocked) activeBinder.player.shuffleQueue()
-                            PlayerPreferences.PlayerBottomAction.Like -> {
-                                val nextLike = !likeActive
-                                pendingLikeTarget = nextLike
-                                likedAt = if (nextLike) System.currentTimeMillis() else null
-                            }
-                            PlayerPreferences.PlayerBottomAction.SleepTimer ->
-                                sleepTimerDialogOpen = true
-                            PlayerPreferences.PlayerBottomAction.AudioSettings ->
-                                audioDialogOpen = true
-                            PlayerPreferences.PlayerBottomAction.Equalizer ->
-                                launchEqualizer()
-                            PlayerPreferences.PlayerBottomAction.Radio -> {
-                                mediaItem?.let { item ->
-                                    if (isGuestLocked) {
-                                        activeBinder.pendingSuggestMediaItem = item
-                                    } else {
-                                        activeBinder.stopRadio()
-                                        activeBinder.player.seamlessPlay(item)
-                                        activeBinder.setupRadio(
-                                            NavigationEndpoint.Endpoint.Watch(videoId = item.mediaId)
-                                        )
-                                    }
-                                }
-                            }
-                            PlayerPreferences.PlayerBottomAction.Share -> {
-                                mediaItem?.let { item ->
-                                    val sendIntent = Intent().apply {
-                                        this.action = Intent.ACTION_SEND
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "https://music.youtube.com/watch?v=${item.mediaId}"
-                                        )
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, null))
-                                }
-                            }
-                            PlayerPreferences.PlayerBottomAction.PreCache -> {
-                                mediaItem?.let { item ->
-                                    runCatching {
-                                        PrecacheService.scheduleCache(
-                                            context = context.applicationContext,
-                                            mediaItem = item
-                                        )
-                                    }
-                                }
-                            }
-                            PlayerPreferences.PlayerBottomAction.StatsForNerds -> {
-                                if (!isLandscapeMode && (isShowingLyrics || pendingLyricsTarget == true) && !isShowingStatsForNerds) {
-                                    clearPendingLyrics()
-                                    isLyricsFullscreen = false
-                                    isShowingLyrics = false
-                                    isShowingStatsForNerds = true
-                                } else {
-                                    isShowingStatsForNerds = !isShowingStatsForNerds
-                                }
-                            }
-                            PlayerPreferences.PlayerBottomAction.VolumeBoost ->
-                                boostDialogOpen = true
-                            PlayerPreferences.PlayerBottomAction.CanvasToggle -> {
-                                val nextCanvas = !canvasActive
-                                pendingCanvasTarget = nextCanvas
-                                enableCanvas = nextCanvas
-                            }
-                            PlayerPreferences.PlayerBottomAction.MoreOptions -> {
-                                mediaItem?.let {
-                                    menuState.display {
-                                        PlayerMenu(
-                                            onDismiss = menuState::hide,
-                                            mediaItem = it,
-                                            binder = activeBinder,
-                                            onShowSpeedDialog = { audioDialogOpen = true },
-                                            onShowNormalizationDialog = {
-                                                boostDialogOpen = true
-                                            }.takeIf { volumeNormalization }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        }
+                        performPlayerAction(bottomAction, onAfterAction)
                     }
                     val actionLabel = bottomAction.displayName()
                     val lyricsUnavailable = bottomAction == PlayerPreferences.PlayerBottomAction.Lyrics &&
@@ -1783,11 +1815,20 @@ fun Player(
                     isShowingLyrics = activeLyricsShowing,
                     isLyricsFullscreen = if (isLandscape) false else isLyricsFullscreen,
                     onToggleLyrics = toggleActiveLyrics,
+                    onToggleLyricsFullscreen = if (isLandscape) null else {
+                        { isLyricsFullscreen = !isLyricsFullscreen }
+                    },
                     hero = hero,
                     onOpenLyricsMenu = openLyricsMenu,
                     mediaInfoModifier = mediaInfoBoundsModifier,
                     isBleedMode = usesTranslucentUi,
                     isSpotifyCanvas = spotifyActive && isVideoReady,
+                    classicLeftActions = classicLeftActionsList,
+                    classicRightActions = classicRightActionsList,
+                    classicHeaderActions = classicHeaderActionsList,
+                    isActionActive = isPlayerActionActive,
+                    isActionEnabled = isPlayerActionEnabled,
+                    onActionClick = { action -> performPlayerAction(action) {} },
                     // Draw above the cover so the lyric line, which sits just above the title and
                     // can overlap the cover area, is never hidden behind it.
                     modifier = innerModifier.zIndex(1f)
@@ -2525,7 +2566,25 @@ fun Player(
                 // Keep controls height completely steady across lyrics/normal modes so opening lyrics
                 // never collapses the SeekBar or relayouts the Controls tree on frame 1.
                 val restingControlsHeight = fullPlayerControlsHeight
-                val lyricsBottomInset = if (isExpressive) 82.dp else 0.dp
+                val isCompactScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 640
+                val isClassicLayout = playerLayout == PlayerPreferences.PlayerLayout.Classic
+                val classicButtonSize = if (isCompactScreen) {
+                    PlayerPreferences.classicPlayButtonSize.dp.coerceAtMost(64.dp)
+                } else {
+                    PlayerPreferences.classicPlayButtonSize.dp
+                }
+                val targetLyricsBottomInset = when {
+                    isShowingLyrics && isLyricsFullscreen && isExpressive -> 82.dp
+                    isShowingLyrics && isLyricsFullscreen -> 0.dp
+                    isExpressive -> if (isCompactScreen) 160.dp else 168.dp
+                    isClassicLayout -> 8.dp + 8.dp + classicButtonSize + 12.dp + 52.dp + 12.dp
+                    else -> if (isCompactScreen) 148.dp else 152.dp
+                }
+                val lyricsBottomInset by animateDpAsState(
+                    targetValue = targetLyricsBottomInset,
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    label = "lyricsBottomInset"
+                )
                 val controlsVisible = !isShowingLyrics || !isLyricsFullscreen || isExpressive
                 val fullscreenShiftDpState = animateFloatAsState(
                     targetValue = if (isShowingLyrics && isLyricsFullscreen) -8f else 0f,

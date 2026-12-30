@@ -32,11 +32,16 @@ import kotlin.math.roundToInt
 @Composable
 fun PlayerSettings() = with(PlayerPreferences) {
     var showBottomBarEditor by rememberSaveable { mutableStateOf(false) }
+    var showClassicLayoutEditor by rememberSaveable { mutableStateOf(false) }
     var showCornerCalibration by rememberSaveable { mutableStateOf(false) }
     val deviceCornerRadiusDp = rememberDeviceCornerRadiusDp()
 
     if (showBottomBarEditor) {
         BottomBarButtonsEditorDialog(onDismiss = { showBottomBarEditor = false })
+    }
+
+    if (showClassicLayoutEditor) {
+        ClassicLayoutEditorDialog(onDismiss = { showClassicLayoutEditor = false })
     }
 
     if (showCornerCalibration) {
@@ -51,6 +56,54 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 onValueSelect = { playerLayout = it },
                 valueText = { it.displayName() }
             )
+
+            AnimatedVisibility(visible = playerLayout == PlayerPreferences.PlayerLayout.Classic) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val leftCount = PlayerPreferences.parsePlayerBottomActions(classicLeftActions).size
+                    val rightCount = PlayerPreferences.parsePlayerBottomActions(classicRightActions).size
+                    val headerCount = PlayerPreferences.parsePlayerBottomActions(classicHeaderActions).size
+                    SettingsEntry(
+                        title = "Classic player buttons",
+                        text = "Customize left ($leftCount), right ($rightCount), and header ($headerCount) buttons",
+                        onClick = { showClassicLayoutEditor = true }
+                    )
+
+                    run {
+                        var sizeSlider by remember(classicPlayButtonSize) {
+                            mutableFloatStateOf(classicPlayButtonSize)
+                        }
+                        val colorPalette = LocalAppearance.current.colorPalette
+                        SliderSettingsEntry(
+                            title = "Play button size",
+                            text = "Adjust the size of the center play/pause button",
+                            state = sizeSlider,
+                            onSlide = { sizeSlider = it },
+                            onSlideComplete = { classicPlayButtonSize = sizeSlider },
+                            toDisplay = { "${it.roundToInt()} dp" },
+                            range = 56f..88f,
+                            steps = 7,
+                            showTicks = false,
+                            trailingContent = if (classicPlayButtonSize != 72f) {
+                                {
+                                    IconButton(
+                                        icon = R.drawable.restart_alt,
+                                        color = colorPalette.text,
+                                        onClick = { classicPlayButtonSize = 72f },
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            } else null
+                        )
+                    }
+
+                    SwitchSettingsEntry(
+                        title = "Buffering indicator",
+                        text = "Show a loading animation inside the play button while buffering",
+                        isChecked = classicShowLoadingIndicator,
+                        onCheckedChange = { classicShowLoadingIndicator = it }
+                    )
+                }
+            }
 
             AnimatedVisibility(visible = playerLayout == PlayerPreferences.PlayerLayout.Modern) {
                 SwitchSettingsEntry(
@@ -125,7 +178,10 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 )
             }
 
-            AnimatedVisibility(visible = playerLayout == PlayerPreferences.PlayerLayout.Expressive) {
+            AnimatedVisibility(
+                visible = playerLayout == PlayerPreferences.PlayerLayout.Expressive ||
+                    playerLayout == PlayerPreferences.PlayerLayout.Classic
+            ) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.show_seekbar_on_top),
                     text = stringResource(R.string.show_seekbar_on_top_description),

@@ -204,6 +204,15 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var expressiveMiniPlayerButtons by boolean(true)
     var playerBottomBarActions by string(DEFAULT_PLAYER_BOTTOM_BAR_ACTIONS)
 
+    const val DEFAULT_CLASSIC_LEFT_ACTIONS = "Repeat"
+    const val DEFAULT_CLASSIC_RIGHT_ACTIONS = "Like"
+    const val DEFAULT_CLASSIC_HEADER_ACTIONS = "Share,MoreOptions"
+    var classicLeftActions by string(DEFAULT_CLASSIC_LEFT_ACTIONS)
+    var classicRightActions by string(DEFAULT_CLASSIC_RIGHT_ACTIONS)
+    var classicHeaderActions by string(DEFAULT_CLASSIC_HEADER_ACTIONS)
+    var classicPlayButtonSize by float(72f)
+    var classicShowLoadingIndicator by boolean(true)
+
     enum class PlayerBottomAction(
         @DrawableRes val icon: Int,
         @DrawableRes val activeIcon: Int = icon,

@@ -879,7 +879,7 @@ fun Lyrics(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (isExpressiveSync) {
+                                if (isExpressiveSync && !isFullscreen) {
                                     Modifier
                                         .graphicsLayer {
                                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
@@ -1067,18 +1067,12 @@ fun Lyrics(
 
                     }
 
-                    val syncControlsLift by animateDpAsState(
-                        targetValue = if (isExpressiveSync && !isFullscreen) 88.dp else 0.dp,
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                        label = "syncControlsLift"
-                    )
-
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = syncControlsLift + 12.dp)
+                            .padding(bottom = 12.dp)
                     ) {
                         LyricLoopBar(
                             selection = loopSelection,
