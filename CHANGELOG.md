@@ -2,6 +2,27 @@
 
 All notable releases of **TwiMusic** are documented in this file.
 
+## [1.3.8.1] - 2026-12-30
+
+### Changed
+- **Drag-and-Drop Reorder Menus**: Replaced arrow buttons and toggles with smooth spring-animated drag-and-drop reordering across the **Bottom bar buttons**, **Quick toggles**, and **Navigation tabs** editors, with deferred drop-commit into a separate **Disabled** section (hidden when items cannot be disabled), a locked **Settings** quick-toggle button, and **Reset** buttons to restore defaults.
+- **Slider Snap-Point Haptics**: Upgraded slider haptics to tick on press/drag and at snap points (`SEGMENT_TICK` / `SEGMENT_FREQUENT_TICK` on Android 14+ with `CLOCK_TICK` fallback).
+- **Miniplayer Morph & Cover Animations**: Decoupled the miniplayer **Morph** transition from the **Cover animations** toggle so disabling cover animations no longer breaks the miniplayer transition; updated the setting description accordingly.
+- **Cold Start Performance**: Lazily initializes the shared HTTP engine, skips redundant app icon `PackageManager` IPC when the logo and version haven't changed, calls `setContent()` immediately on Android 12+, defers legacy WorkManager cancellation (one-time) and `YouTubeSync` startup, and caches `Material3ExpressiveTheme` color scheme and shapes.
+
+### Fixed
+- **Hidden Sheet / Ghost Hitbox Blocking Touches**: Fixed invisible `BottomSheet` content in Reveal mode, the inner `Queue` bar/dismiss scrim, and stale `BottomSheetMenu` state (after `windowInsets` changes or resuming from screen off) intercepting touches and reopening behind the closed player.
+- **Android 11- MetroLyrics Blur**: Restored inactive-line blur on Android 11 and below in MetroLyrics via a legacy blur fallback.
+- **Lyrics Availability, Offset & Buttons**: Filtered out instrumental/pure-music placeholder lyrics (e.g. from KuGou) so they don't lift the cover unnecessarily, completely disabled lyrics button and cover-tap interactions when a track has confirmed no lyrics (while staying interactive during loading), fixed lyrics timing offset, and kept the outer corners of the **Like** and **More options** buttons rounded while held open with lyrics.
+- **Bleed Canvas & Morph Transitions**: Aligned static cover Bleed morph transitions, removed excess zoom on the expanded static cover bleed, and fixed the real cover staying visible during morphing after switching from **Reveal** or **Classic** back to **Morph**.
+- **Media Notification Like Button**: Fixed the notification like button action and switched it to the Material Symbols heart icon when Expressive mode or Material Symbols is enabled.
+- **Player Auto-Open on Skip**: Stopped **Next**/**Previous** track skips from automatically opening the player when it is closed.
+- **Play Button Contrast & Android 8 Corners**: Fixed **Play** button icon contrast over dark canvas/bleed backgrounds in light mode, and fixed `SettingsGroup` top/bottom rounded corners on Android 8.x.
+- **Reorder Menu Drag Shadow**: Fixed dragging card drop shadows clipping inside rounded corners.
+- **FAB Tooltips & Toggle Performance**: Added accessibility tooltips to FABs and reduced tooltip overhead/lag on lower-end devices when tooltips are turned off.
+- **Unresponsive Settings Button**: Fixed the **Settings** button becoming unresponsive after repeated predictive back / open-close transitions.
+- **Not on YouTube Music Sync Dialog**: Fixed playlist labeling, **Add to YouTube** / removal handling, and pending save reconciliation for playlists.
+
 ## [1.3.8] - 2026-12-28
 
 ### Added
@@ -200,6 +221,7 @@ All notable releases of **TwiMusic** are documented in this file.
 ### Fixed
 - Initial release hotfix addressing app versioning.
 
+[1.3.8.1]: https://github.com/twixxty/twimusic/compare/v1.3.8...v1.3.8.1
 [1.3.8]: https://github.com/twixxty/twimusic/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/twixxty/twimusic/compare/v1.3.6.2...v1.3.7
 [1.3.6.2]: https://github.com/twixxty/twimusic/compare/v1.3.6.1...v1.3.6.2
