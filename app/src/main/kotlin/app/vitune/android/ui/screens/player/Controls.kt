@@ -428,7 +428,7 @@ private fun PlayerHeaderRow(
     val headerMotion = remember { MotionScheme.expressive() }
     val headerRadiusSpec = remember(headerMotion) { headerMotion.fastSpatialSpec<Dp>() }
     val headerColorSpec = remember(headerMotion) { headerMotion.fastEffectsSpec<Color>() }
-    val lyricsMenuVisible = isShowingLyrics && !isLyricsFullscreen && onOpenLyricsMenu != null
+    val lyricsMenuVisible = isShowingLyrics && !isLyricsFullscreen
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -737,11 +737,7 @@ private fun ClassicControls(
             revealLabel = "classicHeaderReveal"
         )
 
-        if (!showSeekBarOnTop) {
-            seekBarSection()
-        }
-
-        Spacer(modifier = Modifier.height(if (!isLandscape && isShowingLyrics) 12.dp else 8.dp))
+        Spacer(modifier = Modifier.height(if (!isLandscape && isShowingLyrics) 12.dp else 16.dp))
 
         // 2. Metrolist VintageClassicControls transport row with customizable left/right slots.
         Row(
@@ -902,6 +898,10 @@ private fun ClassicControls(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+
+        if (!showSeekBarOnTop) {
+            seekBarSection()
         }
 
         Spacer(modifier = Modifier.height(8.dp))
