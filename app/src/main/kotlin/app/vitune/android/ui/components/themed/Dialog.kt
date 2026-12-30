@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -45,16 +46,27 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.vitune.android.R
 import app.vitune.android.utils.center
 import app.vitune.android.utils.drawCircle
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.semiBold
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import app.vitune.android.ui.theme.LocalIsExpressiveCards
 import app.vitune.core.ui.LocalAppearance
@@ -91,21 +103,22 @@ fun TextFieldDialog(
         focusRequester.requestFocus()
     }
 
-    if (app.vitune.android.ui.theme.LocalIsExpressiveCards.current) {
-        androidx.compose.material3.OutlinedTextField(
+    if (LocalIsExpressiveCards.current) {
+        val isValid = isTextInputValid(value)
+        OutlinedTextField(
             value = value,
             onValueChange = { value = it },
             singleLine = singleLine,
             maxLines = maxLines,
             placeholder = {
-                BasicText(
+                Text(
                     text = hintText,
                     style = typography.xs.copy(color = colorPalette.textSecondary)
                 )
             },
             textStyle = typography.xs.semiBold.copy(color = colorPalette.text),
             shape = RoundedCornerShape(16.dp),
-            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = colorPalette.accent,
                 unfocusedBorderColor = colorPalette.textSecondary.copy(alpha = 0.4f),
                 cursorColor = colorPalette.accent,
@@ -114,7 +127,7 @@ fun TextFieldDialog(
             ),
             keyboardActions = KeyboardActions(
                 onDone = {
-                    if (isTextInputValid(value)) {
+                    if (isValid) {
                         onDismiss()
                         onAccept(value)
                     }
@@ -133,30 +146,36 @@ fun TextFieldDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             modifier = Modifier.fillMaxWidth()
         ) {
-            androidx.compose.material3.TextButton(onClick = onCancel) {
-                BasicText(
+            TextButton(
+                onClick = onCancel,
+                colors = ButtonDefaults.textButtonColors(contentColor = colorPalette.text)
+            ) {
+                Text(
                     text = cancelText,
-                    style = typography.xs.semiBold.copy(color = colorPalette.text)
+                    style = typography.xs.semiBold,
+                    color = colorPalette.text
                 )
             }
 
-            androidx.compose.material3.Button(
+            Button(
                 onClick = {
-                    if (isTextInputValid(value)) {
+                    if (isValid) {
                         onDismiss()
                         onAccept(value)
                     }
                 },
-                enabled = isTextInputValid(value),
-                shape = RoundedCornerShape(50),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                enabled = isValid,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
                     containerColor = colorPalette.accent,
-                    contentColor = colorPalette.onAccent
+                    contentColor = colorPalette.onAccent,
+                    disabledContainerColor = colorPalette.textDisabled.copy(alpha = 0.2f),
+                    disabledContentColor = colorPalette.textDisabled
                 )
             ) {
-                BasicText(
+                Text(
                     text = doneText,
-                    style = typography.xs.semiBold.copy(color = colorPalette.onAccent)
+                    style = typography.xs.semiBold.copy(color = Color.Unspecified)
                 )
             }
         }
@@ -241,18 +260,72 @@ fun ConfirmationDialog(
     cancelText: String = stringResource(R.string.cancel),
     confirmText: String = stringResource(R.string.confirm),
     onCancel: () -> Unit = onDismiss
-) = DefaultDialog(
-    onDismiss = onDismiss,
-    modifier = modifier
 ) {
-    ConfirmationDialogBody(
-        text = text,
+    if (LocalIsExpressiveCards.current) {
+        val (colorPalette, typography) = LocalAppearance.current
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = colorPalette.background1,
+            titleContentColor = colorPalette.text,
+            textContentColor = colorPalette.text,
+            modifier = modifier
+                .tapHaptics()
+                .dialogAppear(true),
+            text = {
+                Text(
+                    text = text,
+                    style = typography.xs.medium,
+                    color = colorPalette.text
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        onCancel()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colorPalette.accent)
+                ) {
+                    Text(
+                        text = cancelText,
+                        style = typography.xs.medium,
+                        color = colorPalette.accent
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onConfirm()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colorPalette.accent)
+                ) {
+                    Text(
+                        text = confirmText,
+                        style = typography.xs.semiBold,
+                        color = colorPalette.accent
+                    )
+                }
+            }
+        )
+        return
+    }
+
+    DefaultDialog(
         onDismiss = onDismiss,
-        onConfirm = onConfirm,
-        cancelText = cancelText,
-        confirmText = confirmText,
-        onCancel = onCancel
-    )
+        modifier = modifier
+    ) {
+        ConfirmationDialogBody(
+            text = text,
+            onDismiss = onDismiss,
+            onConfirm = onConfirm,
+            cancelText = cancelText,
+            confirmText = confirmText,
+            onCancel = onCancel
+        )
+    }
 }
 
 @Suppress("ModifierMissing", "UnusedReceiverParameter")
@@ -296,6 +369,7 @@ fun ColumnScope.ConfirmationDialogBody(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DefaultDialog(
     onDismiss: () -> Unit,
@@ -303,31 +377,59 @@ fun DefaultDialog(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     horizontalPadding: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit
-) = Dialog(
-    onDismissRequest = onDismiss,
-    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
 ) {
     val isExpressive = LocalIsExpressiveCards.current
-    val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
+    if (isExpressive) {
+        val (colorPalette) = LocalAppearance.current
+        BasicAlertDialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.padding(all = 24.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = colorPalette.background1,
+                contentColor = colorPalette.text,
+                tonalElevation = 0.dp,
+                shadowElevation = 6.dp,
+                modifier = modifier
+                    .tapHaptics()
+                    .dialogAppear(true)
+                    .widthIn(max = 560.dp)
+            ) {
+                Column(
+                    horizontalAlignment = horizontalAlignment,
+                    modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 24.dp),
+                    content = content
+                )
+            }
+        }
+        return
+    }
 
-    Column(
-        horizontalAlignment = horizontalAlignment,
-        modifier = modifier
-            .tapHaptics()
-            .dialogAppear(isExpressive)
-            .padding(all = if (isExpressive) 24.dp else 48.dp)
-            .background(
-                color = LocalAppearance.current.colorPalette.background1,
-                shape = dialogShape
-            )
-            .padding(
-                horizontal = horizontalPadding,
-                vertical = if (isExpressive) 24.dp else 16.dp
-            ),
-        content = content
-    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            horizontalAlignment = horizontalAlignment,
+            modifier = modifier
+                .tapHaptics()
+                .padding(all = 48.dp)
+                .background(
+                    color = LocalAppearance.current.colorPalette.background1,
+                    shape = 8.dp.roundedShape
+                )
+                .padding(
+                    horizontal = horizontalPadding,
+                    vertical = 16.dp
+                ),
+            content = content
+        )
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> ValueSelectorDialog(
     onDismiss: () -> Unit,
@@ -337,30 +439,61 @@ fun <T> ValueSelectorDialog(
     onValueSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     valueText: @Composable (T) -> String = { it.toString() }
-) = Dialog(
-    onDismissRequest = onDismiss,
-    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
 ) {
     val isExpressive = LocalIsExpressiveCards.current
-    val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
+    if (isExpressive) {
+        val (colorPalette) = LocalAppearance.current
+        BasicAlertDialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.padding(all = 24.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = colorPalette.background1,
+                contentColor = colorPalette.text,
+                tonalElevation = 0.dp,
+                shadowElevation = 6.dp,
+                modifier = modifier
+                    .tapHaptics()
+                    .dialogAppear(true)
+                    .widthIn(max = 560.dp)
+            ) {
+                ValueSelectorDialogBody(
+                    onDismiss = onDismiss,
+                    title = title,
+                    selectedValue = selectedValue,
+                    values = values,
+                    onValueSelect = onValueSelect,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                    valueText = valueText
+                )
+            }
+        }
+        return
+    }
 
-    ValueSelectorDialogBody(
-        onDismiss = onDismiss,
-        title = title,
-        selectedValue = selectedValue,
-        values = values,
-        onValueSelect = onValueSelect,
-        modifier = modifier
-            .tapHaptics()
-            .dialogAppear(isExpressive)
-            .padding(all = if (isExpressive) 24.dp else 48.dp)
-            .background(
-                color = LocalAppearance.current.colorPalette.background1,
-                shape = dialogShape
-            )
-            .padding(vertical = if (isExpressive) 24.dp else 16.dp),
-        valueText = valueText
-    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        ValueSelectorDialogBody(
+            onDismiss = onDismiss,
+            title = title,
+            selectedValue = selectedValue,
+            values = values,
+            onValueSelect = onValueSelect,
+            modifier = modifier
+                .tapHaptics()
+                .padding(all = 48.dp)
+                .background(
+                    color = LocalAppearance.current.colorPalette.background1,
+                    shape = 8.dp.roundedShape
+                )
+                .padding(vertical = 16.dp),
+            valueText = valueText
+        )
+    }
 }
 
 @Composable
@@ -381,7 +514,11 @@ fun <T> ValueSelectorDialogBody(
         modifier = Modifier.padding(vertical = 8.dp, horizontal = 24.dp)
     )
 
-    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+    Column(
+        modifier = Modifier
+            .weight(1f, fill = false)
+            .verticalScroll(rememberScrollState())
+    ) {
         values.forEach { value ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -494,47 +631,90 @@ fun ColumnScope.SliderDialogBody(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SliderDialog(
     onDismiss: () -> Unit,
     title: String,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit = { }
-) = Dialog(
-    onDismissRequest = onDismiss,
-    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
 ) {
     val (colorPalette, typography) = LocalAppearance.current
-
     val isExpressive = LocalIsExpressiveCards.current
-    val dialogShape = if (isExpressive) RoundedCornerShape(28.dp) else 8.dp.roundedShape
 
-    Column(
-        modifier = modifier
-            .tapHaptics()
-            .dialogAppear(isExpressive)
-            .padding(all = if (isExpressive) 24.dp else 48.dp)
-            .background(color = colorPalette.background1, shape = dialogShape)
-            .padding(vertical = if (isExpressive) 24.dp else 16.dp)
-    ) {
-        BasicText(
-            text = title,
-            style = typography.s.semiBold,
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 24.dp)
-        )
-
-        content()
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.End)
-                .padding(end = 24.dp)
+    if (isExpressive) {
+        BasicAlertDialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.padding(all = 24.dp)
         ) {
-            DialogTextButton(
-                text = stringResource(R.string.confirm),
-                onClick = onDismiss,
-                modifier = Modifier
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = colorPalette.background1,
+                contentColor = colorPalette.text,
+                tonalElevation = 0.dp,
+                shadowElevation = 6.dp,
+                modifier = modifier
+                    .tapHaptics()
+                    .dialogAppear(true)
+                    .widthIn(max = 560.dp)
+            ) {
+                Column(modifier = Modifier.padding(vertical = 24.dp)) {
+                    Text(
+                        text = title,
+                        style = typography.s.semiBold,
+                        color = colorPalette.text,
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 24.dp)
+                    )
+
+                    content()
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(end = 24.dp)
+                    ) {
+                        DialogTextButton(
+                            text = stringResource(R.string.confirm),
+                            onClick = onDismiss
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = modifier
+                .tapHaptics()
+                .padding(all = 48.dp)
+                .background(color = colorPalette.background1, shape = 8.dp.roundedShape)
+                .padding(vertical = 16.dp)
+        ) {
+            BasicText(
+                text = title,
+                style = typography.s.semiBold,
+                modifier = Modifier.padding(vertical = 8.dp, horizontal = 24.dp)
             )
+
+            content()
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .padding(end = 24.dp)
+            ) {
+                DialogTextButton(
+                    text = stringResource(R.string.confirm),
+                    onClick = onDismiss,
+                    modifier = Modifier
+                )
+            }
         }
     }
 }
@@ -551,74 +731,167 @@ fun RemoveFromHistoryDialog(
     modifier: Modifier = Modifier,
     cancelText: String = stringResource(R.string.cancel),
     confirmText: String = "Remove"
-) = DefaultDialog(
-    onDismiss = onDismiss,
-    modifier = modifier
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     var removeFromYouTube by remember { mutableStateOf(false) }
 
-    BasicText(
-        text = title,
-        style = typography.s.semiBold,
-        modifier = Modifier.padding(bottom = 8.dp)
-    )
+    if (LocalIsExpressiveCards.current) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = colorPalette.background1,
+            titleContentColor = colorPalette.text,
+            textContentColor = colorPalette.textSecondary,
+            modifier = modifier
+                .tapHaptics()
+                .dialogAppear(true),
+            title = {
+                Text(
+                    text = title,
+                    style = typography.s.semiBold,
+                    color = colorPalette.text
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = message,
+                        style = typography.xs.medium,
+                        color = colorPalette.textSecondary,
+                        modifier = Modifier.padding(bottom = if (showYouTubeOption) 12.dp else 0.dp)
+                    )
 
-    BasicText(
-        text = message,
-        style = typography.xs.medium.copy(color = colorPalette.textSecondary),
-        modifier = Modifier.padding(bottom = if (showYouTubeOption) 12.dp else 24.dp)
-    )
-
-    if (showYouTubeOption) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { removeFromYouTube = !removeFromYouTube }
-                .padding(vertical = 4.dp)
-        ) {
-            Checkbox(
-                checked = removeFromYouTube,
-                onCheckedChange = { removeFromYouTube = it },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colorPalette.accent,
-                    checkmarkColor = colorPalette.onAccent,
-                    uncheckedColor = colorPalette.textSecondary
-                )
-            )
-            Column(modifier = Modifier.padding(start = 4.dp)) {
-                BasicText(
-                    text = "Also remove from YouTube Music",
-                    style = typography.xs.medium
-                )
-                BasicText(
-                    text = youtubeSubtitle,
-                    style = typography.xxs.medium.copy(color = colorPalette.textSecondary)
-                )
+                    if (showYouTubeOption) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { removeFromYouTube = !removeFromYouTube }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Checkbox(
+                                checked = removeFromYouTube,
+                                onCheckedChange = { removeFromYouTube = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = colorPalette.accent,
+                                    checkmarkColor = colorPalette.onAccent,
+                                    uncheckedColor = colorPalette.textSecondary
+                                )
+                            )
+                            Column(modifier = Modifier.padding(start = 4.dp)) {
+                                Text(
+                                    text = "Also remove from YouTube Music",
+                                    style = typography.xs.medium,
+                                    color = colorPalette.text
+                                )
+                                Text(
+                                    text = youtubeSubtitle,
+                                    style = typography.xxs.medium,
+                                    color = colorPalette.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = colorPalette.accent)
+                ) {
+                    Text(
+                        text = cancelText,
+                        style = typography.xs.medium,
+                        color = colorPalette.accent
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onConfirm(removeFromYouTube && showYouTubeOption)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colorPalette.accent)
+                ) {
+                    Text(
+                        text = confirmText,
+                        style = typography.xs.semiBold,
+                        color = colorPalette.accent
+                    )
+                }
             }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
+        )
+        return
     }
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        modifier = Modifier.fillMaxWidth()
+    DefaultDialog(
+        onDismiss = onDismiss,
+        modifier = modifier
     ) {
-        DialogTextButton(
-            text = cancelText,
-            onClick = onDismiss
+        BasicText(
+            text = title,
+            style = typography.s.semiBold,
+            modifier = Modifier.padding(bottom = 8.dp)
         )
 
-        DialogTextButton(
-            text = confirmText,
-            primary = true,
-            onClick = {
-                onConfirm(removeFromYouTube && showYouTubeOption)
-                onDismiss()
-            }
+        BasicText(
+            text = message,
+            style = typography.xs.medium.copy(color = colorPalette.textSecondary),
+            modifier = Modifier.padding(bottom = if (showYouTubeOption) 12.dp else 24.dp)
         )
+
+        if (showYouTubeOption) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { removeFromYouTube = !removeFromYouTube }
+                    .padding(vertical = 4.dp)
+            ) {
+                Checkbox(
+                    checked = removeFromYouTube,
+                    onCheckedChange = { removeFromYouTube = it },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colorPalette.accent,
+                        checkmarkColor = colorPalette.onAccent,
+                        uncheckedColor = colorPalette.textSecondary
+                    )
+                )
+                Column(modifier = Modifier.padding(start = 4.dp)) {
+                    BasicText(
+                        text = "Also remove from YouTube Music",
+                        style = typography.xs.medium
+                    )
+                    BasicText(
+                        text = youtubeSubtitle,
+                        style = typography.xxs.medium.copy(color = colorPalette.textSecondary)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            DialogTextButton(
+                text = cancelText,
+                onClick = onDismiss
+            )
+
+            DialogTextButton(
+                text = confirmText,
+                primary = true,
+                onClick = {
+                    onConfirm(removeFromYouTube && showYouTubeOption)
+                    onDismiss()
+                }
+            )
+        }
     }
 }
 

@@ -950,19 +950,41 @@ fun SleepTimerDialog(
             ),
             modifier = Modifier.padding(vertical = 16.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .alpha(if (amount <= 1) 0.5f else 1f)
-                    .clip(CircleShape)
-                    .clickable(enabled = amount > 1) { amount-- }
-                    .size(48.dp)
-                    .background(colorPalette.background0)
-            ) {
-                BasicText(
-                    text = "-",
-                    style = typography.xs.semiBold
-                )
+            if (app.vitune.android.ui.theme.LocalIsExpressiveCards.current) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = { amount-- },
+                    enabled = amount > 1,
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colorPalette.background2,
+                        contentColor = colorPalette.text,
+                        disabledContainerColor = colorPalette.background2.copy(alpha = 0.5f),
+                        disabledContentColor = colorPalette.textDisabled
+                    ),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    androidx.compose.material3.Text(
+                        text = "-",
+                        style = typography.s.semiBold,
+                        color = if (amount > 1) colorPalette.text else colorPalette.textDisabled
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .alpha(if (amount <= 1) 0.5f else 1f)
+                        .clip(CircleShape)
+                        .clickable(enabled = amount > 1) { amount-- }
+                        .size(48.dp)
+                        .background(colorPalette.background0)
+                ) {
+                    BasicText(
+                        text = "-",
+                        style = typography.xs.semiBold
+                    )
+                }
             }
 
             Box(contentAlignment = Alignment.Center) {
@@ -982,19 +1004,41 @@ fun SleepTimerDialog(
                 )
             }
 
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .alpha(if (amount >= 60) 0.5f else 1f)
-                    .clip(CircleShape)
-                    .clickable(enabled = amount < 60) { amount++ }
-                    .size(48.dp)
-                    .background(colorPalette.background0)
-            ) {
-                BasicText(
-                    text = "+",
-                    style = typography.xs.semiBold
-                )
+            if (app.vitune.android.ui.theme.LocalIsExpressiveCards.current) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = { amount++ },
+                    enabled = amount < 60,
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colorPalette.background2,
+                        contentColor = colorPalette.text,
+                        disabledContainerColor = colorPalette.background2.copy(alpha = 0.5f),
+                        disabledContentColor = colorPalette.textDisabled
+                    ),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    androidx.compose.material3.Text(
+                        text = "+",
+                        style = typography.s.semiBold,
+                        color = if (amount < 60) colorPalette.text else colorPalette.textDisabled
+                    )
+                }
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .alpha(if (amount >= 60) 0.5f else 1f)
+                        .clip(CircleShape)
+                        .clickable(enabled = amount < 60) { amount++ }
+                        .size(48.dp)
+                        .background(colorPalette.background0)
+                ) {
+                    BasicText(
+                        text = "+",
+                        style = typography.xs.semiBold
+                    )
+                }
             }
         }
 

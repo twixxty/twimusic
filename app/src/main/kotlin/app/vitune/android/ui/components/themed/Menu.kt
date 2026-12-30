@@ -62,39 +62,61 @@ fun Modifier.clipRoundedCompat(shape: Shape): Modifier =
     }
 
 @Composable
-inline fun Menu(
+fun Menu(
     modifier: Modifier = Modifier,
     shape: Shape? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isExpressive = LocalIsExpressiveCards.current
+    val (colorPalette) = LocalAppearance.current
     val effectiveShape = shape ?: if (isExpressive) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                                  else RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+
+    if (isExpressive) {
+        androidx.compose.material3.Surface(
+            color = colorPalette.background1,
+            contentColor = colorPalette.text,
+            tonalElevation = 0.dp,
+            shadowElevation = 3.dp,
+            shape = effectiveShape,
+            modifier = modifier
+                .fillMaxWidth()
+                .clipRoundedCompat(effectiveShape)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 10.dp, bottom = 20.dp)
+                    .navigationBarsPadding()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp, bottom = 8.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .size(width = 32.dp, height = 4.dp)
+                        .background(
+                            color = colorPalette.textDisabled.copy(alpha = 0.4f),
+                            shape = CircleShape
+                        )
+                )
+                content()
+            }
+        }
+        return
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clipRoundedCompat(effectiveShape)
             .verticalScroll(rememberScrollState())
-            .background(LocalAppearance.current.colorPalette.background1)
+            .background(colorPalette.background1)
             .padding(top = 2.dp)
             .padding(top = 8.dp, bottom = 20.dp)
-            .navigationBarsPadding()
-    ) {
-        if (isExpressive) {
-            Box(
-                modifier = Modifier
-                    .padding(top = 4.dp, bottom = 8.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = 36.dp, height = 4.dp)
-                    .background(
-                        color = LocalAppearance.current.colorPalette.textDisabled.copy(alpha = 0.4f),
-                        shape = CircleShape
-                    )
-            )
-        }
-        content()
-    }
+            .navigationBarsPadding(),
+        content = content
+    )
 }
 
 enum class MenuEntryPosition {

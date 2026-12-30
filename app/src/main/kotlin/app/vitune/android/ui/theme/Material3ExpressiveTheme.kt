@@ -114,6 +114,32 @@ fun Material3ExpressiveTheme(
         )
     }
 
+    val fontFamily = appearance.typography.xs.fontFamily
+    val m3Typography = androidx.compose.runtime.remember(fontFamily) {
+        val base = androidx.compose.material3.Typography()
+        if (fontFamily == null) {
+            base
+        } else {
+            androidx.compose.material3.Typography(
+                displayLarge = base.displayLarge.copy(fontFamily = fontFamily),
+                displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
+                displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
+                headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily),
+                headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily),
+                headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
+                titleLarge = base.titleLarge.copy(fontFamily = fontFamily),
+                titleMedium = base.titleMedium.copy(fontFamily = fontFamily),
+                titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
+                bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
+                bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily),
+                bodySmall = base.bodySmall.copy(fontFamily = fontFamily),
+                labelLarge = base.labelLarge.copy(fontFamily = fontFamily),
+                labelMedium = base.labelMedium.copy(fontFamily = fontFamily),
+                labelSmall = base.labelSmall.copy(fontFamily = fontFamily)
+            )
+        }
+    }
+
     CompositionLocalProvider(
         LocalIsExpressiveTheme provides true,
         LocalIsExpressiveNavRail provides expressiveNavRail,
@@ -122,11 +148,13 @@ fun Material3ExpressiveTheme(
         if (expressiveColorPalette) {
             MaterialTheme(
                 colorScheme = colorScheme,
+                typography = m3Typography,
                 shapes = expressiveShapes,
                 content = content
             )
         } else {
             MaterialTheme(
+                typography = m3Typography,
                 shapes = expressiveShapes,
                 content = content
             )

@@ -48,52 +48,20 @@ fun Switch(
         ?: remember { MutableInteractionSource() }
 
     if (LocalIsExpressiveCards.current) {
-        // Material 3 expressive switch: the thumb swells smoothly while held, grows when checked.
-        val pressed by actualInteractionSource.collectIsPressedAsState()
-        val thumbSpec = spring<Dp>(dampingRatio = 0.62f, stiffness = 380f)
-        val thumbSize by animateDpAsState(
-            targetValue = when {
-                pressed -> 28.dp
-                isChecked -> 24.dp
-                else -> 16.dp
-            },
-            animationSpec = thumbSpec,
-            label = "switchThumbSize"
+        M3Switch(
+            checked = isChecked,
+            onCheckedChange = null,
+            interactionSource = actualInteractionSource,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colorPalette.onAccent,
+                checkedTrackColor = colorPalette.accent,
+                checkedBorderColor = colorPalette.accent,
+                uncheckedThumbColor = colorPalette.textDisabled,
+                uncheckedTrackColor = colorPalette.background2,
+                uncheckedBorderColor = colorPalette.textDisabled.copy(alpha = 0.5f)
+            ),
+            modifier = modifier
         )
-        val thumbCenter by animateDpAsState(
-            targetValue = if (isChecked) 36.dp else 16.dp,
-            animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
-            label = "switchThumbCenter"
-        )
-        val colorSpec = spring<Color>(stiffness = 500f)
-        val trackColor by animateColorAsState(
-            if (isChecked) colorPalette.accent else colorPalette.background2, colorSpec, label = "switchTrack"
-        )
-        val borderColor by animateColorAsState(
-            if (isChecked) colorPalette.accent else colorPalette.textDisabled.copy(alpha = 0.5f),
-            colorSpec, label = "switchBorder"
-        )
-        val thumbColor by animateColorAsState(
-            if (isChecked) colorPalette.onAccent else colorPalette.textDisabled, colorSpec, label = "switchThumb"
-        )
-
-        Canvas(modifier = modifier.size(width = 52.dp, height = 32.dp)) {
-            val radius = CornerRadius(size.height / 2f, size.height / 2f)
-            drawRoundRect(color = trackColor, cornerRadius = radius)
-            val stroke = 2.dp.toPx()
-            drawRoundRect(
-                color = borderColor,
-                topLeft = Offset(stroke / 2f, stroke / 2f),
-                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
-                cornerRadius = CornerRadius(radius.x - stroke / 2f, radius.y - stroke / 2f),
-                style = Stroke(width = stroke)
-            )
-            drawCircle(
-                color = thumbColor,
-                radius = thumbSize.toPx() / 2f,
-                center = Offset(thumbCenter.toPx(), size.height / 2f)
-            )
-        }
         return
     }
 

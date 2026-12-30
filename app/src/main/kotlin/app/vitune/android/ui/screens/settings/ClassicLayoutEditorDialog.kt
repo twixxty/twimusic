@@ -96,7 +96,7 @@ fun ClassicLayoutEditorDialog(onDismiss: () -> Unit) {
         )
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
@@ -104,19 +104,38 @@ fun ClassicLayoutEditorDialog(onDismiss: () -> Unit) {
             listOf("Left", "Right").forEachIndexed { index, label ->
                 val selected = selectedTab == index
                 val count = if (index == 0) leftActive.size else rightActive.size
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) colorPalette.accent else colorPalette.background2)
-                        .clickable { selectedTab = index }
-                        .padding(vertical = 8.dp)
-                ) {
-                    BasicText(
-                        text = "$label ($count)",
-                        style = typography.xs.medium.color(if (selected) onAccentText else colorPalette.text)
-                    )
+                if (selected) {
+                    androidx.compose.material3.Button(
+                        onClick = { selectedTab = index },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = colorPalette.accent,
+                            contentColor = onAccentText
+                        ),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp, horizontal = 12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = "$label ($count)",
+                            style = typography.xs.medium.color(onAccentText)
+                        )
+                    }
+                } else {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { selectedTab = index },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colorPalette.background2,
+                            contentColor = colorPalette.text
+                        ),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp, horizontal = 12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = "$label ($count)",
+                            style = typography.xs.medium.color(colorPalette.text)
+                        )
+                    }
                 }
             }
         }

@@ -27,9 +27,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -248,6 +250,30 @@ fun <T> DragSectionReorderList(
         dragBlockedNotified = false
     }
 
+    fun toggleItem(k: String, fromDisabled: Boolean) {
+        if (!currentShowDisabled || draggingKey != null || isSettling) return
+        val newActive = currentActive.toMutableList()
+        val newDisabled = currentDisabled.toMutableList()
+        if (!fromDisabled) {
+            val idx = newActive.indexOfFirst { itemKey(it) == k }
+            if (idx < 0) return
+            val item = newActive[idx]
+            if (!currentCanDisable(item)) {
+                currentOnDisableBlocked(item)
+                return
+            }
+            newActive.removeAt(idx)
+            newDisabled.add(0, item)
+        } else {
+            val idx = newDisabled.indexOfFirst { itemKey(it) == k }
+            if (idx < 0) return
+            val item = newDisabled.removeAt(idx)
+            newActive.add(item)
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        currentOnUpdate(newActive, newDisabled)
+    }
+
     fun startDrag(k: String) {
         if (isSettling || draggingKey != null) return
         val bounds = itemBounds[k] ?: return
@@ -461,6 +487,10 @@ fun <T> DragSectionReorderList(
                         Modifier
                     }
                 )
+                .clickable(
+                    enabled = currentShowDisabled && draggingKey == null && !isSettling,
+                    onClick = { toggleItem(k, isDisabled) }
+                )
                 .pointerInput(k) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { startDrag(k) },
@@ -497,6 +527,11 @@ fun <T> DragSectionReorderList(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(28.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
                     .pointerInput(k) {
                         detectDragGestures(
                             onDragStart = { startDrag(k) },

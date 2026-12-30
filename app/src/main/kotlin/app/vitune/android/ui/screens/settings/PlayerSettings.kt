@@ -509,6 +509,13 @@ fun PlayerSettings() = with(PlayerPreferences) {
             )
 
             SwitchSettingsEntry(
+                title = "Zoom cover on play/pause",
+                text = "Zoom in when playing and out when paused, buffering, or seeking; turn off to keep covers full size in the player and miniplayer",
+                isChecked = coverPauseShrink,
+                onCheckedChange = { coverPauseShrink = it }
+            )
+
+            SwitchSettingsEntry(
                 title = stringResource(R.string.pip),
                 text = stringResource(R.string.pip_description),
                 isChecked = AppearancePreferences.autoPip,

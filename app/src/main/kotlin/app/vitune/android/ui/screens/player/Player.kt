@@ -452,7 +452,7 @@ fun Player(
 
     if (mediaItem != null) Box(modifier = modifier.fillMaxSize()) {
         val miniCoverScale = animateFloatAsState(
-            targetValue = if (!shouldBePlaying) 0.86f else 1f,
+            targetValue = if (PlayerPreferences.coverPauseShrink && !shouldBePlaying) 0.86f else 1f,
             animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
             label = "miniCoverScale"
         )
@@ -1382,7 +1382,8 @@ fun Player(
         // The box cover shrinks whenever playback isn't actually running: paused, buffering /
         // loading, or while the position is being scrubbed.
         val isCoverPlaybackStalled = !isPlayingState || PlayerScrubState.isScrubbing
-        val shouldShrinkStaticCover = !isBleedVisible &&
+        val shouldShrinkStaticCover = PlayerPreferences.coverPauseShrink &&
+            !isBleedVisible &&
             isCoverPlaybackStalled &&
             !activeLyricsShowing &&
             !isShowingStatsForNerds &&

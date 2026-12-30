@@ -355,6 +355,14 @@ fun SettingsSearchScreen(
                 trailingContent = { Switch(isChecked = PlayerPreferences.coverMorphTransitions) }
             ),
             SearchSettingEntry(
+                title = "Zoom cover on play/pause",
+                description = "Zoom in when playing and out when paused, buffering, or seeking; turn off to keep covers full size in the player and miniplayer",
+                categoryName = "Player",
+                tabIndex = 1,
+                onInteract = { PlayerPreferences.coverPauseShrink = !PlayerPreferences.coverPauseShrink },
+                trailingContent = { Switch(isChecked = PlayerPreferences.coverPauseShrink) }
+            ),
+            SearchSettingEntry(
                 title = "Hide status bar",
                 description = "Hide the status bar in the player, lyrics or everywhere",
                 categoryName = "Player",

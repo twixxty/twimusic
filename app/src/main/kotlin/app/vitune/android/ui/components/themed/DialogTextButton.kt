@@ -43,10 +43,10 @@ fun DialogTextButton(
             ),
             modifier = modifier
         ) {
-            BasicText(
+            androidx.compose.material3.Text(
                 text = text,
-                style = (if (primary) typography.xs.semiBold else typography.xs.medium)
-                    .color(if (enabled) colorPalette.accent else colorPalette.textDisabled)
+                style = if (primary) typography.xs.semiBold else typography.xs.medium,
+                color = if (enabled) colorPalette.accent else colorPalette.textDisabled
             )
         }
         return

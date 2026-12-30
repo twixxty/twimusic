@@ -183,6 +183,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     }
     var showStatusBarGradient by boolean(true)
     var coverMorphTransitions by boolean(true)
+    var coverPauseShrink by boolean(true)
 
     /** How the player opens from / closes into the miniplayer. */
     enum class MiniPlayerTransition(val displayName: String) {
