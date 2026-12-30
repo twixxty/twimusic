@@ -63,11 +63,14 @@ fun BottomBarButtonsEditorDialog(onDismiss: () -> Unit) {
         mutableStateOf(PlayerPreferences.PlayerBottomAction.entries.filter { it !in initialActive })
     }
 
-    DefaultDialog(onDismiss = onDismiss) {
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalPadding = 0.dp
+    ) {
         BasicText(
             text = stringResource(R.string.player_bottom_bar_buttons),
             style = typography.s.semiBold,
-            modifier = Modifier.padding(bottom = 12.dp)
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
         )
 
         DragSectionReorderList(
@@ -80,6 +83,7 @@ fun BottomBarButtonsEditorDialog(onDismiss: () -> Unit) {
             disabledLabel = "Disabled",
             emptyActiveHint = "Drag buttons here to enable",
             emptyDisabledHint = "Drag buttons here to disable",
+            horizontalPadding = 24.dp,
             itemBackgroundColor = colorPalette.background2,
             onUpdate = { newActive, newDisabled ->
                 activeActions = newActive
@@ -94,7 +98,9 @@ fun BottomBarButtonsEditorDialog(onDismiss: () -> Unit) {
 
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
         ) {
             SecondaryTextButton(
                 text = stringResource(R.string.reset),

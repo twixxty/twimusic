@@ -292,6 +292,7 @@ inline fun NavigationRail(
             disabledLabel = "Disabled",
             emptyDisabledHint = "Drag items here to disable",
             showDisabledSection = hasHideableTabs,
+            horizontalPadding = 16.dp,
             itemBackgroundColor = colorPalette.background1,
             canDisable = { tab -> tab.canHide && activeTabs.size > 1 },
             onUpdate = { newActive, newDisabled ->
@@ -306,9 +307,7 @@ inline fun NavigationRail(
                     setHiddenTabs(cleanedDisabled.map { it.key })
                 }
             },
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .heightIn(max = 360.dp)
+            modifier = Modifier.heightIn(max = 360.dp)
         )
 
         Spacer(Modifier.height(12.dp))
@@ -318,6 +317,16 @@ inline fun NavigationRail(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
         ) {
+            DialogTextButton(
+                text = stringResource(R.string.reset),
+                onClick = {
+                    setTabOrder(tabs.map { it.key })
+                    if (hasHideableTabs) {
+                        setHiddenTabs(emptyList())
+                    }
+                },
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
             DialogTextButton(
                 text = stringResource(R.string.done),
                 primary = true,
@@ -1098,6 +1107,7 @@ fun NavButtonsEditorDialog(onDismiss: () -> Unit) {
             activeLabel = "Active",
             disabledLabel = "Disabled",
             emptyDisabledHint = "Drag buttons here to disable",
+            horizontalPadding = 16.dp,
             itemBackgroundColor = colorPalette.background1,
             canDisable = { it != "settings" },
             onDisableBlocked = {
@@ -1113,9 +1123,7 @@ fun NavButtonsEditorDialog(onDismiss: () -> Unit) {
                 app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle = "incognito" in ensuredActive
                 DiscordPreferences.showQuickToggle = "discord" in ensuredActive
             },
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .heightIn(max = 360.dp)
+            modifier = Modifier.heightIn(max = 360.dp)
         )
 
         Spacer(Modifier.height(12.dp))
@@ -1125,6 +1133,18 @@ fun NavButtonsEditorDialog(onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
         ) {
+            DialogTextButton(
+                text = stringResource(R.string.reset),
+                onClick = {
+                    order = DefaultNavButtonKeys
+                    app.vitune.android.preferences.AppearancePreferences.navButtonOrder =
+                        DefaultNavButtonKeys.joinToString(",")
+                    ListenTogetherPreferences.showQuickAccess = false
+                    app.vitune.android.preferences.DataPreferences.showIncognitoQuickToggle = false
+                    DiscordPreferences.showQuickToggle = false
+                },
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
             DialogTextButton(
                 text = stringResource(R.string.done),
                 primary = true,

@@ -59,7 +59,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,6 +70,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.vitune.android.R
@@ -100,6 +100,7 @@ fun <T> DragSectionReorderList(
     emptyActiveHint: String = "Drag items here to enable",
     emptyDisabledHint: String = "Drag items here to disable",
     showDisabledSection: Boolean = true,
+    horizontalPadding: Dp = 0.dp,
     itemBackgroundColor: Color? = null,
     canDisable: (T) -> Boolean = { true },
     onDisableBlocked: (T) -> Unit = {}
@@ -443,16 +444,14 @@ fun <T> DragSectionReorderList(
                     scaleX = scale
                     scaleY = scale
                     alpha = when {
-                        isDragging && !isSettling -> 0.96f
+                        isDragging && !isSettling -> 1f
                         visuallyDisabled -> 0.62f
                         else -> 1f
                     }
-                }
-                .shadow(
-                    elevation = if (isDragging && !isSettling) 8.dp else 0.dp,
-                    shape = shape,
+                    shadowElevation = if (isDragging && !isSettling) 8.dp.toPx() else 0f
+                    this.shape = shape
                     clip = false
-                )
+                }
                 .clip(shape)
                 .background(if (isDragging && !isSettling) colorPalette.background2 else cardBg)
                 .then(
@@ -528,6 +527,7 @@ fun <T> DragSectionReorderList(
             .fillMaxWidth()
             .onGloballyPositioned { viewportHeightPx = it.size.height }
             .verticalScroll(scrollState, enabled = draggingKey == null)
+            .padding(horizontal = horizontalPadding, vertical = 6.dp)
     ) {
         if (activeLabel != null) {
             BasicText(
