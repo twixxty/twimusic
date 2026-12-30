@@ -327,7 +327,7 @@ internal fun MetroLyricsView(
                         .fillMaxSize()
                         .nestedScroll(scrollDirectionConnection)
                         .graphicsLayer {
-                            compositingStrategy = if (shine) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                            compositingStrategy = CompositingStrategy.Offscreen
                             this.blendMode = if (shine) BlendMode.Plus else BlendMode.SrcOver
                         }
                         .lyricsEdgeFade(topFade, bottomFade, anchorDp),

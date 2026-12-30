@@ -251,7 +251,7 @@ object LrcRedLyricsProvider : LyricsProvider {
                 val lrc = TTMLParser.toLRC(parsedLines)
                 if (lrc.isNotBlank()) lrc else null
             } else {
-                null
+                TTMLParser.extractPlainText(rawText)?.takeIf { it.isNotBlank() }
             }
         } else {
             rawText.takeIf { it.isNotBlank() }

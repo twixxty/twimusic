@@ -211,7 +211,7 @@ fun Lyrics(
     val (colorPalette, typography) = LocalAppearance.current
     // The blurred artwork backdrop follows the theme lightness, so on a light theme the usual white
     // lyric text has no contrast: switch to dark ink there. Dark themes keep their original colours.
-    val lightBackdrop = colorPalette.background0.luminance() > 0.5f
+    val lightBackdrop = !colorPalette.isDark && colorPalette.background0.luminance() > 0.5f
     val lyricsInk = if (lightBackdrop) Color(0xFF1A1A1E) else colorPalette.text
     val lyricsInkOverlay = if (lightBackdrop) Color(0xFF1A1A1E) else colorPalette.onOverlay
     val context = LocalContext.current
@@ -315,7 +315,30 @@ fun Lyrics(
                     .lyrics(mediaId)
                     .distinctUntilChanged()
                     .cancellable()
-                    .collect { currentLyrics ->
+                    .collect { rawCurrentLyrics ->
+                        val currentLyrics = rawCurrentLyrics?.let { cur ->
+                            val rawSynced = cur.synced
+                            val rawFixed = cur.fixed
+                            if (rawSynced != null && LyricsUtils.isRawTtml(rawSynced)) {
+                                val parsed = app.vitune.android.betterlyrics.TTMLParser.parseTTML(rawSynced)
+                                if (parsed.isNotEmpty()) {
+                                    cur.copy(synced = app.vitune.android.betterlyrics.TTMLParser.toLRC(parsed))
+                                } else {
+                                    val plain = app.vitune.android.betterlyrics.TTMLParser.extractPlainText(rawSynced)
+                                    cur.copy(
+                                        synced = "",
+                                        fixed = rawFixed?.takeUnless { LyricsUtils.isRawTtml(it) }?.ifBlank { null }
+                                            ?: plain.orEmpty()
+                                    )
+                                }
+                            } else if (rawFixed != null && LyricsUtils.isRawTtml(rawFixed)) {
+                                cur.copy(
+                                    fixed = app.vitune.android.betterlyrics.TTMLParser.extractPlainText(rawFixed).orEmpty()
+                                )
+                            } else {
+                                cur
+                            }
+                        }
                         val hasSufficientLyrics = !needsRefetch && currentLyrics != null && (
                             (!shouldShowSynchronizedLyrics && currentLyrics.fixed?.isNotBlank() == true) ||
                             (shouldShowSynchronizedLyrics && currentLyrics.synced?.isNotBlank() == true)

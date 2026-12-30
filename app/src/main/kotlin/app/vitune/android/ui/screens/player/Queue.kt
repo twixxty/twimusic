@@ -149,6 +149,7 @@ fun Queue(
     windowInsets: WindowInsets = WindowInsets.systemBars,
     isTranslucentBar: Boolean = false,
     collapsedBlurRadius: () -> Float = { 0f },
+    popupCornerRadius: androidx.compose.ui.unit.Dp? = null,
     customActionsContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val [colorPalette, typography, _, thumbnailShape] = LocalAppearance.current
@@ -387,9 +388,21 @@ fun Queue(
                     } else false
                 }
         ) {
+            val queueFullyOpen by remember(layoutState) {
+                derivedStateOf { layoutState.expanded || layoutState.progress >= 0.9995f }
+            }
+            val queueFullyClosed by remember(layoutState) {
+                derivedStateOf { layoutState.progress <= 0.0005f }
+            }
+            val popupRadius = popupCornerRadius ?: if (isExpressive) 28.dp else 12.dp
+            val popupShape = if (queueFullyOpen || queueFullyClosed || popupRadius <= 0.dp) {
+                RoundedCornerShape(0.dp)
+            } else {
+                RoundedCornerShape(topStart = popupRadius, topEnd = popupRadius)
+            }
             Box(
                 modifier = Modifier
-                    .clip(effectiveShape)
+                    .clip(popupShape)
                     .background(colorPalette.background1)
                     .weight(1f)
             ) {

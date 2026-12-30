@@ -113,7 +113,8 @@ object Unison {
         val isTtml = format?.lowercase() == "ttml" || raw.trimStart().startsWith("<tt", ignoreCase = true)
         return if (isTtml) {
             val parsed = TTMLParser.parseTTML(raw)
-            if (parsed.isNotEmpty()) TTMLParser.toLRC(parsed) else raw
+            if (parsed.isNotEmpty()) TTMLParser.toLRC(parsed)
+            else TTMLParser.extractPlainText(raw).orEmpty()
         } else {
             raw
         }
@@ -138,7 +139,10 @@ object Unison {
             duration = effectiveDuration,
         )?.let { item ->
             val raw = item.lyrics
-            if (!raw.isNullOrBlank()) return@runCatching convertLyrics(raw, item.format)
+            if (!raw.isNullOrBlank()) {
+                val converted = convertLyrics(raw, item.format)
+                if (converted.isNotBlank()) return@runCatching converted
+            }
         }
 
         val results = search(
@@ -150,7 +154,8 @@ object Unison {
 
         val best = pickBest(results, cleanedTitle, cleanedArtist, duration)
         val bestLyrics = best?.lyrics ?: throw IllegalStateException("Lyrics unavailable")
-        convertLyrics(bestLyrics, best.format)
+        convertLyrics(bestLyrics, best.format).takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Lyrics unavailable")
     }
 
     suspend fun getAllLyrics(
@@ -179,8 +184,11 @@ object Unison {
             if (count >= 5) break
             val raw = item.lyrics ?: continue
             if (raw.isNotBlank()) {
-                callback(convertLyrics(raw, item.format))
-                count++
+                val converted = convertLyrics(raw, item.format)
+                if (converted.isNotBlank()) {
+                    callback(converted)
+                    count++
+                }
             }
         }
     }

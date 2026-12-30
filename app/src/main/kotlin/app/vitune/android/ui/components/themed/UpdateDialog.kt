@@ -549,7 +549,7 @@ fun MarkdownContent(
     markdown: String,
     modifier: Modifier = Modifier
 ) {
-    val (colorPalette) = LocalAppearance.current
+    val (colorPalette, typography) = LocalAppearance.current
     val lines = remember(markdown) { markdown.lines() }
 
     Column(
@@ -616,7 +616,10 @@ fun MarkdownContent(
                     )
                 }
                 else -> {
-                    MarkdownParagraph(text = line)
+                    MarkdownParagraph(
+                        text = line,
+                        style = typography.xxs.color(colorPalette.text)
+                    )
                 }
             }
         }
@@ -764,7 +767,7 @@ private fun MarkdownParagraph(
     style: TextStyle = TextStyle.Default,
     modifier: Modifier = Modifier
 ) {
-    val (colorPalette) = LocalAppearance.current
+    val (colorPalette, typography) = LocalAppearance.current
     val uriHandler = LocalUriHandler.current
     val layoutResult = remember { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -779,7 +782,10 @@ private fun MarkdownParagraph(
     BasicText(
         text = annotated,
         style = style.let {
-            if (it.color == Color.Unspecified) it.copy(color = colorPalette.text) else it
+            it.copy(
+                color = if (it.color == Color.Unspecified) colorPalette.text else it.color,
+                fontFamily = it.fontFamily ?: typography.xxs.fontFamily
+            )
         },
         onTextLayout = { layoutResult.value = it },
         modifier = modifier.pointerInput(annotated) {

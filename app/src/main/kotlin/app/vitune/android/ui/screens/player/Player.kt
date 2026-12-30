@@ -218,6 +218,7 @@ import app.vitune.android.ui.components.PlayerScrubState
 import app.vitune.android.utils.thumbnail
 import app.vitune.android.utils.windowState
 import app.vitune.compose.persist.PersistMapCleanup
+import app.vitune.compose.persist.findActivityNullable
 import app.vitune.compose.routing.OnGlobalRoute
 import app.vitune.core.ui.Dimensions
 import app.vitune.core.ui.LocalAppearance
@@ -2902,6 +2903,38 @@ fun Player(
                 )
             }
 
+            val statusBarView = androidx.compose.ui.platform.LocalView.current
+            val playerOpenForStatusBar by remember(layoutState) {
+                derivedStateOf { layoutState.expanded || layoutState.progress > 0.5f }
+            }
+            val queueCollapsedForStatusBar by remember(playerBottomSheetState) {
+                derivedStateOf { playerBottomSheetState.collapsed }
+            }
+            val forceLightStatusBarIcons = playerOpenForStatusBar &&
+                queueCollapsedForStatusBar &&
+                !appearance.colorPalette.isDark && (
+                    (isLandscape && usesTranslucentUi) ||
+                        !lightControlsBackdrop ||
+                        PlayerPreferences.showStatusBarGradient
+                )
+            androidx.compose.runtime.DisposableEffect(
+                statusBarView,
+                forceLightStatusBarIcons,
+                appearance.colorPalette.isDark
+            ) {
+                val window = statusBarView.context.findActivityNullable()?.window
+                if (window != null && forceLightStatusBarIcons) {
+                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, statusBarView)
+                    controller.isAppearanceLightStatusBars = false
+                }
+                onDispose {
+                    if (window != null && forceLightStatusBarIcons) {
+                        val controller = androidx.core.view.WindowCompat.getInsetsController(window, statusBarView)
+                        controller.isAppearanceLightStatusBars = !appearance.colorPalette.isDark
+                    }
+                }
+            }
+
         }
 
 
@@ -3098,6 +3131,7 @@ fun Player(
                             }
                         },
                         shape = if (isTelevision || sheetFullyOpen) RoundedCornerShape(0.dp) else effectivePlayerShape,
+                        popupCornerRadius = if (isTelevision) 0.dp else resolvedPlayerCornerRadius,
                         windowInsets = if (isLandscape) windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom) else windowInsets
                     )
                 }

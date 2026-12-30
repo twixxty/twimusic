@@ -38,12 +38,19 @@ object BiniLyricsProvider : LyricsProvider {
 
     private fun parseRawLyrics(body: String, url: String): String? {
         if (body.isBlank()) return null
-        if (url.endsWith(".ttml", ignoreCase = true) || body.contains("<tt", ignoreCase = true) || body.contains("<p ", ignoreCase = true)) {
+        val looksLikeTtml = url.endsWith(".ttml", ignoreCase = true) ||
+            body.contains("<tt", ignoreCase = true) ||
+            body.contains("<p ", ignoreCase = true) ||
+            body.contains("<p>", ignoreCase = true)
+        if (looksLikeTtml) {
             val parsedLines = TTMLParser.parseTTML(body)
             if (parsedLines.isNotEmpty()) {
                 val lrc = TTMLParser.toLRC(parsedLines)
                 if (lrc.isNotBlank()) return lrc
             }
+            val fallback = ttmlToLrc(body)
+            if (fallback.isNotBlank()) return fallback
+            return TTMLParser.extractPlainText(body)?.takeIf { it.isNotBlank() }
         }
         val fallback = ttmlToLrc(body)
         return if (fallback.isNotBlank()) fallback else body

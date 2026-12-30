@@ -93,6 +93,114 @@ object TTMLParser {
         writers.mapNotNull { it.textContent?.trim()?.takeIf { s -> s.isNotEmpty() } }.distinct()
     }.getOrDefault(emptyList())
 
+    /**
+     * Extracts plain-text lyrics (with stanza breaks and optional `[x-writers:...]` metadata)
+     * from untimed TTML documents such as `lrc:timing="None"`.
+     */
+    fun extractPlainText(ttml: String): String? = runCatching {
+        val factory = DocumentBuilderFactory.newInstance()
+        factory.isNamespaceAware = true
+        try { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) } catch (_: Exception) {}
+        try { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) } catch (_: Exception) {}
+        try { factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) } catch (_: Exception) {}
+        try { factory.setXIncludeAware(false) } catch (_: Exception) {}
+        try { factory.isExpandEntityReferences = false } catch (_: Exception) {}
+        val root = factory.newDocumentBuilder()
+            .parse(ttml.replace("\uFEFF", "").trim().byteInputStream())
+            .documentElement
+        val songWriters = mutableListOf<String>()
+        findChild(root, "head")?.let { head ->
+            findChild(head, "metadata")?.let { meta ->
+                val writerEls = mutableListOf<Element>()
+                collectElementsByLocalName(meta, "songwriter", writerEls)
+                writerEls.mapNotNullTo(songWriters) { it.textContent?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            }
+        }
+        val body = findChild(root, "body") ?: return@runCatching null
+        val stanzas = mutableListOf<String>()
+
+        fun readPText(p: Element): String {
+            val buf = StringBuilder()
+            fun collect(node: Node) {
+                when (node) {
+                    is Element -> {
+                        val name = node.localName ?: node.nodeName.substringAfterLast(':')
+                        if (name == "br") {
+                            buf.append('\n')
+                            return
+                        }
+                        if (name == "span") {
+                            val role = getAttr(node, "role")
+                            if (role == "x-translation" || role == "x-roman") return
+                        }
+                        var c = node.firstChild
+                        while (c != null) {
+                            collect(c)
+                            c = c.nextSibling
+                        }
+                    }
+                    else -> if (node.nodeType == Node.TEXT_NODE || node.nodeType == Node.CDATA_SECTION_NODE) {
+                        buf.append(node.nodeValue.orEmpty())
+                    }
+                }
+            }
+            collect(p)
+            return buf.toString()
+                .lines()
+                .map { it.replace(Regex("\\s+"), " ").trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("\n")
+        }
+
+        fun walkBody(el: Element) {
+            val name = el.localName ?: el.nodeName.substringAfterLast(':')
+            if (name == "div") {
+                var hasChildDiv = false
+                var c = el.firstChild
+                while (c != null) {
+                    if (c is Element && (c.localName ?: c.nodeName.substringAfterLast(':')) == "div") {
+                        hasChildDiv = true
+                        break
+                    }
+                    c = c.nextSibling
+                }
+                if (hasChildDiv) {
+                    var child = el.firstChild
+                    while (child != null) {
+                        if (child is Element) walkBody(child)
+                        child = child.nextSibling
+                    }
+                } else {
+                    val pEls = mutableListOf<Element>()
+                    collectElementsByLocalName(el, "p", pEls)
+                    val lines = pEls.map(::readPText).filter { it.isNotEmpty() }
+                    if (lines.isNotEmpty()) stanzas.add(lines.joinToString("\n"))
+                }
+                return
+            }
+            if (name == "p") {
+                val text = readPText(el)
+                if (text.isNotEmpty()) stanzas.add(text)
+                return
+            }
+            var c = el.firstChild
+            while (c != null) {
+                if (c is Element) walkBody(c)
+                c = c.nextSibling
+            }
+        }
+
+        walkBody(body)
+        if (stanzas.isEmpty()) return@runCatching null
+        val content = stanzas.joinToString("\n\n")
+        val distinctWriters = songWriters.distinct()
+        if (distinctWriters.isNotEmpty()) {
+            "[x-writers:${distinctWriters.joinToString(", ").replace("]", ")")}]\n$content"
+        } else {
+            content
+        }
+    }.getOrNull()
+
     private fun timingAttr(el: Element, localName: String): String {
         val direct = el.getAttribute(localName)
         if (direct.isNotEmpty()) return direct

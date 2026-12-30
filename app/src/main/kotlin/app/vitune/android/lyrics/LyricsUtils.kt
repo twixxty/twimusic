@@ -1498,7 +1498,14 @@ object LyricsUtils {
         return SyncType.NONE
     }
 
+    fun isRawTtml(lyrics: String): Boolean {
+        val trimmed = lyrics.trimStart()
+        return trimmed.startsWith("<tt", ignoreCase = true) ||
+            (trimmed.startsWith("<?xml", ignoreCase = true) && trimmed.contains("<tt", ignoreCase = true))
+    }
+
     fun isWordSynced(lyrics: String): Boolean {
+        if (isRawTtml(lyrics)) return false
         return (lyrics.contains("<") && lyrics.contains(">") && (lyrics.contains("|") || lyrics.contains(":"))) ||
                 lyrics.contains(RICH_SYNC_WORD_REGEX)
     }

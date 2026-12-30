@@ -2,6 +2,15 @@
 
 All notable releases of **TwiMusic** are documented in this file.
 
+## Unreleased
+
+### Fixed
+- **Changelog Dialog Font**: Fixed plain paragraph text in the update/changelog dialog rendering in system Roboto instead of the app's configured font (Google Sans Flex).
+- **Untimed TTML Lyrics**: Extracted clean plain-text lyrics (with stanza breaks and songwriter metadata) from untimed TTML documents (`lrc:timing="None"`) across **BiniLyrics**, **Unison**, and **lrc.red**, prevented raw TTML/XML from being misclassified as `WORD SYNCED` or saved as invalid synced lyrics, and normalized previously cached raw TTML entries on load.
+- **Landscape Light Mode Player**: Fixed black top/bottom fade cutout boxes in `MetroLyricsView` by rendering inside an offscreen compositing layer unconditionally, and respected `colorPalette.isDark` for `lightBackdrop` so lyrics text, interlude dots, and the Sync pill render white over dark Bleed/Wide canvases in light mode.
+- **Status Bar Contrast**: Switched status bar icons to light when the player is expanded over a dark landscape Bleed/Wide backdrop, dark canvas, or the dark status bar gradient shadow (reverting to theme default when the Queue sheet opens or the player closes).
+- **Queue Popup Corner Radius**: Matched the expanded Queue popup corner radius to the screen/calibrated corner radius while animating and snapped it to `0.dp` when resting open or closed.
+
 ## [1.3.8.1] - 2026-12-30
 
 ### Changed
@@ -221,6 +230,7 @@ All notable releases of **TwiMusic** are documented in this file.
 ### Fixed
 - Initial release hotfix addressing app versioning.
 
+[Unreleased]: https://github.com/twixxty/twimusic/compare/v1.3.8.1...HEAD
 [1.3.8.1]: https://github.com/twixxty/twimusic/compare/v1.3.8...v1.3.8.1
 [1.3.8]: https://github.com/twixxty/twimusic/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/twixxty/twimusic/compare/v1.3.6.2...v1.3.7
