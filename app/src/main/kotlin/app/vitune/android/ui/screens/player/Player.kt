@@ -424,6 +424,7 @@ fun Player(
     val extras = remember(metadata) { metadata?.extras?.songBundle }
 
     val horizontalBottomPaddingValues = windowInsets
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
         .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         .asPaddingValues()
     val isTelevision = LocalIsTelevision.current

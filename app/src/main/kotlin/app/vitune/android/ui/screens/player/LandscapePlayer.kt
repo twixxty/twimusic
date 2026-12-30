@@ -710,7 +710,12 @@ internal fun LandscapePlayerContent(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(windowInsets.only(WindowInsetsSides.Horizontal).asPaddingValues())
+                .padding(
+                    windowInsets
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal)
+                        .asPaddingValues()
+                )
                 .padding(horizontal = sideHorizontalPadding)
         ) {
             // Left Pane: Cover Art / Wide Canvas / Bleed Gesture Surface
@@ -1112,6 +1117,12 @@ internal fun LandscapePlayerContent(
                 ),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .padding(
+                    windowInsets
+                        .union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal)
+                        .asPaddingValues()
+                )
                 .padding(
                     start = sideHorizontalPadding + 16.dp,
                     end = sideHorizontalPadding + 16.dp,

@@ -439,12 +439,7 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
         val windowInsets = WindowInsets.systemBars
 
         AppWrapper(
-            modifier = Modifier.padding(
-                WindowInsets
-                    .displayCutout
-                    .only(WindowInsetsSides.Horizontal)
-                    .asPaddingValues()
-            ).tapHaptics()
+            modifier = Modifier.tapHaptics()
         ) {
             app.vitune.android.ui.components.themed.LocalOnlySyncDialog()
             androidx.compose.runtime.LaunchedEffect(app.vitune.android.preferences.DataPreferences.incognitoMode) {
@@ -582,6 +577,12 @@ class MainActivity : ComponentActivity(), MonetColorsChangedListener {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(
+                                WindowInsets
+                                    .displayCutout
+                                    .only(WindowInsetsSides.Horizontal)
+                                    .asPaddingValues()
+                            )
                             .focusRequester(homeFocus)
                             .focusGroup()
                     ) {

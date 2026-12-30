@@ -10,6 +10,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Landscape Light Mode Player**: Fixed black top/bottom fade cutout boxes in `MetroLyricsView` by rendering inside an offscreen compositing layer unconditionally, respected `colorPalette.isDark` for `lightBackdrop` so lyrics text, interlude dots, and the Sync pill render white over dark Bleed/Wide canvases in light mode, brightened the liked **Heart** tint on dark translucent backdrops, and fixed white-on-white bottom action buttons inside the landscape controls popup card.
 - **System Bars Contrast**: Switched status bar icons to light when the player is expanded over a dark landscape Bleed/Wide backdrop, dark canvas, or the dark status bar gradient shadow, and switched navigation bar icons to light over dark landscape Bleed/Wide backdrops (reverting to theme defaults when the Queue sheet opens or the player closes).
 - **Queue Popup Corner Radius**: Matched the expanded Queue popup corner radius to the screen/calibrated corner radius while animating and snapped it to `0.dp` when resting open or closed.
+- **Landscape Cutout White Bar**: Moved horizontal `displayCutout` padding from `AppWrapper` onto `HomeScreen` (keeping safe insets inside `Player`/`LandscapePlayer` and the miniplayer) so the player background fills edge-to-edge behind camera cutouts instead of showing a white bar on the side.
 
 ## [1.3.8.1] - 2026-12-30
 
