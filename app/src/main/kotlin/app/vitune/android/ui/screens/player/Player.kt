@@ -1709,12 +1709,6 @@ fun Player(
                 appearance
             } else {
                 val palette = appearance.colorPalette
-                // Keep the accent-coloured buttons readable: pick the ink with >= 3:1 against the accent.
-                val accentLum = palette.accent.luminance()
-                fun ratio(l: Float) = (maxOf(accentLum, l) + 0.05f) / (minOf(accentLum, l) + 0.05f)
-                val onAccentFixed = if (lightControlsBackdrop && ratio(palette.onAccent.luminance()) < 3f) {
-                    if (ratio(0f) >= ratio(1f)) Color(0xFF16171D) else Color.White
-                } else palette.onAccent
                 val useDarkModeColors = !lightControlsBackdrop && !palette.isDark
                 val effectiveAccent = if (useDarkModeColors) {
                     val accentHsl = FloatArray(3)
@@ -1727,6 +1721,12 @@ fun Player(
                         )
                     } else palette.accent
                 } else palette.accent
+                // Keep the accent-coloured buttons readable: pick the ink with >= 3:1 against effectiveAccent.
+                val accentLum = effectiveAccent.luminance()
+                fun ratio(l: Float) = (maxOf(accentLum, l) + 0.05f) / (minOf(accentLum, l) + 0.05f)
+                val onAccentFixed = if (ratio(palette.onAccent.luminance()) < 3f) {
+                    if (ratio(0f) >= ratio(1f)) Color(0xFF16171D) else Color.White
+                } else palette.onAccent
                 val effectiveRed = if (useDarkModeColors) Color(0xffff6b6b) else palette.red
                 appearance.copy(
                     colorPalette = palette.copy(

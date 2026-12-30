@@ -51,6 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -635,12 +644,45 @@ fun SettingsGroup(
 
             Spacer(Modifier.height(4.dp))
 
+            val groupClipModifier = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) {
+                val cutoutPath = remember { Path() }
+                // Android 8.x HWUI ignores nested RenderNode outline clips on child rounded cards;
+                // compositing offscreen and clearing the outer corners guarantees crisp 16dp rounding.
+                Modifier
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        val r = 16.dp.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+                        cutoutPath.reset()
+                        cutoutPath.fillType = PathFillType.EvenOdd
+                        cutoutPath.addRect(Rect(0f, 0f, size.width, size.height))
+                        cutoutPath.addRoundRect(
+                            RoundRect(
+                                left = 0f,
+                                top = 0f,
+                                right = size.width,
+                                bottom = size.height,
+                                cornerRadius = CornerRadius(r, r)
+                            )
+                        )
+                        drawPath(
+                            path = cutoutPath,
+                            color = Color.Transparent,
+                            blendMode = BlendMode.Clear
+                        )
+                    }
+            } else {
+                Modifier.clip(RoundedCornerShape(16.dp))
+            }
+
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .then(groupClipModifier)
             ) {
                 CompositionLocalProvider(LocalInSettingsGroup provides true) {
                     content()
