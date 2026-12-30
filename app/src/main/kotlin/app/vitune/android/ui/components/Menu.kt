@@ -115,31 +115,35 @@ fun BottomSheetMenu(
         state.hide()
     }
 
+    LaunchedEffect(bottomSheetState, state.isDisplayed) {
+        if (state.isDisplayed) {
+            bottomSheetState.expandSoft()
+        } else if (!bottomSheetState.dismissed) {
+            bottomSheetState.dismissSoft()
+        }
+    }
+
     LaunchedEffect(state.isDisplayed) {
         if (state.isDisplayed) {
             wasDisplayed = true
-            bottomSheetState.expandSoft()
-        } else {
-            bottomSheetState.dismissSoft()
-            if (wasDisplayed) {
-                wasDisplayed = false
-                delay(60L)
-                if (!state.restoreFocus() && !focusManager.moveFocus(FocusDirection.Enter)) {
-                    view.requestFocus()
-                }
+        } else if (wasDisplayed) {
+            wasDisplayed = false
+            delay(60L)
+            if (!state.restoreFocus() && !focusManager.moveFocus(FocusDirection.Enter)) {
+                view.requestFocus()
             }
         }
     }
 
     // Safety net for a menu left half-way (interrupted animation): settle to what the state says.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(bottomSheetState) {
         while (true) {
             delay(400L)
             bottomSheetState.enforce(state.isDisplayed)
         }
     }
 
-    LaunchedEffect(state.isDisplayed, bottomSheetState.dismissed) {
+    LaunchedEffect(state.isDisplayed, bottomSheetState, bottomSheetState.dismissed) {
         if (state.isDisplayed && !bottomSheetState.dismissed) {
             delay(60L)
             runCatching { menuFocusRequester.requestFocus() }

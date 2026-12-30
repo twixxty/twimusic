@@ -156,12 +156,19 @@ fun BottomSheet(
     if (!state.dismissed) {
         Box(
             modifier = contentModifier
+                .offset {
+                    if (!verticalSlide && state.progress <= 0.001f) {
+                        IntOffset(0, (state.expandedBound + 100.dp).roundToPx())
+                    } else {
+                        IntOffset.Zero
+                    }
+                }
                 .graphicsLayer {
                     // Cross-fades with the collapsed bar (whose alpha is 1 - progress * 16).
                     alpha = (state.progress * 16f).coerceIn(0f, 1f)
                 }
                 .then(
-                    if (verticalSlide || state.value <= state.collapsedBound) Modifier
+                    if (verticalSlide || state.value <= state.collapsedBound || state.progress <= 0.001f) Modifier
                     else sheetDragModifier(state, currentOnDismiss)
                 )
         ) {
@@ -273,7 +280,7 @@ internal constructor(
 
     override fun dispatchRawDelta(delta: Float) = draggableState.dispatchRawDelta(delta)
 
-    val dismissed by derivedStateOf { value == dismissedBound }
+    val dismissed by derivedStateOf { value <= dismissedBound + 0.1.dp }
     // A little tolerance: the collapsed bound may move a frame ahead of the sheet.
     val collapsed by derivedStateOf { (value - collapsedBound).value.let { it < 16f && it > -16f } }
     val expanded by derivedStateOf { (value - expandedBound).value.let { it > -0.5f && it < 0.5f } }
@@ -368,6 +375,7 @@ internal constructor(
     fun enforce(expandedWanted: Boolean) {
         if (isUserDragging || animatable.isRunning || bounce.isRunning) return
         val target = if (expandedWanted) expandedBound else dismissedBound
+        onAnchorChanged(if (expandedWanted) Anchor.Expanded else Anchor.Dismissed)
         if (animatable.value == target) return
         settlingTo = null
         deferAnimateTo(target)
@@ -540,6 +548,18 @@ internal constructor(
     )
     fun expandSoft() = expand()
     fun dismissSoft() = dismiss()
+
+    /** Immediately parks a sheet on [collapsedBound] and updates its saved anchor. */
+    fun resetToCollapsed() {
+        isUserDragging = false
+        settlingTo = null
+        lastIdleValue = null
+        onAnchorChanged(Anchor.Collapsed)
+        coroutineScope.launch {
+            if (bounce.value != 0.dp) bounce.snapTo(0.dp)
+            animatable.snapTo(collapsedBound)
+        }
+    }
 
     fun snapTo(value: Dp) = coroutineScope.launch {
         if (bounce.value != 0.dp) bounce.snapTo(0.dp)

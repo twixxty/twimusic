@@ -160,6 +160,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import app.vitune.core.ui.favoritesIcon
@@ -1047,6 +1048,12 @@ fun Player(
             expandedBound = layoutState.expandedBound
         )
 
+        LaunchedEffect(layoutState.collapsed, layoutState.dismissed, playerBottomSheetState) {
+            if ((layoutState.collapsed || layoutState.dismissed) && !playerBottomSheetState.collapsed) {
+                playerBottomSheetState.resetToCollapsed()
+            }
+        }
+
         var pendingRepeatTarget by remember { mutableStateOf<Boolean?>(null) }
         var pendingLikeTarget by remember(mediaItem?.mediaId) { mutableStateOf<Boolean?>(null) }
         var pendingCanvasTarget by remember { mutableStateOf<Boolean?>(null) }
@@ -1489,7 +1496,7 @@ fun Player(
         // Safety net: after the app sat in the background every measured position and the sheet's
         // own state may be stale. Forget the cached bounds and let the sheet settle on an anchor.
         val heroLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        androidx.compose.runtime.DisposableEffect(heroLifecycleOwner, hero, layoutState, rawCanvasVideoUrl) {
+        androidx.compose.runtime.DisposableEffect(heroLifecycleOwner, hero, layoutState, playerBottomSheetState, rawCanvasVideoUrl) {
             var wasStopped = false
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
@@ -1505,6 +1512,7 @@ fun Player(
                         }
                         hero.resetAfterBackground()
                         layoutState.settleAfterResume()
+                        playerBottomSheetState.settleAfterResume()
                     }
                 }
             }
@@ -2960,6 +2968,9 @@ fun Player(
         }
 
         if (binder != null) {
+            val playerContentVisible by remember(layoutState) {
+                derivedStateOf { layoutState.progress > 0.001f }
+            }
             val queueModifier = if (isLandscape) {
                 Modifier
                     .padding(
@@ -2977,7 +2988,7 @@ fun Player(
                     .align(Alignment.BottomCenter)
             }
 
-            if (!playerBottomSheetState.collapsed) {
+            if (playerContentVisible && !playerBottomSheetState.collapsed) {
                 BackHandler {
                     playerBottomSheetState.collapseSoft()
                 }
@@ -3012,7 +3023,15 @@ fun Player(
                     shrinkHorizontally(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
                         fadeOut(animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing))
                 },
-                modifier = queueModifier.zIndex(10f)
+                modifier = queueModifier
+                    .zIndex(10f)
+                    .offset {
+                        if (!playerContentVisible) {
+                            IntOffset(0, (layoutState.expandedBound + 100.dp).roundToPx())
+                        } else {
+                            IntOffset.Zero
+                        }
+                    }
             ) {
                 val isBleedBarTranslucent = usesTranslucentUi || activeLyricsShowing
                 val barBaseColor = lerpColor(colorPalette.text, controlsInk, whiteControlsProgress)
