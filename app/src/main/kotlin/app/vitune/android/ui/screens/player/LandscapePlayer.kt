@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -691,12 +693,24 @@ internal fun LandscapePlayerContent(
                 }
             )
     ) {
+        val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         val topPadding = systemPadding.calculateTopPadding() + if (isTelevision) 20.dp else 14.dp
+        val bottomPadding = systemPadding.calculateBottomPadding() + if (isTelevision) 20.dp else 14.dp
         val sideHorizontalPadding = if (isTelevision) 24.dp else 12.dp
-        val maxCoverArtHeight = (maxHeight - topPadding - if (isTelevision) 48.dp else bottomCollapsedBound).coerceAtLeast(120.dp)
-        val coverArtTargetSize = remember(maxWidth, maxCoverArtHeight) {
-            val fromWidth = (maxWidth * 0.44f) - 48.dp
-            minOf(fromWidth, maxCoverArtHeight).coerceAtLeast(120.dp)
+        val coverHorizontalPadding = 24.dp
+        val coverVerticalPadding = 12.dp
+        val availableRowWidth = (
+            maxWidth -
+                systemPadding.calculateStartPadding(layoutDirection) -
+                systemPadding.calculateEndPadding(layoutDirection) -
+                sideHorizontalPadding * 2
+            ).coerceAtLeast(200.dp)
+        val maxCoverArtHeight = (maxHeight - topPadding - bottomPadding - coverVerticalPadding * 2)
+            .coerceAtLeast(120.dp)
+        val maxCoverArtWidth = (availableRowWidth * 0.475f - coverHorizontalPadding * 2)
+            .coerceAtLeast(120.dp)
+        val coverArtTargetSize = remember(maxCoverArtWidth, maxCoverArtHeight) {
+            minOf(maxCoverArtWidth, maxCoverArtHeight).coerceAtLeast(120.dp)
         }
 
         val isWideLandscapeLayer = isWideStyle && !isBleedActive && staticUsesCanvasStyle
@@ -725,7 +739,6 @@ internal fun LandscapePlayerContent(
                     .weight(0.95f)
                     .fillMaxHeight()
                     .clipToBounds()
-                    .padding(bottom = if (isTelevision) 16.dp else 64.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -797,7 +810,12 @@ internal fun LandscapePlayerContent(
                     if (!isWideLandscapeLayer || showSwipeCover) {
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 24.dp, vertical = 12.dp)
+                                .padding(
+                                start = coverHorizontalPadding,
+                                end = coverHorizontalPadding,
+                                top = topPadding + coverVerticalPadding,
+                                bottom = bottomPadding + coverVerticalPadding
+                            )
                                 .heroCoverSlot(hero)
                         ) {
                             Box(
@@ -833,7 +851,12 @@ internal fun LandscapePlayerContent(
                     // Bleed with "style for covers without canvas" OFF: cover morphs into the Bleed slot when video loads.
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                            .padding(
+                                start = coverHorizontalPadding,
+                                end = coverHorizontalPadding,
+                                top = topPadding + coverVerticalPadding,
+                                bottom = bottomPadding + coverVerticalPadding
+                            )
                             .heroCoverSlot(hero)
                     ) {
                         Box(
@@ -895,7 +918,12 @@ internal fun LandscapePlayerContent(
                 } else if (showSwipeCover) {
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                            .padding(
+                                start = coverHorizontalPadding,
+                                end = coverHorizontalPadding,
+                                top = topPadding + coverVerticalPadding,
+                                bottom = bottomPadding + coverVerticalPadding
+                            )
                             .heroCoverSlot(hero)
                     ) {
                         Box(
