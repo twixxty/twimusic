@@ -2497,8 +2497,8 @@ fun Player(
                     lyricsContent = lyricsContent,
                     bottomActionsContent = { onAfter ->
                         renderBottomActions(
-                            lerpColor(colorPalette.text, controlsInk, whiteControlsProgress),
-                            lerpColor(colorPalette.background2, controlsContainer2, whiteControlsProgress),
+                            colorPalette.text,
+                            colorPalette.background2,
                             true,
                             onAfter
                         )
@@ -2917,20 +2917,31 @@ fun Player(
                         !lightControlsBackdrop ||
                         PlayerPreferences.showStatusBarGradient
                 )
+            val forceLightNavBarIcons = playerOpenForStatusBar &&
+                queueCollapsedForStatusBar &&
+                !appearance.colorPalette.isDark &&
+                isLandscape &&
+                usesTranslucentUi
             androidx.compose.runtime.DisposableEffect(
                 statusBarView,
                 forceLightStatusBarIcons,
+                forceLightNavBarIcons,
                 appearance.colorPalette.isDark
             ) {
                 val window = statusBarView.context.findActivityNullable()?.window
-                if (window != null && forceLightStatusBarIcons) {
-                    val controller = androidx.core.view.WindowCompat.getInsetsController(window, statusBarView)
-                    controller.isAppearanceLightStatusBars = false
+                val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, statusBarView) }
+                if (controller != null) {
+                    if (forceLightStatusBarIcons) controller.isAppearanceLightStatusBars = false
+                    if (forceLightNavBarIcons) controller.isAppearanceLightNavigationBars = false
                 }
                 onDispose {
-                    if (window != null && forceLightStatusBarIcons) {
-                        val controller = androidx.core.view.WindowCompat.getInsetsController(window, statusBarView)
-                        controller.isAppearanceLightStatusBars = !appearance.colorPalette.isDark
+                    if (controller != null) {
+                        if (forceLightStatusBarIcons) {
+                            controller.isAppearanceLightStatusBars = !appearance.colorPalette.isDark
+                        }
+                        if (forceLightNavBarIcons) {
+                            controller.isAppearanceLightNavigationBars = !appearance.colorPalette.isDark
+                        }
                     }
                 }
             }

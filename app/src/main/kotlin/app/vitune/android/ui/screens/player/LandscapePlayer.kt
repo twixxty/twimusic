@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -571,10 +572,24 @@ internal fun LandscapePlayerContent(
             baseAppearance
         } else {
             val palette = baseAppearance.colorPalette
+            val effectiveAccent = if (!palette.isDark) {
+                val accentHsl = FloatArray(3)
+                androidx.core.graphics.ColorUtils.colorToHSL(palette.accent.toArgb(), accentHsl)
+                if (accentHsl[2] < 0.72f) {
+                    Color.hsl(
+                        hue = accentHsl[0],
+                        saturation = accentHsl[1].coerceIn(0.35f, 0.70f),
+                        lightness = 0.78f
+                    )
+                } else palette.accent
+            } else palette.accent
+            val effectiveRed = if (!palette.isDark) Color(0xffff6b6b) else palette.red
             baseAppearance.copy(
                 colorPalette = palette.copy(
                     background1 = Color.White.copy(alpha = 0.16f),
                     background2 = Color.White.copy(alpha = 0.22f),
+                    accent = effectiveAccent,
+                    red = effectiveRed,
                     text = Color.White,
                     textSecondary = Color.White.copy(alpha = 0.82f),
                     textDisabled = Color.White.copy(alpha = 0.48f),
@@ -992,7 +1007,7 @@ internal fun LandscapePlayerContent(
                                                         ),
                                                         contentDescription = null,
                                                         colorFilter = ColorFilter.tint(
-                                                            if (likedAt != null) colorPalette.favoritesIcon
+                                                            if (likedAt != null) translucentAppearance.colorPalette.favoritesIcon
                                                             else translucentAppearance.colorPalette.textSecondary
                                                         ),
                                                         modifier = Modifier.size(22.dp)
