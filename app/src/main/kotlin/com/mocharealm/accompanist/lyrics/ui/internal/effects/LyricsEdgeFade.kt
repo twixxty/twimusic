@@ -2,6 +2,8 @@ package com.mocharealm.accompanist.lyrics.ui.internal.effects
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,7 +30,16 @@ internal fun Modifier.lyricsEdgeFade(top: LyricsFade, bottom: LyricsFade, anchor
         ) else null
         onDrawWithContent {
             drawContent()
-            topBrush?.let { drawRect(it, blendMode = BlendMode.DstIn) }
-            bottomBrush?.let { drawRect(it, blendMode = BlendMode.DstIn) }
+            topBrush?.let {
+                drawRect(it, size = Size(size.width, topLength), blendMode = BlendMode.DstIn)
+            }
+            bottomBrush?.let {
+                drawRect(
+                    it,
+                    topLeft = Offset(0f, size.height - bottomLength),
+                    size = Size(size.width, bottomLength),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
         }
     }

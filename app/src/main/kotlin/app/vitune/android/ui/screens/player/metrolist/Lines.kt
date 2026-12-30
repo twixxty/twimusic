@@ -755,6 +755,7 @@ internal fun InlineLyricsLine(
                         LegacyBlurredText(
                             text = mainText,
                             style = mainStyle,
+                            baseColor = textColor,
                             color = lineColorProvider,
                             alignment = visualAlignment,
                             blurPx = legacyBlurPx,
@@ -927,6 +928,7 @@ internal fun InlineLyricsLine(
                                 LegacyBlurredText(
                                     text = entry.text,
                                     style = origDisplayStyle,
+                                    baseColor = textColor,
                                     color = lineColorProvider,
                                     alignment = visualAlignment,
                                     blurPx = legacyBlurPx,
@@ -979,6 +981,7 @@ internal fun InlineLyricsLine(
                                 LegacyBlurredText(
                                     text = romanMainText,
                                     style = romanMainStyle,
+                                    baseColor = textColor,
                                     color = lineColorProvider,
                                     alignment = visualAlignment,
                                     blurPx = legacyBlurPx,
@@ -1021,6 +1024,7 @@ internal fun InlineLyricsLine(
                         LegacyBlurredText(
                             text = translated,
                             style = translatedStyle ?: bgStyle,
+                            baseColor = textColor,
                             color = { translationColor() },
                             alignment = visualAlignment,
                             blurPx = legacyBlurPx,
