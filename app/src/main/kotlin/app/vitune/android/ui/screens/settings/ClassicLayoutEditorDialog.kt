@@ -53,7 +53,7 @@ import app.vitune.android.utils.medium
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
 
-private val ClassicActionListSaver = listSaver<List<PlayerPreferences.PlayerBottomAction>, String>(
+private val PlayerActionListSaver = listSaver<List<PlayerPreferences.PlayerBottomAction>, String>(
     save = { list -> list.map { it.name } },
     restore = { names ->
         names.mapNotNull { name ->
@@ -65,34 +65,19 @@ private val ClassicActionListSaver = listSaver<List<PlayerPreferences.PlayerBott
 @Composable
 fun ClassicLayoutEditorDialog(onDismiss: () -> Unit) {
     val (colorPalette, typography) = LocalAppearance.current
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Left, 1=Right, 2=Header
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Left, 1=Right
 
-    var leftActive by rememberSaveable(stateSaver = ClassicActionListSaver) {
+    var leftActive by rememberSaveable(stateSaver = PlayerActionListSaver) {
         mutableStateOf(PlayerPreferences.parsePlayerBottomActions(PlayerPreferences.classicLeftActions))
     }
-    var rightActive by rememberSaveable(stateSaver = ClassicActionListSaver) {
+    var rightActive by rememberSaveable(stateSaver = PlayerActionListSaver) {
         mutableStateOf(PlayerPreferences.parsePlayerBottomActions(PlayerPreferences.classicRightActions))
     }
-    var headerActive by rememberSaveable(stateSaver = ClassicActionListSaver) {
-        mutableStateOf(PlayerPreferences.parsePlayerBottomActions(PlayerPreferences.classicHeaderActions))
-    }
 
-    val currentActive = when (selectedTab) {
-        0 -> leftActive
-        1 -> rightActive
-        else -> headerActive
-    }
+    val currentActive = if (selectedTab == 0) leftActive else rightActive
     val currentDisabled = PlayerPreferences.PlayerBottomAction.entries.filter { it !in currentActive }
-    val slotName = when (selectedTab) {
-        0 -> "Left buttons"
-        1 -> "Right buttons"
-        else -> "Header buttons"
-    }
-    val slotHint = when (selectedTab) {
-        0 -> "Shown to the left of Previous"
-        1 -> "Shown to the right of Next"
-        else -> "Shown beside title (when lyrics are closed)"
-    }
+    val slotName = if (selectedTab == 0) "Left buttons" else "Right buttons"
+    val slotHint = if (selectedTab == 0) "Shown to the left of Previous" else "Shown to the right of Next"
     val accentLum = colorPalette.accent.luminance()
     val onAccentText = colorPalette.onAccent.let { c ->
         val l = c.luminance()
@@ -116,13 +101,9 @@ fun ClassicLayoutEditorDialog(onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
         ) {
-            listOf("Left", "Right", "Header").forEachIndexed { index, label ->
+            listOf("Left", "Right").forEachIndexed { index, label ->
                 val selected = selectedTab == index
-                val count = when (index) {
-                    0 -> leftActive.size
-                    1 -> rightActive.size
-                    else -> headerActive.size
-                }
+                val count = if (index == 0) leftActive.size else rightActive.size
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -159,11 +140,7 @@ fun ClassicLayoutEditorDialog(onDismiss: () -> Unit) {
             horizontalPadding = 24.dp,
             itemBackgroundColor = colorPalette.background2,
             onUpdate = { newActive, _ ->
-                when (selectedTab) {
-                    0 -> leftActive = newActive
-                    1 -> rightActive = newActive
-                    else -> headerActive = newActive
-                }
+                if (selectedTab == 0) leftActive = newActive else rightActive = newActive
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -181,15 +158,13 @@ fun ClassicLayoutEditorDialog(onDismiss: () -> Unit) {
             SecondaryTextButton(
                 text = stringResource(R.string.reset),
                 onClick = {
-                    when (selectedTab) {
-                        0 -> leftActive = PlayerPreferences.parsePlayerBottomActions(
+                    if (selectedTab == 0) {
+                        leftActive = PlayerPreferences.parsePlayerBottomActions(
                             PlayerPreferences.DEFAULT_CLASSIC_LEFT_ACTIONS
                         )
-                        1 -> rightActive = PlayerPreferences.parsePlayerBottomActions(
+                    } else {
+                        rightActive = PlayerPreferences.parsePlayerBottomActions(
                             PlayerPreferences.DEFAULT_CLASSIC_RIGHT_ACTIONS
-                        )
-                        else -> headerActive = PlayerPreferences.parsePlayerBottomActions(
-                            PlayerPreferences.DEFAULT_CLASSIC_HEADER_ACTIONS
                         )
                     }
                 }
@@ -203,7 +178,80 @@ fun ClassicLayoutEditorDialog(onDismiss: () -> Unit) {
                 onClick = {
                     PlayerPreferences.classicLeftActions = leftActive.joinToString(",") { it.name }
                     PlayerPreferences.classicRightActions = rightActive.joinToString(",") { it.name }
-                    PlayerPreferences.classicHeaderActions = headerActive.joinToString(",") { it.name }
+                    onDismiss()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun PlayerHeaderButtonsEditorDialog(onDismiss: () -> Unit) {
+    val (colorPalette, typography) = LocalAppearance.current
+    var headerActive by rememberSaveable(stateSaver = PlayerActionListSaver) {
+        mutableStateOf(PlayerPreferences.parsePlayerBottomActions(PlayerPreferences.playerHeaderActions))
+    }
+    val headerDisabled = PlayerPreferences.PlayerBottomAction.entries.filter { it !in headerActive }
+
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalPadding = 0.dp
+    ) {
+        BasicText(
+            text = "Header buttons",
+            style = typography.s.semiBold,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 6.dp)
+        )
+        BasicText(
+            text = "Shown beside title and artist across Classic, Modern, and Expressive layouts",
+            style = typography.xxs.color(colorPalette.textSecondary),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp)
+        )
+
+        DragSectionReorderList(
+            activeItems = headerActive,
+            disabledItems = headerDisabled,
+            itemKey = { "header_${it.name}" },
+            itemLabel = { it.displayName() },
+            itemIcon = { it.icon },
+            activeLabel = "Header buttons",
+            disabledLabel = "Available",
+            emptyActiveHint = "No header buttons",
+            emptyDisabledHint = "All buttons added",
+            horizontalPadding = 24.dp,
+            itemBackgroundColor = colorPalette.background2,
+            onUpdate = { newActive, _ ->
+                headerActive = newActive
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 340.dp)
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+        ) {
+            SecondaryTextButton(
+                text = stringResource(R.string.reset),
+                onClick = {
+                    headerActive = PlayerPreferences.parsePlayerBottomActions(
+                        PlayerPreferences.DEFAULT_PLAYER_HEADER_ACTIONS
+                    )
+                }
+            )
+            SecondaryTextButton(
+                text = stringResource(R.string.cancel),
+                onClick = onDismiss
+            )
+            SecondaryTextButton(
+                text = stringResource(R.string.save),
+                onClick = {
+                    PlayerPreferences.playerHeaderActions = headerActive.joinToString(",") { it.name }
                     onDismiss()
                 }
             )

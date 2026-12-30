@@ -879,7 +879,7 @@ fun Lyrics(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (isExpressiveSync && !isFullscreen) {
+                                if (isExpressiveSync) {
                                     Modifier
                                         .graphicsLayer {
                                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
@@ -1316,30 +1316,6 @@ fun Lyrics(
             onMenuActionReady?.invoke { latestTriggerLyricsMenu() }
             onDispose {
                 onMenuActionReady?.invoke(null)
-            }
-        }
-
-        androidx.compose.animation.AnimatedVisibility(
-            visible = showControls && !isFullscreen && !isExpressive,
-            enter = fadeIn(tween(350, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(300, easing = FastOutSlowInEasing))
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Image(
-                    painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(colorPalette.onOverlay),
-                    modifier = Modifier
-                        .padding(all = 4.dp)
-                        .clickable(
-                            indication = ripple(bounded = false),
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = triggerLyricsMenu
-                        )
-                        .padding(all = 8.dp)
-                        .size(20.dp)
-                        .align(Alignment.BottomEnd)
-                )
             }
         }
     }

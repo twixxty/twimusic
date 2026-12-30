@@ -157,7 +157,7 @@ fun Controls(
     isSpotifyCanvas: Boolean = false,
     classicLeftActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
     classicRightActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
-    classicHeaderActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
+    headerActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
     isActionActive: (PlayerPreferences.PlayerBottomAction) -> Boolean = { false },
     isActionEnabled: (PlayerPreferences.PlayerBottomAction) -> Boolean = { true },
     onActionClick: (PlayerPreferences.PlayerBottomAction) -> Unit = {},
@@ -189,15 +189,13 @@ fun Controls(
             isShowingLyrics = isShowingLyrics,
             isLyricsFullscreen = isLyricsFullscreen,
             onToggleLyrics = onToggleLyrics,
-            onToggleLyricsFullscreen = onToggleLyricsFullscreen,
             hero = hero,
             onOpenLyricsMenu = onOpenLyricsMenu,
             mediaInfoModifier = mediaInfoModifier,
-            isBleedMode = isBleedMode,
             isSpotifyCanvas = isSpotifyCanvas,
             leftActions = classicLeftActions,
             rightActions = classicRightActions,
-            headerActions = classicHeaderActions,
+            headerActions = headerActions,
             isActionActive = isActionActive,
             isActionEnabled = isActionEnabled,
             onActionClick = onActionClick,
@@ -213,11 +211,16 @@ fun Controls(
             setLikedAt = setLikedAt,
             playButtonRadius = playButtonRadius,
             isShowingLyrics = isShowingLyrics,
+            isLyricsFullscreen = isLyricsFullscreen,
             onToggleLyrics = onToggleLyrics,
             hero = hero,
             onOpenLyricsMenu = onOpenLyricsMenu,
             mediaInfoModifier = mediaInfoModifier,
             isSpotifyCanvas = isSpotifyCanvas,
+            headerActions = headerActions,
+            isActionActive = isActionActive,
+            isActionEnabled = isActionEnabled,
+            onActionClick = onActionClick,
             modifier = modifier
         )
 
@@ -236,6 +239,10 @@ fun Controls(
             onOpenLyricsMenu = onOpenLyricsMenu,
             mediaInfoModifier = mediaInfoModifier,
             isSpotifyCanvas = isSpotifyCanvas,
+            headerActions = headerActions,
+            isActionActive = isActionActive,
+            isActionEnabled = isActionEnabled,
+            onActionClick = onActionClick,
             modifier = modifier
         )
     }
@@ -365,6 +372,251 @@ private fun SmoothSeekBarSlot(
     }
 }
 
+@Composable
+private fun rememberIsBuffering(binder: PlayerService.Binder): Boolean {
+    var isBuffering by remember(binder.player) {
+        mutableStateOf(binder.player.playbackState == Player.STATE_BUFFERING)
+    }
+    DisposableEffect(binder.player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+            }
+        }
+        binder.player.addListener(listener)
+        onDispose { binder.player.removeListener(listener) }
+    }
+    return isBuffering
+}
+
+private fun contrastOn(background: Color, preferred: Color): Color {
+    val bgLum = background.luminance()
+    val prefLum = preferred.luminance()
+    val ratio = (maxOf(bgLum, prefLum) + 0.05f) / (minOf(bgLum, prefLum) + 0.05f)
+    return if (ratio >= 3f) preferred else if (bgLum > 0.18f) Color(0xFF16171D) else Color.White
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerHeaderRow(
+    media: UiMedia,
+    binder: PlayerService.Binder,
+    hero: CoverHeroState?,
+    isShowingLyrics: Boolean,
+    isLyricsFullscreen: Boolean,
+    isSpotifyCanvas: Boolean,
+    isLandscape: Boolean,
+    onToggleLyrics: (() -> Unit)?,
+    onOpenLyricsMenu: (() -> Unit)?,
+    mediaInfoModifier: Modifier,
+    headerActions: List<PlayerPreferences.PlayerBottomAction>,
+    isActionActive: (PlayerPreferences.PlayerBottomAction) -> Boolean,
+    isActionEnabled: (PlayerPreferences.PlayerBottomAction) -> Boolean,
+    onActionClick: (PlayerPreferences.PlayerBottomAction) -> Unit,
+    revealLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val (colorPalette) = LocalAppearance.current
+    val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
+    val headerReveal by animateFloatAsState(
+        targetValue = if (showHeaderThumb) 1f else 0f,
+        animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
+        label = revealLabel
+    )
+    val keepHeaderOffset = showHeaderThumb || headerReveal > 0.001f
+
+    val headerMotion = remember { MotionScheme.expressive() }
+    val headerRadiusSpec = remember(headerMotion) { headerMotion.fastSpatialSpec<Dp>() }
+    val headerColorSpec = remember(headerMotion) { headerMotion.fastEffectsSpec<Color>() }
+    val lyricsMenuVisible = isShowingLyrics && !isLyricsFullscreen && onOpenLyricsMenu != null
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.weight(1f)
+        ) {
+            LyricsHeaderArtworkSlot(
+                binder = binder,
+                hero = hero,
+                visible = keepHeaderOffset,
+                interactive = showHeaderThumb,
+                revealProgress = headerReveal,
+                onToggleLyrics = onToggleLyrics,
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
+            MediaInfo(
+                media = media,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = (66f * headerReveal).dp)
+                    .then(mediaInfoModifier),
+                horizontalAlignment = Alignment.Start
+            )
+        }
+
+        if (headerActions.isNotEmpty() || lyricsMenuVisible) {
+            Spacer(Modifier.width(12.dp))
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            headerActions.forEachIndexed { index, action ->
+                if (index > 0) Spacer(Modifier.width(3.dp))
+                val active = isActionActive(action)
+                val enabled = isActionEnabled(action)
+                val isLike = action == PlayerPreferences.PlayerBottomAction.Like
+                val interactionSource = remember(action) { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val hasLeftSibling = index > 0
+                val hasRightSibling = index < headerActions.lastIndex || lyricsMenuVisible
+                val leftRadius by animateDpAsState(
+                    targetValue = when {
+                        isPressed && (!hasRightSibling || hasLeftSibling) -> 8.dp
+                        hasLeftSibling -> 6.dp
+                        else -> 16.dp
+                    },
+                    animationSpec = headerRadiusSpec,
+                    label = "headerLeftRadius_${action.name}"
+                )
+                val rightRadius by animateDpAsState(
+                    targetValue = when {
+                        isPressed && (!hasLeftSibling || hasRightSibling) -> 8.dp
+                        hasRightSibling -> 6.dp
+                        else -> 16.dp
+                    },
+                    animationSpec = headerRadiusSpec,
+                    label = "headerRightRadius_${action.name}"
+                )
+                val containerTarget = when {
+                    isLike -> colorPalette.background2
+                    active -> colorPalette.accent
+                    else -> colorPalette.background2
+                }
+                val iconTarget = when {
+                    isLike -> if (active) colorPalette.favoritesIcon else colorPalette.textSecondary
+                    active -> contrastOn(colorPalette.accent, colorPalette.onAccent)
+                    else -> colorPalette.textSecondary
+                }
+                val containerColor by animateColorAsState(
+                    targetValue = if (enabled) containerTarget else containerTarget.copy(alpha = containerTarget.alpha * 0.55f),
+                    animationSpec = headerColorSpec,
+                    label = "headerContainer_${action.name}"
+                )
+                val iconColor by animateColorAsState(
+                    targetValue = if (enabled) iconTarget else iconTarget.copy(alpha = iconTarget.alpha * 0.38f),
+                    animationSpec = headerColorSpec,
+                    label = "headerIcon_${action.name}"
+                )
+                val iconRes = when (action) {
+                    PlayerPreferences.PlayerBottomAction.Like ->
+                        if (active) R.drawable.heart else R.drawable.heart_outline
+                    PlayerPreferences.PlayerBottomAction.Repeat ->
+                        if (active) R.drawable.repeat_on else R.drawable.repeat
+                    else -> action.icon
+                }
+                val label = if (isLike) {
+                    if (active) "Remove from favorites" else stringResource(R.string.like)
+                } else {
+                    action.displayName()
+                }
+                app.vitune.android.ui.components.themed.AccessibleTooltip(text = label) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = leftRadius,
+                                    bottomStart = leftRadius,
+                                    topEnd = rightRadius,
+                                    bottomEnd = rightRadius
+                                )
+                            )
+                            .background(containerColor)
+                            .clickable(
+                                enabled = enabled,
+                                interactionSource = interactionSource,
+                                indication = ripple()
+                            ) {
+                                onActionClick(action)
+                            }
+                    ) {
+                        Image(
+                            painter = painterResource(getAppIcon(iconRes)),
+                            contentDescription = label,
+                            colorFilter = ColorFilter.tint(iconColor),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = lyricsMenuVisible,
+                enter = expandHorizontally(
+                    animationSpec = tween(300, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Start
+                ) + fadeIn(tween(250)),
+                exit = shrinkHorizontally(
+                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Start
+                ) + fadeOut(tween(200))
+            ) {
+                val lyricsMenuInteractionSource = remember { MutableInteractionSource() }
+                val isLyricsMenuPressed by lyricsMenuInteractionSource.collectIsPressedAsState()
+                val lyricsLeftRadius by animateDpAsState(
+                    targetValue = when {
+                        isLyricsMenuPressed -> 8.dp
+                        headerActions.isNotEmpty() -> 6.dp
+                        else -> 16.dp
+                    },
+                    animationSpec = headerRadiusSpec,
+                    label = "lyricsMenuLeftRadius"
+                )
+                val lyricsRightRadius by animateDpAsState(
+                    targetValue = if (isLyricsMenuPressed && headerActions.isEmpty()) 8.dp else 16.dp,
+                    animationSpec = headerRadiusSpec,
+                    label = "lyricsMenuRightRadius"
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (headerActions.isNotEmpty()) Spacer(Modifier.width(3.dp))
+                    app.vitune.android.ui.components.themed.AccessibleTooltip(text = "Lyrics options") {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = lyricsLeftRadius,
+                                        bottomStart = lyricsLeftRadius,
+                                        topEnd = lyricsRightRadius,
+                                        bottomEnd = lyricsRightRadius
+                                    )
+                                )
+                                .background(colorPalette.background2)
+                                .clickable(
+                                    interactionSource = lyricsMenuInteractionSource,
+                                    indication = ripple()
+                                ) {
+                                    onOpenLyricsMenu?.invoke()
+                                }
+                        ) {
+                            Image(
+                                painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
+                                contentDescription = "Lyrics options",
+                                colorFilter = ColorFilter.tint(colorPalette.textSecondary),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ClassicControls(
@@ -378,11 +630,9 @@ private fun ClassicControls(
     isShowingLyrics: Boolean = false,
     isLyricsFullscreen: Boolean = false,
     onToggleLyrics: (() -> Unit)? = null,
-    onToggleLyricsFullscreen: (() -> Unit)? = null,
     hero: CoverHeroState? = null,
     onOpenLyricsMenu: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
-    isBleedMode: Boolean = false,
     isSpotifyCanvas: Boolean = false,
     leftActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
     rightActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
@@ -400,18 +650,7 @@ private fun ClassicControls(
 
     val isGuest by binder.listenTogether.guestPlaybackLocked.collectAsState()
     var isMuted by remember(binder.player) { mutableStateOf(binder.player.volume == 0f) }
-    var isBuffering by remember(binder.player) {
-        mutableStateOf(binder.player.playbackState == Player.STATE_BUFFERING)
-    }
-    DisposableEffect(binder.player) {
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                isBuffering = playbackState == Player.STATE_BUFFERING
-            }
-        }
-        binder.player.addListener(listener)
-        onDispose { binder.player.removeListener(listener) }
-    }
+    val isBuffering = rememberIsBuffering(binder)
 
     val totalSideCount = leftActions.size + rightActions.size
     val sideButtonSize = if (totalSideCount > 3) 40.dp else 48.dp
@@ -427,26 +666,13 @@ private fun ClassicControls(
     val buttonSize = if (totalSideCount >= 5) baseButtonSize.coerceAtMost(60.dp) else baseButtonSize
 
     val accentColor = colorPalette.accent
-    val accentLum = accentColor.luminance()
-    val onAccentColor = colorPalette.onAccent.let { c ->
-        val l = c.luminance()
-        val r = (maxOf(accentLum, l) + 0.05f) / (minOf(accentLum, l) + 0.05f)
-        if (r >= 3f) c else if (accentLum > 0.18f) Color(0xFF16171D) else Color.White
-    }
+    val onAccentColor = contrastOn(accentColor, colorPalette.onAccent)
 
     val playPauseRoundness by animateDpAsState(
         targetValue = if (shouldBePlaying) buttonSize / 3 else buttonSize / 2,
         animationSpec = tween(durationMillis = 90, easing = LinearEasing),
         label = "classicPlayPauseRoundness"
     )
-
-    val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
-    val headerReveal by animateFloatAsState(
-        targetValue = if (showHeaderThumb) 1f else 0f,
-        animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
-        label = "classicHeaderReveal"
-    )
-    val keepHeaderOffset = showHeaderThumb || headerReveal > 0.001f
 
     val seekBarSection: @Composable () -> Unit = {
         SmoothSeekBarSlot(visible = isLandscape || !isShowingLyrics) {
@@ -492,99 +718,24 @@ private fun ClassicControls(
             seekBarSection()
         }
 
-        // 1. Header Row: Left-aligned Title/Artist (+ artwork thumb when lyrics open) & circular action buttons.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.weight(1f)
-            ) {
-                LyricsHeaderArtworkSlot(
-                    binder = binder,
-                    hero = hero,
-                    visible = keepHeaderOffset,
-                    interactive = showHeaderThumb,
-                    revealProgress = headerReveal,
-                    onToggleLyrics = onToggleLyrics,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-                MediaInfo(
-                    media = media,
-                    horizontalAlignment = Alignment.Start,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = (66f * headerReveal).dp)
-                        .then(mediaInfoModifier)
-                )
-            }
-
-            if ((isShowingLyrics && !isLandscape) || headerActions.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(12.dp))
-                AnimatedContent(
-                    targetState = isShowingLyrics && !isLandscape,
-                    label = "ClassicHeaderActions"
-                ) { showLyricsActions ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (showLyricsActions) {
-                            if (onToggleLyricsFullscreen != null) {
-                                ClassicCircleButton(
-                                    icon = if (isLyricsFullscreen) R.drawable.contract else R.drawable.expand,
-                                    description = if (isLyricsFullscreen) "Exit fullscreen" else "Fullscreen lyrics",
-                                    buttonColor = colorPalette.background2,
-                                    contentColor = colorPalette.text,
-                                    onClick = onToggleLyricsFullscreen
-                                )
-                            }
-                            if (onOpenLyricsMenu != null) {
-                                ClassicCircleButton(
-                                    icon = R.drawable.ellipsis_horizontal,
-                                    description = "Lyrics options",
-                                    buttonColor = colorPalette.accent,
-                                    contentColor = onAccentColor,
-                                    onClick = onOpenLyricsMenu
-                                )
-                            }
-                        } else {
-                            headerActions.forEach { action ->
-                                val active = isActionActive(action)
-                                val enabled = isActionEnabled(action)
-                                val activeColor = if (action == PlayerPreferences.PlayerBottomAction.Like) {
-                                    colorPalette.favoritesIcon
-                                } else {
-                                    colorPalette.accent
-                                }
-                                val activeLum = activeColor.luminance()
-                                val onActive = colorPalette.onAccent.let { c ->
-                                    val l = c.luminance()
-                                    val r = (maxOf(activeLum, l) + 0.05f) / (minOf(activeLum, l) + 0.05f)
-                                    if (r >= 3f) c else if (activeLum > 0.18f) Color(0xFF16171D) else Color.White
-                                }
-                                val iconRes = when (action) {
-                                    PlayerPreferences.PlayerBottomAction.Like ->
-                                        if (active) R.drawable.heart else R.drawable.heart_outline
-                                    PlayerPreferences.PlayerBottomAction.Repeat ->
-                                        if (active) R.drawable.repeat_on else R.drawable.repeat
-                                    else -> action.icon
-                                }
-                                ClassicCircleButton(
-                                    icon = iconRes,
-                                    description = action.displayName(),
-                                    buttonColor = if (active) activeColor else colorPalette.background2,
-                                    contentColor = if (active) onActive else colorPalette.text,
-                                    enabled = enabled,
-                                    onClick = { onActionClick(action) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // 1. Unified Expressive header row.
+        PlayerHeaderRow(
+            media = media,
+            binder = binder,
+            hero = hero,
+            isShowingLyrics = isShowingLyrics,
+            isLyricsFullscreen = isLyricsFullscreen,
+            isSpotifyCanvas = isSpotifyCanvas,
+            isLandscape = isLandscape,
+            onToggleLyrics = onToggleLyrics,
+            onOpenLyricsMenu = onOpenLyricsMenu,
+            mediaInfoModifier = mediaInfoModifier,
+            headerActions = headerActions,
+            isActionActive = isActionActive,
+            isActionEnabled = isActionEnabled,
+            onActionClick = onActionClick,
+            revealLabel = "classicHeaderReveal"
+        )
 
         if (!showSeekBarOnTop) {
             seekBarSection()
@@ -758,43 +909,6 @@ private fun ClassicControls(
 }
 
 @Composable
-private fun ClassicCircleButton(
-    @DrawableRes icon: Int,
-    description: String,
-    buttonColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit,
-    enabled: Boolean = true
-) {
-    app.vitune.android.ui.components.themed.AccessibleTooltip(text = description) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(if (enabled) buttonColor else buttonColor.copy(alpha = buttonColor.alpha * 0.55f))
-                .semantics { contentDescription = description }
-                .clickable(
-                    enabled = enabled,
-                    role = Role.Button,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = true, color = contentColor),
-                    onClick = onClick
-                )
-        ) {
-            Image(
-                painter = painterResource(getAppIcon(icon)),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(
-                    if (enabled) contentColor else contentColor.copy(alpha = contentColor.alpha * 0.38f)
-                ),
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun ClassicSideActionButton(
     action: PlayerPreferences.PlayerBottomAction,
     active: Boolean,
@@ -862,12 +976,17 @@ private fun ModernControls(
     playButtonRadius: Dp,
     modifier: Modifier = Modifier,
     isShowingLyrics: Boolean = false,
+    isLyricsFullscreen: Boolean = false,
     onToggleLyrics: (() -> Unit)? = null,
     controlHeight: Dp = 64.dp,
     hero: CoverHeroState? = null,
     onOpenLyricsMenu: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
-    isSpotifyCanvas: Boolean = false
+    isSpotifyCanvas: Boolean = false,
+    headerActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
+    isActionActive: (PlayerPreferences.PlayerBottomAction) -> Boolean = { false },
+    isActionEnabled: (PlayerPreferences.PlayerBottomAction) -> Boolean = { true },
+    onActionClick: (PlayerPreferences.PlayerBottomAction) -> Unit = {}
 ) {
     if (BuildConfig.DEBUG) {
         TrackRecomposition("ModernControls")
@@ -921,35 +1040,23 @@ private fun ModernControls(
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
         }
-        val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
-        val headerReveal by animateFloatAsState(
-            targetValue = if (showHeaderThumb) 1f else 0f,
-            animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
-            label = "modernHeaderReveal"
+        PlayerHeaderRow(
+            media = media,
+            binder = binder,
+            hero = hero,
+            isShowingLyrics = isShowingLyrics,
+            isLyricsFullscreen = isLyricsFullscreen,
+            isSpotifyCanvas = isSpotifyCanvas,
+            isLandscape = isLandscape,
+            onToggleLyrics = onToggleLyrics,
+            onOpenLyricsMenu = onOpenLyricsMenu,
+            mediaInfoModifier = mediaInfoModifier,
+            headerActions = headerActions,
+            isActionActive = isActionActive,
+            isActionEnabled = isActionEnabled,
+            onActionClick = onActionClick,
+            revealLabel = "modernHeaderReveal"
         )
-        val keepHeaderOffset = showHeaderThumb || headerReveal > 0.001f
-        Box(
-            contentAlignment = if (keepHeaderOffset) Alignment.CenterStart else Alignment.Center,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            LyricsHeaderArtworkSlot(
-                binder = binder,
-                hero = hero,
-                visible = keepHeaderOffset,
-                interactive = showHeaderThumb,
-                revealProgress = headerReveal,
-                onToggleLyrics = onToggleLyrics,
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
-            MediaInfo(
-                media = media,
-                horizontalAlignment = if (keepHeaderOffset) Alignment.Start else Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = (66f * headerReveal).dp)
-                    .then(mediaInfoModifier)
-            )
-        }
         val modernSpaceWeight by animateFloatAsState(
             targetValue = if (isLandscape || !isShowingLyrics) 1f else 0.0001f,
             animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -1161,10 +1268,15 @@ private fun ExpressiveControls(
     hero: CoverHeroState? = null,
     onOpenLyricsMenu: (() -> Unit)? = null,
     mediaInfoModifier: Modifier = Modifier,
-    isSpotifyCanvas: Boolean = false
+    isSpotifyCanvas: Boolean = false,
+    headerActions: List<PlayerPreferences.PlayerBottomAction> = emptyList(),
+    isActionActive: (PlayerPreferences.PlayerBottomAction) -> Boolean = { false },
+    isActionEnabled: (PlayerPreferences.PlayerBottomAction) -> Boolean = { true },
+    onActionClick: (PlayerPreferences.PlayerBottomAction) -> Unit = {}
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isBuffering = rememberIsBuffering(binder)
 
     if (BuildConfig.DEBUG) {
         TrackRecomposition("ExpressiveControls")
@@ -1204,157 +1316,32 @@ private fun ExpressiveControls(
             label = "expressiveControlsProgress"
         )
         var controlsBlockHeightPx by remember { mutableIntStateOf(0) }
-        val showHeaderThumb = (isShowingLyrics || isSpotifyCanvas) && !isLandscape
-        val headerReveal by animateFloatAsState(
-            targetValue = if (showHeaderThumb) 1f else 0f,
-            animationSpec = tween(durationMillis = HeroLyricsDurationMillis, easing = HeroEasing),
-            label = "expressiveHeaderReveal"
-        )
-        val keepHeaderOffset = showHeaderThumb || headerReveal > 0.001f
 
-        // 1. Song Info Row: Left-aligned Title/Artist & Like Button, with stable 52dp header slot for morphs
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // 1. Unified Expressive header row with customizable actions.
+        PlayerHeaderRow(
+            media = media,
+            binder = binder,
+            hero = hero,
+            isShowingLyrics = isShowingLyrics,
+            isLyricsFullscreen = isLyricsFullscreen,
+            isSpotifyCanvas = isSpotifyCanvas,
+            isLandscape = isLandscape,
+            onToggleLyrics = onToggleLyrics,
+            onOpenLyricsMenu = onOpenLyricsMenu,
+            mediaInfoModifier = mediaInfoModifier,
+            headerActions = headerActions,
+            isActionActive = isActionActive,
+            isActionEnabled = isActionEnabled,
+            onActionClick = onActionClick,
+            revealLabel = "expressiveHeaderReveal",
             modifier = Modifier
-                .fillMaxWidth()
                 .zIndex(1f)
                 .graphicsLayer {
                     translationY = if (isShowingLyrics) {
                         (1f - controlsProgress) * controlsBlockHeightPx
                     } else 0f
                 }
-        ) {
-            Box(
-                contentAlignment = Alignment.CenterStart,
-                modifier = Modifier.weight(1f)
-            ) {
-                LyricsHeaderArtworkSlot(
-                    binder = binder,
-                    hero = hero,
-                    visible = keepHeaderOffset,
-                    interactive = showHeaderThumb,
-                    revealProgress = headerReveal,
-                    onToggleLyrics = onToggleLyrics,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-                MediaInfo(
-                    media = media,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = (66f * headerReveal).dp)
-                        .then(mediaInfoModifier),
-                    horizontalAlignment = Alignment.Start
-                )
-            }
-
-            Spacer(Modifier.width(12.dp))
-
-            val headerMotion = remember { MotionScheme.expressive() }
-            val headerRadiusSpec = remember(headerMotion) { headerMotion.fastSpatialSpec<Dp>() }
-            val headerColorSpec = remember(headerMotion) { headerMotion.fastEffectsSpec<Color>() }
-            val likeInteractionSource = remember { MutableInteractionSource() }
-            val isLikePressed by likeInteractionSource.collectIsPressedAsState()
-            val lyricsMenuInteractionSource = remember { MutableInteractionSource() }
-
-            val likeOuterRadius by animateDpAsState(
-                targetValue = if (isLikePressed && (!isShowingLyrics || isLyricsFullscreen)) 8.dp else 16.dp,
-                animationSpec = headerRadiusSpec,
-                label = "likeOuterRadius"
-            )
-            val likeRightRadius by animateDpAsState(
-                targetValue = when {
-                    isLikePressed -> 8.dp
-                    isShowingLyrics && !isLyricsFullscreen -> 6.dp
-                    else -> 16.dp
-                },
-                animationSpec = headerRadiusSpec,
-                label = "likeRightRadius"
-            )
-            val likeHeartColor by animateColorAsState(
-                targetValue = if (likedAt != null) colorPalette.favoritesIcon else colorPalette.textSecondary,
-                animationSpec = headerColorSpec,
-                label = "likeHeartColor"
-            )
-            val lyricsMenuOuterRadius = 16.dp
-
-            val likeLabel = if (likedAt == null) stringResource(R.string.like) else "Remove from favorites"
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                app.vitune.android.ui.components.themed.AccessibleTooltip(text = likeLabel) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = likeOuterRadius,
-                                    bottomStart = likeOuterRadius,
-                                    topEnd = likeRightRadius,
-                                    bottomEnd = likeRightRadius
-                                )
-                            )
-                            .background(colorPalette.background2)
-                            .clickable(
-                                interactionSource = likeInteractionSource,
-                                indication = ripple()
-                            ) {
-                                setLikedAt(if (likedAt == null) System.currentTimeMillis() else null)
-                            }
-                    ) {
-                        Image(
-                            painter = painterResource(getAppIcon(if (likedAt == null) R.drawable.heart_outline else R.drawable.heart)),
-                            contentDescription = likeLabel,
-                            colorFilter = ColorFilter.tint(likeHeartColor),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = isShowingLyrics && !isLyricsFullscreen,
-                    enter = expandHorizontally(
-                        animationSpec = tween(300, easing = FastOutSlowInEasing),
-                        expandFrom = Alignment.Start
-                    ) + fadeIn(tween(250)),
-                    exit = shrinkHorizontally(
-                        animationSpec = tween(250, easing = FastOutSlowInEasing),
-                        shrinkTowards = Alignment.Start
-                    ) + fadeOut(tween(200))
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.width(3.dp))
-                        app.vitune.android.ui.components.themed.AccessibleTooltip(text = "Lyrics options") {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(
-                                        RoundedCornerShape(
-                                            topStart = 6.dp,
-                                            bottomStart = 6.dp,
-                                            topEnd = lyricsMenuOuterRadius,
-                                            bottomEnd = lyricsMenuOuterRadius
-                                        )
-                                    )
-                                    .background(colorPalette.background2)
-                                    .clickable(
-                                        interactionSource = lyricsMenuInteractionSource,
-                                        indication = ripple()
-                                    ) {
-                                        onOpenLyricsMenu?.invoke()
-                                    }
-                            ) {
-                                Image(
-                                    painter = painterResource(getAppIcon(R.drawable.ellipsis_horizontal)),
-                                    contentDescription = "Lyrics options",
-                                    colorFilter = ColorFilter.tint(colorPalette.textSecondary),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        )
 
         // 2. Playback Controls & Seekbar: always laid out at full height, animated purely on the GPU.
         Box(
@@ -1563,6 +1550,7 @@ private fun ExpressiveControls(
                             ExpressivePlayButton(
                                 radius = currentPlayRadius,
                                 shouldBePlaying = shouldBePlaying,
+                                showBuffering = PlayerPreferences.classicShowLoadingIndicator && isBuffering,
                                 modifier = Modifier.fillMaxSize(),
                                 interactionSource = playInteractionSource,
                                 scale = playScale
@@ -1652,13 +1640,15 @@ internal fun ExpressiveMuteButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExpressivePlayButton(
     radius: Dp,
     shouldBePlaying: Boolean,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-    scale: Float = 1f
+    scale: Float = 1f,
+    showBuffering: Boolean = false
 ) {
     val (colorPalette, typography) = LocalAppearance.current
     val binder = LocalPlayerServiceBinder.current
@@ -1684,30 +1674,42 @@ internal fun ExpressivePlayButton(
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
-            targetState = shouldBePlaying,
+            targetState = when {
+                showBuffering -> -1
+                shouldBePlaying -> 1
+                else -> 0
+            },
             transitionSpec = {
                 (fadeIn(tween(220)) + scaleIn(initialScale = 0.88f, animationSpec = tween(220)))
                     .togetherWith(fadeOut(tween(180)) + scaleOut(targetScale = 0.88f, animationSpec = tween(180)))
             },
             contentAlignment = Alignment.Center,
             label = "expressivePlayPauseWithText"
-        ) { isPlaying ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            ) {
-                Image(
-                    painter = painterResource(if (isPlaying) R.drawable.ms_pause else R.drawable.ms_play),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(colorPalette.onAccent),
-                    modifier = Modifier.size(24.dp)
+        ) { state ->
+            if (state == -1) {
+                LoadingIndicator(
+                    color = contrastOn(colorPalette.accent, colorPalette.onAccent),
+                    modifier = Modifier.size(34.dp)
                 )
-                Spacer(Modifier.width(8.dp))
-                BasicText(
-                    text = if (isPlaying) "Pause" else "Play",
-                    style = typography.m.bold.copy(color = colorPalette.onAccent)
-                )
+            } else {
+                val isPlaying = state == 1
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) {
+                    Image(
+                        painter = painterResource(if (isPlaying) R.drawable.ms_pause else R.drawable.ms_play),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(colorPalette.onAccent),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    BasicText(
+                        text = if (isPlaying) "Pause" else "Play",
+                        style = typography.m.bold.copy(color = colorPalette.onAccent)
+                    )
+                }
             }
         }
     }

@@ -206,10 +206,10 @@ object PlayerPreferences : GlobalPreferencesHolder() {
 
     const val DEFAULT_CLASSIC_LEFT_ACTIONS = "Repeat"
     const val DEFAULT_CLASSIC_RIGHT_ACTIONS = "Like"
-    const val DEFAULT_CLASSIC_HEADER_ACTIONS = "Share,MoreOptions"
+    const val DEFAULT_PLAYER_HEADER_ACTIONS = "Like"
     var classicLeftActions by string(DEFAULT_CLASSIC_LEFT_ACTIONS)
     var classicRightActions by string(DEFAULT_CLASSIC_RIGHT_ACTIONS)
-    var classicHeaderActions by string(DEFAULT_CLASSIC_HEADER_ACTIONS)
+    var playerHeaderActions by string(DEFAULT_PLAYER_HEADER_ACTIONS)
     var classicPlayButtonSize by float(72f)
     var classicShowLoadingIndicator by boolean(true)
 

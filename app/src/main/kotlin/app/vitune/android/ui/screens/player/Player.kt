@@ -1090,8 +1090,8 @@ fun Player(
         val classicRightActionsList = remember(classicRightActions) {
             parsePlayerBottomActions(classicRightActions)
         }
-        val classicHeaderActionsList = remember(classicHeaderActions) {
-            parsePlayerBottomActions(classicHeaderActions)
+        val headerActionsList = remember(playerHeaderActions) {
+            parsePlayerBottomActions(playerHeaderActions)
         }
 
         val isPlayerActionActive: (PlayerPreferences.PlayerBottomAction) -> Boolean = { bottomAction ->
@@ -1825,7 +1825,7 @@ fun Player(
                     isSpotifyCanvas = spotifyActive && isVideoReady,
                     classicLeftActions = classicLeftActionsList,
                     classicRightActions = classicRightActionsList,
-                    classicHeaderActions = classicHeaderActionsList,
+                    headerActions = headerActionsList,
                     isActionActive = isPlayerActionActive,
                     isActionEnabled = isPlayerActionEnabled,
                     onActionClick = { action -> performPlayerAction(action) {} },

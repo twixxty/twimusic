@@ -33,6 +33,7 @@ import kotlin.math.roundToInt
 fun PlayerSettings() = with(PlayerPreferences) {
     var showBottomBarEditor by rememberSaveable { mutableStateOf(false) }
     var showClassicLayoutEditor by rememberSaveable { mutableStateOf(false) }
+    var showHeaderButtonsEditor by rememberSaveable { mutableStateOf(false) }
     var showCornerCalibration by rememberSaveable { mutableStateOf(false) }
     val deviceCornerRadiusDp = rememberDeviceCornerRadiusDp()
 
@@ -42,6 +43,10 @@ fun PlayerSettings() = with(PlayerPreferences) {
 
     if (showClassicLayoutEditor) {
         ClassicLayoutEditorDialog(onDismiss = { showClassicLayoutEditor = false })
+    }
+
+    if (showHeaderButtonsEditor) {
+        PlayerHeaderButtonsEditorDialog(onDismiss = { showHeaderButtonsEditor = false })
     }
 
     if (showCornerCalibration) {
@@ -57,14 +62,22 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 valueText = { it.displayName() }
             )
 
+            run {
+                val headerCount = PlayerPreferences.parsePlayerBottomActions(playerHeaderActions).size
+                SettingsEntry(
+                    title = "Header buttons",
+                    text = "Customize the $headerCount button${if (headerCount == 1) "" else "s"} beside title and artist",
+                    onClick = { showHeaderButtonsEditor = true }
+                )
+            }
+
             AnimatedVisibility(visible = playerLayout == PlayerPreferences.PlayerLayout.Classic) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val leftCount = PlayerPreferences.parsePlayerBottomActions(classicLeftActions).size
                     val rightCount = PlayerPreferences.parsePlayerBottomActions(classicRightActions).size
-                    val headerCount = PlayerPreferences.parsePlayerBottomActions(classicHeaderActions).size
                     SettingsEntry(
                         title = "Classic player buttons",
-                        text = "Customize left ($leftCount), right ($rightCount), and header ($headerCount) buttons",
+                        text = "Customize left ($leftCount) and right ($rightCount) buttons",
                         onClick = { showClassicLayoutEditor = true }
                     )
 
@@ -95,14 +108,19 @@ fun PlayerSettings() = with(PlayerPreferences) {
                             } else null
                         )
                     }
-
-                    SwitchSettingsEntry(
-                        title = "Buffering indicator",
-                        text = "Show a loading animation inside the play button while buffering",
-                        isChecked = classicShowLoadingIndicator,
-                        onCheckedChange = { classicShowLoadingIndicator = it }
-                    )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = playerLayout == PlayerPreferences.PlayerLayout.Classic ||
+                    playerLayout == PlayerPreferences.PlayerLayout.Expressive
+            ) {
+                SwitchSettingsEntry(
+                    title = "Buffering indicator",
+                    text = "Show a loading animation inside the play button while buffering",
+                    isChecked = classicShowLoadingIndicator,
+                    onCheckedChange = { classicShowLoadingIndicator = it }
+                )
             }
 
             AnimatedVisibility(visible = playerLayout == PlayerPreferences.PlayerLayout.Modern) {
