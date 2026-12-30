@@ -12,6 +12,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Queue Popup Corner Radius**: Matched the expanded Queue popup corner radius to the screen/calibrated corner radius while animating and snapped it to `0.dp` when resting open or closed.
 - **Landscape Cutout White Bar**: Moved horizontal `displayCutout` padding from `AppWrapper` onto `HomeScreen` (keeping safe insets inside `Player`/`LandscapePlayer` and the miniplayer) so the player background fills edge-to-edge behind camera cutouts instead of showing a white bar on the side.
 - **Landscape Cover Scaling & Height**: Removed the leftover `bottom = 64.dp` / `bottomCollapsedBound` offset from the landscape left pane, derived cover size from the actual safe row width and height (accounting for side cutouts and navigation bars), and applied balanced top/bottom padding so the cover stays properly sized and centered below the status bar.
+- **Multiple Artist Formatting**: Merged PR #8 (by `@AnonymousX1025`) to fix missing spaces between multiple artist names (`A & B`, `A, B & C`), preserved semantic separators (`feat.`, `ft.`, `with`, `x`) with proper spacing, avoided dropping lone/adjacent unlinked artists matching separator words (e.g. `X`, `AND`), removed unnecessary `.trim()` calls in Metrolist-to-InnerTube converters (`YouTubeSync`, `HomeQuickPicks`, `SearchAllPage`), and routed `YouTubeSync` song/album artist joins and `SearchAllPage` subtitles through the shared `formatArtistEntries` helper.
 
 ## [1.3.8.1] - 2026-12-30
 

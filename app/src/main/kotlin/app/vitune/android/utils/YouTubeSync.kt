@@ -100,10 +100,7 @@ object YouTubeSync {
                 MediaMetadata.Builder()
                     .setTitle(title)
                     .setArtist(
-                        artists
-                            .mapNotNull { it.name.trim().takeIf(String::isNotEmpty) }
-                            .joinToString(", ")
-                            .takeIf(String::isNotEmpty)
+                        formatArtistEntries(artists.map { it.name to !it.id.isNullOrBlank() })
                     )
                     .setAlbumTitle(album?.name)
                     .setArtworkUri(thumbnail.toUri())
@@ -772,7 +769,7 @@ object YouTubeSync {
                                         .filter { it.name.isNotBlank() }
                                         .map { artist ->
                                             Innertube.Info(
-                                                name = artist.name.trim(),
+                                                name = artist.name,
                                                 endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
                                             )
                                         }
@@ -1076,7 +1073,8 @@ object YouTubeSync {
                                 description = existing?.description,
                                 thumbnailUrl = albumItem.thumbnail.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
                                 year = albumItem.year?.toString() ?: existing?.year,
-                                authorsText = albumItem.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() }
+                                authorsText = albumItem.artists
+                                    ?.let { list -> formatArtistEntries(list.map { it.name to !it.id.isNullOrBlank() }) }
                                     ?: existing?.authorsText,
                                 shareUrl = existing?.shareUrl,
                                 timestamp = existing?.timestamp ?: syncTime,

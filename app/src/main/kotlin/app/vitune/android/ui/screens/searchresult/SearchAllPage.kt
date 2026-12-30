@@ -61,6 +61,7 @@ import app.vitune.android.utils.asMediaItem
 import app.vitune.android.utils.center
 import app.vitune.android.utils.color
 import app.vitune.android.utils.forcePlay
+import app.vitune.android.utils.formatArtistEntries
 import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.normalizeDurationText
 import app.vitune.android.utils.playOrSuggest
@@ -380,21 +381,14 @@ private fun BestMatchCard(
                 is MetroArtistItem -> add("Artist")
                 is MetroSongItem -> {
                     add(if (item.isVideoSong) "Video" else "Song")
-                    item.artists
-                        .map { it.name.trim() }
-                        .filter { it.isNotEmpty() && it != "," && it != "&" }
-                        .joinToString(", ")
-                        .takeIf { it.isNotBlank() }
+                    formatArtistEntries(item.artists.map { it.name to !it.id.isNullOrBlank() })
                         ?.let(::add)
                     item.duration?.let { add(normalizeDurationText(DateUtils.formatElapsedTime(it.toLong()))) }
                 }
                 is MetroAlbumItem -> {
                     add("Album")
                     item.artists
-                        ?.map { it.name.trim() }
-                        ?.filter { it.isNotEmpty() && it != "," && it != "&" }
-                        ?.joinToString(", ")
-                        ?.takeIf { it.isNotBlank() }
+                        ?.let { list -> formatArtistEntries(list.map { it.name to !it.id.isNullOrBlank() }) }
                         ?.let(::add)
                     item.year?.let { add(it.toString()) }
                 }
@@ -626,7 +620,7 @@ private fun MetroSongItem.toInnertubeSong() = Innertube.SongItem(
         .filter { it.name.isNotBlank() }
         .map { artist ->
             Innertube.Info(
-                name = artist.name.trim(),
+                name = artist.name,
                 endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
             )
         }
@@ -651,7 +645,7 @@ private fun MetroSongItem.toInnertubeVideo() = Innertube.VideoItem(
         .filter { it.name.isNotBlank() }
         .map { artist ->
             Innertube.Info(
-                name = artist.name.trim(),
+                name = artist.name,
                 endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
             )
         }

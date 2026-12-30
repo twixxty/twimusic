@@ -30,21 +30,73 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.isActive
 import kotlin.time.Duration
 
-private val ARTIST_SEPARATOR_REGEX = Regex("""^(&|,|•|\||/|x|feat\.?|ft\.?|with|and)$""", RegexOption.IGNORE_CASE)
+private val ARTIST_PUNCTUATION_SEPARATOR_REGEX = Regex("""^(&|,|•|\||/)$""")
+private val ARTIST_WORD_SEPARATOR_REGEX = Regex("""^(x|feat\.?|ft\.?|with|and)$""", RegexOption.IGNORE_CASE)
+private val ARTIST_SEMANTIC_SEPARATOR_REGEX = Regex("""^(x|feat\.?|ft\.?|with)$""", RegexOption.IGNORE_CASE)
 
-fun List<Innertube.Info<*>>?.toArtistTextOrNull(): String? {
-    val names = this.orEmpty().mapNotNull { item ->
-        val name = item.name?.trim().orEmpty()
-        val isSeparator = item.endpoint == null && ARTIST_SEPARATOR_REGEX.matches(name)
-        name.takeUnless { it.isEmpty() || isSeparator }
-    }.distinct()
+internal fun formatArtistEntries(entries: List<Pair<String?, Boolean>>): String? {
+    val nonEmpty = entries.mapNotNull { (raw, hasEndpoint) ->
+        raw?.trim()?.takeIf { it.isNotEmpty() }?.let { it to hasEndpoint }
+    }
+    if (nonEmpty.isEmpty()) return null
 
-    return when (names.size) {
-        0 -> null
-        1 -> names.first()
-        else -> names.dropLast(1).joinToString(", ") + " & " + names.last()
+    val names = mutableListOf<String>()
+    val joiners = mutableListOf<String?>()
+    val seen = mutableSetOf<String>()
+    var previousWasSeparator = false
+    var pendingSeparator: String? = null
+
+    nonEmpty.forEachIndexed { index, (token, hasEndpoint) ->
+        val isSeparator = !hasEndpoint && (
+            ARTIST_PUNCTUATION_SEPARATOR_REGEX.matches(token) || (
+                ARTIST_WORD_SEPARATOR_REGEX.matches(token) &&
+                    index in 1 until nonEmpty.lastIndex &&
+                    !previousWasSeparator
+                )
+            )
+        if (isSeparator) {
+            pendingSeparator = token
+            previousWasSeparator = true
+        } else {
+            if (seen.add(token)) {
+                if (names.isNotEmpty()) {
+                    joiners += pendingSeparator
+                }
+                names += token
+            }
+            pendingSeparator = null
+            previousWasSeparator = false
+        }
+    }
+
+    if (names.isEmpty()) return null
+    if (names.size == 1) return names.first()
+
+    val hasSemanticSeparator = joiners.any { it != null && ARTIST_SEMANTIC_SEPARATOR_REGEX.matches(it) }
+    if (!hasSemanticSeparator) {
+        return names.dropLast(1).joinToString(", ") + " & " + names.last()
+    }
+
+    return buildString {
+        append(names.first())
+        for (i in 1 until names.size) {
+            val joiner = joiners[i - 1]
+            val formattedJoiner = when {
+                joiner == null -> if (i == names.lastIndex) " & " else ", "
+                joiner == "&" || joiner.equals("and", ignoreCase = true) -> " & "
+                ARTIST_SEMANTIC_SEPARATOR_REGEX.matches(joiner) -> " $joiner "
+                else -> ", "
+            }
+            append(formattedJoiner)
+            append(names[i])
+        }
     }
 }
+
+fun List<Innertube.Info<*>>?.toArtistTextOrNull(): String? =
+    this?.let { items ->
+        formatArtistEntries(items.map { it.name to (it.endpoint != null) })
+    }
 
 private fun List<Innertube.Info<app.vitune.providers.innertube.models.NavigationEndpoint.Endpoint.Browse>>?.toLinkedArtists(): List<Pair<String, String>> =
     this?.mapNotNull { author ->

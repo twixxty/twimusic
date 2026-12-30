@@ -297,7 +297,7 @@ private suspend fun fetchYouTubeMusicHomeSectionsOnce(): List<DynamicHomeSection
                                 .filter { it.name.isNotBlank() }
                                 .map { artist ->
                                     Innertube.Info(
-                                        name = artist.name.trim(),
+                                        name = artist.name,
                                         endpoint = artist.id?.let { NavigationEndpoint.Endpoint.Browse(browseId = it) }
                                     )
                                 }
