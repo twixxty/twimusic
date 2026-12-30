@@ -211,20 +211,21 @@ internal fun MetroLyricsView(
                         if (firstActive < 0) {
                             firstActive = t.listIndex
                         } else {
-                            val list = extraRows ?: ArrayList<Int>(4).also {
-                                it.add(firstActive)
-                                extraRows = it
+                            val list = extraRows
+                            if (list == null) {
+                                extraRows = ArrayList<Int>(4).apply {
+                                    add(firstActive)
+                                    add(t.listIndex)
+                                }
+                            } else {
+                                list.add(t.listIndex)
                             }
-                            list.add(t.listIndex)
                         }
                     }
                 }
             }
-            val rows = when {
-                extraRows != null -> extraRows
-                firstActive >= 0 -> listOf(firstActive)
-                else -> emptyList()
-            }
+            val rows: List<Int> = extraRows
+                ?: if (firstActive >= 0) listOf(firstActive) else emptyList()
             // Keep an earlier active line anchored only while it still has meaningful singing time left;
             // once a newer overlapping line starts during its trailing tail, advance the anchor so
             // chained overlaps never fall behind and ride up into the top fade.
