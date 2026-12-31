@@ -668,32 +668,9 @@ private fun ClassicControls(
     val accentColor = colorPalette.accent
     val onAccentColor = contrastOn(accentColor, colorPalette.onAccent)
 
-    val playInteractionSource = remember { MutableInteractionSource() }
-    val isPlayPressed by playInteractionSource.collectIsPressedAsState()
-    val classicSpring = remember {
-        spring<Float>(
-            dampingRatio = 0.48f,
-            stiffness = 420f
-        )
-    }
-    val classicSpringDp = remember {
-        spring<Dp>(
-            dampingRatio = 0.5f,
-            stiffness = 420f
-        )
-    }
-    val playScaleState = animateFloatAsState(
-        targetValue = if (isPlayPressed) 0.88f else 1f,
-        animationSpec = classicSpring,
-        label = "classicPlayScale"
-    )
-    val playPauseRoundnessState = animateDpAsState(
-        targetValue = when {
-            isPlayPressed -> 8.dp
-            buttonSize < 52.dp -> if (shouldBePlaying) 14.dp else (buttonSize / 2)
-            else -> if (shouldBePlaying) 20.dp else (buttonSize / 2)
-        },
-        animationSpec = classicSpringDp,
+    val playPauseRoundness by animateDpAsState(
+        targetValue = if (shouldBePlaying) buttonSize / 3 else buttonSize / 2,
+        animationSpec = tween(durationMillis = 90, easing = LinearEasing),
         label = "classicPlayPauseRoundness"
     )
 
@@ -827,18 +804,12 @@ private fun ClassicControls(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(buttonSize)
-                    .graphicsLayer {
-                        val s = playScaleState.value
-                        scaleX = s
-                        scaleY = s
-                        shape = RoundedCornerShape(playPauseRoundnessState.value.coerceAtLeast(0.dp))
-                        clip = true
-                    }
+                    .clip(RoundedCornerShape(playPauseRoundness))
                     .background(accentColor)
                     .semantics { contentDescription = playDescription }
                     .clickable(
                         role = Role.Button,
-                        interactionSource = playInteractionSource,
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(bounded = true, color = onAccentColor),
                         onClick = {
                             if (isGuest) {

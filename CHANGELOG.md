@@ -5,7 +5,7 @@ All notable releases of **TwiMusic** are documented in this file.
 ## Unreleased
 
 ### Added
-- **Redesigned Classic Player Layout**: Replaced the old **Classic** player layout with a customizable Metrolist-inspired transport bar (**Settings → Player → Classic player buttons**, **Play button size**, **Buffering indicator** shared with **Expressive**, **Show seekbar on top**, and springy press animations on the play/pause button).
+- **Redesigned Classic Player Layout**: Replaced the old **Classic** player layout with a customizable Metrolist-inspired transport bar (**Settings → Player → Classic player buttons**, **Play button size**, **Buffering indicator** shared with **Expressive**, and **Show seekbar on top**).
 - **Customizable Header Buttons**: Unified the song header across **Classic**, **Modern**, and **Expressive** layouts with customizable action buttons (**Settings → Player → Header buttons**, defaulting to **Like** alongside **Lyrics options** when lyrics are open).
 - **Cover Zoom on Play/Pause Toggle**: Added **Zoom cover on play/pause** under **Settings → Player → Opening and animation** (and Settings search) to keep covers full size in both the player and miniplayer when turned off.
 
