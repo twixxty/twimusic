@@ -670,22 +670,26 @@ private fun ClassicControls(
 
     val playInteractionSource = remember { MutableInteractionSource() }
     val isPlayPressed by playInteractionSource.collectIsPressedAsState()
-    val classicMotion = remember { MotionScheme.expressive() }
     val classicSpring = remember {
         spring<Float>(
-            dampingRatio = 0.6f,
-            stiffness = 500f
+            dampingRatio = 0.48f,
+            stiffness = 420f
         )
     }
-    val classicSpringDp = remember(classicMotion) { classicMotion.fastSpatialSpec<Dp>() }
-    val playScale by animateFloatAsState(
-        targetValue = if (isPlayPressed) 0.96f else 1f,
+    val classicSpringDp = remember {
+        spring<Dp>(
+            dampingRatio = 0.5f,
+            stiffness = 420f
+        )
+    }
+    val playScaleState = animateFloatAsState(
+        targetValue = if (isPlayPressed) 0.88f else 1f,
         animationSpec = classicSpring,
         label = "classicPlayScale"
     )
-    val playPauseRoundness by animateDpAsState(
+    val playPauseRoundnessState = animateDpAsState(
         targetValue = when {
-            isPlayPressed -> 8.dp
+            isPlayPressed -> 4.dp
             buttonSize < 52.dp -> if (shouldBePlaying) 14.dp else (buttonSize / 2)
             else -> if (shouldBePlaying) 20.dp else (buttonSize / 2)
         },
@@ -824,10 +828,12 @@ private fun ClassicControls(
                 modifier = Modifier
                     .size(buttonSize)
                     .graphicsLayer {
-                        scaleX = playScale
-                        scaleY = playScale
+                        val s = playScaleState.value
+                        scaleX = s
+                        scaleY = s
+                        shape = RoundedCornerShape(playPauseRoundnessState.value.coerceAtLeast(0.dp))
+                        clip = true
                     }
-                    .clip(RoundedCornerShape(playPauseRoundness))
                     .background(accentColor)
                     .semantics { contentDescription = playDescription }
                     .clickable(
