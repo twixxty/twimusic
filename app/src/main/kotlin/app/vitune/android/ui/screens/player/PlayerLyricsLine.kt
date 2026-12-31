@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
@@ -46,13 +48,10 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -65,6 +64,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextPainter
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +86,7 @@ import app.vitune.android.lyrics.LyricsEntry
 import app.vitune.android.lyrics.LyricsUtils
 import app.vitune.android.models.Lyrics
 import app.vitune.android.preferences.PlayerPreferences
+import app.vitune.android.utils.BitmapBlur
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
 import com.mocharealm.accompanist.lyrics.ui.internal.rendering.CaptionBlurCache
@@ -114,7 +115,6 @@ private val BraccatoEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private val BraccatoEaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
 private enum class ResolvedActiveLineStyle {
-    Clean,
     Apple,
     Accompanist,
     Braccato,
@@ -124,18 +124,14 @@ private enum class ResolvedActiveLineStyle {
 }
 
 private fun resolveActiveLineStyle(
-    lineStyle: PlayerPreferences.LyricsLineStyle,
     animationStyle: PlayerPreferences.LyricsAnimationStyle = PlayerPreferences.lyricsAnimationStyle
-): ResolvedActiveLineStyle = when (lineStyle) {
-    PlayerPreferences.LyricsLineStyle.Clean -> ResolvedActiveLineStyle.Clean
-    PlayerPreferences.LyricsLineStyle.Reveal -> when (animationStyle) {
-        PlayerPreferences.LyricsAnimationStyle.Apple -> ResolvedActiveLineStyle.Apple
-        PlayerPreferences.LyricsAnimationStyle.Accompanist -> ResolvedActiveLineStyle.Accompanist
-        PlayerPreferences.LyricsAnimationStyle.Braccato -> ResolvedActiveLineStyle.Braccato
-        PlayerPreferences.LyricsAnimationStyle.Expressive -> ResolvedActiveLineStyle.Expressive
-        PlayerPreferences.LyricsAnimationStyle.Simple -> ResolvedActiveLineStyle.Simple
-        PlayerPreferences.LyricsAnimationStyle.None -> ResolvedActiveLineStyle.None
-    }
+): ResolvedActiveLineStyle = when (animationStyle) {
+    PlayerPreferences.LyricsAnimationStyle.Apple -> ResolvedActiveLineStyle.Apple
+    PlayerPreferences.LyricsAnimationStyle.Accompanist -> ResolvedActiveLineStyle.Accompanist
+    PlayerPreferences.LyricsAnimationStyle.Braccato -> ResolvedActiveLineStyle.Braccato
+    PlayerPreferences.LyricsAnimationStyle.Expressive -> ResolvedActiveLineStyle.Expressive
+    PlayerPreferences.LyricsAnimationStyle.Simple -> ResolvedActiveLineStyle.Simple
+    PlayerPreferences.LyricsAnimationStyle.None -> ResolvedActiveLineStyle.None
 }
 
 private data class ActiveLineStyleSpec(
@@ -148,21 +144,13 @@ private data class ActiveLineStyleSpec(
 )
 
 private fun ResolvedActiveLineStyle.toActiveSpec(): ActiveLineStyleSpec = when (this) {
-    ResolvedActiveLineStyle.Clean -> ActiveLineStyleSpec(
-        splitLongWords = false,
-        supportsBlur = false,
-        supportsZoomOut = false,
-        supportsGlow = false,
-        supportsBounce = false,
-        glowBlurFactor = 0f,
-    )
     ResolvedActiveLineStyle.Apple -> ActiveLineStyleSpec(
         splitLongWords = true,
         supportsBlur = true,
         supportsZoomOut = true,
         supportsGlow = true,
         supportsBounce = true,
-        glowBlurFactor = 0.28f,
+        glowBlurFactor = 0.30f,
     )
     ResolvedActiveLineStyle.Accompanist -> ActiveLineStyleSpec(
         splitLongWords = true,
@@ -170,7 +158,7 @@ private fun ResolvedActiveLineStyle.toActiveSpec(): ActiveLineStyleSpec = when (
         supportsZoomOut = true,
         supportsGlow = true,
         supportsBounce = true,
-        glowBlurFactor = 0.26f,
+        glowBlurFactor = 0.28f,
     )
     ResolvedActiveLineStyle.Braccato -> ActiveLineStyleSpec(
         splitLongWords = true,
@@ -178,7 +166,7 @@ private fun ResolvedActiveLineStyle.toActiveSpec(): ActiveLineStyleSpec = when (
         supportsZoomOut = true,
         supportsGlow = true,
         supportsBounce = true,
-        glowBlurFactor = 0.34f,
+        glowBlurFactor = 0.36f,
     )
     ResolvedActiveLineStyle.Expressive -> ActiveLineStyleSpec(
         splitLongWords = true,
@@ -186,7 +174,7 @@ private fun ResolvedActiveLineStyle.toActiveSpec(): ActiveLineStyleSpec = when (
         supportsZoomOut = true,
         supportsGlow = true,
         supportsBounce = true,
-        glowBlurFactor = 0.32f,
+        glowBlurFactor = 0.34f,
     )
     ResolvedActiveLineStyle.Simple -> ActiveLineStyleSpec(
         splitLongWords = true,
@@ -262,7 +250,6 @@ private fun softEdgePx(
     wordW: Float
 ): Float = with(density) {
     when (style) {
-        ResolvedActiveLineStyle.Clean -> min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
         ResolvedActiveLineStyle.Apple -> min(fontSizePx * 0.9f, wordW * 0.55f).coerceAtLeast(4f)
         ResolvedActiveLineStyle.Accompanist,
         ResolvedActiveLineStyle.Simple -> min(14.dp.toPx(), wordW * 0.45f).coerceAtLeast(4f)
@@ -288,14 +275,14 @@ private fun computeWordGlowAlpha(
         ResolvedActiveLineStyle.Apple -> {
             val spanMs = max(600f, dur * 2f)
             val fraction = (elapsed / spanMs).coerceIn(0f, 1f)
-            0.48f * appleEmphasisGlowOpacity(fraction) * ramp
+            0.62f * appleEmphasisGlowOpacity(fraction) * ramp
         }
         ResolvedActiveLineStyle.Accompanist -> {
             if (elapsed <= dur) {
-                0.45f * sin(progress * PI.toFloat()).coerceIn(0f, 1f)
+                0.55f * sin(progress * PI.toFloat()).coerceIn(0f, 1f)
             } else {
                 val tail = ((elapsed - dur) / 550f).coerceIn(0f, 1f)
-                0.45f * 0.25f * (1f - tail) * (1f - tail)
+                0.55f * 0.28f * (1f - tail) * (1f - tail)
             }
         }
         ResolvedActiveLineStyle.Braccato -> {
@@ -304,23 +291,24 @@ private fun computeWordGlowAlpha(
             val fadeOutStart = max(dur * 0.72f, totalGlow - 500f)
             val fadeOutDur = max(300f, totalGlow - fadeOutStart)
             when {
-                elapsed < fadeInMs -> 0.50f * BraccatoEase.transform((elapsed / fadeInMs).coerceIn(0f, 1f))
-                elapsed < fadeOutStart -> 0.50f
+                elapsed < fadeInMs -> 0.65f * BraccatoEase.transform((elapsed / fadeInMs).coerceIn(0f, 1f))
+                elapsed < fadeOutStart -> 0.65f
                 elapsed < totalGlow -> {
                     val t = ((elapsed - fadeOutStart) / fadeOutDur).coerceIn(0f, 1f)
-                    0.50f * (1f - BraccatoEaseOut.transform(t))
+                    0.65f * (1f - BraccatoEaseOut.transform(t))
                 }
                 else -> 0f
             }
         }
         ResolvedActiveLineStyle.Expressive -> {
             val wobble = expressiveWordWobbleLocal(elapsed)
-            val holdGlow = if (elapsed <= dur) 0.58f * sin(progress * PI.toFloat()).coerceIn(0f, 1f) else 0f
-            max(0.58f * wobble, holdGlow)
+            val holdGlow = if (elapsed <= dur) 0.70f * sin(progress * PI.toFloat()).coerceIn(0f, 1f) else 0f
+            max(0.70f * wobble, holdGlow)
         }
-        else -> 0f
+        ResolvedActiveLineStyle.Simple,
+        ResolvedActiveLineStyle.None -> 0f
     }
-    val themeFactor = if (lightInk) 0.45f else 1f
+    val themeFactor = if (lightInk) 0.42f else 1f
     return (raw * themeFactor).coerceIn(0f, 1f)
 }
 
@@ -344,15 +332,15 @@ private fun computeWordMotion(
             val responseSec = min(3f, max(0.001f, dur / 1000f))
             val spring = appleEmphasisSpring(elapsed / 1000f, responseSec)
             val pulse = 4f * progress * (1f - progress)
-            val s = 1f + 0.09f * max(pulse, spring * (1f - progress * 0.45f))
-            val lift = -0.05f * fontSizePx * pulse
+            val s = 1f + 0.11f * max(pulse, spring * (1f - progress * 0.45f))
+            val lift = -0.07f * fontSizePx * pulse
             WordMotion(scaleX = s, scaleY = s, liftY = lift)
         }
         ResolvedActiveLineStyle.Accompanist -> {
             if (!isLong) return NeutralWordMotion
             val arc = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
-            val s = 1f + 0.08f * arc
-            val lift = -0.035f * fontSizePx * arc
+            val s = 1f + 0.09f * arc
+            val lift = -0.055f * fontSizePx * arc
             WordMotion(scaleX = s, scaleY = s, liftY = lift)
         }
         ResolvedActiveLineStyle.Braccato -> {
@@ -364,43 +352,43 @@ private fun computeWordMotion(
                 1f - BraccatoEaseOut.transform(((t - 0.4f) / 0.6f).coerceIn(0f, 1f))
             }
             if (isLong) {
-                val s = 1f + 0.11f * wave
-                val lift = -0.05f * fontSizePx * wave
+                val s = 1f + 0.13f * wave
+                val lift = -0.08f * fontSizePx * wave
                 WordMotion(scaleX = s, scaleY = s, liftY = lift)
             } else {
                 val wobble = expressiveWordWobbleLocal(elapsed)
                 WordMotion(
-                    scaleX = 1f + 0.025f * wobble,
+                    scaleX = 1f + 0.045f * wobble,
                     scaleY = 1f,
-                    liftY = -0.028f * fontSizePx * wobble
+                    liftY = -0.05f * fontSizePx * wobble
                 )
             }
         }
         ResolvedActiveLineStyle.Expressive -> {
             val wobble = expressiveWordWobbleLocal(elapsed)
             val arc = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
-            val boost = if (isLong) 0.12f * max(wobble, arc) else 0.05f * wobble
+            val strength = if (isLong) max(wobble, arc) else wobble
+            val boost = if (isLong) 0.15f * strength else 0.065f * wobble
             WordMotion(
-                scaleX = 1f + boost + 0.02f * wobble,
+                scaleX = 1f + boost + 0.015f * wobble,
                 scaleY = 1f + boost,
-                liftY = -0.04f * fontSizePx * (if (isLong) max(wobble, arc) else wobble)
+                liftY = -(if (isLong) 0.085f else 0.055f) * fontSizePx * strength
             )
         }
-        ResolvedActiveLineStyle.Clean,
         ResolvedActiveLineStyle.Simple,
         ResolvedActiveLineStyle.None -> NeutralWordMotion
     }
 }
 
 /**
- * Renders the halo glow for a SINGLE word into an isolated Alpha8 bitmap measured strictly from
- * that word's own substring. Because the full line's TextLayoutResult is never passed to Skia with
- * a Shadow, it is impossible for a long glowing word to bleed glow across the rest of the line.
+ * Renders the halo glow for a SINGLE word into an isolated ARGB_8888 bitmap by rasterizing only
+ * that word's own substring in opaque white and blurring it with [BitmapBlur.blurArgb]. Because
+ * the full line's TextLayoutResult is never passed to Skia with a Shadow, it is impossible for a
+ * long glowing word to bleed glow across the rest of the line, and works reliably across Android 8-16.
  */
 private class IsolatedWordGlowCache(
     private val measurer: TextMeasurer,
     private val style: TextStyle,
-    private val density: Density,
     private val blurRadiusPx: Float,
 ) {
     private class Entry(
@@ -412,9 +400,6 @@ private class IsolatedWordGlowCache(
     )
 
     private val entries = LinkedHashMap<Long, Entry>(16, 0.75f, true)
-    private val rasterScope = CanvasDrawScope()
-    private val glowFill = SolidColor(Color.White.copy(alpha = 0f))
-    private val glowShadow = Shadow(color = Color.White, offset = Offset.Zero, blurRadius = max(1f, blurRadiusPx))
     private var lastTintColor = Color.Unspecified
     private var cachedTintFilter: ColorFilter? = null
 
@@ -438,41 +423,54 @@ private class IsolatedWordGlowCache(
         val wordText = chunk.text.substring(start, end)
         if (wordText.isBlank()) return null
 
+        val wordStyle = resolveStyleForText(wordText, style).copy(color = Color.White)
         val wordLayout = measurer.measure(
             text = wordText,
-            style = resolveStyleForText(wordText, style),
+            style = wordStyle,
             overflow = TextOverflow.Visible,
             softWrap = false,
             maxLines = 1
         )
-        val padPx = max(blurRadiusPx * 2.5f, 16f)
-        val logicalW = max(1f, wordLayout.size.width + padPx * 2f)
-        val logicalH = max(1f, wordLayout.size.height + padPx * 2f)
-        val scale = min(1f, 512f / max(logicalW, logicalH))
-        val bmpW = ceil(logicalW * scale).toInt().coerceIn(1, 512)
-        val bmpH = ceil(logicalH * scale).toInt().coerceIn(1, 512)
+        val sigma = max(1.5f, blurRadiusPx)
+        val padPx = max(sigma * 2.5f, 16f)
+        val logicalW = max(2f, wordLayout.size.width + padPx * 2f)
+        val logicalH = max(2f, wordLayout.size.height + padPx * 2f)
+        val downscale = max(1f, sigma / 3f)
+        val scale = min(1f / downscale, 256f / max(logicalW, logicalH))
+        val bmpW = ceil(logicalW * scale).toInt().coerceIn(2, 256)
+        val bmpH = ceil(logicalH * scale).toInt().coerceIn(2, 256)
+        val scaleX = bmpW.toFloat() / logicalW
+        val scaleY = bmpH.toFloat() / logicalH
 
-        val bmp = ImageBitmap(bmpW, bmpH, ImageBitmapConfig.Alpha8)
-        rasterScope.draw(density, LayoutDirection.Ltr, ComposeCanvas(bmp), Size(bmpW.toFloat(), bmpH.toFloat())) {
-            drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
-            if (scale < 0.999f) {
-                scale(scale, scale, Offset.Zero) {
-                    drawText(
-                        textLayoutResult = wordLayout,
-                        topLeft = Offset(padPx, padPx),
-                        brush = glowFill,
-                        shadow = glowShadow
-                    )
+        val androidBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+        val androidCanvas = AndroidCanvas(androidBmp)
+        androidCanvas.scale(scaleX, scaleY)
+        androidCanvas.translate(padPx, padPx)
+        TextPainter.paint(ComposeCanvas(androidCanvas), wordLayout)
+
+        val pixels = IntArray(bmpW * bmpH)
+        androidBmp.getPixels(pixels, 0, bmpW, 0, 0, bmpW, bmpH)
+        val sigmaScaled = max(1.0f, sigma * (scaleX + scaleY) * 0.5f)
+        BitmapBlur.blurArgb(pixels, bmpW, bmpH, sigmaScaled)
+
+        var maxAlpha = 0
+        for (i in pixels.indices) {
+            val a = pixels[i] ushr 24
+            if (a > maxAlpha) maxAlpha = a
+        }
+        if (maxAlpha in 1..234) {
+            val boost = (235f / maxAlpha.toFloat()).coerceIn(1f, 3.2f)
+            for (i in pixels.indices) {
+                val p = pixels[i]
+                val a = p ushr 24
+                if (a != 0) {
+                    val boosted = (a * boost).roundToInt().coerceIn(0, 255)
+                    pixels[i] = (boosted shl 24) or 0x00FFFFFF
                 }
-            } else {
-                drawText(
-                    textLayoutResult = wordLayout,
-                    topLeft = Offset(padPx, padPx),
-                    brush = glowFill,
-                    shadow = glowShadow
-                )
             }
         }
+        androidBmp.setPixels(pixels, 0, bmpW, 0, 0, bmpW, bmpH)
+        val bmp = androidBmp.asImageBitmap()
         bmp.prepareToDraw()
 
         val entry = Entry(
@@ -927,14 +925,11 @@ fun PlayerLyricsLine(
     val synced = lyrics?.synced
     val syncMode = PlayerPreferences.lyricsPlayerLineSync
     val useRomanized = PlayerPreferences.lyricsPlayerLineRomanized
-    val lineStyle = resolveActiveLineStyle(
-        PlayerPreferences.lyricsPlayerLineStyle,
-        PlayerPreferences.lyricsAnimationStyle
-    )
+    val isCleanLineStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+    val lineStyle = resolveActiveLineStyle(PlayerPreferences.lyricsAnimationStyle)
     val styleSpec = lineStyle.toActiveSpec()
-    val isCleanLineStyle = lineStyle == ResolvedActiveLineStyle.Clean
     val isNoneLineStyle = lineStyle == ResolvedActiveLineStyle.None
-    val splitLong = styleSpec.splitLongWords
+    val splitLong = !isCleanLineStyle && styleSpec.splitLongWords
     val staticMode = false
     val startTime = lyrics?.startTime ?: 0L
     val parsed by produceState<ParsedPair?>(initialValue = null, mediaId, synced, syncMode, useRomanized, splitLong, isNoneLineStyle) {
@@ -1010,7 +1005,7 @@ fun PlayerLyricsLine(
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 // The background-vocals row keeps its height for the whole song, so the player
                 // layout never jumps when a background line starts or ends.
-                val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && styleSpec.supportsBlur
+                val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && !isCleanLineStyle && styleSpec.supportsBlur
                 val optimisedBlur = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
                     PlayerPreferences.lyricsOptimizedAndroid12
                 val glowEnabled = PlayerPreferences.lyricsGlow && styleSpec.supportsGlow && !staticMode
@@ -1193,14 +1188,11 @@ private fun CompactLyrics(
     style: TextStyle,
     staticMode: Boolean
 ) {
-    val lineStyle = resolveActiveLineStyle(
-        PlayerPreferences.lyricsPlayerLineStyle,
-        PlayerPreferences.lyricsAnimationStyle
-    )
+    val isCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+    val lineStyle = resolveActiveLineStyle(PlayerPreferences.lyricsAnimationStyle)
     val styleSpec = lineStyle.toActiveSpec()
-    val isCleanStyle = lineStyle == ResolvedActiveLineStyle.Clean
     val isNoneStyle = lineStyle == ResolvedActiveLineStyle.None
-    val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && styleSpec.supportsBlur
+    val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && !isCleanStyle && styleSpec.supportsBlur
     val glowEnabled = PlayerPreferences.lyricsGlow && styleSpec.supportsGlow && !staticMode
     val bounceEnabled = PlayerPreferences.lyricsBounce && styleSpec.supportsBounce && !staticMode
     val resolvedStyle = if (isCleanStyle) {
@@ -1353,14 +1345,11 @@ private fun LyricsLane(
     val measurer = rememberTextMeasurer()
     val textColor = colorPalette.text.copy(alpha = laneAlpha)
     val dotColor = colorPalette.text
-    val lineStyle = resolveActiveLineStyle(
-        PlayerPreferences.lyricsPlayerLineStyle,
-        PlayerPreferences.lyricsAnimationStyle
-    )
+    val useCleanStyle = PlayerPreferences.lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+    val lineStyle = resolveActiveLineStyle(PlayerPreferences.lyricsAnimationStyle)
     val styleSpec = lineStyle.toActiveSpec()
-    val useCleanStyle = lineStyle == ResolvedActiveLineStyle.Clean
     val useNoneStyle = lineStyle == ResolvedActiveLineStyle.None
-    val effectiveBlurEnabled = blurEnabled && styleSpec.supportsBlur
+    val effectiveBlurEnabled = blurEnabled && !useCleanStyle && styleSpec.supportsBlur
     val fontSizePx = with(density) { style.fontSize.toPx() }
     val glowBlurPx = if (glowEnabled && styleSpec.glowBlurFactor > 0f) {
         (fontSizePx * styleSpec.glowBlurFactor).coerceIn(3f, 20f)
@@ -1368,7 +1357,7 @@ private fun LyricsLane(
         0f
     }
     val glowCache = remember(mediaId, lines, style, glowBlurPx) {
-        if (glowBlurPx > 0.5f) IsolatedWordGlowCache(measurer, style, density, glowBlurPx) else null
+        if (glowBlurPx > 0.5f) IsolatedWordGlowCache(measurer, style, glowBlurPx) else null
     }
     DisposableEffect(glowCache) {
         onDispose { glowCache?.clear() }
@@ -1393,7 +1382,7 @@ private fun LyricsLane(
     var widthPx by remember { mutableIntStateOf(0) }
 
     val offsetX = remember { Animatable(0f) }
-    val zoomOutEnabled = PlayerPreferences.lyricsPlayerLineZoomOut && styleSpec.supportsZoomOut
+    val zoomOutEnabled = PlayerPreferences.lyricsPlayerLineZoomOut && !useCleanStyle && styleSpec.supportsZoomOut
     val activeScale = remember { Animatable(if (zoomOutEnabled) 1.04f else 1f) }
     val lineEnterFade = remember { Animatable(1f) }
     val lineSlideY = remember { Animatable(0f) }
@@ -1841,10 +1830,6 @@ private fun LyricsLane(
             .fillMaxWidth()
             .height(laneHeight)
             .onSizeChanged { widthPx = it.width }
-            .graphicsLayer {
-                // Clip vertically in Clean style so sliding lines emerge and exit cleanly inside the lane.
-                clip = useCleanStyle
-            }
     ) {
         fadingGhosts.forEach { entry ->
             key(entry) {
@@ -1866,7 +1851,7 @@ private fun LyricsLane(
                     layerPaint = layerPaint,
                     disableScale = useCleanStyle || useNoneStyle,
                     slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().graphicsLayer { clip = useCleanStyle },
                 )
             }
         }
@@ -1894,255 +1879,296 @@ private fun LyricsLane(
                 layerPaint = layerPaint,
                 disableScale = useCleanStyle || useNoneStyle,
                 slideDistancePx = if (useCleanStyle) with(density) { (laneHeight * 0.75f).toPx() } else 0f,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.matchParentSize().graphicsLayer { clip = useCleanStyle },
             )
         }
 
         // Current line: finished words are lit; the newest one is animated according to the
         // selected style. Glow halos are drawn strictly from IsolatedWordGlowCache bitmaps so a
-        // long glowing word can never bleed glow across the rest of the line.
-        Canvas(
+        // long glowing word can never bleed glow across the rest of the line. Clip vertically only
+        // during Clean slide-in so word bounces and glow halos are never chopped off at rest.
+        Box(
             modifier = Modifier
                 .matchParentSize()
-                .graphicsLayer {
-                    val s = if (useCleanStyle || useNoneStyle) 1f else activeScale.value
-                    scaleX = s
-                    scaleY = s
-                    translationY = if (useCleanStyle) (laneHeight.toPx() * 0.75f) * lineSlideY.value else 0f
-                    alpha = lineEnterFade.value
-                }
+                .graphicsLayer { clip = useCleanStyle && kotlin.math.abs(lineSlideY.value) > 0.01f }
         ) {
-            val chunk = shown ?: return@Canvas
-            val layout = currentLayout ?: return@Canvas
-            if (widthPx <= 0 || positionedKey != chunk.key) return@Canvas
-            val x = offsetX.value
-            val top = (size.height - layout.size.height) / 2f
-            val rtl = layout.isRtl()
-            val nowClock = playbackClockMs.longValue
-            var liveRevealed = 0
-            if (!chunk.lineSynced) {
-                for (time in chunk.wordTimeMs) if (time <= nowClock) liveRevealed++ else break
-            }
-            val count = if (!chunk.lineSynced && chunk.wordCount > 0) {
-                if (liveRevealed > 0) liveRevealed.coerceIn(1, chunk.wordCount) else revealed.coerceIn(1, chunk.wordCount)
-            } else 1
-            val newest = count - 1
-            val isLastWord = !chunk.lineSynced && chunk.wordCount > 0 && newest == chunk.wordCount - 1
-            val trailingEdgeVisible = if (rtl) x >= edgePad - 1.5f else x + layout.size.width <= size.width + 1.5f
-            val hideTrailing = isLastWord || trailingEdgeVisible || (chunk.lineSynced && lastHideTrailingKey[0] == chunk.key)
-            if (isLastWord || trailingEdgeVisible) lastHideTrailingKey[0] = chunk.key
-            val overflowLeft = x < -1.5f && !(rtl && hideTrailing)
-            val overflowRight = (x + layout.size.width > size.width + 1.5f) && !(!rtl && hideTrailing)
-            val activeFadeBrush = when {
-                overflowLeft && overflowRight -> bothEdgeFade
-                overflowLeft -> leftEdgeFade
-                overflowRight -> rightEdgeFade
-                else -> null
-            }
-            val fadePadV = if (glowCache != null) glowBlurPx * 2.5f + 16f else 12f
-            val fadeBounds = Rect(0f, -fadePadV, size.width, size.height + fadePadV)
-
-            if (chunk.lineSynced) {
-                val fade = if (useNoneStyle) 1f else if (animId == chunk.key * 4096) reveal.value else 0f
-                if (fade > 0f) {
-                    if (activeFadeBrush != null) {
-                        drawIntoCanvas { it.saveLayer(fadeBounds, layerPaint) }
-                        drawText(layout, color = textColor, topLeft = Offset(x, top), alpha = fade)
-                        drawRect(
-                            brush = activeFadeBrush,
-                            topLeft = Offset(0f, -fadePadV),
-                            size = Size(size.width, size.height + fadePadV * 2f),
-                            blendMode = BlendMode.DstIn
-                        )
-                        drawIntoCanvas { it.restore() }
-                    } else {
-                        drawText(layout, color = textColor, topLeft = Offset(x, top), alpha = fade)
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val s = if (useCleanStyle || useNoneStyle) 1f else activeScale.value
+                        scaleX = s
+                        scaleY = s
+                        translationY = if (useCleanStyle) (laneHeight.toPx() * 0.75f) * lineSlideY.value else 0f
+                        alpha = lineEnterFade.value
                     }
+            ) {
+                val chunk = shown ?: return@Canvas
+                val layout = currentLayout ?: return@Canvas
+                if (widthPx <= 0 || positionedKey != chunk.key) return@Canvas
+                val x = offsetX.value
+                val top = (size.height - layout.size.height) / 2f
+                val rtl = layout.isRtl()
+                val nowClock = playbackClockMs.longValue
+                var liveRevealed = 0
+                if (!chunk.lineSynced) {
+                    for (time in chunk.wordTimeMs) if (time <= nowClock) liveRevealed++ else break
                 }
-                return@Canvas
-            }
+                val count = if (!chunk.lineSynced && chunk.wordCount > 0) {
+                    if (liveRevealed > 0) liveRevealed.coerceIn(1, chunk.wordCount) else revealed.coerceIn(1, chunk.wordCount)
+                } else 1
+                val newest = count - 1
+                val isLastWord = !chunk.lineSynced && chunk.wordCount > 0 && newest == chunk.wordCount - 1
+                val trailingEdgeVisible = if (rtl) x >= edgePad - 1.5f else x + layout.size.width <= size.width + 1.5f
+                val hideTrailing = isLastWord || trailingEdgeVisible || (chunk.lineSynced && lastHideTrailingKey[0] == chunk.key)
+                if (isLastWord || trailingEdgeVisible) lastHideTrailingKey[0] = chunk.key
+                val overflowLeft = x < -1.5f && !(rtl && hideTrailing)
+                val overflowRight = (x + layout.size.width > size.width + 1.5f) && !(!rtl && hideTrailing)
+                val activeFadeBrush = when {
+                    overflowLeft && overflowRight -> bothEdgeFade
+                    overflowLeft -> leftEdgeFade
+                    overflowRight -> rightEdgeFade
+                    else -> null
+                }
+                val fadePadV = if (glowCache != null) glowBlurPx * 2.5f + 24f else 24f
+                val fadeBounds = Rect(0f, -fadePadV, size.width, size.height + fadePadV)
+                val clipTop = -24f
+                val clipBottom = size.height + 24f
+                val clipLeft = minOf(0f, x) - 16f
+                val clipRight = maxOf(size.width, x + layout.size.width) + 16f
 
-            if (activeFadeBrush != null) {
-                drawIntoCanvas { it.saveLayer(fadeBounds, layerPaint) }
-            }
+                if (chunk.lineSynced) {
+                    val fade = if (useNoneStyle) 1f else if (animId == chunk.key * 4096) reveal.value else 0f
+                    if (fade > 0f) {
+                        if (activeFadeBrush != null) {
+                            drawIntoCanvas { it.saveLayer(fadeBounds, layerPaint) }
+                            drawText(layout, color = textColor, topLeft = Offset(x, top), alpha = fade)
+                            drawRect(
+                                brush = activeFadeBrush,
+                                topLeft = Offset(0f, -fadePadV),
+                                size = Size(size.width, size.height + fadePadV * 2f),
+                                blendMode = BlendMode.DstIn
+                            )
+                            drawIntoCanvas { it.restore() }
+                        } else {
+                            drawText(layout, color = textColor, topLeft = Offset(x, top), alpha = fade)
+                        }
+                    }
+                    return@Canvas
+                }
 
-            if (useCleanStyle) {
-                drawText(
-                    layout,
-                    color = textColor.copy(alpha = textColor.alpha * 0.35f),
-                    topLeft = Offset(x, top)
-                )
-            }
+                if (activeFadeBrush != null) {
+                    drawIntoCanvas { it.saveLayer(fadeBounds, layerPaint) }
+                }
 
-            val lightInk = textColor.luminance() < 0.35f
-            val (wordL, wordR) = layout.wordSpan(chunk, newest)
-            val newLeft = x + wordL
-            val newRight = x + wordR
-            // Linear real-time sweep locked to exact word timestamps (matching the full lyrics view).
-            val wStart = chunk.wordTimeMs[newest]
-            val wDur = chunk.wordDurMs[newest]
-            val p = if (wDur <= 0L) {
-                if (nowClock >= wStart) 1f else 0f
-            } else {
-                ((nowClock - wStart).toFloat() / wDur.toFloat()).coerceIn(0f, 1f)
-            }
+                val lightInk = textColor.luminance() < 0.35f
+                val dimmedColor = textColor.copy(alpha = textColor.alpha * 0.35f)
+                val (wordL, wordR) = layout.wordSpan(chunk, newest)
+                val newLeft = x + wordL
+                val newRight = x + wordR
+                // Linear real-time sweep locked to exact word timestamps (matching the full lyrics view).
+                val wStart = chunk.wordTimeMs[newest]
+                val wDur = chunk.wordDurMs[newest]
+                val p = if (wDur <= 0L) {
+                    if (nowClock >= wStart) 1f else 0f
+                } else {
+                    ((nowClock - wStart).toFloat() / wDur.toFloat()).coerceIn(0f, 1f)
+                }
+                val hasActiveWord = p > 0f && newRight > newLeft
 
-            // Already-lit words: draw any lingering single-word glow halo strictly from its
-            // isolated bitmap first, then draw the crisp lit glyphs with no shadow.
-            if (count > 1) {
-                if (glowCache != null) {
-                    for (w in 0 until newest) {
-                        if (!chunk.wordLong[w]) continue
-                        val gAlpha = computeWordGlowAlpha(
-                            style = lineStyle,
-                            wordStartMs = chunk.wordTimeMs[w],
-                            wordDurMs = chunk.wordDurMs[w],
-                            nowMs = nowClock,
-                            progress = 1f,
-                            lightInk = lightInk
-                        )
-                        if (gAlpha > 0.01f) {
-                            val (wl, wr) = layout.wordSpan(chunk, w)
-                            with(glowCache) {
-                                drawWordGlow(
-                                    chunk = chunk,
-                                    wordIndex = w,
-                                    lineX = x,
-                                    lineTop = top,
-                                    wordLeft = wl,
-                                    wordRight = wr,
-                                    color = textColor,
-                                    alpha = gAlpha
-                                )
+                // In Clean layout, keep only the unstarted words in the static dimmed pass; the
+                // active word's dimmed remainder moves and scales inside its transform block below.
+                if (useCleanStyle) {
+                    if (hasActiveWord) {
+                        if (rtl) {
+                            if (newLeft > clipLeft) {
+                                clipRect(left = clipLeft, top = clipTop, right = newLeft, bottom = clipBottom) {
+                                    drawText(layout, color = dimmedColor, topLeft = Offset(x, top))
+                                }
+                            }
+                        } else {
+                            if (newRight < clipRight) {
+                                clipRect(left = newRight, top = clipTop, right = clipRight, bottom = clipBottom) {
+                                    drawText(layout, color = dimmedColor, topLeft = Offset(x, top))
+                                }
+                            }
+                        }
+                    } else {
+                        if (rtl) {
+                            if (newRight > clipLeft) {
+                                clipRect(left = clipLeft, top = clipTop, right = newRight, bottom = clipBottom) {
+                                    drawText(layout, color = dimmedColor, topLeft = Offset(x, top))
+                                }
+                            }
+                        } else {
+                            if (newLeft < clipRight) {
+                                clipRect(left = newLeft, top = clipTop, right = clipRight, bottom = clipBottom) {
+                                    drawText(layout, color = dimmedColor, topLeft = Offset(x, top))
+                                }
                             }
                         }
                     }
                 }
-                if (rtl) {
-                    val clipRight = maxOf(size.width, x + layout.size.width) + 16f
-                    clipRect(left = newRight, top = -8f, right = clipRight, bottom = size.height + 8f) {
-                        drawText(layout, color = textColor, topLeft = Offset(x, top))
+
+                // Already-lit words: draw any lingering single-word glow halo strictly from its
+                // isolated bitmap first, then draw the crisp lit glyphs with no shadow.
+                if (count > 1) {
+                    if (glowCache != null) {
+                        for (w in 0 until newest) {
+                            if (!chunk.wordLong[w]) continue
+                            val gAlpha = computeWordGlowAlpha(
+                                style = lineStyle,
+                                wordStartMs = chunk.wordTimeMs[w],
+                                wordDurMs = chunk.wordDurMs[w],
+                                nowMs = nowClock,
+                                progress = 1f,
+                                lightInk = lightInk
+                            )
+                            if (gAlpha > 0.01f) {
+                                val (wl, wr) = layout.wordSpan(chunk, w)
+                                with(glowCache) {
+                                    drawWordGlow(
+                                        chunk = chunk,
+                                        wordIndex = w,
+                                        lineX = x,
+                                        lineTop = top,
+                                        wordLeft = wl,
+                                        wordRight = wr,
+                                        color = textColor,
+                                        alpha = gAlpha
+                                    )
+                                }
+                            }
+                        }
                     }
-                } else {
-                    val clipLeft = minOf(0f, x) - 16f
-                    clipRect(left = clipLeft, top = -8f, right = newLeft, bottom = size.height + 8f) {
-                        drawText(layout, color = textColor, topLeft = Offset(x, top))
+                    if (rtl) {
+                        clipRect(left = newRight, top = clipTop, right = clipRight, bottom = clipBottom) {
+                            drawText(layout, color = textColor, topLeft = Offset(x, top))
+                        }
+                    } else {
+                        clipRect(left = clipLeft, top = clipTop, right = newLeft, bottom = clipBottom) {
+                            drawText(layout, color = textColor, topLeft = Offset(x, top))
+                        }
                     }
                 }
-            }
 
-            if (p > 0f && newRight > newLeft) {
-                val isLongWord = chunk.wordLong[newest]
-                val motion = computeWordMotion(
-                    style = lineStyle,
-                    isLong = isLongWord,
-                    bounceEnabled = bounceEnabled,
-                    wordStartMs = wStart,
-                    wordDurMs = wDur,
-                    nowMs = nowClock,
-                    progress = p,
-                    fontSizePx = fontSizePx
-                )
-                val activeGlowAlpha = if (glowCache != null && isLongWord) {
-                    computeWordGlowAlpha(
+                if (hasActiveWord) {
+                    val isLongWord = chunk.wordLong[newest]
+                    val motion = computeWordMotion(
                         style = lineStyle,
+                        isLong = isLongWord,
+                        bounceEnabled = bounceEnabled,
                         wordStartMs = wStart,
                         wordDurMs = wDur,
                         nowMs = nowClock,
                         progress = p,
-                        lightInk = lightInk
+                        fontSizePx = fontSizePx
                     )
-                } else {
-                    0f
-                }
-                val wordW = newRight - newLeft
-                val pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
-                translate(left = 0f, top = motion.liftY) {
-                    scale(scaleX = motion.scaleX, scaleY = motion.scaleY, pivot = pivot) {
-                        if (glowCache != null && activeGlowAlpha > 0.01f) {
-                            with(glowCache) {
-                                drawWordGlow(
-                                    chunk = chunk,
-                                    wordIndex = newest,
-                                    lineX = x,
-                                    lineTop = top,
-                                    wordLeft = wordL,
-                                    wordRight = wordR,
-                                    color = textColor,
-                                    alpha = activeGlowAlpha
-                                )
+                    val activeGlowAlpha = if (glowCache != null && isLongWord) {
+                        computeWordGlowAlpha(
+                            style = lineStyle,
+                            wordStartMs = wStart,
+                            wordDurMs = wDur,
+                            nowMs = nowClock,
+                            progress = p,
+                            lightInk = lightInk
+                        )
+                    } else {
+                        0f
+                    }
+                    val wordW = newRight - newLeft
+                    val pivot = Offset((newLeft + newRight) * 0.5f, size.height * 0.5f)
+                    translate(left = 0f, top = motion.liftY) {
+                        scale(scaleX = motion.scaleX, scaleY = motion.scaleY, pivot = pivot) {
+                            if (useCleanStyle && p < 0.999f) {
+                                clipRect(left = newLeft, top = clipTop, right = newRight, bottom = clipBottom) {
+                                    drawText(layout, color = dimmedColor, topLeft = Offset(x, top))
+                                }
                             }
-                        }
-                        if (p >= 0.999f) {
-                            clipRect(
-                                left = newLeft - 4f,
-                                top = -8f,
-                                right = newRight + 4f,
-                                bottom = size.height + 8f
-                            ) {
-                                drawText(
-                                    layout,
-                                    color = textColor,
-                                    topLeft = Offset(x, top)
-                                )
+                            if (glowCache != null && activeGlowAlpha > 0.01f) {
+                                with(glowCache) {
+                                    drawWordGlow(
+                                        chunk = chunk,
+                                        wordIndex = newest,
+                                        lineX = x,
+                                        lineTop = top,
+                                        wordLeft = wordL,
+                                        wordRight = wordR,
+                                        color = textColor,
+                                        alpha = activeGlowAlpha
+                                    )
+                                }
                             }
-                        } else {
-                            val soft = softEdgePx(lineStyle, fontSizePx, density, wordW)
-                            val boundsLeft = newLeft - 4f
-                            val boundsRight = newRight + 4f
-                            val wipeTop = -8f
-                            val wipeHeight = size.height + 16f
-                            // Build an immutable gradient per draw frame so HWUI never mutates a shared
-                            // shader matrix between display-list frames (which caused wipe stutter/ghosting).
-                            val wipeStartX = if (rtl) {
-                                newRight - (wordW + soft) * p
+                            if (p >= 0.999f) {
+                                clipRect(
+                                    left = newLeft - 4f,
+                                    top = clipTop,
+                                    right = newRight + 4f,
+                                    bottom = clipBottom
+                                ) {
+                                    drawText(
+                                        layout,
+                                        color = textColor,
+                                        topLeft = Offset(x, top)
+                                    )
+                                }
                             } else {
-                                (newLeft - soft) + (wordW + soft) * p
-                            }
-                            val wipeBrush = if (rtl) {
-                                Brush.horizontalGradient(
-                                    0f to Color.Transparent,
-                                    1f to Color.Black,
-                                    startX = wipeStartX,
-                                    endX = wipeStartX + soft
-                                )
-                            } else {
-                                Brush.horizontalGradient(
-                                    0f to Color.Black,
-                                    1f to Color.Transparent,
-                                    startX = wipeStartX,
-                                    endX = wipeStartX + soft
-                                )
-                            }
+                                val soft = softEdgePx(lineStyle, fontSizePx, density, wordW)
+                                val boundsLeft = newLeft - 4f
+                                val boundsRight = newRight + 4f
+                                val wipeHeight = clipBottom - clipTop
+                                // Build an immutable gradient per draw frame so HWUI never mutates a shared
+                                // shader matrix between display-list frames (which caused wipe stutter/ghosting).
+                                val wipeStartX = if (rtl) {
+                                    newRight - (wordW + soft) * p
+                                } else {
+                                    (newLeft - soft) + (wordW + soft) * p
+                                }
+                                val wipeBrush = if (rtl) {
+                                    Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        1f to Color.Black,
+                                        startX = wipeStartX,
+                                        endX = wipeStartX + soft
+                                    )
+                                } else {
+                                    Brush.horizontalGradient(
+                                        0f to Color.Black,
+                                        1f to Color.Transparent,
+                                        startX = wipeStartX,
+                                        endX = wipeStartX + soft
+                                    )
+                                }
 
-                            drawIntoCanvas { it.saveLayer(Rect(boundsLeft, wipeTop, boundsRight, size.height + 8f), layerPaint) }
-                            clipRect(left = boundsLeft, top = wipeTop, right = boundsRight, bottom = size.height + 8f) {
-                                drawText(
-                                    layout,
-                                    color = textColor,
-                                    topLeft = Offset(x, top)
+                                drawIntoCanvas { it.saveLayer(Rect(boundsLeft, clipTop, boundsRight, clipBottom), layerPaint) }
+                                clipRect(left = boundsLeft, top = clipTop, right = boundsRight, bottom = clipBottom) {
+                                    drawText(
+                                        layout,
+                                        color = textColor,
+                                        topLeft = Offset(x, top)
+                                    )
+                                }
+                                drawRect(
+                                    brush = wipeBrush,
+                                    topLeft = Offset(boundsLeft, clipTop),
+                                    size = Size(boundsRight - boundsLeft, wipeHeight),
+                                    blendMode = BlendMode.DstIn
                                 )
+                                drawIntoCanvas { it.restore() }
                             }
-                            drawRect(
-                                brush = wipeBrush,
-                                topLeft = Offset(boundsLeft, wipeTop),
-                                size = Size(boundsRight - boundsLeft, wipeHeight),
-                                blendMode = BlendMode.DstIn
-                            )
-                            drawIntoCanvas { it.restore() }
                         }
                     }
                 }
-            }
 
-            if (activeFadeBrush != null) {
-                drawRect(
-                    brush = activeFadeBrush,
-                    topLeft = Offset(0f, -fadePadV),
-                    size = Size(size.width, size.height + fadePadV * 2f),
-                    blendMode = BlendMode.DstIn
-                )
-                drawIntoCanvas { it.restore() }
+                if (activeFadeBrush != null) {
+                    drawRect(
+                        brush = activeFadeBrush,
+                        topLeft = Offset(0f, -fadePadV),
+                        size = Size(size.width, size.height + fadePadV * 2f),
+                        blendMode = BlendMode.DstIn
+                    )
+                    drawIntoCanvas { it.restore() }
+                }
             }
         }
 

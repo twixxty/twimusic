@@ -8,7 +8,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Redesigned Classic Player Layout**: Replaced the old **Classic** player layout with a customizable Metrolist-inspired transport bar (**Settings → Player → Classic player buttons**, **Play button size**, **Buffering indicator** shared with **Expressive**, and **Show seekbar on top**).
 - **Customizable Header Buttons**: Unified the song header across **Classic**, **Modern**, and **Expressive** layouts with customizable action buttons (**Settings → Player → Header buttons**, defaulting to **Like** alongside **Lyrics options** when lyrics are open).
 - **Cover Zoom on Play/Pause Toggle**: Added **Zoom cover on play/pause** under **Settings → Player → Opening and animation** (and Settings search) to keep covers full size in both the player and miniplayer when turned off.
-- **Active Player Line Follows Lyrics Style**: Kept **Active line style** as **Clean** and **Reveal**, with **Reveal** now matching the full lyrics style (**Apple**, **Accompanist**, **Braccato**, **Expressive**, **Simple**, or **None**) and using isolated per-word glow so glowing long words never bleed across the entire line.
+- **Active Player Line Follows Lyrics Style**: Kept **Active line style** as **Clean** and **Reveal**, with both now matching the full lyrics style (**Apple**, **Accompanist**, **Braccato**, **Expressive**, **Simple**, or **None**) for word wipe feel, bounces, and isolated per-word glow so glowing long words never bleed across the entire line.
 
 ### Changed
 - **Tap-to-Toggle in Reorder Menus**: Tapping items in reorder editors (**Bottom bar buttons**, **Quick toggles**, **Navigation tabs**, **Classic player buttons**, and **Header buttons**) now enables or disables them alongside drag-and-drop.

@@ -218,15 +218,12 @@ fun LyricsSettings() = with(PlayerPreferences) {
 
             val isRevealStyle = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
             val isNoneAnim = lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.None
-            val supportsBounce = isRevealStyle &&
-                lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.Simple &&
+            val supportsBounce = lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.Simple &&
                 lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.None
-            val supportsGlow = isRevealStyle && (
-                lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Apple ||
-                    lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist ||
-                    lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Braccato ||
-                    lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Expressive
-                )
+            val supportsGlow = lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Apple ||
+                lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist ||
+                lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Braccato ||
+                lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Expressive
 
             AnimatedVisibility(visible = showActiveLineOptions && isRevealStyle) {
                 EnumValueSelectorSettingsEntry(
