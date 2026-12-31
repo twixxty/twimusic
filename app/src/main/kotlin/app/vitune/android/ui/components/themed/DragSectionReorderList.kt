@@ -144,6 +144,7 @@ fun <T> DragSectionReorderList(
     var hoverIndex by remember { mutableIntStateOf(-1) }
     var isSettling by remember { mutableStateOf(false) }
     var dragBlockedNotified by remember { mutableStateOf(false) }
+    var blockedOvershootAccum by remember { mutableFloatStateOf(0f) }
     val settleOffsetAnim = remember { Animatable(0f) }
 
     val cardBg = itemBackgroundColor ?: colorPalette.background1
@@ -181,7 +182,6 @@ fun <T> DragSectionReorderList(
                 }
             } else {
                 targetDisabled = false
-                dragBlockedNotified = false
             }
         } else {
             targetDisabled = dragFromDisabled
@@ -241,6 +241,13 @@ fun <T> DragSectionReorderList(
         }
     }
 
+    fun maxDragOffsetForItem(canBeDisabled: Boolean): Float? {
+        if (!currentShowDisabled || dragFromDisabled || canBeDisabled || disabledHeaderHeight <= 0f) {
+            return null
+        }
+        return (disabledHeaderTopY - dragStartHeight - spacingPx) - dragStartTopY
+    }
+
     fun resetDragState() {
         draggingKey = null
         dragFromIndex = -1
@@ -248,6 +255,7 @@ fun <T> DragSectionReorderList(
         dragAccumulatedY = 0f
         isSettling = false
         dragBlockedNotified = false
+        blockedOvershootAccum = 0f
     }
 
     fun toggleItem(k: String, fromDisabled: Boolean) {
@@ -301,12 +309,28 @@ fun <T> DragSectionReorderList(
         hoverDisabled = isDisabled
         hoverIndex = index
         dragBlockedNotified = false
+        blockedOvershootAccum = 0f
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
     fun updateDrag(deltaY: Float) {
-        if (draggingKey == null || isSettling) return
-        dragAccumulatedY += deltaY
+        val activeKey = draggingKey ?: return
+        if (isSettling) return
+        val item = findDraggedItem(activeKey) ?: return
+        val maxOffset = maxDragOffsetForItem(currentCanDisable(item))?.coerceAtLeast(0f)
+        val next = dragAccumulatedY + deltaY
+        if (maxOffset != null && next > maxOffset) {
+            blockedOvershootAccum += (next - maxOffset)
+            dragAccumulatedY = maxOffset
+            if (!dragBlockedNotified && blockedOvershootAccum > dragStartHeight * 0.25f) {
+                dragBlockedNotified = true
+                currentOnDisableBlocked(item)
+            }
+        } else {
+            blockedOvershootAccum = 0f
+            dragBlockedNotified = false
+            dragAccumulatedY = next
+        }
         updateHoverTarget()
     }
 
@@ -368,8 +392,7 @@ fun <T> DragSectionReorderList(
                 if (scrollDelta != 0f) {
                     val consumed = scrollState.scrollBy(scrollDelta)
                     if (consumed != 0f) {
-                        dragAccumulatedY += consumed
-                        updateHoverTarget()
+                        updateDrag(consumed)
                     }
                 }
             }
@@ -428,7 +451,6 @@ fun <T> DragSectionReorderList(
     fun RenderRow(item: T, isDisabled: Boolean, index: Int) {
         val k = itemKey(item)
         val isDragging = draggingKey == k
-        val canBeDisabled = currentCanDisable(item)
         val label = itemLabel(item)
         val iconRes = itemIcon?.invoke(item)
         val scale by animateFloatAsState(
@@ -457,13 +479,9 @@ fun <T> DragSectionReorderList(
                 .zIndex(if (isDragging) 10f else 0f)
                 .graphicsLayer {
                     translationY = if (isDragging) {
-                        val raw = if (isSettling) settleOffsetAnim.value else dragAccumulatedY
-                        if (!isSettling && currentShowDisabled && !dragFromDisabled && !canBeDisabled && disabledHeaderHeight > 0f) {
-                            val maxOffset = (disabledHeaderTopY - dragStartHeight - spacingPx) - dragStartTopY
-                            raw.coerceAtMost(maxOffset.coerceAtLeast(raw.coerceAtMost(0f)))
-                        } else {
-                            raw
-                        }
+                        if (isSettling) settleOffsetAnim.value else dragAccumulatedY
+                    } else if (draggingKey == null) {
+                        0f
                     } else {
                         siblingShift
                     }
@@ -619,7 +637,7 @@ fun <T> DragSectionReorderList(
                             disabledHeaderHeight = coords.size.height.toFloat()
                         }
                     }
-                    .graphicsLayer { translationY = animatedHeaderShift }
+                    .graphicsLayer { translationY = if (draggingKey == null) 0f else animatedHeaderShift }
             ) {
                 Box(
                     modifier = Modifier
@@ -653,7 +671,7 @@ fun <T> DragSectionReorderList(
                         .onGloballyPositioned {
                             if (draggingKey == null) emptyDisabledTopY = it.positionInParent().y
                         }
-                        .graphicsLayer { translationY = animatedHeaderShift }
+                        .graphicsLayer { translationY = if (draggingKey == null) 0f else animatedHeaderShift }
                         .clip(RoundedCornerShape(12.dp))
                         .background(disabledDropBg)
                         .border(1.dp, disabledDropBorder, RoundedCornerShape(12.dp))
