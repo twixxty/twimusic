@@ -395,7 +395,13 @@ object PlayerPreferences : GlobalPreferencesHolder() {
 
     enum class LyricsLineStyle(val displayName: @Composable () -> String) {
         Clean(displayName = { "Clean" }),
-        Reveal(displayName = { "Reveal" })
+        Reveal(displayName = { "Reveal" }),
+        Apple(displayName = { "Apple" }),
+        Accompanist(displayName = { "Accompanist" }),
+        Braccato(displayName = { "Braccato" }),
+        Expressive(displayName = { "Expressive" }),
+        Simple(displayName = { "Simple" }),
+        None(displayName = { "None" })
     }
 
     enum class LyricsTextPosition {

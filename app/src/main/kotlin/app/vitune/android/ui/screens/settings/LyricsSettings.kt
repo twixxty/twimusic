@@ -216,10 +216,17 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 )
             }
 
-            AnimatedVisibility(
-                visible = showActiveLineOptions &&
-                    lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
-            ) {
+            val isCleanStyle = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
+            val isNoneStyle = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.None
+            val supportsBounce = lyricsPlayerLineStyle != PlayerPreferences.LyricsLineStyle.Clean &&
+                lyricsPlayerLineStyle != PlayerPreferences.LyricsLineStyle.Simple &&
+                lyricsPlayerLineStyle != PlayerPreferences.LyricsLineStyle.None
+            val supportsGlow = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Apple ||
+                lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Accompanist ||
+                lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Braccato ||
+                lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Expressive
+
+            AnimatedVisibility(visible = showActiveLineOptions && !isCleanStyle) {
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.lyrics_line_alignment),
                     selectedValue = lyricsPlayerLineAlignment,
@@ -235,10 +242,7 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsMiniPlayer = it }
             )
 
-            AnimatedVisibility(
-                visible = showActiveLineOptions &&
-                    lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
-            ) {
+            AnimatedVisibility(visible = showActiveLineOptions && !isCleanStyle && !isNoneStyle) {
                 Column {
                     SwitchSettingsEntry(
                         title = stringResource(R.string.lyrics_player_line_blur),
@@ -256,10 +260,16 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 }
             }
 
-            AnimatedVisibility(
-                visible = showActiveLineOptions &&
-                    lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
-            ) {
+            AnimatedVisibility(visible = showActiveLineOptions && supportsGlow) {
+                SwitchSettingsEntry(
+                    title = stringResource(R.string.lyrics_glow),
+                    text = stringResource(R.string.lyrics_glow_description),
+                    isChecked = lyricsGlow,
+                    onCheckedChange = { lyricsGlow = it }
+                )
+            }
+
+            AnimatedVisibility(visible = showActiveLineOptions && supportsBounce) {
                 SwitchSettingsEntry(
                     title = stringResource(R.string.lyrics_bounce),
                     text = stringResource(R.string.lyrics_bounce_description),
