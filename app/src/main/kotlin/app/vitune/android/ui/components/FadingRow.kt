@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.vitune.android.ui.modifiers.horizontalFadingEdge
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private const val MarqueePauseMs = 3_000L
 private val MarqueeSpeedDpPerSec = 30.dp
@@ -59,6 +62,9 @@ fun FadingRow(
         delay(MarqueePauseMs)
 
         while (true) {
+            if (SheetMotionState.isPlayerSheetMoving) {
+                snapshotFlow { !SheetMotionState.isPlayerSheetMoving }.first { it }
+            }
             val target = singlePassPx.coerceAtMost(scrollState.maxValue)
             val remaining = (target - scrollState.value).coerceAtLeast(0)
             if (remaining > 0) {
@@ -74,14 +80,18 @@ fun FadingRow(
         }
     }
 
-    val rawLeftAlpha = if (!scrollState.canScrollBackward) {
-        0f
-    } else if (overflows && singlePassPx > 0) {
-        val remaining = (singlePassPx - scrollState.value).coerceAtLeast(0)
-        // Fade the left edge smoothly to 0 across the gap right before the duplicate aligns at 0.
-        (remaining.toFloat() / gapPx.coerceAtLeast(1)).coerceIn(0f, 1f)
-    } else {
-        1f
+    val rawLeftAlpha by remember(scrollState, overflows, singlePassPx, gapPx) {
+        derivedStateOf {
+            if (!scrollState.canScrollBackward) {
+                0f
+            } else if (overflows && singlePassPx > 0) {
+                val remaining = (singlePassPx - scrollState.value).coerceAtLeast(0)
+                // Fade the left edge smoothly to 0 across the gap right before the duplicate aligns at 0.
+                (remaining.toFloat() / gapPx.coerceAtLeast(1)).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+        }
     }
     val alphaLeft by animateFloatAsState(
         targetValue = rawLeftAlpha,
@@ -89,7 +99,9 @@ fun FadingRow(
     )
     // ScrollState.maxValue starts at Int.MAX_VALUE before the first layout pass, which makes
     // canScrollForward true and flashes the right-edge fade even when the row doesn't overflow.
-    val canScrollRight = scrollState.maxValue != Int.MAX_VALUE && scrollState.canScrollForward
+    val canScrollRight by remember(scrollState) {
+        derivedStateOf { scrollState.maxValue != Int.MAX_VALUE && scrollState.canScrollForward }
+    }
     val alphaRight by animateFloatAsState(
         targetValue = if (canScrollRight) 1f else 0f,
         label = ""
@@ -99,16 +111,9 @@ fun FadingRow(
         modifier = modifier
             .onSizeChanged { containerWidthPx = it.width }
             .horizontalFadingEdge(
-                left = true,
-                middle = segments - 2,
-                right = false,
-                alpha = alphaLeft
-            )
-            .horizontalFadingEdge(
-                left = false,
-                middle = segments - 2,
-                right = true,
-                alpha = alphaRight
+                leftAlpha = alphaLeft,
+                rightAlpha = alphaRight,
+                middle = segments - 2
             )
             .horizontalScroll(
                 state = scrollState,

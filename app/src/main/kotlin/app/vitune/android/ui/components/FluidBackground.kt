@@ -39,24 +39,31 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
 import app.vitune.core.ui.ColorPalette
 import app.vitune.core.ui.LocalAppearance
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
@@ -66,8 +73,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val FLUID_SAMPLE_LONG_SIDE = 128
+private const val FLUID_SAMPLE_LONG_SIDE_LOW_RAM = 96
 private const val FLUID_STILL_TIME_SECONDS = 9f
 private val DEG_TO_RAD = (PI / 180.0).toFloat()
+private val TILTED_COS = cos(-5f * DEG_TO_RAD)
+private val TILTED_SIN = sin(-5f * DEG_TO_RAD)
 
 private val DARK_FLUID_LIGHTNESS = floatArrayOf(0.18f, 0.25f, 0.34f, 0.22f)
 private val LIGHT_FLUID_LIGHTNESS = floatArrayOf(0.93f, 0.87f, 0.81f, 0.90f)
@@ -145,8 +155,8 @@ half4 main(float2 fragCoord) {
 /**
  * BetterLyrics Fluid background shader (ported from CarpeLines' `FluidBackgroundEffect`).
  *
- * Uses an AGSL [RuntimeShader] on Android 13+ (API 33+) and falls back to the 128px CPU
- * [FluidGradientSurface] pass on Android 12 and below.
+ * Uses an AGSL [RuntimeShader] on Android 13+ (API 33+) and falls back to the 128px (96px on
+ * low-RAM devices) CPU [FluidGradientSurface] pass on Android 12 and below.
  */
 @Composable
 fun FluidBackground(
@@ -157,9 +167,17 @@ fun FluidBackground(
     fallbackColor: Color = Color(0xff121216),
 ) {
     val (colorPalette) = LocalAppearance.current
+    val context = LocalContext.current
     val isDark = colorPalette.isDark
     val motionEnabled = remember(isPlaying) {
         isPlaying && ValueAnimator.areAnimatorsEnabled()
+    }
+    val sampleLongSide = remember(context) {
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        val memInfo = android.app.ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        val lowRam = am?.isLowRamDevice == true || (memInfo.totalMem in 1L..3_800_000_000L)
+        if (lowRam) FLUID_SAMPLE_LONG_SIDE_LOW_RAM else FLUID_SAMPLE_LONG_SIDE
     }
 
     var extractedColors by remember { mutableStateOf<Pair<Color, Color?>?>(null) }
@@ -199,7 +217,9 @@ fun FluidBackground(
             null
         }
     }
-    val cpuSurface = remember { if (gpuLayer == null) FluidGradientSurface() else null }
+    val cpuSurface = remember(sampleLongSide) {
+        if (gpuLayer == null) FluidGradientSurface(sampleLongSide) else null
+    }
 
     Box(
         modifier = modifier
@@ -207,24 +227,43 @@ fun FluidBackground(
             .background(fallbackColor)
             .clipToBounds()
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && gpuLayer != null) {
-                gpuLayer.draw(
-                    scope = this,
-                    accents = accents,
-                    time = clock.floatValue,
-                )
-            } else {
-                cpuSurface?.draw(
-                    scope = this,
-                    accents = accents,
-                    time = clock.floatValue,
-                    targetWidth = max(1, size.width.roundToInt()),
-                    targetHeight = max(1, size.height.roundToInt()),
-                )
-            }
-            drawFluidVignette(fallbackColor)
-        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val edge = fallbackColor.copy(alpha = 0.72f)
+                    val radialBrush = Brush.radialGradient(
+                        colors = listOf(edge.copy(alpha = 0f), edge.copy(alpha = 0f), edge),
+                        center = Offset(size.width / 2f, size.height * 0.42f),
+                        radius = max(size.width, size.height) * 0.95f,
+                    )
+                    val bottomBrush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, fallbackColor.copy(alpha = 0.45f)),
+                        startY = size.height * 0.62f,
+                        endY = size.height,
+                    )
+                    val fullSize = Size(size.width, size.height)
+                    onDrawBehind {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && gpuLayer != null) {
+                            gpuLayer.draw(
+                                scope = this,
+                                accents = accents,
+                                time = clock.floatValue,
+                            )
+                        } else {
+                            cpuSurface?.draw(
+                                scope = this,
+                                accents = accents,
+                                time = clock.floatValue,
+                                targetWidth = max(1, size.width.roundToInt()),
+                                targetHeight = max(1, size.height.roundToInt()),
+                            )
+                        }
+                        drawRect(brush = radialBrush, size = fullSize)
+                        drawRect(brush = bottomBrush, size = fullSize)
+                    }
+                }
+        )
 
         Scrim(
             overlayAlpha = overlayAlpha,
@@ -239,12 +278,25 @@ private fun rememberFluidClock(
     motionEnabled: Boolean,
     startSeconds: Float,
 ): MutableFloatState {
+    val view = LocalView.current
     val clock = remember { mutableFloatStateOf(startSeconds) }
-    LaunchedEffect(motionEnabled) {
+    LaunchedEffect(motionEnabled, view) {
         if (!motionEnabled) return@LaunchedEffect
         var previousFrame = withFrameNanos { it }
         var pendingSeconds = 0f
         while (true) {
+            if (!view.isShown) {
+                delay(150L)
+                previousFrame = withFrameNanos { it }
+                pendingSeconds = 0f
+                continue
+            }
+            if (SheetMotionState.isPlayerSheetMoving) {
+                snapshotFlow { !SheetMotionState.isPlayerSheetMoving }.first { it }
+                previousFrame = withFrameNanos { it }
+                pendingSeconds = 0f
+                continue
+            }
             val frame = withFrameNanos { it }
             pendingSeconds += (frame - previousFrame) / 1_000_000_000f
             previousFrame = frame
@@ -349,29 +401,12 @@ private fun hslColor(hue: Float, saturation: Float, lightness: Float): Color {
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
-private fun DrawScope.drawFluidVignette(edgeColor: Color) {
-    val edge = edgeColor.copy(alpha = 0.72f)
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(edge.copy(alpha = 0f), edge.copy(alpha = 0f), edge),
-            center = Offset(size.width / 2f, size.height * 0.42f),
-            radius = max(size.width, size.height) * 0.95f,
-        ),
-        size = Size(size.width, size.height),
-    )
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color.Transparent, edgeColor.copy(alpha = 0.45f)),
-            startY = size.height * 0.62f,
-            endY = size.height,
-        ),
-        size = Size(size.width, size.height),
-    )
-}
-
 /** CPU fallback for Android 12 and below (identical arithmetic to the AGSL shader). */
-private class FluidGradientSurface {
+private class FluidGradientSurface(
+    private val maxLongSide: Int = FLUID_SAMPLE_LONG_SIDE,
+) {
     private var bitmap: Bitmap? = null
+    private var imageBitmap: ImageBitmap? = null
     private var pixels = IntArray(0)
     private var sampleWidth = 0
     private var sampleHeight = 0
@@ -387,8 +422,8 @@ private class FluidGradientSurface {
         targetHeight: Int,
     ) {
         val longSide = max(targetWidth, targetHeight)
-        val scale = if (longSide > FLUID_SAMPLE_LONG_SIDE) {
-            FLUID_SAMPLE_LONG_SIDE.toFloat() / longSide
+        val scale = if (longSide > maxLongSide) {
+            maxLongSide.toFloat() / longSide
         } else {
             1f
         }
@@ -418,9 +453,10 @@ private class FluidGradientSurface {
         }
 
         val target = bitmap ?: return
+        val cachedImage = imageBitmap ?: return
         target.setPixels(pixels, 0, width, 0, 0, width, height)
         scope.drawImage(
-            image = target.asImageBitmap(),
+            image = cachedImage,
             dstSize = IntSize(targetWidth, targetHeight),
             filterQuality = FilterQuality.Low,
         )
@@ -431,7 +467,9 @@ private class FluidGradientSurface {
         sampleWidth = width
         sampleHeight = height
         pixels = IntArray(width * height)
-        bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap = bmp
+        imageBitmap = bmp.asImageBitmap()
     }
 }
 
@@ -461,9 +499,7 @@ private fun fluidPixel(
     x += sin(y * frequency + speed) / amplitude
     y += sin(x * frequency * 1.5f + speed) / (amplitude * 0.5f)
 
-    val tiltedCos = cos(-5f * DEG_TO_RAD)
-    val tiltedSin = sin(-5f * DEG_TO_RAD)
-    val tiltedX = x * tiltedCos - y * tiltedSin
+    val tiltedX = x * TILTED_COS - y * TILTED_SIN
 
     val sideBlend = smoothStep(-0.3f, 0.2f, tiltedX)
     val layerBlend = smoothStep(0.5f, -0.3f, y)

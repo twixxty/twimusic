@@ -51,8 +51,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import app.vitune.compose.routing.CallbackPredictiveBackHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
+/** Tracks active player-sheet drag/settle motion so decorative clocks yield GPU/CPU during gestures. */
+@Stable
+object SheetMotionState {
+    var isPlayerSheetMoving by mutableStateOf(false)
+        internal set
+}
 
 /**
  * Vertical drag handling for the sheet. A sliding sheet (portrait) only covers the screen where it
@@ -146,6 +154,16 @@ fun BottomSheet(
                 if (nowAtTop && !atTop) sheetHaptics.impactHaptic()
                 atTop = nowAtTop
             }
+    }
+    if (settleHaptics) {
+        androidx.compose.runtime.DisposableEffect(state) {
+            onDispose { SheetMotionState.isPlayerSheetMoving = false }
+        }
+        androidx.compose.runtime.LaunchedEffect(state) {
+            androidx.compose.runtime.snapshotFlow { state.isUserDragging || state.isAnimating }
+                .distinctUntilChanged()
+                .collect { moving -> SheetMotionState.isPlayerSheetMoving = moving }
+        }
     }
 
     androidx.compose.runtime.LaunchedEffect(state) {
@@ -370,8 +388,8 @@ internal constructor(
     }
 
     /** `true` while a finger is on the sheet (set by [sheetDragModifier]). */
-    @Volatile
-    internal var isUserDragging = false
+    internal var isUserDragging by mutableStateOf(false)
+    val isAnimating: Boolean get() = animatable.isRunning || bounce.isRunning
     private var lastIdleValue: Dp? = null
 
     private fun isSettleStale() = settlingTo != null &&

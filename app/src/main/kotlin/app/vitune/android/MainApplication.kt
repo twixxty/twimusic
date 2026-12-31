@@ -1011,8 +1011,12 @@ class MainApplication : Application(), SingletonImageLoader.Factory, Configurati
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(this)
         .crossfade(true)
         .memoryCache {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val memInfo = android.app.ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(memInfo)
+            val lowRam = am?.isLowRamDevice == true || (memInfo.totalMem in 1L..3_800_000_000L)
             MemoryCache.Builder()
-                .maxSizePercent(context, 0.20)
+                .maxSizePercent(context, if (lowRam) 0.12 else 0.20)
                 .build()
         }
         .diskCache {

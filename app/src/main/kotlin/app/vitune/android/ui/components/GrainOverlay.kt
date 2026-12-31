@@ -162,14 +162,25 @@ fun GrainOverlay(modifier: Modifier = Modifier) {
         ShaderBrush(BitmapShader(bitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT))
     }
 
+    val view = androidx.compose.ui.platform.LocalView.current
     // Stored in a State read strictly inside the Canvas draw lambda so animation never recomposes.
     val frameTick = remember { mutableIntStateOf(0) }
-    LaunchedEffect(animate, fps) {
+    LaunchedEffect(animate, fps, view) {
         if (!animate) return@LaunchedEffect
         val frameDelayMs = (1000L / fps).coerceAtLeast(16L)
         while (true) {
+            if (!view.isShown) {
+                delay(150L)
+                continue
+            }
+            if (SheetMotionState.isPlayerSheetMoving) {
+                delay(40L)
+                continue
+            }
             delay(frameDelayMs)
-            frameTick.intValue++
+            if (view.isShown && !SheetMotionState.isPlayerSheetMoving) {
+                frameTick.intValue++
+            }
         }
     }
 

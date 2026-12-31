@@ -36,16 +36,25 @@ fun MusicBars(
     cornerRadius: Dp = 16.dp,
     space: Dp = 4.dp
 ) {
+    val view = androidx.compose.ui.platform.LocalView.current
     val animatables = remember { List(steps.size) { Animatable(0f) } }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(view) {
         animatables.fastForEachIndexed { i, animatable ->
             launch {
                 var step = 0
-                val steps = steps[i]
+                val barSteps = steps[i]
                 while (isActive) {
-                    animatable.animateTo(steps[step])
-                    step = (step + 1) % steps.size
+                    if (!view.isShown) {
+                        kotlinx.coroutines.delay(150L)
+                        continue
+                    }
+                    if (SheetMotionState.isPlayerSheetMoving) {
+                        kotlinx.coroutines.delay(40L)
+                        continue
+                    }
+                    animatable.animateTo(barSteps[step])
+                    step = (step + 1) % barSteps.size
                 }
             }
         }
