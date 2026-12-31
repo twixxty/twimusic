@@ -304,10 +304,10 @@ internal constructor(
         else if (animatable.targetValue == old) deferAnimateTo(newBound, spring())
     }
 
-    // Responsive yet smooth spring matching Metrolist's fluid feel without harsh snapping.
+    // Smooth expressive spring: quicker than the original 145f/180f without snatching the sheet.
     private fun sheetSpring(distance: Dp = 0.dp, speed: Float = 0f): androidx.compose.animation.core.SpringSpec<Dp> {
-        val stiffness = 320f + 80f * (speed / 4500f).coerceIn(0f, 1f)
-        return spring(dampingRatio = 0.85f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
+        val stiffness = 200f + 60f * (speed / 4500f).coerceIn(0f, 1f)
+        return spring(dampingRatio = 0.88f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
     }
 
     private fun deferAnimateTo(
@@ -327,16 +327,10 @@ internal constructor(
                     bounce.snapTo(0.dp)
                     animatable.snapTo(current)
                 }
-                // Velocity comes in px/s (up is positive), the animation runs in dp.
-                // A tiny swipe leaves almost no speed, which made the sheet crawl away at an even
-                // pace. Always start with a little momentum towards the target so it tumbles:
-                // slow at first, then faster as it falls.
-                val distance = newValue - animatable.value
-                val launch = when {
-                    distance < (-20).dp -> velocity.coerceAtMost(-MinSettleSpeed)
-                    distance > 20.dp -> velocity.coerceAtLeast(MinSettleSpeed)
-                    else -> velocity
-                }
+                // Match Metrolist: do not force a minimum kick on taps/soft settles (which felt
+                // like the phone snatched the player). Cap real fling momentum gently so fast
+                // swipes stay responsive without violently whipping the sheet.
+                val launch = velocity.coerceIn(-MaxLaunchVelocity, MaxLaunchVelocity)
                 val dpPerSecond = (launch / density.density).dp
                 val followsBar = newValue == collapsedBound
                 animatable.animateTo(newValue, spec, initialVelocity = dpPerSecond)
@@ -447,11 +441,11 @@ internal constructor(
         val bounceEnabled = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounce
         val bounceIntensity = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 4f)
         val spec: androidx.compose.animation.core.SpringSpec<Dp> = if (!bounceEnabled || bounceIntensity <= 0f) {
-            spring(dampingRatio = 0.88f, stiffness = 320f, visibilityThreshold = 0.1.dp)
+            spring(dampingRatio = 0.96f, stiffness = 200f, visibilityThreshold = 0.1.dp)
         } else {
             val normIntensity = (bounceIntensity / 2f).coerceIn(0.25f, 2f)
-            val damping = (0.86f - 0.10f * normIntensity).coerceIn(0.68f, 0.86f)
-            spring(dampingRatio = damping, stiffness = 300f, visibilityThreshold = 0.1.dp)
+            val damping = (0.90f - 0.08f * normIntensity).coerceIn(0.76f, 0.89f)
+            spring(dampingRatio = damping, stiffness = 200f, visibilityThreshold = 0.1.dp)
         }
         return deferAnimateTo(target, spec, velocity)?.also { job ->
             if (bounceEnabled && bounceIntensity > 0f) {
@@ -494,13 +488,8 @@ internal constructor(
         snapTo(expandedBound - progress * (expandedBound - collapsedBound))
     }
 
-    /**
-     * Collapse without a finger (back, taps): a gentle downward kick makes the settle dip smoothly
-     * even when the sheet has only a little distance left to travel.
-     */
-    fun collapseSoft() = collapse(
-        velocity = if (animatable.value - collapsedBound < 150.dp) -450f else 0f
-    )
+    /** Collapse without a finger (back, taps): starts cleanly from rest like Metrolist. */
+    fun collapseSoft() = collapse(velocity = 0f)
     fun expandSoft() = expand()
     fun dismissSoft() = dismiss()
 
@@ -666,7 +655,7 @@ fun rememberBottomSheetState(
 }
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
-internal val MaxSheetBounce = 3.5.dp
+internal val MaxSheetBounce = 10.dp
 
-/** Minimum launch speed (px/s) of a settle towards a distant anchor. */
-private const val MinSettleSpeed = 350f
+/** Cap on fling launch speed (px/s) so fast flicks feel responsive without snatching. */
+private const val MaxLaunchVelocity = 1200f
