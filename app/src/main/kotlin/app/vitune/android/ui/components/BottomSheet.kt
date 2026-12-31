@@ -328,8 +328,8 @@ internal constructor(
                     animatable.snapTo(current)
                 }
                 // Match Metrolist: do not force a minimum kick on taps/soft settles (which felt
-                // like the phone snatched the player). Cap real fling momentum gently so fast
-                // swipes stay responsive without violently whipping the sheet.
+                // like the phone snatched the player), while preserving real finger momentum on
+                // drag release up to a high sanity cap.
                 val launch = velocity.coerceIn(-MaxLaunchVelocity, MaxLaunchVelocity)
                 val dpPerSecond = (launch / density.density).dp
                 val followsBar = newValue == collapsedBound
@@ -657,5 +657,5 @@ fun rememberBottomSheetState(
 /** Furthest the mini player may dip below its resting place while bouncing back. */
 internal val MaxSheetBounce = 10.dp
 
-/** Cap on fling launch speed (px/s) so fast flicks feel responsive without snatching. */
-private const val MaxLaunchVelocity = 1200f
+/** High sanity cap on fling launch speed (px/s) so swipes keep real finger momentum without braking. */
+private const val MaxLaunchVelocity = 8000f
