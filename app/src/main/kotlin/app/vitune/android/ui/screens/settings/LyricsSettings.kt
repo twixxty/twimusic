@@ -216,17 +216,19 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 )
             }
 
-            val isCleanStyle = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Clean
-            val isNoneStyle = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.None
-            val supportsBounce = lyricsPlayerLineStyle != PlayerPreferences.LyricsLineStyle.Clean &&
-                lyricsPlayerLineStyle != PlayerPreferences.LyricsLineStyle.Simple &&
-                lyricsPlayerLineStyle != PlayerPreferences.LyricsLineStyle.None
-            val supportsGlow = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Apple ||
-                lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Accompanist ||
-                lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Braccato ||
-                lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Expressive
+            val isRevealStyle = lyricsPlayerLineStyle == PlayerPreferences.LyricsLineStyle.Reveal
+            val isNoneAnim = lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.None
+            val supportsBounce = isRevealStyle &&
+                lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.Simple &&
+                lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.None
+            val supportsGlow = isRevealStyle && (
+                lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Apple ||
+                    lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist ||
+                    lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Braccato ||
+                    lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Expressive
+                )
 
-            AnimatedVisibility(visible = showActiveLineOptions && !isCleanStyle) {
+            AnimatedVisibility(visible = showActiveLineOptions && isRevealStyle) {
                 EnumValueSelectorSettingsEntry(
                     title = stringResource(R.string.lyrics_line_alignment),
                     selectedValue = lyricsPlayerLineAlignment,
@@ -242,7 +244,7 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsMiniPlayer = it }
             )
 
-            AnimatedVisibility(visible = showActiveLineOptions && !isCleanStyle && !isNoneStyle) {
+            AnimatedVisibility(visible = showActiveLineOptions && isRevealStyle && !isNoneAnim) {
                 Column {
                     SwitchSettingsEntry(
                         title = stringResource(R.string.lyrics_player_line_blur),

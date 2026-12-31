@@ -113,6 +113,31 @@ private const val LINE_LINGER_MS = 2500L
 private val BraccatoEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private val BraccatoEaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
+private enum class ResolvedActiveLineStyle {
+    Clean,
+    Apple,
+    Accompanist,
+    Braccato,
+    Expressive,
+    Simple,
+    None,
+}
+
+private fun resolveActiveLineStyle(
+    lineStyle: PlayerPreferences.LyricsLineStyle,
+    animationStyle: PlayerPreferences.LyricsAnimationStyle = PlayerPreferences.lyricsAnimationStyle
+): ResolvedActiveLineStyle = when (lineStyle) {
+    PlayerPreferences.LyricsLineStyle.Clean -> ResolvedActiveLineStyle.Clean
+    PlayerPreferences.LyricsLineStyle.Reveal -> when (animationStyle) {
+        PlayerPreferences.LyricsAnimationStyle.Apple -> ResolvedActiveLineStyle.Apple
+        PlayerPreferences.LyricsAnimationStyle.Accompanist -> ResolvedActiveLineStyle.Accompanist
+        PlayerPreferences.LyricsAnimationStyle.Braccato -> ResolvedActiveLineStyle.Braccato
+        PlayerPreferences.LyricsAnimationStyle.Expressive -> ResolvedActiveLineStyle.Expressive
+        PlayerPreferences.LyricsAnimationStyle.Simple -> ResolvedActiveLineStyle.Simple
+        PlayerPreferences.LyricsAnimationStyle.None -> ResolvedActiveLineStyle.None
+    }
+}
+
 private data class ActiveLineStyleSpec(
     val splitLongWords: Boolean,
     val supportsBlur: Boolean,
@@ -122,8 +147,8 @@ private data class ActiveLineStyleSpec(
     val glowBlurFactor: Float,
 )
 
-private fun PlayerPreferences.LyricsLineStyle.toActiveSpec(): ActiveLineStyleSpec = when (this) {
-    PlayerPreferences.LyricsLineStyle.Clean -> ActiveLineStyleSpec(
+private fun ResolvedActiveLineStyle.toActiveSpec(): ActiveLineStyleSpec = when (this) {
+    ResolvedActiveLineStyle.Clean -> ActiveLineStyleSpec(
         splitLongWords = false,
         supportsBlur = false,
         supportsZoomOut = false,
@@ -131,15 +156,7 @@ private fun PlayerPreferences.LyricsLineStyle.toActiveSpec(): ActiveLineStyleSpe
         supportsBounce = false,
         glowBlurFactor = 0f,
     )
-    PlayerPreferences.LyricsLineStyle.Reveal -> ActiveLineStyleSpec(
-        splitLongWords = true,
-        supportsBlur = true,
-        supportsZoomOut = true,
-        supportsGlow = false,
-        supportsBounce = true,
-        glowBlurFactor = 0f,
-    )
-    PlayerPreferences.LyricsLineStyle.Apple -> ActiveLineStyleSpec(
+    ResolvedActiveLineStyle.Apple -> ActiveLineStyleSpec(
         splitLongWords = true,
         supportsBlur = true,
         supportsZoomOut = true,
@@ -147,7 +164,7 @@ private fun PlayerPreferences.LyricsLineStyle.toActiveSpec(): ActiveLineStyleSpe
         supportsBounce = true,
         glowBlurFactor = 0.28f,
     )
-    PlayerPreferences.LyricsLineStyle.Accompanist -> ActiveLineStyleSpec(
+    ResolvedActiveLineStyle.Accompanist -> ActiveLineStyleSpec(
         splitLongWords = true,
         supportsBlur = true,
         supportsZoomOut = true,
@@ -155,7 +172,7 @@ private fun PlayerPreferences.LyricsLineStyle.toActiveSpec(): ActiveLineStyleSpe
         supportsBounce = true,
         glowBlurFactor = 0.26f,
     )
-    PlayerPreferences.LyricsLineStyle.Braccato -> ActiveLineStyleSpec(
+    ResolvedActiveLineStyle.Braccato -> ActiveLineStyleSpec(
         splitLongWords = true,
         supportsBlur = true,
         supportsZoomOut = true,
@@ -163,7 +180,7 @@ private fun PlayerPreferences.LyricsLineStyle.toActiveSpec(): ActiveLineStyleSpe
         supportsBounce = true,
         glowBlurFactor = 0.34f,
     )
-    PlayerPreferences.LyricsLineStyle.Expressive -> ActiveLineStyleSpec(
+    ResolvedActiveLineStyle.Expressive -> ActiveLineStyleSpec(
         splitLongWords = true,
         supportsBlur = true,
         supportsZoomOut = true,
@@ -171,7 +188,7 @@ private fun PlayerPreferences.LyricsLineStyle.toActiveSpec(): ActiveLineStyleSpe
         supportsBounce = true,
         glowBlurFactor = 0.32f,
     )
-    PlayerPreferences.LyricsLineStyle.Simple -> ActiveLineStyleSpec(
+    ResolvedActiveLineStyle.Simple -> ActiveLineStyleSpec(
         splitLongWords = true,
         supportsBlur = true,
         supportsZoomOut = true,
@@ -179,7 +196,7 @@ private fun PlayerPreferences.LyricsLineStyle.toActiveSpec(): ActiveLineStyleSpe
         supportsBounce = false,
         glowBlurFactor = 0f,
     )
-    PlayerPreferences.LyricsLineStyle.None -> ActiveLineStyleSpec(
+    ResolvedActiveLineStyle.None -> ActiveLineStyleSpec(
         splitLongWords = false,
         supportsBlur = false,
         supportsZoomOut = false,
@@ -239,25 +256,24 @@ private fun expressiveWordWobbleLocal(elapsedMs: Float): Float =
     }
 
 private fun softEdgePx(
-    style: PlayerPreferences.LyricsLineStyle,
+    style: ResolvedActiveLineStyle,
     fontSizePx: Float,
     density: Density,
     wordW: Float
 ): Float = with(density) {
     when (style) {
-        PlayerPreferences.LyricsLineStyle.Clean -> min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
-        PlayerPreferences.LyricsLineStyle.Apple -> min(fontSizePx * 0.9f, wordW * 0.55f).coerceAtLeast(4f)
-        PlayerPreferences.LyricsLineStyle.Accompanist,
-        PlayerPreferences.LyricsLineStyle.Simple -> min(14.dp.toPx(), wordW * 0.45f).coerceAtLeast(4f)
-        PlayerPreferences.LyricsLineStyle.Expressive -> min(12.dp.toPx(), wordW * 0.38f).coerceAtLeast(3f)
-        PlayerPreferences.LyricsLineStyle.Braccato -> min(10.dp.toPx(), wordW * 0.30f).coerceAtLeast(3f)
-        PlayerPreferences.LyricsLineStyle.Reveal -> min(10.dp.toPx(), wordW * 0.35f).coerceAtLeast(3f)
-        PlayerPreferences.LyricsLineStyle.None -> 0f
+        ResolvedActiveLineStyle.Clean -> min(18.dp.toPx(), wordW * 0.55f).coerceAtLeast(4f)
+        ResolvedActiveLineStyle.Apple -> min(fontSizePx * 0.9f, wordW * 0.55f).coerceAtLeast(4f)
+        ResolvedActiveLineStyle.Accompanist,
+        ResolvedActiveLineStyle.Simple -> min(14.dp.toPx(), wordW * 0.45f).coerceAtLeast(4f)
+        ResolvedActiveLineStyle.Expressive -> min(12.dp.toPx(), wordW * 0.38f).coerceAtLeast(3f)
+        ResolvedActiveLineStyle.Braccato -> min(10.dp.toPx(), wordW * 0.30f).coerceAtLeast(3f)
+        ResolvedActiveLineStyle.None -> 0f
     }
 }
 
 private fun computeWordGlowAlpha(
-    style: PlayerPreferences.LyricsLineStyle,
+    style: ResolvedActiveLineStyle,
     wordStartMs: Long,
     wordDurMs: Long,
     nowMs: Long,
@@ -269,12 +285,12 @@ private fun computeWordGlowAlpha(
     val dur = max(1f, wordDurMs.toFloat())
     val ramp = (progress / 0.25f).coerceIn(0f, 1f)
     val raw = when (style) {
-        PlayerPreferences.LyricsLineStyle.Apple -> {
+        ResolvedActiveLineStyle.Apple -> {
             val spanMs = max(600f, dur * 2f)
             val fraction = (elapsed / spanMs).coerceIn(0f, 1f)
             0.48f * appleEmphasisGlowOpacity(fraction) * ramp
         }
-        PlayerPreferences.LyricsLineStyle.Accompanist -> {
+        ResolvedActiveLineStyle.Accompanist -> {
             if (elapsed <= dur) {
                 0.45f * sin(progress * PI.toFloat()).coerceIn(0f, 1f)
             } else {
@@ -282,7 +298,7 @@ private fun computeWordGlowAlpha(
                 0.45f * 0.25f * (1f - tail) * (1f - tail)
             }
         }
-        PlayerPreferences.LyricsLineStyle.Braccato -> {
+        ResolvedActiveLineStyle.Braccato -> {
             val totalGlow = max(1200f, dur * 1.2f)
             val fadeInMs = min(330f, dur * 0.25f).coerceAtLeast(1f)
             val fadeOutStart = max(dur * 0.72f, totalGlow - 500f)
@@ -297,7 +313,7 @@ private fun computeWordGlowAlpha(
                 else -> 0f
             }
         }
-        PlayerPreferences.LyricsLineStyle.Expressive -> {
+        ResolvedActiveLineStyle.Expressive -> {
             val wobble = expressiveWordWobbleLocal(elapsed)
             val holdGlow = if (elapsed <= dur) 0.58f * sin(progress * PI.toFloat()).coerceIn(0f, 1f) else 0f
             max(0.58f * wobble, holdGlow)
@@ -309,7 +325,7 @@ private fun computeWordGlowAlpha(
 }
 
 private fun computeWordMotion(
-    style: PlayerPreferences.LyricsLineStyle,
+    style: ResolvedActiveLineStyle,
     isLong: Boolean,
     bounceEnabled: Boolean,
     wordStartMs: Long,
@@ -323,12 +339,7 @@ private fun computeWordMotion(
     if (elapsed < 0f) return NeutralWordMotion
     val dur = max(1f, wordDurMs.toFloat())
     return when (style) {
-        PlayerPreferences.LyricsLineStyle.Reveal -> {
-            val arc = 4f * progress * (1f - progress)
-            val s = if (isLong) 1f + 0.06f * arc else 1f
-            WordMotion(scaleX = s, scaleY = s, liftY = 0f)
-        }
-        PlayerPreferences.LyricsLineStyle.Apple -> {
+        ResolvedActiveLineStyle.Apple -> {
             if (!isLong) return NeutralWordMotion
             val responseSec = min(3f, max(0.001f, dur / 1000f))
             val spring = appleEmphasisSpring(elapsed / 1000f, responseSec)
@@ -337,14 +348,14 @@ private fun computeWordMotion(
             val lift = -0.05f * fontSizePx * pulse
             WordMotion(scaleX = s, scaleY = s, liftY = lift)
         }
-        PlayerPreferences.LyricsLineStyle.Accompanist -> {
+        ResolvedActiveLineStyle.Accompanist -> {
             if (!isLong) return NeutralWordMotion
             val arc = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
             val s = 1f + 0.08f * arc
             val lift = -0.035f * fontSizePx * arc
             WordMotion(scaleX = s, scaleY = s, liftY = lift)
         }
-        PlayerPreferences.LyricsLineStyle.Braccato -> {
+        ResolvedActiveLineStyle.Braccato -> {
             val waveDur = max(700f, min(1100f, dur))
             val t = (elapsed / waveDur).coerceIn(0f, 1f)
             val wave = if (t <= 0.4f) {
@@ -365,7 +376,7 @@ private fun computeWordMotion(
                 )
             }
         }
-        PlayerPreferences.LyricsLineStyle.Expressive -> {
+        ResolvedActiveLineStyle.Expressive -> {
             val wobble = expressiveWordWobbleLocal(elapsed)
             val arc = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
             val boost = if (isLong) 0.12f * max(wobble, arc) else 0.05f * wobble
@@ -375,9 +386,9 @@ private fun computeWordMotion(
                 liftY = -0.04f * fontSizePx * (if (isLong) max(wobble, arc) else wobble)
             )
         }
-        PlayerPreferences.LyricsLineStyle.Clean,
-        PlayerPreferences.LyricsLineStyle.Simple,
-        PlayerPreferences.LyricsLineStyle.None -> NeutralWordMotion
+        ResolvedActiveLineStyle.Clean,
+        ResolvedActiveLineStyle.Simple,
+        ResolvedActiveLineStyle.None -> NeutralWordMotion
     }
 }
 
@@ -916,10 +927,13 @@ fun PlayerLyricsLine(
     val synced = lyrics?.synced
     val syncMode = PlayerPreferences.lyricsPlayerLineSync
     val useRomanized = PlayerPreferences.lyricsPlayerLineRomanized
-    val lineStyle = PlayerPreferences.lyricsPlayerLineStyle
+    val lineStyle = resolveActiveLineStyle(
+        PlayerPreferences.lyricsPlayerLineStyle,
+        PlayerPreferences.lyricsAnimationStyle
+    )
     val styleSpec = lineStyle.toActiveSpec()
-    val isCleanLineStyle = lineStyle == PlayerPreferences.LyricsLineStyle.Clean
-    val isNoneLineStyle = lineStyle == PlayerPreferences.LyricsLineStyle.None
+    val isCleanLineStyle = lineStyle == ResolvedActiveLineStyle.Clean
+    val isNoneLineStyle = lineStyle == ResolvedActiveLineStyle.None
     val splitLong = styleSpec.splitLongWords
     val staticMode = false
     val startTime = lyrics?.startTime ?: 0L
@@ -1179,10 +1193,13 @@ private fun CompactLyrics(
     style: TextStyle,
     staticMode: Boolean
 ) {
-    val lineStyle = PlayerPreferences.lyricsPlayerLineStyle
+    val lineStyle = resolveActiveLineStyle(
+        PlayerPreferences.lyricsPlayerLineStyle,
+        PlayerPreferences.lyricsAnimationStyle
+    )
     val styleSpec = lineStyle.toActiveSpec()
-    val isCleanStyle = lineStyle == PlayerPreferences.LyricsLineStyle.Clean
-    val isNoneStyle = lineStyle == PlayerPreferences.LyricsLineStyle.None
+    val isCleanStyle = lineStyle == ResolvedActiveLineStyle.Clean
+    val isNoneStyle = lineStyle == ResolvedActiveLineStyle.None
     val blur = PlayerPreferences.lyricsPlayerLineBlur && !staticMode && styleSpec.supportsBlur
     val glowEnabled = PlayerPreferences.lyricsGlow && styleSpec.supportsGlow && !staticMode
     val bounceEnabled = PlayerPreferences.lyricsBounce && styleSpec.supportsBounce && !staticMode
@@ -1336,10 +1353,13 @@ private fun LyricsLane(
     val measurer = rememberTextMeasurer()
     val textColor = colorPalette.text.copy(alpha = laneAlpha)
     val dotColor = colorPalette.text
-    val lineStyle = PlayerPreferences.lyricsPlayerLineStyle
+    val lineStyle = resolveActiveLineStyle(
+        PlayerPreferences.lyricsPlayerLineStyle,
+        PlayerPreferences.lyricsAnimationStyle
+    )
     val styleSpec = lineStyle.toActiveSpec()
-    val useCleanStyle = lineStyle == PlayerPreferences.LyricsLineStyle.Clean
-    val useNoneStyle = lineStyle == PlayerPreferences.LyricsLineStyle.None
+    val useCleanStyle = lineStyle == ResolvedActiveLineStyle.Clean
+    val useNoneStyle = lineStyle == ResolvedActiveLineStyle.None
     val effectiveBlurEnabled = blurEnabled && styleSpec.supportsBlur
     val fontSizePx = with(density) { style.fontSize.toPx() }
     val glowBlurPx = if (glowEnabled && styleSpec.glowBlurFactor > 0f) {
