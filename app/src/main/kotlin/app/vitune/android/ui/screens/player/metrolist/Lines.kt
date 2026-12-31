@@ -678,10 +678,10 @@ internal fun InlineLyricsLine(
         ) {
             val bgMargin = 16.dp
             val bgBeforeMain =
-                remember(allWords, rawBgWordsForText) {
+                remember(allWords, rawBgWordsForText, entry.attachToNext) {
                     val mainStart = allWords?.firstOrNull { !it.isBackground }?.startTime
                     val bgStart = rawBgWordsForText?.firstOrNull()?.startTime
-                    mainStart != null && bgStart != null && bgStart < mainStart
+                    entry.attachToNext || (mainStart != null && bgStart != null && bgStart < mainStart)
                 }
 
             val romanizeAsMainSetting = isRomanizationEnabled && Settings.shared.lyricsRomanizeAsMain

@@ -43,6 +43,7 @@ internal fun List<LyricsEntry>.toMetroEntries(
                 words = compactedWords.ifEmpty { null },
                 agent = entry.agent,
                 isBackground = entry.isBackground,
+                attachToNext = entry.attachToNext,
                 translatedText = entry.translatedTextFlow.value,
                 romanizedText = null,
                 romanizedWords = null
@@ -54,6 +55,7 @@ internal fun List<LyricsEntry>.toMetroEntries(
                 words = null,
                 agent = entry.agent,
                 isBackground = entry.isBackground,
+                attachToNext = entry.attachToNext,
                 translatedText = entry.translatedTextFlow.value,
                 romanizedText = null,
                 romanizedWords = null
@@ -66,6 +68,7 @@ internal fun List<LyricsEntry>.toMetroEntries(
             words = words,
             agent = entry.agent,
             isBackground = entry.isBackground,
+            attachToNext = entry.attachToNext,
             translatedText = entry.translatedTextFlow.value,
             romanizedText = lineRoman,
             romanizedWords = romanizedWords

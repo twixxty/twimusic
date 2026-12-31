@@ -30,7 +30,8 @@ data class LyricsEntry(
     val wordRomanizationsFlow: MutableStateFlow<List<String?>?> = MutableStateFlow(null),
     val translatedTextFlow: MutableStateFlow<String?> = MutableStateFlow(null),
     val agent: String? = null,
-    val isBackground: Boolean = false
+    val isBackground: Boolean = false,
+    val attachToNext: Boolean = false
 ) : Comparable<LyricsEntry> {
     val translation: String?
         get() = translatedTextFlow.value

@@ -154,12 +154,34 @@ internal fun mergeBackgroundLyricsEntries(lyrics: List<LyricsEntry>): List<Lyric
             }
             return@forEachIndexed
         }
-        val main = displayLines[mainIndex]
+        val prevMain = displayLines[mainIndex]
+        val prevMainEndTime =
+            prevMain.endTime
+                ?: prevMain.words?.filterNot(WordTimestamp::isLineTimed)?.maxOfOrNull { (it.endTime * 1000.0).toLong() }
+                ?: prevMain.time + 4000L
+        val nextMainIndex = (index + 1 until lyrics.size).firstOrNull { !lyrics[it].isBackground }
+        val nextMain = nextMainIndex?.let(displayLines::get)
+        val bgEndTime =
+            background.endTime?.takeIf { it > background.time }
+                ?: background.words?.filterNot(WordTimestamp::isLineTimed)?.maxOfOrNull { (it.endTime * 1000.0).toLong() }
+                ?: (background.time + 4000L)
+        val attachToNext =
+            nextMainIndex != null &&
+                nextMain != null &&
+                (
+                    background.attachToNext ||
+                        (
+                            background.time >= prevMainEndTime - 150L &&
+                                (bgEndTime >= nextMain.time - 250L || (nextMain.time - bgEndTime) < (background.time - prevMainEndTime))
+                        )
+                )
+        val targetIndex = if (attachToNext) nextMainIndex!! else mainIndex
+        val main = displayLines[targetIndex]
         val mainEndTime =
             main.endTime
                 ?: main.words?.filterNot(WordTimestamp::isLineTimed)?.maxOfOrNull { (it.endTime * 1000.0).toLong() }
                 ?: main.time + 4000L
-        if (background.time - mainEndTime >= LYRICS_GAP_MIN_MS) return@forEachIndexed
+        if (!attachToNext && background.time - mainEndTime >= LYRICS_GAP_MIN_MS) return@forEachIndexed
         val mainBackgroundWords = main.words.orEmpty().filter(WordTimestamp::isBackground)
         val mainWordBackgroundText = mainBackgroundWords.backgroundText()
         val mainTextBackgroundWord =
@@ -316,10 +338,11 @@ internal fun mergeBackgroundLyricsEntries(lyrics: List<LyricsEntry>): List<Lyric
                 backgroundFallbackEndTime,
                 timedWordEndTime ?: Long.MIN_VALUE,
             )
-        displayLines[mainIndex] =
+        displayLines[targetIndex] =
             main.copy(
                 words = mergedWords.takeIf { it.isNotEmpty() },
                 romanizedWords = mergedRomanizedWords,
+                attachToNext = main.attachToNext || attachToNext,
                 endTime = listOfNotNull(main.endTime, backgroundEndTime).maxOrNull(),
                 backgroundText = mergedWords.backgroundText(),
                 backgroundTranslatedText =

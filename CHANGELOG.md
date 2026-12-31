@@ -14,7 +14,7 @@ All notable releases of **TwiMusic** are documented in this file.
 ### Changed
 - **Tap-to-Toggle in Reorder Menus**: Tapping items in reorder editors (**Bottom bar buttons**, **Quick toggles**, **Navigation tabs**, **Classic player buttons**, and **Header buttons**) now enables or disables them alongside drag-and-drop.
 - **Material 3 Compose UI**: Updated dialogs, switches, menus, and buttons across expressive mode to use standard Material 3 Compose components using the app's configured font.
-- **Player Sheet Physics & Solid Background**: Updated player sheet open/close and downward-bounce physics to match Metrolist's snappy expressive spring (`380f` stiffness), and switched the **Solid** player background to use the elevated surface container color matching Metrolist.
+- **Player Sheet Physics & Solid Background**: Updated player sheet open/close and downward-bounce physics for smoother GPU-translated motion with a controlled bounce, and switched the **Solid** player background to use the elevated surface container color matching Metrolist.
 
 ### Fixed
 - **Changelog Dialog Font**: Fixed plain paragraph text in the update/changelog dialog rendering in system Roboto instead of the app's configured font (Google Sans Flex).
@@ -27,6 +27,8 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Multiple Artist Formatting**: Merged PR #8 (by `@AnonymousX1025`) to fix missing spaces between multiple artist names while preserving separators (`feat.`, `ft.`, `with`, `x`).
 - **Lyrics Initial Blur, Overlap & Performance**: Applied inactive-line blur immediately when opening lyrics, reduced lyrics animation lag (including on Android 11 and below), stopped non-fullscreen lyrics from overlapping controls across all layouts, kept the bottom fade active in fullscreen **Expressive** lyrics, and removed the duplicate 3-dots lyrics button.
 - **Lava Lamp Background Transition**: Replaced the shrinking `AnimatedContent` transition with a pure full-screen fade across song switches (also benefiting **Blur** and **Liquid** backgrounds) and kept Lava Lamp blob rotation continuous while colors fade.
+- **Background Vocal Line Positioning**: Placed leading background vocals above the line they belong to instead of below the preceding line in Metrolist lyrics.
+- **Active Player Line Hold & Dim**: Kept finished active lyric lines dimmed in place between lines until the next line activates or an interlude begins, instead of sliding away immediately.
 
 ## [1.3.8.1] - 2026-12-30
 

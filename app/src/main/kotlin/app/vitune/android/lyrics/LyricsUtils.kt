@@ -623,6 +623,7 @@ object LyricsUtils {
                     words = cleanBgWords,
                     agent = entry.agent,
                     isBackground = true,
+                    attachToNext = bgTime < entryTime,
                 )
                 entry.backgroundTranslatedText?.takeIf { it.isNotBlank() }?.let {
                     bgEntry.translatedTextFlow.value = it

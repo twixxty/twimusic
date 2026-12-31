@@ -940,6 +940,7 @@ private class GhostLine(
     val fromScale: Float = 0.98f,
     val slideDir: Float = 1f,
     val hideTrailingFade: Boolean = false,
+    val startAlpha: Float = 1f,
     val blurCache: CaptionBlurCache = CaptionBlurCache()
 )
 
@@ -1845,6 +1846,29 @@ private fun LyricsLane(
         }
     }
 
+    val finishedDim = remember(mediaId, lines) { Animatable(1f) }
+
+    fun retireShownAsGhost(it: LineChunk, slideDir: Float = 1f, durationOverride: Int? = null) {
+        retireCurrentGhost()
+        val layout = measureChunk(it)
+        val prevRtl = layout.isRtl()
+        val nowClock = playbackClockMs.longValue
+        var livePrevCount = 0
+        if (!it.lineSynced) {
+            for (time in it.wordTimeMs) if (time <= nowClock) livePrevCount++ else break
+        }
+        val prevHideTrailing = it.key == lastHideTrailingKey[0] ||
+            (!it.lineSynced && it.wordCount > 0 && (revealed >= it.wordCount || livePrevCount >= it.wordCount)) ||
+            (if (prevRtl) offsetX.value >= edgePad - 1.5f else offsetX.value + layout.size.width <= widthPx + 1.5f)
+        val ghostDur = durationOverride ?: if (useCleanStyle) CLEAN_SLIDE_MS else 320
+        ghost = GhostLine(
+            it, layout, offsetX.value, restingOffset(it, layout), ghostDur,
+            if (useCleanStyle) 1f else activeScale.value, slideDir,
+            hideTrailingFade = prevHideTrailing,
+            startAlpha = finishedDim.value
+        )
+    }
+
     LaunchedEffect(cursor) {
         val c = cursor
         val chunk = c?.let { lines.chunks.getOrNull(it.line)?.getOrNull(it.chunk) }
@@ -1855,6 +1879,18 @@ private fun LyricsLane(
         }
         if (chunk?.key != retired) retired = -1
 
+        // Keep the finished main line dimmed in place between lines until the next line activates
+        // or an interlude gap starts (instead of sliding away immediately after its last word).
+        val holdDuringShortPause = chunk == null && shown != null && gap == null &&
+            !fastVanish && doneHoldMs == 0 &&
+            playbackClockMs.longValue >= (shown?.endMs ?: 0L) - 500L
+        if (holdDuringShortPause) {
+            if (finishedDim.value > 0.36f) {
+                finishedDim.animateTo(0.35f, tween(280, easing = FastOutSlowInEasing))
+            }
+            return@LaunchedEffect
+        }
+
         if (chunk?.key != shown?.key) {
             val prev = shown
             slideDirection = if (prev != null && chunk != null && chunk.wordTimeMs[0] < prev.wordTimeMs[0]) {
@@ -1862,56 +1898,35 @@ private fun LyricsLane(
             } else {
                 1f
             }
-            // Pushed out by the next line (or by a gap): slide/fade the old one out quickly.
-            prev?.let {
-                retireCurrentGhost()
-                val layout = measureChunk(it)
-                val prevRtl = layout.isRtl()
-                val nowClock = playbackClockMs.longValue
-                var livePrevCount = 0
-                if (!it.lineSynced) {
-                    for (time in it.wordTimeMs) if (time <= nowClock) livePrevCount++ else break
-                }
-                val prevHideTrailing = it.key == lastHideTrailingKey[0] ||
-                    (!it.lineSynced && it.wordCount > 0 && (revealed >= it.wordCount || livePrevCount >= it.wordCount)) ||
-                    (if (prevRtl) offsetX.value >= edgePad - 1.5f else offsetX.value + layout.size.width <= widthPx + 1.5f)
-                val ghostDur = if (useCleanStyle) CLEAN_SLIDE_MS else 320
-                ghost = GhostLine(
-                    it, layout, offsetX.value, restingOffset(it, layout), ghostDur,
-                    if (useCleanStyle) 1f else activeScale.value, slideDirection,
-                    hideTrailingFade = prevHideTrailing
-                )
-            }
+            // Pushed out by the next line (or by a gap): slide/fade the old one out now.
+            prev?.let { retireShownAsGhost(it, slideDirection) }
+            finishedDim.snapTo(1f)
             shown = chunk
         }
         revealed = c?.revealed ?: 0
 
-        // As soon as the last word has been sung the line starts deactivating (blur + dim),
-        // sized to fit in the gap before the next line instead of waiting for it. It also glides
-        // to where a finished line rests, so long lines get to shift before they are blurred.
         if (chunk != null && c != null && c.done && shown?.key == chunk.key) {
-            var room = chunk.nextStartMs - chunk.endMs
-            // Background lines stay lit for doneHoldMs before blurring/deactivating.
-            if (doneHoldMs > 0 && room > 0) {
-                val hold = minOf(doneHoldMs.toLong(), room)
-                delay(hold)
-                room -= hold
+            if (!fastVanish && doneHoldMs == 0) {
+                // Main single-line display: dim gently in place and wait for the next line or interlude.
+                finishedDim.animateTo(0.35f, tween(280, easing = FastOutSlowInEasing))
+            } else {
+                // Background / overlapping secondary lines still retire promptly so dual-line height collapses.
+                var room = chunk.nextStartMs - chunk.endMs
+                if (doneHoldMs > 0 && room > 0) {
+                    val hold = minOf(doneHoldMs.toLong(), room)
+                    delay(hold)
+                    room -= hold
+                }
+                val duration = when {
+                    useCleanStyle -> CLEAN_SLIDE_MS
+                    fastVanish -> SWAP_MS
+                    chunk.nextStartMs == Long.MAX_VALUE -> 850
+                    else -> room.coerceIn(240L, 850L).toInt()
+                }
+                retireShownAsGhost(chunk, 1f, duration)
+                retired = chunk.key
+                shown = null
             }
-            val duration = when {
-                useCleanStyle -> CLEAN_SLIDE_MS
-                fastVanish -> SWAP_MS
-                chunk.nextStartMs == Long.MAX_VALUE -> 850
-                else -> room.coerceIn(240L, 850L).toInt()
-            }
-            retireCurrentGhost()
-            val layout = measureChunk(chunk)
-            ghost = GhostLine(
-                chunk, layout, offsetX.value, restingOffset(chunk, layout), duration,
-                if (useCleanStyle) 1f else activeScale.value, 1f,
-                hideTrailingFade = true
-            )
-            retired = chunk.key
-            shown = null
         }
     }
 
@@ -2159,8 +2174,24 @@ private fun LyricsLane(
         }
         exitingGap = g
         dotsExit.snapTo(1f)
-        if (ghost != null) {
-            ghostFade.animateTo(0f, tween(350, easing = LinearEasing))
+        val retiring = shown
+        if (retiring != null) {
+            retireShownAsGhost(retiring, 1f, if (useCleanStyle) CLEAN_SLIDE_MS else 320)
+            retired = retiring.key
+            shown = null
+        }
+        val oldGhost = ghost
+        if (oldGhost != null) {
+            val own = ghostAnimFor === oldGhost
+            fadingGhosts.add(
+                RetiringGhost(
+                    ghost = oldGhost,
+                    progressAnim = Animatable(if (own) ghostProgress.value else 0f),
+                    fadeAnim = Animatable(if (own) ghostFade.value else 1f),
+                    blurProgressAnim = Animatable(if (own) ghostBlurProgress.value else 0f),
+                    blurReady = booleanArrayOf(blurReady[0]),
+                )
+            )
             ghost = null
             ghostVisible = false
         }
@@ -2168,15 +2199,9 @@ private fun LyricsLane(
         val total = (g[1] - g[0]).coerceAtLeast(1L)
         val elapsed = (if (player != null) player.currentPosition - startTime - g[0] else 0L).coerceIn(0L, total)
         val start = (elapsed.toFloat() / total).coerceIn(0f, 1f)
-        coroutineScope {
-            // The previous line's blurred ghost makes way for the dots.
-            launch { ghostFade.animateTo(0f, tween(350, easing = LinearEasing)) }
-            launch {
-                dots.snapTo(start)
-                if (isPlaying) {
-                    dots.animateTo(1f, tween(((1f - start) * total).toInt().coerceAtLeast(1), easing = LinearEasing))
-                }
-            }
+        dots.snapTo(start)
+        if (isPlaying) {
+            dots.animateTo(1f, tween(((1f - start) * total).toInt().coerceAtLeast(1), easing = LinearEasing))
         }
     }
 
@@ -2281,7 +2306,7 @@ private fun LyricsLane(
                         scaleX = s
                         scaleY = s
                         translationY = if (useCleanStyle) (laneHeight.toPx() * 0.75f) * lineSlideY.value else 0f
-                        alpha = lineEnterFade.value
+                        alpha = lineEnterFade.value * finishedDim.value
                     }
             ) {
                 val chunk = shown ?: return@Canvas
@@ -2739,7 +2764,8 @@ private fun GhostLineCanvas(
                 } else {
                     eased
                 }
-                alpha = (1f - (1f - ghostEndAlpha) * dimCurve) * fadeProvider()
+                val targetEndAlpha = minOf(ghost.startAlpha, ghostEndAlpha)
+                alpha = (ghost.startAlpha + (targetEndAlpha - ghost.startAlpha) * dimCurve) * fadeProvider()
             }
             .let { mod ->
                 if (blurEnabled && !optimisedBlur) {

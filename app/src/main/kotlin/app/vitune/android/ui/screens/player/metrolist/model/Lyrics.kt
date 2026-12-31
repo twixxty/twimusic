@@ -22,6 +22,7 @@ data class LyricsEntry(
     val agent: String? = null,
     val endTime: Long? = null,
     val isBackground: Boolean = false,
+    val attachToNext: Boolean = false,
     val translatedText: String? = null,
     val romanizedText: String? = null,
     val romanizedWords: List<WordTimestamp>? = null,

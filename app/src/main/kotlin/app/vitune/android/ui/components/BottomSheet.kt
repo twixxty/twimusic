@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import app.vitune.compose.routing.CallbackPredictiveBackHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -110,8 +111,8 @@ fun BottomSheet(
         modifier = modifier
             .let {
                 if (verticalSlide) {
-                    it.offset {
-                        IntOffset(0, (state.expandedBound - state.value).coerceAtLeast(0.dp).roundToPx())
+                    it.graphicsLayer {
+                        translationY = (state.expandedBound - state.value).coerceAtLeast(0.dp).toPx()
                     }
                 } else it
             }
@@ -303,11 +304,10 @@ internal constructor(
         else if (animatable.targetValue == old) deferAnimateTo(newBound, spring())
     }
 
-    // Physics matching Metrolist's MotionScheme.expressive().defaultSpatialSpec() (damping 0.8f,
-    // stiffness 380f), stiffening slightly with release velocity for crisp open/close settles.
+    // Responsive yet smooth spring matching Metrolist's fluid feel without harsh snapping.
     private fun sheetSpring(distance: Dp = 0.dp, speed: Float = 0f): androidx.compose.animation.core.SpringSpec<Dp> {
-        val stiffness = 380f + 120f * (speed / 4500f).coerceIn(0f, 1f)
-        return spring(dampingRatio = 0.8f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
+        val stiffness = 320f + 80f * (speed / 4500f).coerceIn(0f, 1f)
+        return spring(dampingRatio = 0.85f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
     }
 
     private fun deferAnimateTo(
@@ -437,63 +437,33 @@ internal constructor(
     }
 
     /**
-     * Collapse that never eases out into the bar: the first spring aims below the bar so the sheet
-     * is still speeding up when it reaches it, then a loose spring takes over with that speed and
-     * bounces. Short drops use the plain spring.
+     * Smooth single-spring collapse matching Metrolist's fluid feel: no manual per-frame snap loop
+     * (which caused stutter and harsh slams). When [miniPlayerBounce] is enabled, a slightly
+     * under-damped spring dips gently below [collapsedBound] (clamped to [MaxSheetBounce]) and
+     * rebounds smoothly back into place.
      */
     private fun fall(velocity: Float): kotlinx.coroutines.Job? {
         val target = collapsedBound
-        val distance = animatable.value - target
         val bounceEnabled = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounce
         val bounceIntensity = app.vitune.android.preferences.PlayerPreferences.miniPlayerBounceIntensity.coerceIn(0f, 4f)
-        if (!bounceEnabled || bounceIntensity <= 0f) {
-            return deferAnimateTo(
-                target,
-                sheetSpring(distance.coerceAtLeast(0.dp), kotlin.math.abs(velocity)),
-                velocity
-            )
+        val spec: androidx.compose.animation.core.SpringSpec<Dp> = if (!bounceEnabled || bounceIntensity <= 0f) {
+            spring(dampingRatio = 0.88f, stiffness = 320f, visibilityThreshold = 0.1.dp)
+        } else {
+            val normIntensity = (bounceIntensity / 2f).coerceIn(0.25f, 2f)
+            val damping = (0.86f - 0.10f * normIntensity).coerceIn(0.68f, 0.86f)
+            spring(dampingRatio = damping, stiffness = 300f, visibilityThreshold = 0.1.dp)
         }
-        if (!claimSettle(target)) return null
-        return coroutineScope.launch {
-            try {
-                if (bounce.value != 0.dp) {
-                    val current = value
-                    bounce.snapTo(0.dp)
-                    animatable.snapTo(current)
-                }
-                val launch = velocity.coerceAtMost(-MinSettleSpeed)
-                val fallAnim = TargetBasedAnimation(
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 380f, visibilityThreshold = 0.1.dp),
-                    typeConverter = Dp.VectorConverter,
-                    initialValue = animatable.value,
-                    targetValue = target - 36.dp,
-                    initialVelocity = (launch / density.density).dp
-                )
-                val startNanos = withFrameNanos { it }
-                var hitVelocity = -180f
-                while (true) {
-                    val playNanos = withFrameNanos { it - startNanos }
-                    val current = fallAnim.getValueFromNanos(playNanos)
-                    hitVelocity = fallAnim.getVelocityVectorFromNanos(playNanos).value
-                    if (current <= collapsedBound || fallAnim.isFinishedFromNanos(playNanos)) {
-                        animatable.snapTo(current.coerceAtMost(collapsedBound))
-                        break
+        return deferAnimateTo(target, spec, velocity)?.also { job ->
+            if (bounceEnabled && bounceIntensity > 0f) {
+                val hapticJob = coroutineScope.launch {
+                    val startAt = animatable.value
+                    if (startAt > target + 1.dp) {
+                        androidx.compose.runtime.snapshotFlow { rawValue <= collapsedBound }
+                            .first { it }
+                        impactView?.impactHaptic()
                     }
-                    animatable.snapTo(current)
                 }
-                val v = hitVelocity.coerceIn(-220f * bounceIntensity, -60f * bounceIntensity)
-                val dip = (animatable.value - collapsedBound).coerceAtMost(0.dp)
-                // Park the sheet on the live bar and hand the impact to the bounce offset.
-                animatable.snapTo(collapsedBound)
-                impactView?.impactHaptic()
-                bounce.snapTo(dip)
-                bounce.animateTo(
-                    0.dp,
-                    spring(dampingRatio = 0.58f, stiffness = 460f, visibilityThreshold = 0.1.dp),
-                    initialVelocity = v.dp
-                )
-            } finally {
-                if (settlingTo == target) settlingTo = null
+                job.invokeOnCompletion { hapticJob.cancel() }
             }
         }
     }
@@ -525,11 +495,11 @@ internal constructor(
     }
 
     /**
-     * Collapse without a finger (back, taps): a short downward kick makes the settle bounce the
-     * same way a release does, even when the sheet has only a little distance left to travel.
+     * Collapse without a finger (back, taps): a gentle downward kick makes the settle dip smoothly
+     * even when the sheet has only a little distance left to travel.
      */
     fun collapseSoft() = collapse(
-        velocity = if (animatable.value - collapsedBound < 150.dp) -850f else 0f
+        velocity = if (animatable.value - collapsedBound < 150.dp) -450f else 0f
     )
     fun expandSoft() = expand()
     fun dismissSoft() = dismiss()
@@ -696,7 +666,7 @@ fun rememberBottomSheetState(
 }
 
 /** Furthest the mini player may dip below its resting place while bouncing back. */
-internal val MaxSheetBounce = 10.dp
+internal val MaxSheetBounce = 3.5.dp
 
 /** Minimum launch speed (px/s) of a settle towards a distant anchor. */
-private const val MinSettleSpeed = 650f
+private const val MinSettleSpeed = 350f
