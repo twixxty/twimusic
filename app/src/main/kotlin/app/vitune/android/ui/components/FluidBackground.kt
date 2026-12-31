@@ -163,14 +163,15 @@ fun FluidBackground(
     bitmap: Bitmap?,
     modifier: Modifier = Modifier,
     isPlaying: Boolean = true,
+    isActive: Boolean = true,
     overlayAlpha: () -> Float = { 0.40f },
     fallbackColor: Color = Color(0xff121216),
 ) {
     val (colorPalette) = LocalAppearance.current
     val context = LocalContext.current
     val isDark = colorPalette.isDark
-    val motionEnabled = remember(isPlaying) {
-        isPlaying && ValueAnimator.areAnimatorsEnabled()
+    val motionEnabled = remember(isPlaying, isActive) {
+        isPlaying && isActive && ValueAnimator.areAnimatorsEnabled()
     }
     val sampleLongSide = remember(context) {
         val am = context.getSystemService(android.app.ActivityManager::class.java)

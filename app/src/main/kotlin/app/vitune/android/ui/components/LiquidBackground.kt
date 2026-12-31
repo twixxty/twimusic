@@ -19,48 +19,75 @@ package app.vitune.android.ui.components
 
 import android.graphics.Bitmap
 import android.os.Build
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+private const val LIQUID_FRAME_DELAY_MS = 50L // ~20 fps: 70-130s turns move <0.25 deg per tick
 
 /**
  * Ultra-optimized Liquid background ported from Metrolist.
  *
- * Saturated artwork is deeply blurred once off the main thread (see [ArtworkBlur.renderLiquid]);
- * while the animation runs, the GPU rotates pre-blurred textured quads with zero per-frame
- * recomposition or CPU software drawing. On Android 12+ (API 31+), hardware GPU blur is applied across the
- * composite layer to create an ultra-smooth, fluid liquid effect without taxing the CPU.
+ * Saturated artwork is deeply blurred once off the main thread (see [ArtworkBlur.renderLiquid]).
+ * At runtime all 4 blurry layers are composited into a single tiny reusable offscreen bitmap
+ * (~192px long side) and blitted **once** full-screen with hardware bilinear filtering, cutting
+ * GPU fill-rate from ~15x overdraw down to 1x opaque blit on all Android versions.
  */
 @Composable
 fun LiquidBackground(
     bitmap: Bitmap?,
     modifier: Modifier = Modifier,
     isPlaying: Boolean = true,
+    isActive: Boolean = true,
     overlayAlpha: () -> Float = { 0.40f },
     fallbackColor: Color = Color(0xff121216)
 ) {
     val assets = rememberPrerendered(bitmap, ArtworkBlur.liquidCache, ArtworkBlur::renderLiquid)
+    val view = LocalView.current
+    val elapsedSeconds = remember { mutableFloatStateOf(0f) }
+    val shouldTick = assets != null && isPlaying && isActive
+    LaunchedEffect(shouldTick, view) {
+        if (!shouldTick) return@LaunchedEffect
+        var lastNs = System.nanoTime()
+        while (true) {
+            if (!view.isShown) {
+                delay(150L)
+                lastNs = System.nanoTime()
+                continue
+            }
+            if (SheetMotionState.isPlayerSheetMoving) {
+                snapshotFlow { !SheetMotionState.isPlayerSheetMoving }.first { it }
+                lastNs = System.nanoTime()
+                continue
+            }
+            delay(LIQUID_FRAME_DELAY_MS)
+            val nowNs = System.nanoTime()
+            if (view.isShown && !SheetMotionState.isPlayerSheetMoving) {
+                val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.25f)
+                elapsedSeconds.floatValue += dt
+            }
+            lastNs = nowNs
+        }
+    }
 
     Box(
         modifier = modifier
@@ -69,7 +96,10 @@ fun LiquidBackground(
             .clipToBounds()
     ) {
         ArtworkTransition(target = assets, label = "liquidArtwork") { current ->
-            LiquidLayers(assets = current, isPlaying = isPlaying)
+            LiquidLayers(
+                assets = current,
+                elapsedSeconds = { elapsedSeconds.floatValue }
+            )
         }
 
         Scrim(
@@ -81,33 +111,10 @@ fun LiquidBackground(
 }
 
 @Composable
-private fun LiquidLayers(assets: LiquidAssets, isPlaying: Boolean) {
-    val transition = rememberInfiniteTransition(label = "liquidLayers")
-
-    // Metrolist timings:
-    // Layer 1: 130s counter-clockwise
-    // Layer 2: 90s clockwise
-    // Layer 3: 70s clockwise
-    // NOTE: Stored as State<Float> and read ONLY inside graphicsLayer blocks to avoid recomposition.
-    val rotM = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = -360f,
-        animationSpec = infiniteRepeatable(tween(130_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "liquidRotM"
-    )
-    val rotN = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "liquidRotN"
-    )
-    val rotO = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(70_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "liquidRotO"
-    )
-
+private fun LiquidLayers(
+    assets: LiquidAssets,
+    elapsedSeconds: () -> Float,
+) {
     // The layers are already blurred when rendered; the extra live blur is skipped with "Optimised blur".
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
@@ -117,80 +124,44 @@ private fun LiquidLayers(assets: LiquidAssets, isPlaying: Boolean) {
         Modifier
     }
 
-    BoxWithConstraints(
+    val compositor = remember { OffscreenBgCompositor() }
+    val lastKey = remember { FloatArray(3) { Float.NaN } }
+    val baseBmp = remember(assets) { assets.base.asAndroidBitmap() }
+    val blobBmp = remember(assets) { assets.blob.asAndroidBitmap() }
+
+    Canvas(
         modifier = Modifier
             .fillMaxSize()
             .then(blurModifier)
     ) {
-        val w = maxWidth
-        val h = maxHeight
-        val maxDim = max(w, h) * 1.6f
+        val tw = max(1, size.width.roundToInt())
+        val th = max(1, size.height.roundToInt())
+        val (c, img, _) = compositor.ensure(tw, th) ?: return@Canvas
+        val t = elapsedSeconds()
+        val bw = compositor.width.toFloat()
+        val bh = compositor.height.toFloat()
 
-        // Base wash covering full screen
-        Image(
-            bitmap = assets.base,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            filterQuality = FilterQuality.Low,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.35f
-                    scaleY = 1.35f
-                }
-        )
+        if (lastKey[0] != t || lastKey[1] != bw || lastKey[2] != bh) {
+            lastKey[0] = t
+            lastKey[1] = bw
+            lastKey[2] = bh
 
-        // Layer 1: Center blob (130s CCW)
-        Image(
-            bitmap = assets.blob,
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            filterQuality = FilterQuality.Low,
-            modifier = Modifier
-                .size(maxDim)
-                .align(Alignment.Center)
-                .graphicsLayer {
-                    rotationZ = if (isPlaying) rotM.value else 0f
-                    scaleX = 1.2f
-                    scaleY = 1.2f
-                    alpha = 0.90f
-                }
-        )
+            // Metrolist timings: 130s CCW, 90s CW, 70s CW.
+            val rotM = -((t * 360f / 130f) % 360f)
+            val rotN = (t * 360f / 90f) % 360f
+            val rotO = (t * 360f / 70f) % 360f
+            val maxDim = max(bw, bh) * 1.6f
 
-        // Layer 2: Top-left blob (90s CW)
-        Image(
-            bitmap = assets.blob,
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            filterQuality = FilterQuality.Low,
-            modifier = Modifier
-                .size(maxDim)
-                .align(Alignment.Center)
-                .offset(x = w * (-0.48f), y = h * (-0.35f))
-                .graphicsLayer {
-                    rotationZ = if (isPlaying) rotN.value else 0f
-                    scaleX = 1.3f
-                    scaleY = 1.3f
-                    alpha = 0.80f
-                }
-        )
+            compositor.drawCropScaled(c, baseBmp, 1.35f, 1f)
+            compositor.drawSquareCentered(c, blobBmp, bw * 0.5f, bh * 0.5f, maxDim * 1.2f, rotM, 0.90f)
+            compositor.drawSquareCentered(c, blobBmp, bw * 0.02f, bh * 0.15f, maxDim * 1.3f, rotN, 0.80f)
+            compositor.drawSquareCentered(c, blobBmp, bw * 0.25f, bh * 0.85f, maxDim * 1.4f, rotO, 0.75f)
+        }
 
-        // Layer 3: Bottom-right blob (70s CW)
-        Image(
-            bitmap = assets.blob,
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            filterQuality = FilterQuality.Low,
-            modifier = Modifier
-                .size(maxDim)
-                .align(Alignment.Center)
-                .offset(x = w * (-0.25f), y = h * 0.35f)
-                .graphicsLayer {
-                    rotationZ = if (isPlaying) rotO.value else 0f
-                    scaleX = 1.4f
-                    scaleY = 1.4f
-                    alpha = 0.75f
-                }
+        drawImage(
+            image = img,
+            dstSize = IntSize(tw, th),
+            filterQuality = FilterQuality.Low
         )
     }
 }

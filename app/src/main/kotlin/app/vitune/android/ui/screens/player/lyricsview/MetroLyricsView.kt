@@ -504,10 +504,10 @@ internal fun MetroLyricsView(
                                     isFrozen = freezeStaticBlur,
                                     isPlusLighter = shine,
                                     // Use constant blurTarget on Android 11- so each line blurs once instead of re-blurring per fade frame.
-                                    legacyBlurPx = if (isLegacyBlur && isInBlurViewport && isRowReadyToBlur && blurTarget > 0.5f) blurTarget else 0f,
+                                    legacyBlurPx = if (optimizedBlur && isInBlurViewport && isRowReadyToBlur && blurTarget > 0.5f) blurTarget else 0f,
                                     onSettledChanged = { lineSettled = it },
                                     modifier = rowModifier.graphicsLayer {
-                                        renderEffect = if (!isLegacyBlur && (row in visibleBlurRange)) {
+                                        renderEffect = if (!optimizedBlur && (row in visibleBlurRange)) {
                                             val currentBlur = if (optimizedBlur) {
                                                 when {
                                                     !isRowReadyToBlur -> 0f

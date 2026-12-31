@@ -2349,11 +2349,15 @@ fun Player(
                         }
                     }
             ) {
+            val isBgVisible by remember(layoutState) {
+                derivedStateOf { layoutState.progress > 0.001f }
+            }
             when (playerBackgroundStyle) {
                 PlayerPreferences.PlayerBackgroundStyle.Liquid -> {
                     LiquidBackground(
                         bitmap = sampleBitmap,
                         isPlaying = isPlayingState,
+                        isActive = isBgVisible,
                         overlayAlpha = { darkOverlayAlpha.value },
                         fallbackColor = colorPalette.background0,
                         modifier = Modifier.fillMaxSize()
@@ -2363,6 +2367,7 @@ fun Player(
                     FluidBackground(
                         bitmap = sampleBitmap,
                         isPlaying = isPlayingState,
+                        isActive = isBgVisible,
                         overlayAlpha = { darkOverlayAlpha.value },
                         fallbackColor = colorPalette.background0,
                         modifier = Modifier.fillMaxSize()
@@ -2379,6 +2384,7 @@ fun Player(
                 PlayerPreferences.PlayerBackgroundStyle.LavaLamp -> {
                     LavaLampBackground(
                         bitmap = sampleBitmap,
+                        isActive = isBgVisible,
                         overlayAlpha = { darkOverlayAlpha.value },
                         fallbackColor = colorPalette.background0,
                         isLyricsOpen = activeLyricsShowing,

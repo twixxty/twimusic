@@ -103,7 +103,14 @@ internal fun LyricsReveal(
                     scaleX = revealScale(value)
                     scaleY = scaleX
                     alpha = revealAlpha(value)
-                    renderEffect = blur[revealBlurIndex(value)]
+                    renderEffect = if (
+                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                        !app.vitune.android.preferences.PlayerPreferences.lyricsOptimizedAndroid12
+                    ) {
+                        blur[revealBlurIndex(value)]
+                    } else {
+                        null
+                    }
                 }
         ) {
             content()
