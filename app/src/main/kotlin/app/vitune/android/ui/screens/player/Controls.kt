@@ -689,7 +689,7 @@ private fun ClassicControls(
     )
     val playPauseRoundnessState = animateDpAsState(
         targetValue = when {
-            isPlayPressed -> 4.dp
+            isPlayPressed -> 8.dp
             buttonSize < 52.dp -> if (shouldBePlaying) 14.dp else (buttonSize / 2)
             else -> if (shouldBePlaying) 20.dp else (buttonSize / 2)
         },
