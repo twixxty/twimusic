@@ -107,6 +107,15 @@ fun BottomSheet(
     content: @Composable BoxScope.() -> Unit
 ) {
     val currentOnDismiss = androidx.compose.runtime.rememberUpdatedState(onDismiss)
+    val isAboveCollapsed by remember(state) {
+        derivedStateOf { state.value > state.collapsedBound }
+    }
+    val showSheetDrag by remember(state, verticalSlide, collapsedInteractionEnabled) {
+        derivedStateOf { verticalSlide && (collapsedInteractionEnabled || state.value > state.collapsedBound) }
+    }
+    val showContentDrag by remember(state, verticalSlide) {
+        derivedStateOf { !verticalSlide && state.value > state.collapsedBound && state.progress > 0.001f }
+    }
     Box(
         modifier = modifier
             .let {
@@ -117,7 +126,7 @@ fun BottomSheet(
                 } else it
             }
             .then(
-                if (verticalSlide && (collapsedInteractionEnabled || state.value > state.collapsedBound)) {
+                if (showSheetDrag) {
                     sheetDragModifier(state, currentOnDismiss)
                 } else Modifier
             )
@@ -145,7 +154,7 @@ fun BottomSheet(
             state.watchdogTick()
         }
     }
-    if (state.value > state.collapsedBound) {
+    if (isAboveCollapsed) {
         CallbackPredictiveBackHandler(
             enabled = !state.collapsing && backHandlerEnabled,
             onStart = { },
@@ -169,8 +178,8 @@ fun BottomSheet(
                     alpha = (state.progress * 16f).coerceIn(0f, 1f)
                 }
                 .then(
-                    if (verticalSlide || state.value <= state.collapsedBound || state.progress <= 0.001f) Modifier
-                    else sheetDragModifier(state, currentOnDismiss)
+                    if (showContentDrag) sheetDragModifier(state, currentOnDismiss)
+                    else Modifier
                 )
         ) {
             content()
@@ -269,7 +278,7 @@ internal constructor(
         } else rawValue
 
     private val draggableState = DraggableState { delta ->
-        coroutineScope.launch {
+        coroutineScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             val current = value
             if (bounce.value != 0.dp) bounce.snapTo(0.dp)
             animatable.snapTo(current - with(density) { delta.toDp() })

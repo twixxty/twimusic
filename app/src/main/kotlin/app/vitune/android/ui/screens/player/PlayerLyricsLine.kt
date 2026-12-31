@@ -2032,6 +2032,11 @@ private fun LyricsLane(
             return@LaunchedEffect
         }
 
+        if (glyphsCache != null) {
+            glyphsCache.obtain(chunk, count - 1, layout, rtl)
+            if (count < chunk.wordCount) glyphsCache.obtain(chunk, count, layout, rtl)
+        }
+
         val isLongWord = glowEnabled && chunk.wordLong[count - 1]
         val wordMs = chunk.wordDurMs[count - 1].coerceAtLeast(1L)
         val lag = (now - chunk.wordTimeMs[count - 1]).coerceAtLeast(0L)
@@ -2574,11 +2579,6 @@ private fun LyricsLane(
                         val pivot = Offset((newLeft + newRight) * 0.5f, pivotY)
                         translate(left = 0f, top = motion.liftY) {
                             scale(scaleX = motion.scaleX, scaleY = motion.scaleY, pivot = pivot) {
-                                if (useCleanStyle && p < 0.999f) {
-                                    clipRect(left = newLeft, top = clipTop, right = newRight, bottom = clipBottom) {
-                                        drawText(layout, color = dimmedColor, topLeft = Offset(x, top))
-                                    }
-                                }
                                 if (glowCache != null && activeGlowAlpha > 0.01f) {
                                     with(glowCache) {
                                         drawWordGlow(
@@ -2608,47 +2608,45 @@ private fun LyricsLane(
                                     }
                                 } else {
                                     val soft = softEdgePx(lineStyle, fontSizePx, density, wordW)
-                                    val boundsLeft = newLeft - 4f
-                                    val boundsRight = newRight + 4f
-                                    val wipeHeight = clipBottom - clipTop
-                                    // Build an immutable gradient per draw frame so HWUI never mutates a shared
-                                    // shader matrix between display-list frames (which caused wipe stutter/ghosting).
-                                    val wipeStartX = if (rtl) {
-                                        newRight - (wordW + soft) * p
+                                    val unlitColor = if (useCleanStyle) dimmedColor else Color.Transparent
+                                    // Layout-local coordinates inside translate(x, top) avoid nested
+                                    // saveLayer/DstIn inside the outer edge-fade saveLayer, preventing
+                                    // HWUI single-frame mask drops when scrolling begins and cutting GPU cost.
+                                    val wipeStartLocal = if (rtl) {
+                                        wordR - (wordW + soft) * p
                                     } else {
-                                        (newLeft - soft) + (wordW + soft) * p
+                                        (wordL - soft) + (wordW + soft) * p
                                     }
                                     val wipeBrush = if (rtl) {
                                         Brush.horizontalGradient(
-                                            0f to Color.Transparent,
-                                            1f to Color.Black,
-                                            startX = wipeStartX,
-                                            endX = wipeStartX + soft
+                                            0f to unlitColor,
+                                            1f to textColor,
+                                            startX = wipeStartLocal,
+                                            endX = wipeStartLocal + soft
                                         )
                                     } else {
                                         Brush.horizontalGradient(
-                                            0f to Color.Black,
-                                            1f to Color.Transparent,
-                                            startX = wipeStartX,
-                                            endX = wipeStartX + soft
+                                            0f to textColor,
+                                            1f to unlitColor,
+                                            startX = wipeStartLocal,
+                                            endX = wipeStartLocal + soft
                                         )
                                     }
 
-                                    drawIntoCanvas { it.saveLayer(Rect(boundsLeft, clipTop, boundsRight, clipBottom), layerPaint) }
-                                    clipRect(left = boundsLeft, top = clipTop, right = boundsRight, bottom = clipBottom) {
-                                        drawText(
-                                            layout,
-                                            color = textColor,
-                                            topLeft = Offset(x, top)
-                                        )
+                                    clipRect(
+                                        left = newLeft - 4f,
+                                        top = clipTop,
+                                        right = newRight + 4f,
+                                        bottom = clipBottom
+                                    ) {
+                                        translate(left = x, top = top) {
+                                            drawText(
+                                                layout,
+                                                brush = wipeBrush,
+                                                topLeft = Offset.Zero
+                                            )
+                                        }
                                     }
-                                    drawRect(
-                                        brush = wipeBrush,
-                                        topLeft = Offset(boundsLeft, clipTop),
-                                        size = Size(boundsRight - boundsLeft, wipeHeight),
-                                        blendMode = BlendMode.DstIn
-                                    )
-                                    drawIntoCanvas { it.restore() }
                                 }
                             }
                         }
