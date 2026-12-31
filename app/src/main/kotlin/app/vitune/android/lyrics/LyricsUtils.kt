@@ -584,6 +584,7 @@ object LyricsUtils {
                 ?.map { WordTimestamp(it.text, it.startTime, it.endTime, it.hasTrailingSpace) }
                 ?.takeIf { it.isNotEmpty() }
 
+            var mainEntryTime = entry.time
             if (entry.text.isNotBlank() || rawMainWords != null || entry.isBackground) {
                 val (cleanText, cleanWords) = if (entry.isBackground) {
                     stripOuterParentheses(entry.text, rawMainWords)
@@ -591,6 +592,7 @@ object LyricsUtils {
                     entry.text to rawMainWords
                 }
                 val entryTime = cleanWords?.firstOrNull()?.let { (it.startTime * 1000).toLong() } ?: entry.time
+                mainEntryTime = entryTime
                 val mainEntry = LyricsEntry(
                     time = entryTime,
                     text = cleanText,
@@ -623,7 +625,7 @@ object LyricsUtils {
                     words = cleanBgWords,
                     agent = entry.agent,
                     isBackground = true,
-                    attachToNext = bgTime < entryTime,
+                    attachToNext = bgTime < mainEntryTime,
                 )
                 entry.backgroundTranslatedText?.takeIf { it.isNotBlank() }?.let {
                     bgEntry.translatedTextFlow.value = it
