@@ -9,10 +9,12 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Customizable Header Buttons**: Unified the song header across **Classic**, **Modern**, and **Expressive** layouts with customizable action buttons (**Settings → Player → Header buttons**, defaulting to **Like** alongside **Lyrics options** when lyrics are open).
 - **Cover Zoom on Play/Pause Toggle**: Added **Zoom cover on play/pause** under **Settings → Player → Opening and animation** (and Settings search) to keep covers full size in both the player and miniplayer when turned off.
 - **Active Player Line Follows Lyrics Style**: Kept **Active line style** as **Clean** and **Reveal**, with both now matching the full lyrics style (**Apple**, **Accompanist**, **Braccato**, **Expressive**, **Simple**, or **None**) for word wipe feel, bounces, and isolated per-word glow so glowing long words never bleed across the entire line.
+- **Swipe Miniplayer to Skip**: Added a toggleable **Swipe miniplayer to skip** gesture (**Settings → Player**, and Settings search) ported from Metrolist with a bouncy return spring; automatically disables when **Swipe horizontally to close** is enabled.
 
 ### Changed
 - **Tap-to-Toggle in Reorder Menus**: Tapping items in reorder editors (**Bottom bar buttons**, **Quick toggles**, **Navigation tabs**, **Classic player buttons**, and **Header buttons**) now enables or disables them alongside drag-and-drop.
 - **Material 3 Compose UI**: Updated dialogs, switches, menus, and buttons across expressive mode to use standard Material 3 Compose components using the app's configured font.
+- **Player Sheet Physics & Solid Background**: Updated player sheet open/close and downward-bounce physics to match Metrolist's snappy expressive spring (`380f` stiffness), and switched the **Solid** player background to use the elevated surface container color matching Metrolist.
 
 ### Fixed
 - **Changelog Dialog Font**: Fixed plain paragraph text in the update/changelog dialog rendering in system Roboto instead of the app's configured font (Google Sans Flex).

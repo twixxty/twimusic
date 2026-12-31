@@ -171,6 +171,7 @@ fun SettingsSearchScreen(
         PlayerPreferences.showLike,
         PlayerPreferences.showRemaining,
         PlayerPreferences.horizontalSwipeToClose,
+        PlayerPreferences.miniPlayerSwipeToSkip,
         PlayerPreferences.isShowingSynchronizedLyrics,
         PlayerPreferences.lyricsTextPosition,
         PlayerPreferences.lyricsKeepScreenAwake,
@@ -618,6 +619,24 @@ fun SettingsSearchScreen(
                 tabIndex = 1,
                 onInteract = { PlayerPreferences.horizontalSwipeToClose = !PlayerPreferences.horizontalSwipeToClose },
                 trailingContent = { Switch(isChecked = PlayerPreferences.horizontalSwipeToClose) }
+            ),
+            SearchSettingEntry(
+                title = "Swipe miniplayer to skip",
+                description = if (PlayerPreferences.horizontalSwipeToClose) {
+                    "Disabled while swipe horizontally to close is turned on"
+                } else {
+                    "Swipe left or right on the miniplayer to switch songs"
+                },
+                categoryName = "Player",
+                tabIndex = 1,
+                onInteract = {
+                    if (!PlayerPreferences.horizontalSwipeToClose) {
+                        PlayerPreferences.miniPlayerSwipeToSkip = !PlayerPreferences.miniPlayerSwipeToSkip
+                    }
+                },
+                trailingContent = {
+                    Switch(isChecked = PlayerPreferences.miniPlayerSwipeToSkip && !PlayerPreferences.horizontalSwipeToClose)
+                }
             ),
 
             // --- Lyrics (tab 2) ---

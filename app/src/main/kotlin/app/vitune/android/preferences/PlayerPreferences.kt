@@ -50,6 +50,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
 
     var isShowingPrevButtonCollapsed by boolean(false)
     var horizontalSwipeToClose by boolean(false)
+    var miniPlayerSwipeToSkip by boolean(true)
     var horizontalSwipeToRemoveItem by boolean(false)
 
     var playerLayout by enum(PlayerLayout.Expressive)

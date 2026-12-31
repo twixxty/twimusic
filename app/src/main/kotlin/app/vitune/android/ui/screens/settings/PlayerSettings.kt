@@ -475,6 +475,18 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 isChecked = horizontalSwipeToClose,
                 onCheckedChange = { horizontalSwipeToClose = it }
             )
+
+            SwitchSettingsEntry(
+                title = "Swipe miniplayer to skip",
+                text = if (horizontalSwipeToClose) {
+                    "Disabled while swipe horizontally to close is turned on"
+                } else {
+                    "Swipe left or right on the miniplayer to switch songs"
+                },
+                isChecked = miniPlayerSwipeToSkip && !horizontalSwipeToClose,
+                isEnabled = !horizontalSwipeToClose,
+                onCheckedChange = { miniPlayerSwipeToSkip = it }
+            )
         }
 
         SettingsGroup(title = stringResource(R.string.queue)) {

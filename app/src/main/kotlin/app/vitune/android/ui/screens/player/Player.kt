@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -522,6 +523,18 @@ fun Player(
                         bottom = horizontalBottomPaddingValues.calculateBottomPadding() + floatingPlayerMargin
                     )
             ) {
+            val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
+            val canSwipeToSkip = !horizontalSwipeToClose && PlayerPreferences.miniPlayerSwipeToSkip && !isGuest
+            val miniSwipeScope = rememberCoroutineScope()
+            var miniSwipeOffsetX by remember { mutableFloatStateOf(0f) }
+            var miniSwipeReturnJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+            val miniSwipeThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 80.dp.toPx() }
+            LaunchedEffect(canSwipeToSkip) {
+                if (!canSwipeToSkip) {
+                    miniSwipeReturnJob?.cancel()
+                    miniSwipeOffsetX = 0f
+                }
+            }
             Box(
                 modifier = Modifier
                     .then(if (alignMiniPlayerRight) Modifier.widthIn(max = miniPlayerMaxWidth) else Modifier)
@@ -534,7 +547,60 @@ fun Player(
                                 animationJob.join()
                                 layoutState.dismissSoft()
                             }
-                        ) else modifier
+                        ) else if (canSwipeToSkip) {
+                            modifier
+                                .graphicsLayer { translationX = miniSwipeOffsetX }
+                                .pointerInput(binder?.player, layoutDirection, miniSwipeThresholdPx) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            miniSwipeReturnJob?.cancel()
+                                            miniSwipeOffsetX = 0f
+                                        },
+                                        onDragEnd = {
+                                            val logicalOffset = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+                                                -miniSwipeOffsetX
+                                            } else {
+                                                miniSwipeOffsetX
+                                            }
+                                            val p = binder?.player
+                                            if (p != null && p.mediaItemCount > 1) {
+                                                if (logicalOffset < -miniSwipeThresholdPx) {
+                                                    p.forceSeekToNext()
+                                                } else if (logicalOffset > miniSwipeThresholdPx) {
+                                                    p.forceSeekToPrevious()
+                                                }
+                                            }
+                                            miniSwipeReturnJob?.cancel()
+                                            miniSwipeReturnJob = miniSwipeScope.launch {
+                                                androidx.compose.animation.core.Animatable(miniSwipeOffsetX).animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                        stiffness = Spring.StiffnessLow
+                                                    )
+                                                ) {
+                                                    miniSwipeOffsetX = value
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            miniSwipeReturnJob?.cancel()
+                                            miniSwipeReturnJob = miniSwipeScope.launch {
+                                                androidx.compose.animation.core.Animatable(miniSwipeOffsetX).animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring()
+                                                ) {
+                                                    miniSwipeOffsetX = value
+                                                }
+                                            }
+                                        },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            miniSwipeOffsetX += dragAmount
+                                            change.consume()
+                                        }
+                                    )
+                                }
+                        } else modifier
                     }
                     .graphicsLayer {
                         // Dipping below the resting place (bounce / pulling down) squashes the bar
@@ -697,7 +763,6 @@ fun Player(
 
                 val useExpressiveMiniButtons =
                     LocalIsExpressiveTheme.current && PlayerPreferences.expressiveMiniPlayerButtons
-                val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
                 if (useExpressiveMiniButtons) {
                     val miniSecondaryBg = colorPalette.text.copy(alpha = if (colorPalette.isDark) 0.12f else 0.08f)
                     Row(
@@ -2336,7 +2401,7 @@ fun Player(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(colorPalette.background0)
+                            .background(colorPalette.background1)
                     )
                 }
             }

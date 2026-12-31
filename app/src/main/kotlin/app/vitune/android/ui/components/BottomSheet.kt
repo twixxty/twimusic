@@ -303,26 +303,11 @@ internal constructor(
         else if (animatable.targetValue == old) deferAnimateTo(newBound, spring())
     }
 
-    // Physics: a slightly under-damped spring that inherits the speed of the finger, so letting go
-    // of the player carries it (momentum) down to the bar instead of easing to a stop. Damping is
-    // high enough that the bar only settles, it does not visibly bounce.
+    // Physics matching Metrolist's MotionScheme.expressive().defaultSpatialSpec() (damping 0.8f,
+    // stiffness 380f), stiffening slightly with release velocity for crisp open/close settles.
     private fun sheetSpring(distance: Dp = 0.dp, speed: Float = 0f): androidx.compose.animation.core.SpringSpec<Dp> {
-        // A harder fling settles faster: the spring gets stiffer with the release speed (px/s)
-        // instead of every release taking the same fixed time.
-        // Capped low on purpose: a stiff spring makes the bounce so quick (under 100 ms) that it
-        // cannot be seen at all. The release speed already enters as the initial velocity.
-        val stiffness = 180f + 110f * (speed / 4500f).coerceIn(0f, 1f)
-        // Pick the damping so the settle always overshoots by about the same few dp, whatever the
-        // travel: from a short pull a fixed damping gave an invisible bounce, from a long one a
-        // huge one, which is why only some closes seemed to bounce.
-        if (distance <= 0.dp) return spring(dampingRatio = 0.85f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
-        val wanted = 6f
-        val travel = distance.value.coerceAtLeast(40f)
-        val ratio = (wanted / travel).coerceIn(0.01f, 0.22f)
-        val ln = kotlin.math.ln(ratio)
-        val damping = (-ln / kotlin.math.sqrt(Math.PI.toFloat() * Math.PI.toFloat() + ln * ln))
-            .coerceIn(0.6f, 0.9f)
-        return spring(dampingRatio = damping, stiffness = stiffness, visibilityThreshold = 0.1.dp)
+        val stiffness = 380f + 120f * (speed / 4500f).coerceIn(0f, 1f)
+        return spring(dampingRatio = 0.8f, stiffness = stiffness, visibilityThreshold = 0.1.dp)
     }
 
     private fun deferAnimateTo(
@@ -478,14 +463,14 @@ internal constructor(
                 }
                 val launch = velocity.coerceAtMost(-MinSettleSpeed)
                 val fallAnim = TargetBasedAnimation(
-                    animationSpec = spring(dampingRatio = 1f, stiffness = 145f, visibilityThreshold = 0.1.dp),
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 380f, visibilityThreshold = 0.1.dp),
                     typeConverter = Dp.VectorConverter,
                     initialValue = animatable.value,
                     targetValue = target - 36.dp,
                     initialVelocity = (launch / density.density).dp
                 )
                 val startNanos = withFrameNanos { it }
-                var hitVelocity = -120f
+                var hitVelocity = -180f
                 while (true) {
                     val playNanos = withFrameNanos { it - startNanos }
                     val current = fallAnim.getValueFromNanos(playNanos)
@@ -496,7 +481,7 @@ internal constructor(
                     }
                     animatable.snapTo(current)
                 }
-                val v = hitVelocity.coerceIn(-150f * bounceIntensity, -40f * bounceIntensity)
+                val v = hitVelocity.coerceIn(-220f * bounceIntensity, -60f * bounceIntensity)
                 val dip = (animatable.value - collapsedBound).coerceAtMost(0.dp)
                 // Park the sheet on the live bar and hand the impact to the bounce offset.
                 animatable.snapTo(collapsedBound)
@@ -504,7 +489,7 @@ internal constructor(
                 bounce.snapTo(dip)
                 bounce.animateTo(
                     0.dp,
-                    spring(dampingRatio = 0.65f, stiffness = 340f, visibilityThreshold = 0.1.dp),
+                    spring(dampingRatio = 0.58f, stiffness = 460f, visibilityThreshold = 0.1.dp),
                     initialVelocity = v.dp
                 )
             } finally {
@@ -544,7 +529,7 @@ internal constructor(
      * same way a release does, even when the sheet has only a little distance left to travel.
      */
     fun collapseSoft() = collapse(
-        velocity = if (animatable.value - collapsedBound < 150.dp) -650f else 0f
+        velocity = if (animatable.value - collapsedBound < 150.dp) -850f else 0f
     )
     fun expandSoft() = expand()
     fun dismissSoft() = dismiss()
@@ -582,8 +567,8 @@ internal constructor(
         }
 
         else -> {
-            val l1 = (collapsedBound - dismissedBound) / 2
-            val l2 = (expandedBound - collapsedBound) / 2
+            val l1 = dismissedBound + (collapsedBound - dismissedBound) / 2
+            val l2 = collapsedBound + (expandedBound - collapsedBound) / 2
 
             when (value) {
                 in dismissedBound..l1 -> {
@@ -714,4 +699,4 @@ fun rememberBottomSheetState(
 internal val MaxSheetBounce = 10.dp
 
 /** Minimum launch speed (px/s) of a settle towards a distant anchor. */
-private const val MinSettleSpeed = 450f
+private const val MinSettleSpeed = 650f
