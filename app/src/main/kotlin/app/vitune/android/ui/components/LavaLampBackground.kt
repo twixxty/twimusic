@@ -20,10 +20,7 @@ package app.vitune.android.ui.components
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Shader
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -39,8 +36,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -90,10 +91,51 @@ fun LavaLampBackground(
             .background(fallbackColor)
             .clipToBounds()
     ) {
-        // The infinite transition lives inside the content, so nothing keeps ticking frames when
-        // there is no artwork to animate.
+        // Keep the rotation continuous across song switches while still avoiding ticking frames
+        // when there is no artwork to animate.
+        val lastAngles = remember { floatArrayOf(0f, 0f, 0f) }
+        val frameRotation: () -> Float
+        val topLeftRotation: () -> Float
+        val bottomRightRotation: () -> Float
+        if (assets != null) {
+            val transition = rememberInfiniteTransition(label = "lavaLamp")
+            // Stored as State<Float> and read only inside graphicsLayer blocks so each frame only
+            // updates GPU layer properties with no recomposition.
+            val frameAnim = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = -360f,
+                animationSpec = infiniteRepeatable(tween(44000, easing = LinearEasing), RepeatMode.Restart),
+                label = "lavaLampFrameRotation"
+            )
+            val tlAnim = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Restart),
+                label = "lavaLampTopLeftRotation"
+            )
+            val brAnim = transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(34000, easing = LinearEasing), RepeatMode.Restart),
+                label = "lavaLampBottomRightRotation"
+            )
+            frameRotation = { frameAnim.value.also { lastAngles[0] = it } }
+            topLeftRotation = { tlAnim.value.also { lastAngles[1] = it } }
+            bottomRightRotation = { brAnim.value.also { lastAngles[2] = it } }
+        } else {
+            frameRotation = { lastAngles[0] }
+            topLeftRotation = { lastAngles[1] }
+            bottomRightRotation = { lastAngles[2] }
+        }
+
         ArtworkTransition(target = assets, label = "lavaLampArtwork") { current ->
-            LavaLampLayers(current, softness = { disturbanceSoftness })
+            LavaLampLayers(
+                assets = current,
+                frameRotation = frameRotation,
+                topLeftRotation = topLeftRotation,
+                bottomRightRotation = bottomRightRotation,
+                softness = { disturbanceSoftness }
+            )
         }
 
         if (!optimizedBlur) {
@@ -141,29 +183,11 @@ private fun SubtleTextureOverlay(alpha: () -> Float) {
 @Composable
 private fun LavaLampLayers(
     assets: LavaLampAssets,
+    frameRotation: () -> Float,
+    topLeftRotation: () -> Float,
+    bottomRightRotation: () -> Float,
     softness: () -> Float = { 0f }
 ) {
-    val transition = rememberInfiniteTransition(label = "lavaLamp")
-    // These are deliberately NOT read with `by`: they are only read inside graphicsLayer blocks, so
-    // each frame only updates GPU layer properties - no recomposition, no re-recording.
-    val frameRotation = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = -360f,
-        animationSpec = infiniteRepeatable(tween(44000, easing = LinearEasing), RepeatMode.Restart),
-        label = "lavaLampFrameRotation"
-    )
-    val topLeftRotation = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Restart),
-        label = "lavaLampTopLeftRotation"
-    )
-    val bottomRightRotation = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(34000, easing = LinearEasing), RepeatMode.Restart),
-        label = "lavaLampBottomRightRotation"
-    )
 
     // The quarters were rendered with transparent padding so their blur fades out softly; grow the
     // box by the same amount (and shift the offset to match) so the visible content keeps its
@@ -211,7 +235,7 @@ private fun LavaLampLayers(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { rotationZ = frameRotation.value }
+                    .graphicsLayer { rotationZ = frameRotation() }
             ) {
                 Image(
                     bitmap = assets.topLeft,
@@ -223,7 +247,7 @@ private fun LavaLampLayers(
                         .align(Alignment.TopStart)
                         .offset(x = (-30).dp - quarterPadding, y = (-30).dp - quarterPadding)
                         .graphicsLayer {
-                            rotationZ = topLeftRotation.value
+                            rotationZ = topLeftRotation()
                             scaleX = 2.2f
                             scaleY = 2.2f
                         }
@@ -239,7 +263,7 @@ private fun LavaLampLayers(
                         .align(Alignment.BottomEnd)
                         .offset(x = 30.dp + quarterPadding, y = 30.dp + quarterPadding)
                         .graphicsLayer {
-                            rotationZ = bottomRightRotation.value
+                            rotationZ = bottomRightRotation()
                             scaleX = 2.2f
                             scaleY = 2.2f
                         }
@@ -305,16 +329,48 @@ internal fun <T : Any> ArtworkTransition(
     label: String,
     content: @Composable (T) -> Unit
 ) {
-    AnimatedContent(
-        targetState = target,
-        modifier = Modifier.fillMaxSize(),
-        transitionSpec = {
-            fadeIn(tween(ARTWORK_CROSSFADE_MS)) togetherWith
-                fadeOut(tween(durationMillis = 1, delayMillis = ARTWORK_CROSSFADE_MS))
-        },
-        label = label
-    ) { value ->
-        if (value != null) content(value)
+    var shown by remember { mutableStateOf(target) }
+    var previous by remember { mutableStateOf<T?>(null) }
+    val alpha = remember { Animatable(if (target != null) 1f else 0f) }
+
+    LaunchedEffect(target) {
+        if (target === shown) return@LaunchedEffect
+        if (target == null) {
+            previous = null
+            alpha.animateTo(0f, tween(ARTWORK_CROSSFADE_MS))
+            shown = null
+        } else {
+            previous = if (alpha.value >= 0.85f || previous == null) {
+                if (alpha.value > 0.01f) shown else null
+            } else {
+                previous
+            }
+            alpha.snapTo(0f)
+            shown = target
+            alpha.animateTo(1f, tween(ARTWORK_CROSSFADE_MS))
+            previous = null
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        previous?.let { prev ->
+            key(prev) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    content(prev)
+                }
+            }
+        }
+        shown?.let { curr ->
+            key(curr) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { this.alpha = alpha.value }
+                ) {
+                    content(curr)
+                }
+            }
+        }
     }
 }
 

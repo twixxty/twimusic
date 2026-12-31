@@ -24,6 +24,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Landscape Cutout White Bar & Cover Sizing**: Made the landscape player extend edge-to-edge behind camera cutouts and centered/scaled the cover properly within safe insets.
 - **Multiple Artist Formatting**: Merged PR #8 (by `@AnonymousX1025`) to fix missing spaces between multiple artist names while preserving separators (`feat.`, `ft.`, `with`, `x`).
 - **Lyrics Initial Blur, Overlap & Performance**: Applied inactive-line blur immediately when opening lyrics, reduced lyrics animation lag (including on Android 11 and below), stopped non-fullscreen lyrics from overlapping controls across all layouts, kept the bottom fade active in fullscreen **Expressive** lyrics, and removed the duplicate 3-dots lyrics button.
+- **Lava Lamp Background Transition**: Replaced the shrinking `AnimatedContent` transition with a pure full-screen fade across song switches (also benefiting **Blur** and **Liquid** backgrounds) and kept Lava Lamp blob rotation continuous while colors fade.
 
 ## [1.3.8.1] - 2026-12-30
 

@@ -32,6 +32,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -215,6 +216,9 @@ internal fun <T : Any> rememberPrerendered(
     val state = produceState<T?>(initialValue = key?.let { cache[it] }, key1 = key) {
         val current = key
         if (current == null || bitmap == null) {
+            // Hold the previous artwork briefly while a new cover loads so backgrounds fade
+            // directly instead of collapsing or flashing empty between tracks.
+            delay(1500L)
             value = null
             return@produceState
         }
