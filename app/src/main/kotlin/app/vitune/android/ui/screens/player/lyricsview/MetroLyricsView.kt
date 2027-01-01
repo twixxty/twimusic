@@ -401,8 +401,8 @@ internal fun MetroLyricsView(
                                                 t?.sourceEndTimeMs ?: item.entry.time,
                                                 item.entry.words?.lastOrNull()?.let { (it.endTime * 1000).toLong() } ?: 0L
                                             )
-                                            val tailRemainingMs = (lastWordEndMs - position()).coerceIn(0L, 4_000L)
-                                            delay(tailRemainingMs + 1_150L)
+                                            val tailRemainingMs = (lastWordEndMs - position()).coerceIn(0L, 400L)
+                                            delay(tailRemainingMs + 600L)
                                             wasActive = false
                                             colorSettled = true
                                         }

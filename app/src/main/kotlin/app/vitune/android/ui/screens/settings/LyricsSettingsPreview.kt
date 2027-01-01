@@ -1,14 +1,17 @@
 package app.vitune.android.ui.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,11 +23,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextMotion
@@ -224,33 +230,54 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
 
     val context = LocalContext.current
     val useCurrentLyrics = isPlayerPlaying && !mediaId.isNullOrBlank() && liveEntries.isNotEmpty()
+    var fetchLoading by remember { mutableStateOf(PreviewLyricsCache.entries.isNullOrEmpty()) }
+    var fetchFailed by remember { mutableStateOf(false) }
+    var fetchAttempt by remember { mutableIntStateOf(0) }
     val fetchedPreviewEntries by produceState<List<LyricsEntry>>(
         initialValue = PreviewLyricsCache.entries.orEmpty(),
-        useCurrentLyrics
+        useCurrentLyrics,
+        fetchAttempt
     ) {
-        if (useCurrentLyrics || !PreviewLyricsCache.entries.isNullOrEmpty()) return@produceState
-        val fetched = withContext(Dispatchers.IO) {
-            runCatching {
-                LyricsHelper.getLyrics(
-                    context = context,
-                    videoId = PREVIEW_VIDEO_ID,
-                    title = PREVIEW_TITLE,
-                    artist = PREVIEW_ARTIST,
-                    durationSeconds = PREVIEW_DURATION_SECONDS,
-                    album = PREVIEW_ALBUM
-                )
-            }.getOrNull()
+        if (useCurrentLyrics) return@produceState
+        val cached = PreviewLyricsCache.entries
+        if (!cached.isNullOrEmpty()) {
+            fetchLoading = false
+            fetchFailed = false
+            value = cached
+            return@produceState
         }
-        val raw = fetched?.lyrics
-        if (!raw.isNullOrBlank() && !LyricsUtils.isInstrumentalPlaceholder(raw)) {
-            val parsed = withContext(Dispatchers.Default) {
-                runCatching { LyricsUtils.parseLyrics(raw) }.getOrNull().orEmpty()
-                    .filter { it.text.isNotBlank() }
+        fetchLoading = true
+        fetchFailed = false
+        try {
+            val fetched = withContext(Dispatchers.IO) {
+                runCatching {
+                    LyricsHelper.getLyrics(
+                        context = context,
+                        videoId = PREVIEW_VIDEO_ID,
+                        title = PREVIEW_TITLE,
+                        artist = PREVIEW_ARTIST,
+                        durationSeconds = PREVIEW_DURATION_SECONDS,
+                        album = PREVIEW_ALBUM
+                    )
+                }.getOrNull()
             }
-            if (parsed.size >= 2 && parsed.any { it.time > 0L }) {
-                PreviewLyricsCache.entries = parsed
-                value = parsed
+            val raw = fetched?.lyrics
+            if (!raw.isNullOrBlank() && !LyricsUtils.isInstrumentalPlaceholder(raw)) {
+                val parsed = withContext(Dispatchers.Default) {
+                    runCatching { LyricsUtils.parseLyrics(raw) }.getOrNull().orEmpty()
+                        .filter { it.text.isNotBlank() }
+                }
+                if (parsed.size >= 2 && parsed.any { it.time > 0L }) {
+                    PreviewLyricsCache.entries = parsed
+                    value = parsed
+                } else {
+                    fetchFailed = true
+                }
+            } else {
+                fetchFailed = true
             }
+        } finally {
+            fetchLoading = false
         }
     }
 
@@ -372,138 +399,181 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .clipToBounds()
         ) {
-            key(
-                PlayerPreferences.lyricsAnimationStyle,
-                PlayerPreferences.lyricsLocation,
-                PlayerPreferences.lyricsTextPosition,
-                PlayerPreferences.lyricsUseAppFont,
-                PlayerPreferences.lyricsRomanizedOnly,
-                PlayerPreferences.lyricsShowTranslation,
-                PlayerPreferences.lyricsShowRomanization,
-                when {
-                    useCurrentLyrics -> mediaId
-                    usingFetchedPreview -> "preview_bad"
-                    else -> "sample"
+            when {
+                !useCurrentLyrics && fetchLoading -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .semantics { contentDescription = "Loading preview lyrics" }
+                    ) {
+                        repeat(3) { index ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(if (index == 1) 0.6f else 0.85f)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colorPalette.background2)
+                            )
+                        }
+                    }
                 }
-            ) {
-                if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
-                    val accompanistListState = rememberLyricsLazyListState()
-                    val textPosition = PlayerPreferences.lyricsTextPosition
-                    val syncedLyrics = remember(entries, textPosition) {
-                        entries.toSyncedLyrics(textPosition = textPosition)
-                    }
-                    val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
-                    val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
-                        LyricsAnchor.Fraction(0.38f)
-                    } else {
-                        LyricsAnchor.Fixed(20.dp)
-                    }
-                    val accompanistBlend = if (PlayerPreferences.lyricsShine && !lightBackdrop) {
-                        BlendMode.Plus
-                    } else {
-                        BlendMode.SrcOver
-                    }
-                    val baseStyle = LocalTextStyle.current
-                    val normalLineStyle = remember(baseStyle, appFont) {
-                        baseStyle.copy(
-                            fontSize = 19.sp,
-                            lineHeight = TextUnit.Unspecified,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = appFont,
-                            textMotion = TextMotion.Animated,
-                        )
-                    }
-                    val translationStyle = remember(baseStyle, appFont) {
-                        baseStyle.copy(
-                            fontSize = 12.sp,
-                            lineHeight = TextUnit.Unspecified,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = appFont,
-                            textMotion = TextMotion.Animated,
-                        )
-                    }
-                    val accompanimentStyle = remember(baseStyle, appFont) {
-                        baseStyle.copy(
-                            fontSize = 13.sp,
-                            lineHeight = TextUnit.Unspecified,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = appFont,
-                            textMotion = TextMotion.Animated,
-                        )
-                    }
-                    val phoneticStyle = remember(normalLineStyle) {
-                        normalLineStyle.copy(
-                            fontSize = 12.sp,
-                            lineHeight = TextUnit.Unspecified,
-                            fontWeight = FontWeight.SemiBold,
-                            textMotion = TextMotion.Static,
-                        )
-                    }
-                    KaraokeLyricsView(
-                        listState = accompanistListState,
-                        lyrics = syncedLyrics,
-                        currentPosition = { currentPositionMs.toInt() },
-                        onLineClicked = { line ->
-                            if (useCurrentLyrics) {
-                                binder?.player?.seekTo(line.start.toLong() + startOffset)
-                            } else {
-                                sampleSeekBaseMs = line.start.toLong().coerceIn(0L, (previewLoopDurationMs - 1_000L).coerceAtLeast(0L))
-                                sampleSeekVersion++
-                            }
-                        },
-                        onLinePressed = {},
-                        isLineHighlighted = { false },
-                        suppressBlur = false,
-                        normalLineTextStyle = normalLineStyle,
-                        translationTextStyle = translationStyle,
-                        accompanimentLineTextStyle = accompanimentStyle,
-                        phoneticTextStyle = phoneticStyle,
-                        textColor = colorPalette.text,
-                        blendMode = accompanistBlend,
-                        useBlurEffect = PlayerPreferences.lyricsLineBlur,
-                        showTranslation = PlayerPreferences.lyricsShowTranslation,
-                        showPhonetic = PlayerPreferences.lyricsShowRomanization && !PlayerPreferences.lyricsRomanizedOnly,
-                        anchor = accompanistAnchor,
-                        blurDelta = PlayerPreferences.accompanistBlurDelta,
-                        itemSpacing = PlayerPreferences.accompanistItemSpacing.coerceAtLeast(14).dp,
-                        scrollAnimationSpec = androidx.compose.animation.core.tween(
-                            scrollDurationMs,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                        ),
+
+                !useCurrentLyrics && fetchFailed && fetchedPreviewEntries.isEmpty() -> {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    MetroLyricsView(
-                        entries = entries,
-                        entriesRevision = when {
+                    ) {
+                        BasicText(
+                            text = "Lyrics not found",
+                            style = typography.xs.semiBold.secondary
+                        )
+                        TextButton(onClick = { fetchAttempt++ }) {
+                            BasicText(
+                                text = "Retry",
+                                style = typography.xs.semiBold.copy(color = colorPalette.accent)
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    key(
+                        PlayerPreferences.lyricsAnimationStyle,
+                        PlayerPreferences.lyricsLocation,
+                        PlayerPreferences.lyricsTextPosition,
+                        PlayerPreferences.lyricsUseAppFont,
+                        PlayerPreferences.lyricsRomanizedOnly,
+                        PlayerPreferences.lyricsShowTranslation,
+                        PlayerPreferences.lyricsShowRomanization,
+                        when {
                             useCurrentLyrics -> mediaId
                             usingFetchedPreview -> "preview_bad"
                             else -> "sample"
-                        },
-                        positionMs = { currentPositionMs },
-                        isPlaying = if (useCurrentLyrics) isPlayerPlaying else lifecycleState == Lifecycle.State.RESUMED,
-                        isLandscape = false,
-                        textColor = colorPalette.text,
-                        lightBackdrop = lightBackdrop,
-                        suppressBlur = false,
-                        appFontFamily = appFont,
-                        handle = handle,
-                        isLineSelected = { false },
-                        onLineTap = { startMs, _ ->
-                            if (useCurrentLyrics) {
-                                binder?.player?.seekTo(startMs + startOffset)
-                            } else {
-                                sampleSeekBaseMs = startMs.coerceIn(0L, (previewLoopDurationMs - 1_000L).coerceAtLeast(0L))
-                                sampleSeekVersion++
+                        }
+                    ) {
+                        if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
+                            val accompanistListState = rememberLyricsLazyListState()
+                            val textPosition = PlayerPreferences.lyricsTextPosition
+                            val syncedLyrics = remember(entries, textPosition) {
+                                entries.toSyncedLyrics(textPosition = textPosition)
                             }
-                            handle.resume()
-                        },
-                        onLineLongPress = { _, _ -> },
-                        onUserScroll = {},
-                        textSizeScale = 0.60f,
-                        restingTopDp = 24.dp,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                            val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
+                            val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
+                                LyricsAnchor.Fraction(0.38f)
+                            } else {
+                                LyricsAnchor.Fixed(20.dp)
+                            }
+                            val accompanistBlend = if (PlayerPreferences.lyricsShine && !lightBackdrop) {
+                                BlendMode.Plus
+                            } else {
+                                BlendMode.SrcOver
+                            }
+                            val baseStyle = LocalTextStyle.current
+                            val normalLineStyle = remember(baseStyle, appFont) {
+                                baseStyle.copy(
+                                    fontSize = 19.sp,
+                                    lineHeight = TextUnit.Unspecified,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = appFont,
+                                    textMotion = TextMotion.Animated,
+                                )
+                            }
+                            val translationStyle = remember(baseStyle, appFont) {
+                                baseStyle.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = TextUnit.Unspecified,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = appFont,
+                                    textMotion = TextMotion.Animated,
+                                )
+                            }
+                            val accompanimentStyle = remember(baseStyle, appFont) {
+                                baseStyle.copy(
+                                    fontSize = 13.sp,
+                                    lineHeight = TextUnit.Unspecified,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = appFont,
+                                    textMotion = TextMotion.Animated,
+                                )
+                            }
+                            val phoneticStyle = remember(normalLineStyle) {
+                                normalLineStyle.copy(
+                                    fontSize = 12.sp,
+                                    lineHeight = TextUnit.Unspecified,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textMotion = TextMotion.Static,
+                                )
+                            }
+                            KaraokeLyricsView(
+                                listState = accompanistListState,
+                                lyrics = syncedLyrics,
+                                currentPosition = { currentPositionMs.toInt() },
+                                onLineClicked = { line ->
+                                    if (useCurrentLyrics) {
+                                        binder?.player?.seekTo(line.start.toLong() + startOffset)
+                                    } else {
+                                        sampleSeekBaseMs = line.start.toLong().coerceIn(0L, (previewLoopDurationMs - 1_000L).coerceAtLeast(0L))
+                                        sampleSeekVersion++
+                                    }
+                                },
+                                onLinePressed = {},
+                                isLineHighlighted = { false },
+                                suppressBlur = false,
+                                normalLineTextStyle = normalLineStyle,
+                                translationTextStyle = translationStyle,
+                                accompanimentLineTextStyle = accompanimentStyle,
+                                phoneticTextStyle = phoneticStyle,
+                                textColor = colorPalette.text,
+                                blendMode = accompanistBlend,
+                                useBlurEffect = PlayerPreferences.lyricsLineBlur,
+                                showTranslation = PlayerPreferences.lyricsShowTranslation,
+                                showPhonetic = PlayerPreferences.lyricsShowRomanization && !PlayerPreferences.lyricsRomanizedOnly,
+                                anchor = accompanistAnchor,
+                                blurDelta = PlayerPreferences.accompanistBlurDelta,
+                                itemSpacing = PlayerPreferences.accompanistItemSpacing.coerceAtLeast(14).dp,
+                                scrollAnimationSpec = androidx.compose.animation.core.tween(
+                                    scrollDurationMs,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                ),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            MetroLyricsView(
+                                entries = entries,
+                                entriesRevision = when {
+                                    useCurrentLyrics -> mediaId
+                                    usingFetchedPreview -> "preview_bad"
+                                    else -> "sample"
+                                },
+                                positionMs = { currentPositionMs },
+                                isPlaying = if (useCurrentLyrics) isPlayerPlaying else lifecycleState == Lifecycle.State.RESUMED,
+                                isLandscape = false,
+                                textColor = colorPalette.text,
+                                lightBackdrop = lightBackdrop,
+                                suppressBlur = false,
+                                appFontFamily = appFont,
+                                handle = handle,
+                                isLineSelected = { false },
+                                onLineTap = { startMs, _ ->
+                                    if (useCurrentLyrics) {
+                                        binder?.player?.seekTo(startMs + startOffset)
+                                    } else {
+                                        sampleSeekBaseMs = startMs.coerceIn(0L, (previewLoopDurationMs - 1_000L).coerceAtLeast(0L))
+                                        sampleSeekVersion++
+                                    }
+                                    handle.resume()
+                                },
+                                onLineLongPress = { _, _ -> },
+                                onUserScroll = {},
+                                textSizeScale = 0.60f,
+                                restingTopDp = 24.dp,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
                 }
             }
         }

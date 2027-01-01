@@ -254,22 +254,26 @@ fun RichPresenceSettings() {
                                         }
                                     }
 
-                                    // Discord Badge
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF5865F2))
-                                            .padding(5.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(getAppIcon(R.drawable.discord)),
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                    // Artist Icon Badge (matches Discord RPC showArtistIcon setting)
+                                    if (DiscordPreferences.showArtistIcon) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(colorPalette.background1)
+                                                .padding(2.dp)
+                                                .clip(CircleShape)
+                                                .background(colorPalette.background2),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(getAppIcon(R.drawable.person)),
+                                                contentDescription = null,
+                                                tint = colorPalette.text,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
 
