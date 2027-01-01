@@ -699,7 +699,8 @@ private fun ClassicControls(
                 SeekBar(
                     binder = binder,
                     position = position,
-                    media = media
+                    media = media,
+                    color = colorPalette.accent
                 )
                 if (showSeekBarOnTop) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1257,7 +1258,8 @@ private fun ModernControls(
                         SeekBar(
                             binder = binder,
                             position = position,
-                            media = media
+                            media = media,
+                            color = LocalAppearance.current.colorPalette.accent
                         )
                     }
                 }

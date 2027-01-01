@@ -40,6 +40,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Wave Seekbar Pause Behavior**: Made `SeekBar` observe `Player.isPlaying` directly so **Tapered Wave**, **Squiggly**, and **Wavy** seekbars flatten immediately on pause (no up-to-500ms delay), and froze wave phase in place in **Tapered Wave**, **Squiggly**, and **Wavy** so they flatten straight from their paused shape without shifting sideways first.
 - **Wavy Seekbar Amplitude & Pause Color**: Fixed the **Wavy** seekbar rendering completely flat while playing and hiding/darkening the played segment when paused by giving the wave proper amplitude inside a constant-height track that draws a solid active line when paused.
 - **Modern Player Seek Timings**: Wired live drag position callbacks across all seekbar styles (**Standard**, **Squiggly**, **Tapered Wave**, **Loop**, **Wavy**, and **Classic**) so the **Modern** player always displays live song timings while seeking.
+- **Classic & Modern Seekbar Color**: Passed the theme/dynamic accent color to the **Classic** and **Modern** player seekbars (matching **Expressive**) instead of falling back to pure white text ink.
 - **Uneven / Stuttery Lyrics Word Wipe Speed**: Replaced raw audio polling in **Lyrics Settings Preview** and the integer `±50%` drift correction in `Lyrics.kt` with a steady `Double`-precision `withFrameNanos` clock (`<= 8%` gentle drift correction) so word wipes advance evenly without speeding up or slowing down mid-word.
 
 ## [1.3.8.1] - 2026-12-30
