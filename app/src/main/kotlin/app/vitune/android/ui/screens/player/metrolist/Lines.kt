@@ -159,7 +159,6 @@ private fun LyricsBgReveal(
     content: @Composable () -> Unit,
 ) {
     val lastLayoutH = remember { intArrayOf(if (visible) -1 else 0) }
-    val measuredHeight = remember { intArrayOf(0) }
     val alpha = remember { Animatable(if (visible) 1f else 0f) }
     val progress = remember { Animatable(if (visible) 1f else 0f) }
     LaunchedEffect(visible) {
@@ -215,13 +214,11 @@ private fun LyricsBgReveal(
             TextAlign.Right, TextAlign.End -> 1f
             else -> 0f
         }
-    val pivotY = if (bgBeforeMain) 1f else 0f
     Box(
         modifier =
             Modifier
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    measuredHeight[0] = placeable.height
                     val reportedH = (placeable.height * progress.value.coerceIn(0f, 1f)).roundToInt()
                     onBgMeasured(placeable.height, reportedH)
                     if (lastLayoutH[0] >= 0 && lastLayoutH[0] != reportedH) {
@@ -235,17 +232,15 @@ private fun LyricsBgReveal(
                     }
                 }.graphicsLayer {
                     this.alpha = alpha.value.coerceIn(0f, 1f)
-                    val scale = (0.8f + 0.2f * progress.value).coerceAtLeast(0f)
+                    val p = progress.value
+                    val scale = (0.8f + 0.2f * p).coerceAtLeast(0f)
                     scaleX = scale
                     scaleY = scale
-                    transformOrigin = TransformOrigin(pivotX, pivotY)
-                    if (bgBeforeMain) {
-                        val mainShift = mainTranslationY()
-                        translationY = if (visible) mainShift else mainShift - measuredHeight[0]
-                    } else {
-                        translationY = 0f
-                    }
-                    clip = false
+                    transformOrigin = TransformOrigin(pivotX, 0f)
+                    // mainTranslationY is 0 here because reportedH animates directly; avoid jumping
+                    // up by -measuredHeight on frame 0 when visible turns false.
+                    translationY = if (bgBeforeMain) mainTranslationY() else 0f
+                    clip = bgBeforeMain && p < 0.999f
                 },
     ) {
         content()
