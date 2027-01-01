@@ -939,7 +939,6 @@ private class GhostLine(
     val durMs: Int,
     val fromScale: Float = 0.98f,
     val slideDir: Float = 1f,
-    val hideTrailingFade: Boolean = false,
     val startAlpha: Float = 1f,
     val blurCache: CaptionBlurCache = CaptionBlurCache()
 )
@@ -1787,23 +1786,37 @@ private fun LyricsLane(
     val dotsExit = remember { Animatable(1f) }
     val lastDotScale = remember(mediaId, lines) { floatArrayOf(0f) }
     val lastDotAlpha = remember(mediaId, lines) { floatArrayOf(0f) }
-    val lastHideTrailingKey = remember(mediaId, lines) { intArrayOf(-1) }
     val layerPaint = remember { Paint() }
     var animId by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var positionedKey by remember(mediaId, lines) { mutableIntStateOf(-1) }
     var retired by remember(mediaId, lines) { mutableIntStateOf(-1) }
     val lastKey = remember(mediaId, lines) { intArrayOf(-1) }
 
+    val blurPx = with(density) { 5.dp.toPx() }
+    val fadeWidthPx = with(density) { 20.dp.toPx() }
+    val fadeFraction = if (widthPx > 0) (fadeWidthPx / widthPx.toFloat()).coerceIn(0.03f, 0.10f) else 0.06f
+    val actualFadePx = if (widthPx > 0) widthPx * fadeFraction else fadeWidthPx
+    val trailingGapPx = with(density) { 6.dp.toPx() }
+    // Keep the trailing end of scrolling lines past the fade zone so the edge fade never needs
+    // to be toggled off mid-word or when scrolling finishes.
+    val trailingPad = if (widthPx > 0) {
+        max(edgePad, min(actualFadePx + trailingGapPx, widthPx * 0.4f))
+    } else {
+        edgePad
+    }
+
     // Where the line sits: by the chosen alignment while it fits, and with its newest word kept
-    // in view once it is wider than the lane. `shownEdge` is the active frontier inside `layout`
-    // (the right edge of the newest word in LTR, or its left edge in RTL).
+    // inside the trailing padding (clear of the fading edge) once it scrolls. `shownEdge` is the
+    // active frontier inside `layout` (right edge of the newest word in LTR, left edge in RTL).
     val alignment = if (useCleanStyle) PlayerPreferences.LyricsLineAlignment.Left else PlayerPreferences.lyricsPlayerLineAlignment
     fun alignedOffset(shownEdge: Float, fullWidth: Float, rtl: Boolean): Float {
         val usable = widthPx - 2 * edgePad
         if (rtl) {
             val litSpan = (fullWidth - shownEdge).coerceAtLeast(0f)
             return when {
-                litSpan > usable -> edgePad - shownEdge
+                fullWidth > usable && alignment == PlayerPreferences.LyricsLineAlignment.Center &&
+                    litSpan > widthPx - 2 * trailingPad -> trailingPad - shownEdge
+                fullWidth > usable && litSpan > widthPx - edgePad - trailingPad -> trailingPad - shownEdge
                 fullWidth > usable -> widthPx - edgePad - fullWidth
                 alignment == PlayerPreferences.LyricsLineAlignment.Left -> edgePad
                 alignment == PlayerPreferences.LyricsLineAlignment.Right -> widthPx - edgePad - fullWidth
@@ -1811,7 +1824,9 @@ private fun LyricsLane(
             }
         }
         return when {
-            shownEdge > usable -> widthPx - edgePad - shownEdge
+            fullWidth > usable && alignment == PlayerPreferences.LyricsLineAlignment.Center &&
+                shownEdge > widthPx - 2 * trailingPad -> widthPx - trailingPad - shownEdge
+            fullWidth > usable && shownEdge > widthPx - edgePad - trailingPad -> widthPx - trailingPad - shownEdge
             alignment == PlayerPreferences.LyricsLineAlignment.Left -> edgePad
             alignment == PlayerPreferences.LyricsLineAlignment.Right ->
                 if (fullWidth <= usable) widthPx - edgePad - fullWidth else edgePad
@@ -1851,20 +1866,10 @@ private fun LyricsLane(
     fun retireShownAsGhost(it: LineChunk, slideDir: Float = 1f, durationOverride: Int? = null) {
         retireCurrentGhost()
         val layout = measureChunk(it)
-        val prevRtl = layout.isRtl()
-        val nowClock = playbackClockMs.longValue
-        var livePrevCount = 0
-        if (!it.lineSynced) {
-            for (time in it.wordTimeMs) if (time <= nowClock) livePrevCount++ else break
-        }
-        val prevHideTrailing = it.key == lastHideTrailingKey[0] ||
-            (!it.lineSynced && it.wordCount > 0 && (revealed >= it.wordCount || livePrevCount >= it.wordCount)) ||
-            (if (prevRtl) offsetX.value >= edgePad - 1.5f else offsetX.value + layout.size.width <= widthPx + 1.5f)
         val ghostDur = durationOverride ?: if (useCleanStyle) CLEAN_SLIDE_MS else 320
         ghost = GhostLine(
             it, layout, offsetX.value, restingOffset(it, layout), ghostDur,
             if (useCleanStyle) 1f else activeScale.value, slideDir,
-            hideTrailingFade = prevHideTrailing,
             startAlpha = finishedDim.value
         )
     }
@@ -1977,7 +1982,7 @@ private fun LyricsLane(
     }
 
     // Scroll / re-centre as words arrive and wipe the newest word in.
-    LaunchedEffect(mediaId, lines, shown?.key, revealed, widthPx, currentLayout, edgePad, isPlaying, alignment) {
+    LaunchedEffect(mediaId, lines, shown?.key, revealed, widthPx, currentLayout, edgePad, trailingPad, isPlaying, alignment) {
         val chunk = shown ?: return@LaunchedEffect
         val layout = currentLayout ?: return@LaunchedEffect
         if (widthPx <= 0) return@LaunchedEffect
@@ -2013,7 +2018,7 @@ private fun LyricsLane(
                         positionedKey = chunk.key
                     } else {
                         val startX = if (rtl) widthPx - edgePad - fullWidth else edgePad
-                        val endX = if (rtl) edgePad else widthPx - edgePad - fullWidth
+                        val endX = if (rtl) trailingPad else widthPx - trailingPad - fullWidth
                         val scrollStart = (lineMs * 0.12f).toLong()
                         val scrollMs = (lineMs * 0.76f).toLong().coerceAtLeast(300L)
                         val done = ((elapsed - scrollStart).toFloat() / scrollMs).coerceIn(0f, 1f)
@@ -2210,9 +2215,6 @@ private fun LyricsLane(
         }
     }
 
-    val blurPx = with(density) { 5.dp.toPx() }
-    val fadeWidthPx = with(density) { 20.dp.toPx() }
-    val fadeFraction = if (widthPx > 0) (fadeWidthPx / widthPx.toFloat()).coerceIn(0.03f, 0.10f) else 0.06f
     val leftEdgeFade = remember(fadeFraction) {
         Brush.horizontalGradient(
             0f to Color.Transparent,
@@ -2256,6 +2258,9 @@ private fun LyricsLane(
                     ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
                     blurPx = blurPx,
                     textColor = textColor,
+                    edgePad = edgePad,
+                    fadeFraction = fadeFraction,
+                    actualFadePx = actualFadePx,
                     leftEdgeFade = leftEdgeFade,
                     rightEdgeFade = rightEdgeFade,
                     bothEdgeFade = bothEdgeFade,
@@ -2284,6 +2289,9 @@ private fun LyricsLane(
                 ghostEndAlpha = if (useCleanStyle) 0f else ghostEndAlpha,
                 blurPx = blurPx,
                 textColor = textColor,
+                edgePad = edgePad,
+                fadeFraction = fadeFraction,
+                actualFadePx = actualFadePx,
                 leftEdgeFade = leftEdgeFade,
                 rightEdgeFade = rightEdgeFade,
                 bothEdgeFade = bothEdgeFade,
@@ -2329,17 +2337,16 @@ private fun LyricsLane(
                     if (liveRevealed > 0) liveRevealed.coerceIn(1, chunk.wordCount) else revealed.coerceIn(1, chunk.wordCount)
                 } else 1
                 val newest = count - 1
-                val isLastWord = !chunk.lineSynced && chunk.wordCount > 0 && newest == chunk.wordCount - 1
-                val trailingEdgeVisible = if (rtl) x >= edgePad - 1.5f else x + layout.size.width <= size.width + 1.5f
-                val hideTrailing = isLastWord || trailingEdgeVisible || (chunk.lineSynced && lastHideTrailingKey[0] == chunk.key)
-                if (isLastWord || trailingEdgeVisible) lastHideTrailingKey[0] = chunk.key
-                val overflowLeft = x < -1.5f && !(rtl && hideTrailing)
-                val overflowRight = (x + layout.size.width > size.width + 1.5f) && !(!rtl && hideTrailing)
-                val activeFadeBrush = when {
-                    overflowLeft && overflowRight -> bothEdgeFade
-                    overflowLeft -> leftEdgeFade
-                    overflowRight -> rightEdgeFade
-                    else -> null
+                // Constant per line: keep saveLayer and trailing fade on for the entire scrolling
+                // line (trailingPad stops the end clear of the fade), while ramping the leading
+                // fade smoothly as text scrolls past the start edge.
+                val overflows = size.width > 0f && layout.size.width > (size.width - 2f * edgePad)
+                val activeFadeBrush = if (overflows) {
+                    val leftAlpha = if (rtl) 1f else (-x / max(1f, actualFadePx)).coerceIn(0f, 1f)
+                    val rightAlpha = if (rtl) ((x + layout.size.width - size.width) / max(1f, actualFadePx)).coerceIn(0f, 1f) else 1f
+                    edgeFadeBrush(leftAlpha, rightAlpha, fadeFraction, leftEdgeFade, rightEdgeFade, bothEdgeFade)
+                } else {
+                    null
                 }
                 val fadePadV = if (glowCache != null) glowBlurPx * 2.5f + 24f else 24f
                 val fadeBounds = Rect(0f, -fadePadV, size.width, size.height + fadePadV)
@@ -2608,7 +2615,7 @@ private fun LyricsLane(
                                     }
                                 } else {
                                     val soft = softEdgePx(lineStyle, fontSizePx, density, wordW)
-                                    val unlitColor = if (useCleanStyle) dimmedColor else Color.Transparent
+                                    val unlitColor = if (useCleanStyle) dimmedColor else textColor.copy(alpha = 0f)
                                     // Layout-local coordinates inside translate(x, top) avoid nested
                                     // saveLayer/DstIn inside the outer edge-fade saveLayer, preventing
                                     // HWUI single-frame mask drops when scrolling begins and cutting GPU cost.
@@ -2727,6 +2734,25 @@ private fun LyricsLane(
     }
 }
 
+private fun edgeFadeBrush(
+    leftAlpha: Float,
+    rightAlpha: Float,
+    fadeFraction: Float,
+    leftEdgeFade: Brush,
+    rightEdgeFade: Brush,
+    bothEdgeFade: Brush,
+): Brush = when {
+    leftAlpha <= 0.001f && rightAlpha >= 0.999f -> rightEdgeFade
+    rightAlpha <= 0.001f && leftAlpha >= 0.999f -> leftEdgeFade
+    leftAlpha >= 0.999f && rightAlpha >= 0.999f -> bothEdgeFade
+    else -> Brush.horizontalGradient(
+        0f to Color.Black.copy(alpha = 1f - leftAlpha),
+        fadeFraction to Color.Black,
+        (1f - fadeFraction) to Color.Black,
+        1f to Color.Black.copy(alpha = 1f - rightAlpha)
+    )
+}
+
 @Composable
 private fun GhostLineCanvas(
     ghost: GhostLine,
@@ -2740,6 +2766,9 @@ private fun GhostLineCanvas(
     ghostEndAlpha: Float,
     blurPx: Float,
     textColor: Color,
+    edgePad: Float,
+    fadeFraction: Float,
+    actualFadePx: Float,
     leftEdgeFade: Brush,
     rightEdgeFade: Brush,
     bothEdgeFade: Brush,
@@ -2778,15 +2807,13 @@ private fun GhostLineCanvas(
         val shift = FastOutSlowInEasing.transform((p / 0.6f).coerceIn(0f, 1f))
         val left = ghost.fromX + (ghost.toX - ghost.fromX) * shift
         val rtl = layout.isRtl()
-        val trailingEdgeVisible = if (rtl) left >= -1.5f else left + layout.size.width <= size.width + 1.5f
-        val hideTrailing = ghost.hideTrailingFade || trailingEdgeVisible
-        val overflowLeft = left < -1.5f && !(rtl && hideTrailing)
-        val overflowRight = (left + layout.size.width > size.width + 1.5f) && !(!rtl && hideTrailing)
-        val fadeBrush = when {
-            overflowLeft && overflowRight -> bothEdgeFade
-            overflowLeft -> leftEdgeFade
-            overflowRight -> rightEdgeFade
-            else -> null
+        val overflows = size.width > 0f && layout.size.width > (size.width - 2f * edgePad)
+        val fadeBrush = if (overflows) {
+            val leftAlpha = if (rtl) 1f else (-left / max(1f, actualFadePx)).coerceIn(0f, 1f)
+            val rightAlpha = if (rtl) ((left + layout.size.width - size.width) / max(1f, actualFadePx)).coerceIn(0f, 1f) else 1f
+            edgeFadeBrush(leftAlpha, rightAlpha, fadeFraction, leftEdgeFade, rightEdgeFade, bothEdgeFade)
+        } else {
+            null
         }
         val bounds = Rect(0f, 0f, size.width, size.height)
 

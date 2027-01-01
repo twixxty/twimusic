@@ -31,6 +31,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Lava Lamp Background Transition**: Replaced the shrinking `AnimatedContent` transition with a pure full-screen fade across song switches (also benefiting **Blur** and **Liquid** backgrounds) and kept Lava Lamp blob rotation continuous while colors fade.
 - **Background Vocal Line Positioning**: Placed leading background vocals above the line they belong to instead of below the preceding line in Metrolist lyrics.
 - **Active Player Line Hold & Dim**: Kept finished active lyric lines dimmed in place between lines until the next line activates or an interlude begins, instead of sliding away immediately.
+- **Active Player Line Scrolling Edge Fade**: Added trailing scroll padding past the fade edge so overflowing lines keep their fade layer active continuously instead of dropping the trailing fade when scrolling finishes or on the last word, and matched non-per-letter Reveal wipe fades to transparent text color.
 
 ## [1.3.8.1] - 2026-12-30
 
