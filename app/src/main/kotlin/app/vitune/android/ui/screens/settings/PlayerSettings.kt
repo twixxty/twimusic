@@ -242,11 +242,11 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 )
             }
 
-            SwitchSettingsEntry(
-                title = "Show timings only when seeking",
-                text = "Keep the seekbar centered in the timings area and slide it up while seeking",
-                isChecked = showTimingsOnlyOnSeek,
-                onCheckedChange = { showTimingsOnlyOnSeek = it }
+            EnumValueSelectorSettingsEntry(
+                title = "Show seekbar timings",
+                selectedValue = seekBarTimingsDisplay,
+                onValueSelect = { seekBarTimingsDisplay = it },
+                valueText = { it.displayName() }
             )
 
             SwitchSettingsEntry(

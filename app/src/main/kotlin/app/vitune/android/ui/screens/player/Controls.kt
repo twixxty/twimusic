@@ -699,8 +699,7 @@ private fun ClassicControls(
                 SeekBar(
                     binder = binder,
                     position = position,
-                    media = media,
-                    alwaysShowDuration = true
+                    media = media
                 )
                 if (showSeekBarOnTop) {
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1488,8 +1487,7 @@ private fun ExpressiveControls(
                                     binder = binder,
                                     position = position,
                                     media = media,
-                                    color = colorPalette.accent,
-                                    alwaysShowDuration = true
+                                    color = colorPalette.accent
                                 )
                             }
                             if (PlayerPreferences.showSeekBarOnTop) {

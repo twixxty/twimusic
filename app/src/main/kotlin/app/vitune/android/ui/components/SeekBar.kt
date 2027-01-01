@@ -132,7 +132,6 @@ fun SeekBar(
     backgroundColor: Color = LocalAppearance.current.colorPalette.background2,
     shape: Shape = 8.dp.roundedShape,
     isActive: Boolean? = null,
-    alwaysShowDuration: Boolean = false,
     scrubberRadius: Dp = 6.dp,
     style: PlayerPreferences.SeekBarStyle = PlayerPreferences.seekBarStyle,
     range: ClosedRange<Long> = 0L..media.duration
@@ -159,16 +158,23 @@ fun SeekBar(
         onDispose { if (isScrubbing) PlayerScrubState.isScrubbing = false }
     }
 
-    val collapseTimings = PlayerPreferences.showTimingsOnlyOnSeek || !alwaysShowDuration
-    var revealTimings by remember(collapseTimings) { mutableStateOf(!collapseTimings) }
-    LaunchedEffect(isScrubbing, collapseTimings) {
-        if (!collapseTimings) {
-            revealTimings = true
-        } else if (isScrubbing) {
-            revealTimings = true
-        } else {
-            delay(450L)
-            revealTimings = false
+    val timingsMode = PlayerPreferences.seekBarTimingsDisplay
+    val collapseTimings = timingsMode == PlayerPreferences.SeekBarTimingsDisplay.WhileSeeking
+    var revealTimings by remember(timingsMode) {
+        mutableStateOf(timingsMode == PlayerPreferences.SeekBarTimingsDisplay.Always)
+    }
+    LaunchedEffect(isScrubbing, timingsMode) {
+        when (timingsMode) {
+            PlayerPreferences.SeekBarTimingsDisplay.Always -> revealTimings = true
+            PlayerPreferences.SeekBarTimingsDisplay.Never -> revealTimings = false
+            PlayerPreferences.SeekBarTimingsDisplay.WhileSeeking -> {
+                if (isScrubbing) {
+                    revealTimings = true
+                } else {
+                    delay(450L)
+                    revealTimings = false
+                }
+            }
         }
     }
     val revealProgress by animateFloatAsState(
@@ -340,14 +346,16 @@ fun SeekBar(
             }
         }
 
-        // Always laid out so toggling seek timings never jumps controls or cover artwork.
-        SeekBarTimingsRow(
-            position = shownPosition,
-            duration = media.duration,
-            alpha = if (collapseTimings) revealProgress else 1f,
-            interactive = !collapseTimings || revealProgress > 0.5f,
-            modifier = Modifier.onSizeChanged { timingsHeightPx = it.height }
-        )
+        if (timingsMode != PlayerPreferences.SeekBarTimingsDisplay.Never) {
+            // Always laid out in Always/WhileSeeking so toggling seek timings never jumps controls or cover artwork.
+            SeekBarTimingsRow(
+                position = shownPosition,
+                duration = media.duration,
+                alpha = if (collapseTimings) revealProgress else 1f,
+                interactive = !collapseTimings || revealProgress > 0.5f,
+                modifier = Modifier.onSizeChanged { timingsHeightPx = it.height }
+            )
+        }
     }
 }
 

@@ -60,7 +60,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var taperedWaveFrequency by enum(TaperedWaveFrequency.Normal)
     var taperedWaveLength by enum(TaperedWaveLength.Normal)
     var showSeekBarOnTop by boolean(false)
-    var showTimingsOnlyOnSeek by boolean(false)
+    var seekBarTimingsDisplay by enum(SeekBarTimingsDisplay.Always)
     var showLike by boolean(false)
     var showRemaining by boolean(false)
     var playerTextMarquee by boolean(true)
@@ -310,6 +310,12 @@ object PlayerPreferences : GlobalPreferencesHolder() {
         Wavy(displayName = { stringResource(R.string.wavy_seek_bar_name) }),
         Squiggly(displayName = { "Squiggly" }),
         TaperedWave(displayName = { stringResource(R.string.tapered_seek_bar_name) })
+    }
+
+    enum class SeekBarTimingsDisplay(val displayName: @Composable () -> String) {
+        Always(displayName = { "Always" }),
+        WhileSeeking(displayName = { "While seeking" }),
+        Never(displayName = { "Never" })
     }
 
     @Suppress("unused")
