@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -55,10 +56,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-private const val SAMPLE_PREVIEW_DURATION_MS = 16_000L
+private const val SAMPLE_CYCLE_DURATION_MS = 16_000L
+private const val SAMPLE_CYCLE_COUNT = 24
+private const val SAMPLE_TOTAL_DURATION_MS = SAMPLE_CYCLE_DURATION_MS * SAMPLE_CYCLE_COUNT
 
 private fun buildSamplePreviewLyrics(): List<LyricsEntry> {
     fun line(
+        offsetMs: Long,
         startMs: Long,
         words: List<Triple<String, Double, Double>>,
         translation: String? = null,
@@ -66,16 +70,17 @@ private fun buildSamplePreviewLyrics(): List<LyricsEntry> {
         isBackground: Boolean = false,
         attachToNext: Boolean = false,
     ): LyricsEntry {
+        val offsetSec = offsetMs / 1000.0
         val timestamps = words.mapIndexed { idx, (text, s, e) ->
             WordTimestamp(
                 text = text,
-                startTime = s,
-                endTime = e,
+                startTime = offsetSec + s,
+                endTime = offsetSec + e,
                 hasTrailingSpace = idx < words.lastIndex
             )
         }
         return LyricsEntry(
-            time = startMs,
+            time = offsetMs + startMs,
             text = words.joinToString(" ") { it.first },
             words = timestamps,
             isBackground = isBackground,
@@ -86,58 +91,65 @@ private fun buildSamplePreviewLyrics(): List<LyricsEntry> {
         }
     }
 
-    return listOf(
-        line(
+    val result = ArrayList<LyricsEntry>(SAMPLE_CYCLE_COUNT * 5)
+    for (cycle in 0 until SAMPLE_CYCLE_COUNT) {
+        val offsetMs = cycle * SAMPLE_CYCLE_DURATION_MS
+        result += line(
+            offsetMs = offsetMs,
             startMs = 0L,
             words = listOf(
-                Triple("Turn", 0.0, 0.45),
-                Triple("up", 0.45, 0.85),
-                Triple("the", 0.85, 1.15),
-                Triple("music", 1.15, 2.35),
-                Triple("tonight", 2.35, 3.65),
+                Triple("You", 0.0, 0.45),
+                Triple("know", 0.45, 0.90),
+                Triple("I'm", 0.90, 1.35),
+                Triple("bad", 1.35, 3.30),
             ),
-            translation = "Let every quiet corner glow"
-        ),
-        line(
-            startMs = 3_900L,
+            translation = "Michael Jackson · Bad (1987)"
+        )
+        result += line(
+            offsetMs = offsetMs,
+            startMs = 3_600L,
             words = listOf(
-                Triple("(Ooh,", 3.9, 4.45),
-                Triple("yeah)", 4.45, 5.15),
+                Triple("(Shamone,", 3.6, 4.25),
+                Triple("yeah)", 4.25, 4.95),
             ),
             isBackground = true,
             attachToNext = true
-        ),
-        line(
-            startMs = 4_200L,
+        )
+        result += line(
+            offsetMs = offsetMs,
+            startMs = 3_950L,
             words = listOf(
-                Triple("Every", 4.2, 4.75),
-                Triple("word", 4.75, 5.30),
-                Triple("shines", 5.30, 6.65),
-                Triple("brightly", 6.65, 8.10),
+                Triple("Who's", 3.95, 4.55),
+                Triple("bad?", 4.55, 5.45),
+                Triple("Right", 5.45, 6.20),
+                Triple("here", 6.20, 7.65),
             ),
-            romanized = "Ev-ery word shines bright-ly",
-            translation = "Previewing word sync, glow, and blur"
-        ),
-        line(
-            startMs = 8_600L,
+            romanized = "Who's bad? Right here",
+            translation = "Word sync, glow, and blur preview"
+        )
+        result += line(
+            offsetMs = offsetMs,
+            startMs = 8_100L,
             words = listOf(
-                Triple("Floating", 8.6, 9.45),
-                Triple("softly", 9.45, 10.35),
-                Triple("through", 10.35, 10.95),
-                Triple("the", 10.95, 11.30),
-                Triple("air", 11.30, 12.80),
+                Triple("Feel", 8.1, 8.75),
+                Triple("the", 8.75, 9.10),
+                Triple("rhythm", 9.10, 10.10),
+                Triple("tonight", 10.10, 11.75),
             ),
             translation = "Changes apply live as you toggle options"
-        ),
-        line(
-            startMs = 13_200L,
+        )
+        result += line(
+            offsetMs = offsetMs,
+            startMs = 12_200L,
             words = listOf(
-                Triple("Right", 13.2, 13.75),
-                Triple("in", 13.75, 14.10),
-                Triple("time", 14.10, 15.50),
+                Triple("Step", 12.2, 12.80),
+                Triple("into", 12.80, 13.45),
+                Triple("the", 13.45, 13.80),
+                Triple("spotlight", 13.80, 15.50),
             )
         )
-    )
+    }
+    return result
 }
 
 @Composable
@@ -204,10 +216,10 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
     val startOffset = if (useCurrentLyrics) (liveLyrics?.startTime ?: 0L) else 0L
 
     var sampleSeekBaseMs by remember { mutableLongStateOf(0L) }
+    var sampleSeekVersion by remember { mutableIntStateOf(0) }
     var currentPositionMs by remember { mutableLongStateOf(0L) }
-    var sampleLoopTick by remember { mutableStateOf(0) }
 
-    androidx.compose.runtime.LaunchedEffect(useCurrentLyrics, lifecycleState, sampleSeekBaseMs, startOffset, binder) {
+    androidx.compose.runtime.LaunchedEffect(useCurrentLyrics, lifecycleState, sampleSeekBaseMs, sampleSeekVersion, startOffset, binder) {
         if (lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
         if (useCurrentLyrics) {
             val player = binder?.player ?: return@LaunchedEffect
@@ -252,18 +264,17 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                 }
             }
         } else {
-            var baseMs = sampleSeekBaseMs
+            var baseMs = sampleSeekBaseMs.coerceIn(0L, SAMPLE_TOTAL_DURATION_MS - 1_000L)
             var startNanos = withFrameNanos { it }
             currentPositionMs = baseMs
             while (isActive) {
                 val nowNanos = withFrameNanos { it }
                 val elapsedMs = ((nowNanos - startNanos) / 1_000_000L).coerceAtLeast(0L)
                 val next = baseMs + elapsedMs
-                if (next >= SAMPLE_PREVIEW_DURATION_MS) {
+                if (next >= SAMPLE_TOTAL_DURATION_MS) {
                     baseMs = 0L
                     startNanos = nowNanos
                     currentPositionMs = 0L
-                    sampleLoopTick++
                 } else {
                     currentPositionMs = next
                 }
@@ -299,7 +310,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                 PlayerPreferences.lyricsRomanizedOnly,
                 PlayerPreferences.lyricsShowTranslation,
                 PlayerPreferences.lyricsShowRomanization,
-                if (useCurrentLyrics) mediaId else "sample_$sampleLoopTick"
+                if (useCurrentLyrics) mediaId else "sample"
             ) {
                 if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
                     val accompanistListState = rememberLyricsLazyListState()
@@ -362,7 +373,8 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                             if (useCurrentLyrics) {
                                 binder?.player?.seekTo(line.start.toLong() + startOffset)
                             } else {
-                                sampleSeekBaseMs = line.start.toLong().coerceIn(0L, SAMPLE_PREVIEW_DURATION_MS - 1_000L)
+                                sampleSeekBaseMs = line.start.toLong().coerceIn(0L, SAMPLE_TOTAL_DURATION_MS - 1_000L)
+                                sampleSeekVersion++
                             }
                         },
                         onLinePressed = {},
@@ -389,7 +401,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                 } else {
                     MetroLyricsView(
                         entries = entries,
-                        entriesRevision = if (useCurrentLyrics) mediaId else sampleLoopTick,
+                        entriesRevision = if (useCurrentLyrics) mediaId else "sample",
                         positionMs = { currentPositionMs },
                         isPlaying = if (useCurrentLyrics) isPlayerPlaying else lifecycleState == Lifecycle.State.RESUMED,
                         isLandscape = false,
@@ -403,8 +415,10 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                             if (useCurrentLyrics) {
                                 binder?.player?.seekTo(startMs + startOffset)
                             } else {
-                                sampleSeekBaseMs = startMs.coerceIn(0L, SAMPLE_PREVIEW_DURATION_MS - 1_000L)
+                                sampleSeekBaseMs = startMs.coerceIn(0L, SAMPLE_TOTAL_DURATION_MS - 1_000L)
+                                sampleSeekVersion++
                             }
+                            handle.resume()
                         },
                         onLineLongPress = { _, _ -> },
                         onUserScroll = {},

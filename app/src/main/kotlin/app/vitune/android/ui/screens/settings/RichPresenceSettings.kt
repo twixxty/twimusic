@@ -201,11 +201,13 @@ fun RichPresenceSettings() {
                 // Rich Presence Live Preview Card matching Screenshot 4
                 val currentMediaItem = binder?.player?.currentMediaItem
                 val player = binder?.player
-                val songTitle = currentMediaItem?.mediaMetadata?.title?.toString() ?: "Counting Stars"
-                val artistName = currentMediaItem?.mediaMetadata?.artist?.toString() ?: "OneRepublic"
-                val albumTitle = currentMediaItem?.mediaMetadata?.albumTitle?.toString() ?: "Native"
+                val songTitle = currentMediaItem?.mediaMetadata?.title?.toString() ?: "Bad"
+                val artistName = currentMediaItem?.mediaMetadata?.artist?.toString() ?: "Michael Jackson"
+                val albumTitle = currentMediaItem?.mediaMetadata?.albumTitle?.toString() ?: "Bad"
                 val artworkUri = currentMediaItem?.mediaMetadata?.artworkUri?.toString()
-                val durationMs = player?.duration?.takeIf { it > 0 } ?: (4 * 60 + 17) * 1000L
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/f7/be/db/f7bedbe7-8ef8-36ae-f227-d407e1cf0ec6/MichaelJackson_BadRemastered_G010002832827D_F_001_RGB.jpeg/600x600bb.jpg"
+                val durationMs = player?.duration?.takeIf { it > 0 } ?: 247_369L
                 val positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: (28 * 1000L)
 
                 SettingsGroup(title = stringResource(R.string.discord_presence_preview)) {
