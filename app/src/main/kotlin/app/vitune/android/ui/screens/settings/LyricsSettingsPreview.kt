@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.TextUnit
@@ -56,9 +57,20 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
+private const val PREVIEW_VIDEO_ID = "twimusic_lyrics_preview_bad"
+private const val PREVIEW_TITLE = "Bad"
+private const val PREVIEW_ARTIST = "Michael Jackson"
+private const val PREVIEW_ALBUM = "Bad"
+private const val PREVIEW_DURATION_SECONDS = 247
+
 private const val SAMPLE_CYCLE_DURATION_MS = 16_000L
 private const val SAMPLE_CYCLE_COUNT = 24
 private const val SAMPLE_TOTAL_DURATION_MS = SAMPLE_CYCLE_DURATION_MS * SAMPLE_CYCLE_COUNT
+
+private object PreviewLyricsCache {
+    @Volatile
+    var entries: List<LyricsEntry>? = null
+}
 
 private fun buildSamplePreviewLyrics(): List<LyricsEntry> {
     fun line(
@@ -210,16 +222,73 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
         }
     }
 
-    val sampleEntries = remember { buildSamplePreviewLyrics() }
+    val context = LocalContext.current
     val useCurrentLyrics = isPlayerPlaying && !mediaId.isNullOrBlank() && liveEntries.isNotEmpty()
-    val entries = if (useCurrentLyrics) liveEntries else sampleEntries
+    val fetchedPreviewEntries by produceState<List<LyricsEntry>>(
+        initialValue = PreviewLyricsCache.entries.orEmpty(),
+        useCurrentLyrics
+    ) {
+        if (useCurrentLyrics || !PreviewLyricsCache.entries.isNullOrEmpty()) return@produceState
+        val fetched = withContext(Dispatchers.IO) {
+            runCatching {
+                LyricsHelper.getLyrics(
+                    context = context,
+                    videoId = PREVIEW_VIDEO_ID,
+                    title = PREVIEW_TITLE,
+                    artist = PREVIEW_ARTIST,
+                    durationSeconds = PREVIEW_DURATION_SECONDS,
+                    album = PREVIEW_ALBUM
+                )
+            }.getOrNull()
+        }
+        val raw = fetched?.lyrics
+        if (!raw.isNullOrBlank() && !LyricsUtils.isInstrumentalPlaceholder(raw)) {
+            val parsed = withContext(Dispatchers.Default) {
+                runCatching { LyricsUtils.parseLyrics(raw) }.getOrNull().orEmpty()
+                    .filter { it.text.isNotBlank() }
+            }
+            if (parsed.size >= 2 && parsed.any { it.time > 0L }) {
+                PreviewLyricsCache.entries = parsed
+                value = parsed
+            }
+        }
+    }
+
+    val sampleEntries = remember { buildSamplePreviewLyrics() }
+    val usingFetchedPreview = !useCurrentLyrics && fetchedPreviewEntries.isNotEmpty()
+    val entries = when {
+        useCurrentLyrics -> liveEntries
+        usingFetchedPreview -> fetchedPreviewEntries
+        else -> sampleEntries
+    }
     val startOffset = if (useCurrentLyrics) (liveLyrics?.startTime ?: 0L) else 0L
+    val previewStartMs = if (usingFetchedPreview) (fetchedPreviewEntries.firstOrNull()?.time ?: 0L) else 0L
+    val previewLoopDurationMs = if (usingFetchedPreview) {
+        val last = fetchedPreviewEntries.lastOrNull()
+        val lastEnd = maxOf(
+            (last?.time ?: 0L) + 5_000L,
+            last?.words?.lastOrNull()?.let { (it.endTime * 1000.0).toLong() + 1_500L } ?: 0L
+        )
+        lastEnd.coerceAtLeast(previewStartMs + 10_000L)
+    } else {
+        SAMPLE_TOTAL_DURATION_MS
+    }
 
-    var sampleSeekBaseMs by remember { mutableLongStateOf(0L) }
-    var sampleSeekVersion by remember { mutableIntStateOf(0) }
-    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var sampleSeekBaseMs by remember(usingFetchedPreview) { mutableLongStateOf(previewStartMs) }
+    var sampleSeekVersion by remember(usingFetchedPreview) { mutableIntStateOf(0) }
+    var currentPositionMs by remember { mutableLongStateOf(previewStartMs) }
 
-    androidx.compose.runtime.LaunchedEffect(useCurrentLyrics, lifecycleState, sampleSeekBaseMs, sampleSeekVersion, startOffset, binder) {
+    androidx.compose.runtime.LaunchedEffect(
+        useCurrentLyrics,
+        usingFetchedPreview,
+        lifecycleState,
+        sampleSeekBaseMs,
+        sampleSeekVersion,
+        startOffset,
+        previewStartMs,
+        previewLoopDurationMs,
+        binder
+    ) {
         if (lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
         if (useCurrentLyrics) {
             val player = binder?.player ?: return@LaunchedEffect
@@ -264,17 +333,18 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                 }
             }
         } else {
-            var baseMs = sampleSeekBaseMs.coerceIn(0L, SAMPLE_TOTAL_DURATION_MS - 1_000L)
+            val initialBase = if (sampleSeekVersion > 0) sampleSeekBaseMs else previewStartMs
+            var baseMs = initialBase.coerceIn(0L, (previewLoopDurationMs - 1_000L).coerceAtLeast(0L))
             var startNanos = withFrameNanos { it }
             currentPositionMs = baseMs
             while (isActive) {
                 val nowNanos = withFrameNanos { it }
                 val elapsedMs = ((nowNanos - startNanos) / 1_000_000L).coerceAtLeast(0L)
                 val next = baseMs + elapsedMs
-                if (next >= SAMPLE_TOTAL_DURATION_MS) {
-                    baseMs = 0L
+                if (next >= previewLoopDurationMs) {
+                    baseMs = previewStartMs
                     startNanos = nowNanos
-                    currentPositionMs = 0L
+                    currentPositionMs = previewStartMs
                 } else {
                     currentPositionMs = next
                 }
@@ -310,7 +380,11 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                 PlayerPreferences.lyricsRomanizedOnly,
                 PlayerPreferences.lyricsShowTranslation,
                 PlayerPreferences.lyricsShowRomanization,
-                if (useCurrentLyrics) mediaId else "sample"
+                when {
+                    useCurrentLyrics -> mediaId
+                    usingFetchedPreview -> "preview_bad"
+                    else -> "sample"
+                }
             ) {
                 if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
                     val accompanistListState = rememberLyricsLazyListState()
@@ -373,7 +447,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                             if (useCurrentLyrics) {
                                 binder?.player?.seekTo(line.start.toLong() + startOffset)
                             } else {
-                                sampleSeekBaseMs = line.start.toLong().coerceIn(0L, SAMPLE_TOTAL_DURATION_MS - 1_000L)
+                                sampleSeekBaseMs = line.start.toLong().coerceIn(0L, (previewLoopDurationMs - 1_000L).coerceAtLeast(0L))
                                 sampleSeekVersion++
                             }
                         },
@@ -401,7 +475,11 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                 } else {
                     MetroLyricsView(
                         entries = entries,
-                        entriesRevision = if (useCurrentLyrics) mediaId else "sample",
+                        entriesRevision = when {
+                            useCurrentLyrics -> mediaId
+                            usingFetchedPreview -> "preview_bad"
+                            else -> "sample"
+                        },
                         positionMs = { currentPositionMs },
                         isPlaying = if (useCurrentLyrics) isPlayerPlaying else lifecycleState == Lifecycle.State.RESUMED,
                         isLandscape = false,
@@ -415,7 +493,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                             if (useCurrentLyrics) {
                                 binder?.player?.seekTo(startMs + startOffset)
                             } else {
-                                sampleSeekBaseMs = startMs.coerceIn(0L, SAMPLE_TOTAL_DURATION_MS - 1_000L)
+                                sampleSeekBaseMs = startMs.coerceIn(0L, (previewLoopDurationMs - 1_000L).coerceAtLeast(0L))
                                 sampleSeekVersion++
                             }
                             handle.resume()
