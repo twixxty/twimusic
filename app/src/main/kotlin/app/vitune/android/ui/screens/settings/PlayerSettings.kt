@@ -154,6 +154,7 @@ fun PlayerSettings() = with(PlayerPreferences) {
                         style = seekBarStyle,
                         activeColor = colorPalette.accent,
                         backgroundColor = colorPalette.background2,
+                        interactive = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -240,6 +241,13 @@ fun PlayerSettings() = with(PlayerPreferences) {
                     onCheckedChange = { showSeekBarOnTop = it }
                 )
             }
+
+            SwitchSettingsEntry(
+                title = "Show timings only when seeking",
+                text = "Keep the seekbar centered in the timings area and slide it up while seeking",
+                isChecked = showTimingsOnlyOnSeek,
+                onCheckedChange = { showTimingsOnlyOnSeek = it }
+            )
 
             SwitchSettingsEntry(
                 title = stringResource(R.string.player_text_marquee),

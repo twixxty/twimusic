@@ -60,6 +60,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var taperedWaveFrequency by enum(TaperedWaveFrequency.Normal)
     var taperedWaveLength by enum(TaperedWaveLength.Normal)
     var showSeekBarOnTop by boolean(false)
+    var showTimingsOnlyOnSeek by boolean(false)
     var showLike by boolean(false)
     var showRemaining by boolean(false)
     var playerTextMarquee by boolean(true)

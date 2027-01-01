@@ -1,12 +1,10 @@
 package app.vitune.android.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandVertically
@@ -38,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,6 +62,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.media3.common.C
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.LaunchedEffect
@@ -138,7 +139,9 @@ fun SeekBar(
 ) {
     val effectiveIsActive = isActive ?: rememberIsPlayerActive(binder.player)
     var scrubbingPosition by remember(media) { mutableStateOf<Long?>(null) }
+    var activeDragPosition by remember(media) { mutableStateOf<Long?>(null) }
     var isDragging by remember { mutableStateOf(false) }
+    var timingsHeightPx by remember { mutableIntStateOf(0) }
 
     val onSeekStart: (Long) -> Unit = { scrubbingPosition = it }
     val onSeek: (Long) -> Unit = { delta ->
@@ -150,11 +153,29 @@ fun SeekBar(
         scrubbingPosition = null
     }
 
-    val isScrubbing = scrubbingPosition != null || isDragging
+    val isScrubbing = scrubbingPosition != null || activeDragPosition != null || isDragging
     DisposableEffect(isScrubbing) {
         if (isScrubbing) PlayerScrubState.isScrubbing = true
         onDispose { if (isScrubbing) PlayerScrubState.isScrubbing = false }
     }
+
+    val collapseTimings = PlayerPreferences.showTimingsOnlyOnSeek || !alwaysShowDuration
+    var revealTimings by remember(collapseTimings) { mutableStateOf(!collapseTimings) }
+    LaunchedEffect(isScrubbing, collapseTimings) {
+        if (!collapseTimings) {
+            revealTimings = true
+        } else if (isScrubbing) {
+            revealTimings = true
+        } else {
+            delay(450L)
+            revealTimings = false
+        }
+    }
+    val revealProgress by animateFloatAsState(
+        targetValue = if (revealTimings) 1f else 0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "seekTimingsReveal"
+    )
 
     val isGuestLocked by binder.listenTogether.guestPlaybackLocked.collectAsState()
     val isTelevision = LocalIsTelevision.current
@@ -208,99 +229,125 @@ fun SeekBar(
         it.mediaId == media.id && media.duration != C.TIME_UNSET && media.duration > 0L
     }
 
-    if (loop != null) {
-        LoopSeekBarBody(
-            position = scrubbingPosition ?: position,
+    val shownPosition = (activeDragPosition ?: scrubbingPosition ?: position)
+        .coerceIn(0L, if (media.duration != C.TIME_UNSET && media.duration > 0L) media.duration else Long.MAX_VALUE)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = if (collapseTimings) timingsHeightPx * 0.5f * (1f - revealProgress) else 0f
+                }
+        ) {
+            if (loop != null) {
+                LoopSeekBarBody(
+                    position = scrubbingPosition ?: position,
+                    duration = media.duration,
+                    loopStart = loop.startMs,
+                    loopEnd = loop.endMs,
+                    isPlaying = effectiveIsActive,
+                    enabled = !isGuestLocked,
+                    color = color,
+                    backgroundColor = backgroundColor,
+                    squiggly = style == PlayerPreferences.SeekBarStyle.Squiggly,
+                    showDuration = false,
+                    onSeek = { targetMs -> binder.player.seekTo(targetMs) },
+                    onDragPositionChange = { activeDragPosition = it },
+                    modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
+                )
+            } else when (style) {
+                PlayerPreferences.SeekBarStyle.Standard -> {
+                    StandardSeekBarBody(
+                        position = scrubbingPosition ?: position,
+                        duration = media.duration,
+                        enabled = !isGuestLocked,
+                        color = color,
+                        backgroundColor = backgroundColor,
+                        showDuration = false,
+                        onSeek = { targetMs ->
+                            if (!isGuestLocked) binder.player.seekTo(targetMs)
+                        },
+                        onDragPositionChange = { activeDragPosition = it },
+                        modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
+                    )
+                }
+
+                PlayerPreferences.SeekBarStyle.Static -> {
+                    ClassicSeekBarBody(
+                        position = scrubbingPosition ?: position,
+                        duration = media.duration,
+                        poiTimestamp = binder.poiTimestamp,
+                        isDragging = isDragging,
+                        color = color,
+                        backgroundColor = backgroundColor,
+                        showDuration = false,
+                        modifier = innerModifier,
+                        scrubberRadius = effectiveScrubberRadius,
+                        shape = shape
+                    )
+                }
+
+                PlayerPreferences.SeekBarStyle.Wavy -> {
+                    WavySeekBarBody(
+                        position = scrubbingPosition ?: position,
+                        duration = media.duration,
+                        poiTimestamp = binder.poiTimestamp,
+                        isDragging = isDragging,
+                        color = color,
+                        backgroundColor = backgroundColor,
+                        modifier = innerModifier,
+                        scrubberRadius = effectiveScrubberRadius,
+                        shape = shape,
+                        showDuration = false,
+                        isActive = effectiveIsActive
+                    )
+                }
+
+                PlayerPreferences.SeekBarStyle.Squiggly -> {
+                    SquigglySeekBarBody(
+                        position = scrubbingPosition ?: position,
+                        duration = media.duration,
+                        isPlaying = effectiveIsActive,
+                        enabled = !isGuestLocked,
+                        color = color,
+                        backgroundColor = backgroundColor,
+                        showDuration = false,
+                        onSeek = { targetMs ->
+                            if (!isGuestLocked) binder.player.seekTo(targetMs)
+                        },
+                        onDragPositionChange = { activeDragPosition = it },
+                        modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
+                    )
+                }
+
+                PlayerPreferences.SeekBarStyle.TaperedWave -> {
+                    TaperedWaveSeekBarBody(
+                        position = scrubbingPosition ?: position,
+                        duration = media.duration,
+                        isPlaying = effectiveIsActive,
+                        enabled = !isGuestLocked,
+                        color = color,
+                        backgroundColor = backgroundColor,
+                        showDuration = false,
+                        onSeek = { targetMs ->
+                            if (!isGuestLocked) binder.player.seekTo(targetMs)
+                        },
+                        onDragPositionChange = { activeDragPosition = it },
+                        modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
+                    )
+                }
+            }
+        }
+
+        // Always laid out so toggling seek timings never jumps controls or cover artwork.
+        SeekBarTimingsRow(
+            position = shownPosition,
             duration = media.duration,
-            loopStart = loop.startMs,
-            loopEnd = loop.endMs,
-            isPlaying = effectiveIsActive,
-            enabled = !isGuestLocked,
-            color = color,
-            backgroundColor = backgroundColor,
-            squiggly = style == PlayerPreferences.SeekBarStyle.Squiggly,
-            showDuration = alwaysShowDuration || scrubbingPosition != null,
-            onSeek = { targetMs -> binder.player.seekTo(targetMs) },
-            modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
+            alpha = if (collapseTimings) revealProgress else 1f,
+            interactive = !collapseTimings || revealProgress > 0.5f,
+            modifier = Modifier.onSizeChanged { timingsHeightPx = it.height }
         )
-    } else when (style) {
-        PlayerPreferences.SeekBarStyle.Standard -> {
-            StandardSeekBarBody(
-                position = scrubbingPosition ?: position,
-                duration = media.duration,
-                enabled = !isGuestLocked,
-                color = color,
-                backgroundColor = backgroundColor,
-                showDuration = alwaysShowDuration || scrubbingPosition != null,
-                onSeek = { targetMs ->
-                    if (!isGuestLocked) binder.player.seekTo(targetMs)
-                },
-                modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
-            )
-        }
-
-        PlayerPreferences.SeekBarStyle.Static -> {
-            ClassicSeekBarBody(
-                position = scrubbingPosition ?: position,
-                duration = media.duration,
-                poiTimestamp = binder.poiTimestamp,
-                isDragging = isDragging,
-                color = color,
-                backgroundColor = backgroundColor,
-                showDuration = alwaysShowDuration || scrubbingPosition != null,
-                modifier = innerModifier,
-                scrubberRadius = effectiveScrubberRadius,
-                shape = shape
-            )
-        }
-
-        PlayerPreferences.SeekBarStyle.Wavy -> {
-            WavySeekBarBody(
-                position = scrubbingPosition ?: position,
-                duration = media.duration,
-                poiTimestamp = binder.poiTimestamp,
-                isDragging = isDragging,
-                color = color,
-                backgroundColor = backgroundColor,
-                modifier = innerModifier,
-                scrubberRadius = effectiveScrubberRadius,
-                shape = shape,
-                showDuration = alwaysShowDuration || scrubbingPosition != null,
-                isActive = effectiveIsActive
-            )
-        }
-
-        PlayerPreferences.SeekBarStyle.Squiggly -> {
-            SquigglySeekBarBody(
-                position = scrubbingPosition ?: position,
-                duration = media.duration,
-                isPlaying = effectiveIsActive,
-                enabled = !isGuestLocked,
-                color = color,
-                backgroundColor = backgroundColor,
-                showDuration = alwaysShowDuration || scrubbingPosition != null,
-                onSeek = { targetMs ->
-                    if (!isGuestLocked) binder.player.seekTo(targetMs)
-                },
-                modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
-            )
-        }
-
-        PlayerPreferences.SeekBarStyle.TaperedWave -> {
-            TaperedWaveSeekBarBody(
-                position = scrubbingPosition ?: position,
-                duration = media.duration,
-                isPlaying = effectiveIsActive,
-                enabled = !isGuestLocked,
-                color = color,
-                backgroundColor = backgroundColor,
-                showDuration = alwaysShowDuration || scrubbingPosition != null,
-                onSeek = { targetMs ->
-                    if (!isGuestLocked) binder.player.seekTo(targetMs)
-                },
-                modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
-            )
-        }
     }
 }
 
@@ -314,6 +361,7 @@ private fun StandardSeekBarBody(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onDragPositionChange: ((Long?) -> Unit)? = null,
 ) = Column {
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val safeDuration = duration.coerceAtLeast(1L).toFloat()
@@ -334,12 +382,14 @@ private fun StandardSeekBarBody(
             value = localPosition,
             onValueChange = {
                 dragValue = it
+                onDragPositionChange?.invoke(it.toLong())
                 PlayerScrubState.isScrubbing = true
             },
             onValueChangeFinished = {
                 PlayerScrubState.isScrubbing = false
                 dragValue?.let { onSeek(it.toLong()) }
                 dragValue = null
+                onDragPositionChange?.invoke(null)
             },
             enabled = enabled,
             valueRange = 0f..safeDuration,
@@ -362,63 +412,103 @@ fun SeekBarStylePreview(
     activeColor: Color = LocalAppearance.current.colorPalette.accent,
     backgroundColor: Color = LocalAppearance.current.colorPalette.background2,
     isPlaying: Boolean = true,
+    interactive: Boolean = false,
 ) {
-    val previewModifier = modifier.clearAndSetSemantics {}
+    val previewRange = 0L..10_000L
+    var previewFraction by remember { mutableFloatStateOf(0.6f) }
+    var previewDragging by remember { mutableStateOf(false) }
+    val previewPos = (previewFraction * 10_000f).toLong().coerceIn(0L, 10_000L)
+
+    val boxModifier = if (interactive) modifier else modifier.clearAndSetSemantics {}
+    val barGestureModifier = if (interactive) {
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectDrags(
+                    setIsDragging = { previewDragging = it },
+                    range = previewRange,
+                    onSeekStart = { previewFraction = (it / 10_000f).coerceIn(0f, 1f) },
+                    onSeek = { delta ->
+                        previewFraction = (previewFraction + delta / 10_000f).coerceIn(0f, 1f)
+                    },
+                    onSeekEnd = { previewDragging = false }
+                )
+            }
+            .pointerInput(Unit) {
+                detectTaps(
+                    range = previewRange,
+                    onSeekStart = { previewFraction = (it / 10_000f).coerceIn(0f, 1f) },
+                    onSeekEnd = {}
+                )
+            }
+    } else {
+        Modifier.fillMaxWidth()
+    }
+
     Box(
         contentAlignment = Alignment.Center,
-        modifier = previewModifier.height(36.dp)
+        modifier = boxModifier.height(36.dp)
     ) {
         when (style) {
             PlayerPreferences.SeekBarStyle.Standard -> {
-                StandardSeekBarBody(
-                    position = 60L,
-                    duration = 100L,
-                    color = activeColor,
-                    backgroundColor = backgroundColor,
-                    showDuration = false,
-                    onSeek = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth()
+                val inactive = inactiveTrackColor(activeColor, backgroundColor)
+                val colors = SliderDefaults.colors(
+                    thumbColor = activeColor,
+                    activeTrackColor = activeColor,
+                    inactiveTrackColor = inactive,
+                    disabledThumbColor = activeColor,
+                    disabledActiveTrackColor = activeColor,
+                    disabledInactiveTrackColor = inactive
                 )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Slider(
+                        value = previewFraction,
+                        onValueChange = { if (interactive) previewFraction = it.coerceIn(0f, 1f) },
+                        enabled = interactive,
+                        valueRange = 0f..1f,
+                        colors = colors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             PlayerPreferences.SeekBarStyle.Static -> {
                 ClassicSeekBarBody(
-                    position = 60L,
-                    duration = 100L,
+                    position = previewPos,
+                    duration = 10_000L,
                     poiTimestamp = null,
-                    isDragging = false,
+                    isDragging = previewDragging,
                     color = activeColor,
                     backgroundColor = backgroundColor,
                     scrubberRadius = 5.dp,
                     shape = 8.dp.roundedShape,
                     showDuration = false,
                     barHeight = PlayerPreferences.seekBarThickness.dp.coerceIn(1.dp, 6.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = barGestureModifier
                 )
             }
 
             PlayerPreferences.SeekBarStyle.Wavy -> {
                 WavySeekBarBody(
-                    position = 60L,
-                    duration = 100L,
+                    position = previewPos,
+                    duration = 10_000L,
                     poiTimestamp = null,
-                    isDragging = false,
+                    isDragging = previewDragging,
                     color = activeColor,
                     backgroundColor = backgroundColor,
                     shape = 8.dp.roundedShape,
                     showDuration = false,
                     isActive = isPlaying,
                     scrubberRadius = 5.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = barGestureModifier
                 )
             }
 
             PlayerPreferences.SeekBarStyle.Squiggly -> {
                 SquigglySlider(
-                    value = 0.6f,
-                    onValueChange = {},
-                    enabled = false,
+                    value = previewFraction,
+                    onValueChange = { if (interactive) previewFraction = it.coerceIn(0f, 1f) },
+                    enabled = interactive,
                     activeColor = activeColor,
                     inactiveColor = inactiveTrackColor(activeColor, backgroundColor),
                     isPlaying = isPlaying,
@@ -428,9 +518,9 @@ fun SeekBarStylePreview(
 
             PlayerPreferences.SeekBarStyle.TaperedWave -> {
                 TaperedWaveSlider(
-                    value = 0.6f,
-                    onValueChange = {},
-                    enabled = false,
+                    value = previewFraction,
+                    onValueChange = { if (interactive) previewFraction = it.coerceIn(0f, 1f) },
+                    enabled = interactive,
                     activeColor = activeColor,
                     inactiveColor = inactiveTrackColor(activeColor, backgroundColor),
                     isPlaying = isPlaying,
@@ -452,6 +542,7 @@ private fun SquigglySeekBarBody(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onDragPositionChange: ((Long?) -> Unit)? = null,
 ) = Column {
     // The player position ticks every 500 ms. Keying the dragged value on it (as this used to)
     // reset the thumb to live playback mid-drag, so releasing "seeked" to where the song already
@@ -463,12 +554,14 @@ private fun SquigglySeekBarBody(
         value = localPosition,
         onValueChange = {
             dragValue = it
+            onDragPositionChange?.invoke(it.toLong())
             PlayerScrubState.isScrubbing = true
         },
         onValueChangeFinished = {
             PlayerScrubState.isScrubbing = false
             dragValue?.let { onSeek(it.toLong()) }
             dragValue = null
+            onDragPositionChange?.invoke(null)
         },
         enabled = enabled,
         valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
@@ -496,6 +589,7 @@ private fun TaperedWaveSeekBarBody(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onDragPositionChange: ((Long?) -> Unit)? = null,
 ) = Column {
     // The player position ticks every 500 ms. Keying the dragged value on it (as this used to)
     // reset the thumb to live playback mid-drag, so releasing "seeked" to where the song already
@@ -507,12 +601,14 @@ private fun TaperedWaveSeekBarBody(
         value = localPosition,
         onValueChange = {
             dragValue = it
+            onDragPositionChange?.invoke(it.toLong())
             PlayerScrubState.isScrubbing = true
         },
         onValueChangeFinished = {
             PlayerScrubState.isScrubbing = false
             dragValue?.let { onSeek(it.toLong()) }
             dragValue = null
+            onDragPositionChange?.invoke(null)
         },
         enabled = enabled,
         valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
@@ -633,16 +729,27 @@ private fun WavySeekBarBody(
         label = null
     )
 
-    val currentAmplitude by transition.animateDp(label = "") { if (it || !isActive) 0.dp else 2.dp }
     val currentScrubberHeight by transition.animateDp(label = "") { if (it) 20.dp else 15.dp }
-
-    val fraction = (position - range.start) / (range.endInclusive - range.start).toFloat()
-    val progress = rememberInfiniteTransition(label = "").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)),
-        label = ""
+    val amplitudeFraction by animateFloatAsState(
+        targetValue = if (isDragging || !isActive) 0f else 1f,
+        animationSpec = tween(durationMillis = 200, easing = LinearEasing),
+        label = "wavyAmplitude"
     )
+
+    val rangeSpan = (range.endInclusive - range.start).coerceAtLeast(1L)
+    val fraction = ((position - range.start).toFloat() / rangeSpan).coerceIn(0f, 1f)
+    val phase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(isActive, isDragging) {
+        if (!isActive || isDragging) return@LaunchedEffect
+        var lastNanos = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val deltaNanos = (now - lastNanos).coerceAtLeast(0L)
+            lastNanos = now
+            phase.floatValue = (phase.floatValue + deltaNanos / 2_000_000_000f) % 1f
+        }
+    }
+    val waveCanvasHeight = (PlayerPreferences.seekBarThickness.dp + 10.dp).coerceAtLeast(14.dp)
 
     Box(
         modifier = modifier
@@ -667,7 +774,7 @@ private fun WavySeekBarBody(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((PlayerPreferences.seekBarThickness * 2f).coerceAtLeast(6f).dp)
+                .height(waveCanvasHeight)
         ) {
             Spacer(
                 modifier = Modifier
@@ -683,13 +790,14 @@ private fun WavySeekBarBody(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth(fraction)
-                    .height(currentAmplitude)
+                    .height(waveCanvasHeight)
                     .align(Alignment.CenterStart)
             ) {
                 drawPath(
                     path = wavePath(
                         size = size,
-                        progress = progress.value
+                        progress = phase.floatValue,
+                        amplitudeFraction = amplitudeFraction
                     ),
                     color = color,
                     style = Stroke(
@@ -806,6 +914,53 @@ private fun ContentDrawScope.drawPoi(
 }
 
 @Composable
+private fun SeekBarTimingsRow(
+    position: Long,
+    duration: Long,
+    alpha: Float,
+    interactive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val typography = LocalAppearance.current.typography
+
+    Column(
+        modifier = modifier.graphicsLayer { this.alpha = alpha }
+    ) {
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            BasicText(
+                text = if (PlayerPreferences.showRemaining && duration != C.TIME_UNSET) {
+                    "-${formatAsDuration((duration - position).coerceAtLeast(0L))}"
+                } else {
+                    formatAsDuration(position)
+                },
+                style = typography.xxs.semiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (interactive) {
+                    Modifier.clickable {
+                        PlayerPreferences.showRemaining = !PlayerPreferences.showRemaining
+                    }
+                } else {
+                    Modifier
+                }
+            )
+
+            if (duration != C.TIME_UNSET) BasicText(
+                text = formatAsDuration(duration),
+                style = typography.xxs.semiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun Duration(
     position: Long,
     duration: Long,
@@ -858,16 +1013,25 @@ private fun inactiveTrackColor(ink: Color, container: Color): Color =
 private fun Density.wavePath(
     size: Size,
     progress: Float,
+    amplitudeFraction: Float = 1f,
     quality: Float = PlayerPreferences.wavySeekBarQuality.quality
 ) = Path().apply {
     val (width, height) = size
     if (width <= 0f || height <= 0f) return@apply
 
+    val midY = height / 2f
+    val strokePx = PlayerPreferences.seekBarThickness.dp.toPx()
+    val maxAmplitude = ((height - strokePx) * 0.5f).coerceAtLeast(0f) * amplitudeFraction
+
+    if (maxAmplitude <= 0.05f) {
+        moveTo(0f, midY)
+        lineTo(width, midY)
+        return@apply
+    }
+
     val progressTau = progress * 2 * PI.toFloat()
     val scale = 7.dp.toPx()
-    val taperDistance = 24.dp.toPx()
-    val midY = height / 2f
-    val maxAmplitude = (height - 3.dp.toPx()).coerceAtLeast(0f) / 2f
+    val taperDistance = 20.dp.toPx()
 
     // When the whole bar is narrow (relative left), scale the entire wave amplitude proportionally
     val globalScale = (width / (taperDistance * 1.5f)).coerceIn(0f, 1f)
@@ -953,7 +1117,8 @@ private fun LoopSeekBarBody(
     squiggly: Boolean,
     showDuration: Boolean,
     onSeek: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDragPositionChange: ((Long?) -> Unit)? = null
 ) = Column {
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val loopLength = (loopEnd - loopStart).coerceAtLeast(1L)
@@ -984,12 +1149,14 @@ private fun LoopSeekBarBody(
 
         val onChange: (Float) -> Unit = {
             dragValue = it
+            onDragPositionChange?.invoke(loopStart + it.toLong())
             PlayerScrubState.isScrubbing = true
         }
         val onFinished: () -> Unit = {
             PlayerScrubState.isScrubbing = false
             dragValue?.let { v -> onSeek(loopStart + v.toLong()) }
             dragValue = null
+            onDragPositionChange?.invoke(null)
         }
         if (squiggly) {
             SquigglySlider(
