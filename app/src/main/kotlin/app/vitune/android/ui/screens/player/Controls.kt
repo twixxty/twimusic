@@ -91,6 +91,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -617,6 +618,21 @@ private fun PlayerHeaderRow(
     }
 }
 
+@Composable
+private fun Modifier.reportLyricsSpacerHeight(enabled: Boolean): Modifier {
+    if (!enabled) return this
+    val density = LocalDensity.current
+    return onSizeChanged { size ->
+        val dp = with(density) { size.height.toDp() }
+        if (!PlayerLyricsLineState.controlsSpacerMeasured ||
+            kotlin.math.abs(PlayerLyricsLineState.controlsSpacerHeight.value - dp.value) > 0.5f
+        ) {
+            PlayerLyricsLineState.controlsSpacerHeight = dp
+            PlayerLyricsLineState.controlsSpacerMeasured = true
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ClassicControls(
@@ -705,10 +721,12 @@ private fun ClassicControls(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .reportLyricsSpacerHeight(!isLandscape && !isShowingLyrics)
         ) {
             PlayerLyricsLine(
                 mediaId = media.id,
                 enabled = !isShowingLyrics,
+                allowBackground = isLandscape || PlayerLyricsLineState.allowBackground,
                 edgePadding = 0.dp,
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
@@ -1030,12 +1048,14 @@ private fun ModernControls(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .reportLyricsSpacerHeight(!isLandscape && !isShowingLyrics)
         ) {
             // Measured without the (often tiny) height limit of the spacer, then bottom-aligned,
             // so it overflows upwards instead of being squeezed flat.
             PlayerLyricsLine(
                 mediaId = media.id,
                 enabled = !isShowingLyrics,
+                allowBackground = isLandscape || PlayerLyricsLineState.allowBackground,
                 edgePadding = 0.dp,
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )
@@ -1298,12 +1318,14 @@ private fun ExpressiveControls(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .reportLyricsSpacerHeight(!isLandscape && !isShowingLyrics)
         ) {
             // Measured without the (often tiny) height limit of the spacer, then bottom-aligned,
             // so it overflows upwards instead of being squeezed flat.
             PlayerLyricsLine(
                 mediaId = media.id,
                 enabled = !isShowingLyrics,
+                allowBackground = isLandscape || PlayerLyricsLineState.allowBackground,
                 edgePadding = 0.dp,
                 modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true)
             )

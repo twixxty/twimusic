@@ -2813,40 +2813,96 @@ fun Player(
                     // Keep the cover slot anchored at its full-player height so opening/closing lyrics
                     // never relayouts the hero slot or bumps layoutTick every frame mid-morph.
                     val coverBoxHeight = (availableHeight - fullPlayerControlsHeight).coerceAtLeast(0.dp)
-                    val coverSlack = (coverBoxHeight - (totalWidth - 64.dp) - 16.dp)
+                    val maxCoverSide = (totalWidth - 64.dp).coerceAtLeast(0.dp)
+                    val minCoverSide = minOf(maxCoverSide, 140.dp)
+                    val coverSlack = (coverBoxHeight - maxCoverSide - 16.dp)
                         .coerceAtLeast(0.dp)
                     // Match Metrolist's vertical Arrangement.Center symmetry between the top handle
-                    // and either the active lyrics line (~264.dp) or the title (~224.dp), clamping
-                    // extra padding so compact screens never shrink the cover unnecessarily.
+                    // and either the active lyrics line (~264.dp) or the title (~224.dp). Slide the
+                    // cover up first; hide background vocals if unshrunk space only fits the main
+                    // line; shrink the cover square only if sliding all the way up still falls short.
                     val activeLineShowing = PlayerPreferences.lyricsPlayerLine && PlayerLyricsLineState.available
-                    val targetCoverTopPad: Dp
-                    val targetCoverBottomPad: Dp
+                    val estimatedSpacer = if (isExpressive) {
+                        (fullPlayerControlsHeight - 224.dp).coerceAtLeast(0.dp)
+                    } else {
+                        20.dp
+                    }
+                    val controlsSpacerDp = if (PlayerLyricsLineState.controlsSpacerMeasured) {
+                        PlayerLyricsLineState.controlsSpacerHeight
+                    } else {
+                        estimatedSpacer
+                    }
+                    val controlsTopSpace = 8.dp + controlsSpacerDp
+                    // 44.dp main lane (38.dp + 6.dp bottom pad), +24.dp bg lane, +8.dp breathing gap.
+                    val mainLineNeeded = 52.dp
+                    val bgLineNeeded = 76.dp
+                    val maxNoShrinkGapBelowCover = (coverBoxHeight - maxCoverSide - 8.dp).coerceAtLeast(0.dp)
+                    val allowBackgroundLines = (maxNoShrinkGapBelowCover + controlsTopSpace) >= bgLineNeeded
+                    LaunchedEffect(allowBackgroundLines) {
+                        PlayerLyricsLineState.allowBackground = allowBackgroundLines
+                    }
+
+                    val baseCoverTopPad: Dp
+                    val baseCoverBottomPad: Dp
                     if (isExpressive) {
                         val maxExtraPad = coverSlack
-                        targetCoverTopPad = if (activeLineShowing) {
+                        baseCoverTopPad = if (activeLineShowing) {
                             8.dp
                         } else {
                             8.dp + (fullPlayerControlsHeight - 224.dp).coerceAtLeast(0.dp).coerceAtMost(maxExtraPad)
                         }
-                        targetCoverBottomPad = if (activeLineShowing) {
+                        baseCoverBottomPad = if (activeLineShowing) {
                             8.dp + (264.dp - fullPlayerControlsHeight).coerceAtLeast(0.dp).coerceAtMost(maxExtraPad)
                         } else 8.dp
                     } else {
                         val handleOffset = if (showTopHandle) (coverSlack * 0.45f).coerceIn(0.dp, 24.dp) else 0.dp
-                        targetCoverTopPad = if (activeLineShowing) {
+                        baseCoverTopPad = if (activeLineShowing) {
                             if (coverSlack >= 40.dp) 8.dp + ((coverSlack - 40.dp) * 0.28f).coerceIn(0.dp, 20.dp) else 8.dp
                         } else {
                             8.dp + handleOffset
                         }
-                        targetCoverBottomPad = if (activeLineShowing && coverSlack < 36.dp) {
+                        baseCoverBottomPad = if (activeLineShowing && coverSlack < 36.dp) {
                             8.dp + ((36.dp - coverSlack) * 0.5f).coerceIn(0.dp, 16.dp)
                         } else 8.dp
                     }
+
+                    val targetCoverTopPad: Dp
+                    val targetCoverBottomPad: Dp
+                    val targetCoverSide: Dp
+                    if (activeLineShowing) {
+                        val neededLyricsSpace = if (allowBackgroundLines) bgLineNeeded else mainLineNeeded
+                        val neededGapBelowCover = (neededLyricsSpace - controlsTopSpace).coerceAtLeast(8.dp)
+                        if (neededGapBelowCover > maxNoShrinkGapBelowCover) {
+                            targetCoverTopPad = 8.dp
+                            val maxBottomPad = (coverBoxHeight - targetCoverTopPad - minCoverSide).coerceAtLeast(8.dp)
+                            targetCoverBottomPad = neededGapBelowCover.coerceAtMost(maxBottomPad)
+                            targetCoverSide = (coverBoxHeight - targetCoverTopPad - targetCoverBottomPad)
+                                .coerceIn(minCoverSide, maxCoverSide)
+                        } else {
+                            val currentGap = (coverBoxHeight - maxCoverSide + baseCoverBottomPad - baseCoverTopPad) / 2f
+                            if (currentGap < neededGapBelowCover) {
+                                targetCoverTopPad = 8.dp
+                                val requiredBottomPad = neededGapBelowCover * 2f - (coverBoxHeight - maxCoverSide) + 8.dp
+                                targetCoverBottomPad = maxOf(baseCoverBottomPad, requiredBottomPad)
+                                    .coerceAtMost(maxNoShrinkGapBelowCover)
+                            } else {
+                                targetCoverTopPad = baseCoverTopPad
+                                targetCoverBottomPad = baseCoverBottomPad
+                            }
+                            targetCoverSide = maxCoverSide
+                        }
+                    } else {
+                        targetCoverTopPad = baseCoverTopPad
+                        targetCoverBottomPad = baseCoverBottomPad
+                        targetCoverSide = minOf(maxCoverSide, (coverBoxHeight - 16.dp).coerceAtLeast(minCoverSide))
+                    }
                     var lastCoverTopPad by remember { mutableStateOf(targetCoverTopPad) }
                     var lastCoverBottomPad by remember { mutableStateOf(targetCoverBottomPad) }
+                    var lastCoverSide by remember { mutableStateOf(targetCoverSide) }
                     if (!isShowingLyrics) {
                         lastCoverTopPad = targetCoverTopPad
                         lastCoverBottomPad = targetCoverBottomPad
+                        lastCoverSide = targetCoverSide
                     }
                     val coverPadSpec = remember {
                         tween<Dp>(durationMillis = 350, easing = FastOutSlowInEasing)
@@ -2860,6 +2916,11 @@ fun Player(
                         targetValue = lastCoverBottomPad,
                         animationSpec = coverPadSpec,
                         label = "coverBottomPad"
+                    )
+                    val coverSide by animateDpAsState(
+                        targetValue = lastCoverSide,
+                        animationSpec = coverPadSpec,
+                        label = "coverSide"
                     )
                     Box(
                         contentAlignment = Alignment.Center,
@@ -2877,6 +2938,7 @@ fun Player(
                                         top = coverTopPad,
                                         bottom = coverBottomPad
                                     )
+                                    .size(coverSide)
                                     .heroCoverSlot(hero)
                             ) {
                                 Box(

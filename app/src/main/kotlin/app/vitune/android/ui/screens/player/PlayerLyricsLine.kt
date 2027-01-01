@@ -1241,6 +1241,7 @@ fun PlayerLyricsLine(
     ignorePreference: Boolean = false,
     /** A single small line for the mini player (no background vocals, no second lane). */
     compact: Boolean = false,
+    allowBackground: Boolean = true,
     edgePadding: Dp = 24.dp
 ) {
     val active = enabled && (
@@ -1392,7 +1393,7 @@ fun PlayerLyricsLine(
                 } else {
                     typography.m.semiBold
                 }
-                if (pair.background != null) LyricsLane(
+                if (allowBackground && pair.background != null) LyricsLane(
                     lines = pair.background,
                     startTime = startTime,
                     active = active,
@@ -1542,9 +1543,12 @@ object MiniPlayerLyricsState {
     val extraHeight = 42.dp
 }
 
-/** Lets the player know whether the active lyrics line has synced lyrics to display. */
+/** Lets the player know whether the active lyrics line has synced lyrics to display and whether background vocals fit. */
 object PlayerLyricsLineState {
     var available by androidx.compose.runtime.mutableStateOf(false)
+    var allowBackground by androidx.compose.runtime.mutableStateOf(true)
+    var controlsSpacerHeight by androidx.compose.runtime.mutableStateOf(0.dp)
+    var controlsSpacerMeasured by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** One duration for the slide, the merge and the dim-out, so they move as one. */

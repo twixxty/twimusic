@@ -32,6 +32,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Background Vocal Line Positioning**: Placed leading background vocals above the line they belong to instead of below the preceding line in Metrolist lyrics, and stopped them from jumping upward or overlapping adjacent lines when collapsing out.
 - **Active Player Line Hold & Dim**: Kept finished active lyric lines dimmed in place between lines until the next line activates or an interlude begins, instead of sliding away immediately.
 - **Active Player Line Scrolling Edge Fade**: Added trailing scroll padding past the fade edge so overflowing lines keep their fade layer active continuously instead of dropping the trailing fade when scrolling finishes or on the last word, and matched non-per-letter Reveal wipe fades to transparent text color.
+- **Active Player Line Spacing on Short Screens**: Automatically hides background vocals in the active player lyric line when unshrunk space only fits the main line, and slides up then shrinks the cover square as needed if there still isn't enough room for the main line.
 
 ## [1.3.8.1] - 2026-12-30
 
