@@ -304,6 +304,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     }
 
     enum class SeekBarStyle(val displayName: @Composable () -> String) {
+        Standard(displayName = { "Standard" }),
         Static(displayName = { stringResource(R.string.static_seek_bar_name) }),
         Wavy(displayName = { stringResource(R.string.wavy_seek_bar_name) }),
         Squiggly(displayName = { "Squiggly" }),

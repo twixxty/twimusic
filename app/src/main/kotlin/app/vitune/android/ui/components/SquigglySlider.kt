@@ -18,11 +18,7 @@
 package app.vitune.android.ui.components
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -31,11 +27,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -71,29 +69,23 @@ fun SquigglySlider(
     val lineAmplitude = 5f
     val phaseSpeed = 24f
 
-    val infiniteTransition = rememberInfiniteTransition(label = "squiggly")
-    val phaseOffset = if (isPlaying) {
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = waveLength,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = ((waveLength / phaseSpeed) * 1000).toInt(),
-                    easing = LinearEasing
-                ),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "phaseOffset"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
-
+    val phaseOffset = remember { mutableFloatStateOf(0f) }
     val heightFraction by animateFloatAsState(
         targetValue = if (!isPlaying || isDragging) 0f else 1f,
         animationSpec = tween(durationMillis = 200, easing = LinearEasing),
         label = "heightFraction"
     )
+    LaunchedEffect(isPlaying, isDragging) {
+        if (!isPlaying || isDragging) return@LaunchedEffect
+        val speedPxPerNs = phaseSpeed / 1_000_000_000f
+        var lastFrameNanos = withFrameNanos { it }
+        while (true) {
+            val nowNanos = withFrameNanos { it }
+            val dt = (nowNanos - lastFrameNanos).coerceIn(0L, 100_000_000L)
+            lastFrameNanos = nowNanos
+            phaseOffset.floatValue = (phaseOffset.floatValue + dt * speedPxPerNs) % waveLength
+        }
+    }
 
     val cachedPath = remember { Path() }
 
@@ -256,30 +248,24 @@ fun TaperedWaveSlider(
     val maxAmplitude = 9.dp
     val phaseSpeed = 22f
 
-    val infiniteTransition = rememberInfiniteTransition(label = "taperedWave")
     val twoPi = (2f * Math.PI).toFloat()
-    val phaseOffset = if (isPlaying) {
-        infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = twoPi,
-            animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = 2400,
-                    easing = LinearEasing
-                ),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "taperedPhaseOffset"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
-
+    val phaseOffset = remember { mutableFloatStateOf(0f) }
     val heightFraction by animateFloatAsState(
         targetValue = if (!isPlaying || isDragging) 0f else 1f,
         animationSpec = tween(durationMillis = 200, easing = LinearEasing),
         label = "taperedHeightFraction"
     )
+    LaunchedEffect(isPlaying, isDragging) {
+        if (!isPlaying || isDragging) return@LaunchedEffect
+        val speedRadPerNs = twoPi / 2_400_000_000f
+        var lastFrameNanos = withFrameNanos { it }
+        while (true) {
+            val nowNanos = withFrameNanos { it }
+            val dt = (nowNanos - lastFrameNanos).coerceIn(0L, 100_000_000L)
+            lastFrameNanos = nowNanos
+            phaseOffset.floatValue = (phaseOffset.floatValue + dt * speedRadPerNs) % twoPi
+        }
+    }
 
     val cachedPath = remember { Path() }
 

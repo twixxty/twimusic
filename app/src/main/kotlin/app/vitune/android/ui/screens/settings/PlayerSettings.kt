@@ -1,12 +1,17 @@
 package app.vitune.android.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -22,6 +27,7 @@ import app.vitune.android.R
 import app.vitune.android.canvas.CanvasSource
 import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.preferences.PlayerPreferences
+import app.vitune.android.ui.components.SeekBarStylePreview
 import app.vitune.android.ui.components.themed.IconButton
 import app.vitune.android.ui.components.themed.Switch
 import app.vitune.android.ui.screens.Route
@@ -132,11 +138,38 @@ fun PlayerSettings() = with(PlayerPreferences) {
                 )
             }
 
+            run {
+                val colorPalette = LocalAppearance.current.colorPalette
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            color = colorPalette.background1,
+                            shape = RoundedCornerShape(5.dp)
+                        )
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) {
+                    SeekBarStylePreview(
+                        style = seekBarStyle,
+                        activeColor = colorPalette.accent,
+                        backgroundColor = colorPalette.background2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.seek_bar_style),
                 selectedValue = seekBarStyle,
                 onValueSelect = { seekBarStyle = it },
-                valueText = { it.displayName() }
+                valueText = { it.displayName() },
+                valuePreview = { style ->
+                    SeekBarStylePreview(
+                        style = style,
+                        modifier = Modifier.width(72.dp)
+                    )
+                }
             )
 
             AnimatedVisibility(

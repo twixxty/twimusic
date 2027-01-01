@@ -1,0 +1,381 @@
+package app.vitune.android.ui.screens.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextMotion
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.vitune.android.Database
+import app.vitune.android.LocalPlayerServiceBinder
+import app.vitune.android.lyrics.LyricsEntry
+import app.vitune.android.lyrics.LyricsHelper
+import app.vitune.android.lyrics.LyricsUtils
+import app.vitune.android.lyrics.WordTimestamp
+import app.vitune.android.lyrics.toSyncedLyrics
+import app.vitune.android.models.Lyrics
+import app.vitune.android.preferences.PlayerPreferences
+import app.vitune.android.ui.screens.player.lyricsview.LyricsViewHandle
+import app.vitune.android.ui.screens.player.lyricsview.MetroLyricsView
+import app.vitune.android.utils.secondary
+import app.vitune.android.utils.semiBold
+import app.vitune.core.ui.LocalAppearance
+import com.mocharealm.accompanist.lyrics.ui.composable.list.rememberLyricsLazyListState
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+private const val SAMPLE_PREVIEW_DURATION_MS = 16_000L
+
+private fun buildSamplePreviewLyrics(): List<LyricsEntry> {
+    fun line(
+        startMs: Long,
+        words: List<Triple<String, Double, Double>>,
+        translation: String? = null,
+        romanized: String? = null,
+        isBackground: Boolean = false,
+        attachToNext: Boolean = false,
+    ): LyricsEntry {
+        val timestamps = words.mapIndexed { idx, (text, s, e) ->
+            WordTimestamp(
+                text = text,
+                startTime = s,
+                endTime = e,
+                hasTrailingSpace = idx < words.lastIndex
+            )
+        }
+        return LyricsEntry(
+            time = startMs,
+            text = words.joinToString(" ") { it.first },
+            words = timestamps,
+            isBackground = isBackground,
+            attachToNext = attachToNext
+        ).also { entry ->
+            translation?.let { entry.translatedTextFlow.value = it }
+            romanized?.let { entry.romanizedTextFlow.value = it }
+        }
+    }
+
+    return listOf(
+        line(
+            startMs = 0L,
+            words = listOf(
+                Triple("Turn", 0.0, 0.45),
+                Triple("up", 0.45, 0.85),
+                Triple("the", 0.85, 1.15),
+                Triple("music", 1.15, 2.35),
+                Triple("tonight", 2.35, 3.65),
+            ),
+            translation = "Let every quiet corner glow"
+        ),
+        line(
+            startMs = 3_900L,
+            words = listOf(
+                Triple("(Ooh,", 3.9, 4.45),
+                Triple("yeah)", 4.45, 5.15),
+            ),
+            isBackground = true,
+            attachToNext = true
+        ),
+        line(
+            startMs = 4_200L,
+            words = listOf(
+                Triple("Every", 4.2, 4.75),
+                Triple("word", 4.75, 5.30),
+                Triple("shines", 5.30, 6.65),
+                Triple("brightly", 6.65, 8.10),
+            ),
+            romanized = "Ev-ery word shines bright-ly",
+            translation = "Previewing word sync, glow, and blur"
+        ),
+        line(
+            startMs = 8_600L,
+            words = listOf(
+                Triple("Floating", 8.6, 9.45),
+                Triple("softly", 9.45, 10.35),
+                Triple("through", 10.35, 10.95),
+                Triple("the", 10.95, 11.30),
+                Triple("air", 11.30, 12.80),
+            ),
+            translation = "Changes apply live as you toggle options"
+        ),
+        line(
+            startMs = 13_200L,
+            words = listOf(
+                Triple("Right", 13.2, 13.75),
+                Triple("in", 13.75, 14.10),
+                Triple("time", 14.10, 15.50),
+            )
+        )
+    )
+}
+
+@Composable
+internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
+    val (colorPalette, typography) = LocalAppearance.current
+    val binder = LocalPlayerServiceBinder.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsState()
+    var mediaId by remember(binder?.player) { mutableStateOf(binder?.player?.currentMediaItem?.mediaId) }
+    var isPlayerPlaying by remember(binder?.player) { mutableStateOf(binder?.player?.isPlaying == true) }
+    androidx.compose.runtime.DisposableEffect(binder?.player) {
+        val player = binder?.player
+        mediaId = player?.currentMediaItem?.mediaId
+        isPlayerPlaying = player?.isPlaying == true
+        if (player == null) return@DisposableEffect onDispose {}
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                isPlayerPlaying = isPlaying
+            }
+
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                mediaId = mediaItem?.mediaId
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isPlayerPlaying = player.isPlaying
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    val liveLyrics by produceState<Lyrics?>(initialValue = null, mediaId) {
+        val currentMediaId = mediaId
+        if (currentMediaId.isNullOrBlank()) {
+            value = null
+            return@produceState
+        }
+        withContext(Dispatchers.IO) {
+            combine(
+                Database.lyrics(currentMediaId),
+                LyricsHelper.sessionLyrics
+            ) { dbLyrics, session ->
+                dbLyrics ?: session[currentMediaId]
+            }.distinctUntilChanged().collect { value = it }
+        }
+    }
+
+    val liveEntries by produceState<List<LyricsEntry>>(initialValue = emptyList(), liveLyrics?.synced) {
+        val synced = liveLyrics?.synced
+        value = if (synced.isNullOrBlank() || LyricsUtils.isInstrumentalPlaceholder(synced)) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
+                runCatching { LyricsUtils.parseLyrics(synced) }.getOrNull().orEmpty()
+                    .filter { it.text.isNotBlank() }
+            }
+        }
+    }
+
+    val sampleEntries = remember { buildSamplePreviewLyrics() }
+    val useCurrentLyrics = isPlayerPlaying && !mediaId.isNullOrBlank() && liveEntries.isNotEmpty()
+    val entries = if (useCurrentLyrics) liveEntries else sampleEntries
+    val startOffset = if (useCurrentLyrics) (liveLyrics?.startTime ?: 0L) else 0L
+
+    var sampleSeekBaseMs by remember { mutableLongStateOf(0L) }
+    var currentPositionMs by remember { mutableLongStateOf(0L) }
+    var sampleLoopTick by remember { mutableStateOf(0) }
+
+    androidx.compose.runtime.LaunchedEffect(useCurrentLyrics, lifecycleState, sampleSeekBaseMs, startOffset, binder) {
+        if (lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
+        if (useCurrentLyrics) {
+            val player = binder?.player ?: return@LaunchedEffect
+            while (isActive) {
+                withFrameNanos { }
+                currentPositionMs = (binder.currentPlaybackPositionMs - startOffset).coerceAtLeast(0L)
+                if (!player.isPlaying) delay(80L)
+            }
+        } else {
+            var baseMs = sampleSeekBaseMs
+            var startNanos = withFrameNanos { it }
+            currentPositionMs = baseMs
+            while (isActive) {
+                val nowNanos = withFrameNanos { it }
+                val elapsedMs = ((nowNanos - startNanos) / 1_000_000L).coerceAtLeast(0L)
+                val next = baseMs + elapsedMs
+                if (next >= SAMPLE_PREVIEW_DURATION_MS) {
+                    baseMs = 0L
+                    startNanos = nowNanos
+                    currentPositionMs = 0L
+                    sampleLoopTick++
+                } else {
+                    currentPositionMs = next
+                }
+            }
+        }
+    }
+
+    val lightBackdrop = colorPalette.background1.luminance() > 0.5f
+    val appFont = if (PlayerPreferences.lyricsUseAppFont) typography.xs.fontFamily else null
+    val handle = remember { LyricsViewHandle() }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(colorPalette.background1)
+    ) {
+        BasicText(
+            text = "Preview",
+            style = typography.xs.semiBold.secondary,
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
+        ) {
+            key(
+                PlayerPreferences.lyricsAnimationStyle,
+                PlayerPreferences.lyricsLocation,
+                PlayerPreferences.lyricsTextPosition,
+                PlayerPreferences.lyricsUseAppFont,
+                PlayerPreferences.lyricsRomanizedOnly,
+                PlayerPreferences.lyricsShowTranslation,
+                PlayerPreferences.lyricsShowRomanization,
+                if (useCurrentLyrics) mediaId else "sample_$sampleLoopTick"
+            ) {
+                if (PlayerPreferences.lyricsAnimationStyle == PlayerPreferences.LyricsAnimationStyle.Accompanist) {
+                    val accompanistListState = rememberLyricsLazyListState()
+                    val textPosition = PlayerPreferences.lyricsTextPosition
+                    val syncedLyrics = remember(entries, textPosition) {
+                        entries.toSyncedLyrics(textPosition = textPosition)
+                    }
+                    val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
+                    val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
+                        LyricsAnchor.Fraction(0.36f)
+                    } else {
+                        LyricsAnchor.Fixed(24.dp)
+                    }
+                    val accompanistBlend = if (PlayerPreferences.lyricsShine && !lightBackdrop) {
+                        BlendMode.Plus
+                    } else {
+                        BlendMode.SrcOver
+                    }
+                    val baseStyle = LocalTextStyle.current
+                    val normalLineStyle = remember(baseStyle, appFont) {
+                        baseStyle.copy(
+                            fontSize = 24.sp,
+                            lineHeight = TextUnit.Unspecified,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = appFont,
+                            textMotion = TextMotion.Animated,
+                        )
+                    }
+                    val translationStyle = remember(baseStyle, appFont) {
+                        baseStyle.copy(
+                            fontSize = 14.sp,
+                            lineHeight = TextUnit.Unspecified,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = appFont,
+                            textMotion = TextMotion.Animated,
+                        )
+                    }
+                    val accompanimentStyle = remember(baseStyle, appFont) {
+                        baseStyle.copy(
+                            fontSize = 16.sp,
+                            lineHeight = TextUnit.Unspecified,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = appFont,
+                            textMotion = TextMotion.Animated,
+                        )
+                    }
+                    val phoneticStyle = remember(normalLineStyle) {
+                        normalLineStyle.copy(
+                            fontSize = 14.sp,
+                            lineHeight = TextUnit.Unspecified,
+                            fontWeight = FontWeight.SemiBold,
+                            textMotion = TextMotion.Static,
+                        )
+                    }
+                    KaraokeLyricsView(
+                        listState = accompanistListState,
+                        lyrics = syncedLyrics,
+                        currentPosition = { currentPositionMs.toInt() },
+                        onLineClicked = { line ->
+                            if (useCurrentLyrics) {
+                                binder?.player?.seekTo(line.start.toLong() + startOffset)
+                            } else {
+                                sampleSeekBaseMs = line.start.toLong().coerceIn(0L, SAMPLE_PREVIEW_DURATION_MS - 1_000L)
+                            }
+                        },
+                        onLinePressed = {},
+                        isLineHighlighted = { false },
+                        suppressBlur = false,
+                        normalLineTextStyle = normalLineStyle,
+                        translationTextStyle = translationStyle,
+                        accompanimentLineTextStyle = accompanimentStyle,
+                        phoneticTextStyle = phoneticStyle,
+                        textColor = colorPalette.text,
+                        blendMode = accompanistBlend,
+                        useBlurEffect = PlayerPreferences.lyricsLineBlur,
+                        showTranslation = PlayerPreferences.lyricsShowTranslation,
+                        showPhonetic = PlayerPreferences.lyricsShowRomanization && !PlayerPreferences.lyricsRomanizedOnly,
+                        anchor = accompanistAnchor,
+                        blurDelta = PlayerPreferences.accompanistBlurDelta,
+                        itemSpacing = PlayerPreferences.accompanistItemSpacing.dp,
+                        scrollAnimationSpec = androidx.compose.animation.core.tween(
+                            scrollDurationMs,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        ),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    MetroLyricsView(
+                        entries = entries,
+                        entriesRevision = if (useCurrentLyrics) mediaId else sampleLoopTick,
+                        positionMs = { currentPositionMs },
+                        isPlaying = if (useCurrentLyrics) isPlayerPlaying else lifecycleState == Lifecycle.State.RESUMED,
+                        isLandscape = false,
+                        textColor = colorPalette.text,
+                        lightBackdrop = lightBackdrop,
+                        suppressBlur = false,
+                        appFontFamily = appFont,
+                        handle = handle,
+                        isLineSelected = { false },
+                        onLineTap = { startMs, _ ->
+                            if (useCurrentLyrics) {
+                                binder?.player?.seekTo(startMs + startOffset)
+                            } else {
+                                sampleSeekBaseMs = startMs.coerceIn(0L, SAMPLE_PREVIEW_DURATION_MS - 1_000L)
+                            }
+                        },
+                        onLineLongPress = { _, _ -> },
+                        onUserScroll = {},
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    }
+}

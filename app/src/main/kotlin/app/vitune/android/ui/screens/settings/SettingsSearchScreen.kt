@@ -539,7 +539,7 @@ fun SettingsSearchScreen(
             ),
             SearchSettingEntry(
                 title = "Seekbar Style",
-                description = "Choose between TaperedWave, Squiggly, Wavy, and Static seekbars",
+                description = "Choose between Standard, TaperedWave, Squiggly, Wavy, and Static seekbars",
                 categoryName = "Player",
                 tabIndex = 1,
                 onInteract = {

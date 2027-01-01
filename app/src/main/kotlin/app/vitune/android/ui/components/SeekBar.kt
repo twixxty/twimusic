@@ -30,7 +30,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,9 +63,12 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.compose.runtime.withFrameNanos
@@ -92,6 +98,30 @@ object PlayerScrubState {
 // TODO: de-couple from binder
 
 @Composable
+private fun rememberIsPlayerActive(player: androidx.media3.common.Player): Boolean {
+    var active by remember(player) { mutableStateOf(player.isPlaying) }
+    DisposableEffect(player) {
+        active = player.isPlaying
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                active = isPlaying
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                active = player.isPlaying
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                active = player.isPlaying
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    return active
+}
+
+@Composable
 fun SeekBar(
     binder: PlayerService.Binder,
     position: Long,
@@ -100,12 +130,13 @@ fun SeekBar(
     color: Color = LocalAppearance.current.colorPalette.text,
     backgroundColor: Color = LocalAppearance.current.colorPalette.background2,
     shape: Shape = 8.dp.roundedShape,
-    isActive: Boolean = binder.player.isPlaying,
+    isActive: Boolean? = null,
     alwaysShowDuration: Boolean = false,
     scrubberRadius: Dp = 6.dp,
     style: PlayerPreferences.SeekBarStyle = PlayerPreferences.seekBarStyle,
     range: ClosedRange<Long> = 0L..media.duration
 ) {
+    val effectiveIsActive = isActive ?: rememberIsPlayerActive(binder.player)
     var scrubbingPosition by remember(media) { mutableStateOf<Long?>(null) }
     var isDragging by remember { mutableStateOf(false) }
 
@@ -183,7 +214,7 @@ fun SeekBar(
             duration = media.duration,
             loopStart = loop.startMs,
             loopEnd = loop.endMs,
-            isPlaying = isActive,
+            isPlaying = effectiveIsActive,
             enabled = !isGuestLocked,
             color = color,
             backgroundColor = backgroundColor,
@@ -193,6 +224,21 @@ fun SeekBar(
             modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
         )
     } else when (style) {
+        PlayerPreferences.SeekBarStyle.Standard -> {
+            StandardSeekBarBody(
+                position = scrubbingPosition ?: position,
+                duration = media.duration,
+                enabled = !isGuestLocked,
+                color = color,
+                backgroundColor = backgroundColor,
+                showDuration = alwaysShowDuration || scrubbingPosition != null,
+                onSeek = { targetMs ->
+                    if (!isGuestLocked) binder.player.seekTo(targetMs)
+                },
+                modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
+            )
+        }
+
         PlayerPreferences.SeekBarStyle.Static -> {
             ClassicSeekBarBody(
                 position = scrubbingPosition ?: position,
@@ -220,7 +266,7 @@ fun SeekBar(
                 scrubberRadius = effectiveScrubberRadius,
                 shape = shape,
                 showDuration = alwaysShowDuration || scrubbingPosition != null,
-                isActive = isActive
+                isActive = effectiveIsActive
             )
         }
 
@@ -228,7 +274,7 @@ fun SeekBar(
             SquigglySeekBarBody(
                 position = scrubbingPosition ?: position,
                 duration = media.duration,
-                isPlaying = isActive,
+                isPlaying = effectiveIsActive,
                 enabled = !isGuestLocked,
                 color = color,
                 backgroundColor = backgroundColor,
@@ -244,7 +290,7 @@ fun SeekBar(
             TaperedWaveSeekBarBody(
                 position = scrubbingPosition ?: position,
                 duration = media.duration,
-                isPlaying = isActive,
+                isPlaying = effectiveIsActive,
                 enabled = !isGuestLocked,
                 color = color,
                 backgroundColor = backgroundColor,
@@ -254,6 +300,143 @@ fun SeekBar(
                 },
                 modifier = modifier.then(tvSeekModifier).then(tvThumbScaleModifier)
             )
+        }
+    }
+}
+
+@Composable
+private fun StandardSeekBarBody(
+    position: Long,
+    duration: Long,
+    color: Color,
+    backgroundColor: Color,
+    showDuration: Boolean,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = Column {
+    var dragValue by remember { mutableStateOf<Float?>(null) }
+    val safeDuration = duration.coerceAtLeast(1L).toFloat()
+    val localPosition = (dragValue ?: position.toFloat()).coerceIn(0f, safeDuration)
+    val inactive = inactiveTrackColor(color, backgroundColor)
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = color,
+        activeTrackColor = color,
+        inactiveTrackColor = inactive,
+        disabledThumbColor = color,
+        disabledActiveTrackColor = color,
+        disabledInactiveTrackColor = inactive
+    )
+
+    // Match Metrolist: playback progress runs left-to-right even in RTL locales.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Slider(
+            value = localPosition,
+            onValueChange = {
+                dragValue = it
+                PlayerScrubState.isScrubbing = true
+            },
+            onValueChangeFinished = {
+                PlayerScrubState.isScrubbing = false
+                dragValue?.let { onSeek(it.toLong()) }
+                dragValue = null
+            },
+            enabled = enabled,
+            valueRange = 0f..safeDuration,
+            colors = sliderColors,
+            modifier = modifier.fillMaxWidth()
+        )
+    }
+
+    Duration(
+        position = localPosition.toLong(),
+        duration = duration,
+        show = showDuration
+    )
+}
+
+@Composable
+fun SeekBarStylePreview(
+    style: PlayerPreferences.SeekBarStyle,
+    modifier: Modifier = Modifier.width(72.dp),
+    activeColor: Color = LocalAppearance.current.colorPalette.accent,
+    backgroundColor: Color = LocalAppearance.current.colorPalette.background2,
+    isPlaying: Boolean = true,
+) {
+    val previewModifier = modifier.clearAndSetSemantics {}
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = previewModifier.height(36.dp)
+    ) {
+        when (style) {
+            PlayerPreferences.SeekBarStyle.Standard -> {
+                StandardSeekBarBody(
+                    position = 60L,
+                    duration = 100L,
+                    color = activeColor,
+                    backgroundColor = backgroundColor,
+                    showDuration = false,
+                    onSeek = {},
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            PlayerPreferences.SeekBarStyle.Static -> {
+                ClassicSeekBarBody(
+                    position = 60L,
+                    duration = 100L,
+                    poiTimestamp = null,
+                    isDragging = false,
+                    color = activeColor,
+                    backgroundColor = backgroundColor,
+                    scrubberRadius = 5.dp,
+                    shape = 8.dp.roundedShape,
+                    showDuration = false,
+                    barHeight = PlayerPreferences.seekBarThickness.dp.coerceIn(1.dp, 6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            PlayerPreferences.SeekBarStyle.Wavy -> {
+                WavySeekBarBody(
+                    position = 60L,
+                    duration = 100L,
+                    poiTimestamp = null,
+                    isDragging = false,
+                    color = activeColor,
+                    backgroundColor = backgroundColor,
+                    shape = 8.dp.roundedShape,
+                    showDuration = false,
+                    isActive = isPlaying,
+                    scrubberRadius = 5.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            PlayerPreferences.SeekBarStyle.Squiggly -> {
+                SquigglySlider(
+                    value = 0.6f,
+                    onValueChange = {},
+                    enabled = false,
+                    activeColor = activeColor,
+                    inactiveColor = inactiveTrackColor(activeColor, backgroundColor),
+                    isPlaying = isPlaying,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            PlayerPreferences.SeekBarStyle.TaperedWave -> {
+                TaperedWaveSlider(
+                    value = 0.6f,
+                    onValueChange = {},
+                    enabled = false,
+                    activeColor = activeColor,
+                    inactiveColor = inactiveTrackColor(activeColor, backgroundColor),
+                    isPlaying = isPlaying,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

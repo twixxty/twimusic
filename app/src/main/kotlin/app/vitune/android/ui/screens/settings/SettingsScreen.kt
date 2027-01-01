@@ -74,7 +74,6 @@ import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrol
 import app.vitune.android.ui.components.themed.Scaffold
 import app.vitune.android.ui.components.themed.Slider
 import app.vitune.android.ui.components.themed.Switch
-import app.vitune.android.ui.components.themed.ValueSelectorDialog
 import app.vitune.android.ui.screens.GlobalRoutes
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.utils.color
@@ -85,6 +84,23 @@ import app.vitune.compose.persist.PersistMapCleanup
 import app.vitune.compose.routing.Route0
 import app.vitune.compose.routing.RouteHandler
 import app.vitune.core.ui.LocalAppearance
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 
@@ -187,6 +203,38 @@ fun SettingsScreen() {
 }
 
 @Composable
+private fun DropdownCheckmark(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(18.dp)) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.20f, h * 0.52f)
+            lineTo(w * 0.41f, h * 0.73f)
+            lineTo(w * 0.80f, h * 0.28f)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(
+                width = 2.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+        )
+    }
+}
+
+private fun groupedDropdownItemShape(index: Int, count: Int): RoundedCornerShape = when {
+    count <= 1 -> RoundedCornerShape(14.dp)
+    index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+    index == count - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
+    else -> RoundedCornerShape(4.dp)
+}
+
+@Composable
 inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     title: String,
     selectedValue: T,
@@ -194,6 +242,7 @@ inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
     noinline valueText: @Composable (T) -> String = { it.name },
+    noinline valuePreview: (@Composable (T) -> Unit)? = null,
     noinline trailingContent: (@Composable () -> Unit)? = null
 ) = ValueSelectorSettingsEntry(
     title = title,
@@ -203,6 +252,7 @@ inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     modifier = modifier,
     isEnabled = isEnabled,
     valueText = valueText,
+    valuePreview = valuePreview,
     trailingContent = trailingContent
 )
 
@@ -217,28 +267,107 @@ fun <T> ValueSelectorSettingsEntry(
     isEnabled: Boolean = true,
     usePadding: Boolean = true,
     valueText: @Composable (T) -> String = { it.toString() },
+    valuePreview: (@Composable (T) -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    var isShowingDialog by remember { mutableStateOf(false) }
+    val (colorPalette, typography) = LocalAppearance.current
+    val haptic = LocalHapticFeedback.current
+    var expanded by remember { mutableStateOf(false) }
+    var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
 
-    if (isShowingDialog) ValueSelectorDialog(
-        onDismiss = { isShowingDialog = false },
-        title = title,
-        selectedValue = selectedValue,
-        values = values,
-        onValueSelect = onValueSelect,
-        valueText = valueText
-    )
+    Box(
+        modifier = modifier.pointerInput(isEnabled) {
+            if (!isEnabled) return@pointerInput
+            awaitEachGesture {
+                val pos = awaitFirstDown(requireUnconsumed = false).position
+                anchorOffset = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
+            }
+        }
+    ) {
+        SettingsEntry(
+            title = title,
+            text = text ?: valueText(selectedValue),
+            onClick = { if (isEnabled) expanded = true },
+            isEnabled = isEnabled,
+            trailingContent = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    trailingContent?.invoke()
+                    Icon(
+                        painter = painterResource(
+                            if (expanded) R.drawable.ms_chevron_up else R.drawable.ms_chevron_down
+                        ),
+                        contentDescription = null,
+                        tint = colorPalette.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            usePadding = usePadding
+        )
 
-    SettingsEntry(
-        modifier = modifier,
-        title = title,
-        text = text ?: valueText(selectedValue),
-        onClick = { isShowingDialog = true },
-        isEnabled = isEnabled,
-        trailingContent = trailingContent,
-        usePadding = usePadding
-    )
+        // Anchor the popup at the press position, mirroring Metrolist's ExpressiveSelectionMenu.
+        Box(
+            Modifier.matchParentSize().layout { measurable, constraints ->
+                val placeable = measurable.measure(Constraints())
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(anchorOffset.x, anchorOffset.y)
+                }
+            }
+        ) {
+            DropdownMenu(
+                expanded = expanded && isEnabled,
+                onDismissRequest = { expanded = false },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = colorPalette.background1,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .widthIn(min = 180.dp, max = 320.dp)
+                    .heightIn(max = 420.dp)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    values.forEachIndexed { index, value ->
+                        val isSelected = value == selectedValue
+                        val itemShape = groupedDropdownItemShape(index, values.size)
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = valueText(value),
+                                    style = typography.xs.semiBold,
+                                    color = if (isSelected) colorPalette.accent else colorPalette.text
+                                )
+                            },
+                            leadingIcon = valuePreview?.let { preview -> { preview(value) } },
+                            trailingIcon = if (isSelected) {
+                                { DropdownCheckmark(color = colorPalette.accent) }
+                            } else null,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onValueSelect(value)
+                                expanded = false
+                            },
+                            modifier = Modifier
+                                .clip(itemShape)
+                                .background(
+                                    color = if (isSelected) {
+                                        colorPalette.accent.copy(alpha = 0.14f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    shape = itemShape
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
