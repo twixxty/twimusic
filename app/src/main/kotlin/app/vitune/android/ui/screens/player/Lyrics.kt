@@ -737,13 +737,33 @@ fun Lyrics(
             var lastPlayerPos = player.currentPosition
             // Each pass over the loop moves the shown position one ghost repeat further.
             fun ghostShift() = if (usingGhost) loopCycle[0] * ghostPeriodMs else 0L
-            var smoothPositionMs = (player.currentPosition - lyricsStart + ghostShift()).coerceAtLeast(0L)
-            currentPositionMs = smoothPositionMs
-            var lastFrameTimeMs = android.os.SystemClock.elapsedRealtime()
+            var smoothPositionMs = (player.currentPosition - lyricsStart + ghostShift()).coerceAtLeast(0L).toDouble()
+            currentPositionMs = smoothPositionMs.toLong()
+            var lastFrameNanos = 0L
+            var lastRawPos = smoothPositionMs.toLong()
             var wasPlaying = false
 
             while (coroutineContext[kotlinx.coroutines.Job]?.isActive != false) {
                 val isPlaying = player.isPlaying
+                if (!isPlaying) {
+                    val playerPos = binder?.currentPlaybackPositionMs ?: player.currentPosition
+                    if (usingGhost) {
+                        val wrapCount = binder?.favouriteLoopWrapCount ?: 0L
+                        val cycleSpan = (ghostRepeats - 1).coerceAtLeast(1)
+                        loopCycle[0] = (wrapCount % cycleSpan).toInt()
+                    }
+                    lastPlayerPos = playerPos
+                    val rawPos = (playerPos - lyricsStart + ghostShift()).coerceAtLeast(0L)
+                    wasPlaying = false
+                    smoothPositionMs = rawPos.toDouble()
+                    lastRawPos = rawPos
+                    lastFrameNanos = 0L
+                    currentPositionMs = rawPos
+                    delay(250.milliseconds)
+                    continue
+                }
+
+                val nowNanos = androidx.compose.runtime.withFrameNanos { it }
                 val playerPos = binder?.currentPlaybackPositionMs ?: player.currentPosition
                 if (usingGhost) {
                     val wrapCount = binder?.favouriteLoopWrapCount ?: 0L
@@ -752,44 +772,34 @@ fun Lyrics(
                 }
                 lastPlayerPos = playerPos
                 val rawPos = (playerPos - lyricsStart + ghostShift()).coerceAtLeast(0L)
-                val now = android.os.SystemClock.elapsedRealtime()
-
-                if (!isPlaying) {
-                    wasPlaying = false
-                    smoothPositionMs = rawPos
-                    lastFrameTimeMs = now
-                    currentPositionMs = rawPos
-                    delay(250.milliseconds)
-                    continue
-                }
-
-                if (!wasPlaying || lastFrameTimeMs == 0L) {
+                if (!wasPlaying || lastFrameNanos == 0L) {
                     wasPlaying = true
-                    smoothPositionMs = rawPos
-                    lastFrameTimeMs = now
+                    smoothPositionMs = rawPos.toDouble()
+                    lastRawPos = rawPos
+                    lastFrameNanos = nowNanos
                     currentPositionMs = rawPos
-                    withFrameMillis { }
                     continue
                 }
 
-                val dt = (now - lastFrameTimeMs).coerceIn(1L, 100L)
-                lastFrameTimeMs = now
+                val dtMs = ((nowNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
+                lastFrameNanos = nowNanos
+                val speed = player.playbackParameters.speed.coerceAtLeast(0.1f).toDouble()
+                val baseDelta = dtMs * speed
+                val drift = rawPos.toDouble() - (smoothPositionMs + baseDelta)
 
-                val error = rawPos - smoothPositionMs
-                if (kotlin.math.abs(error) > 400L) {
-                    smoothPositionMs = rawPos
+                if (kotlin.math.abs(drift) > 300.0 || rawPos < lastRawPos - 100L) {
+                    smoothPositionMs = rawPos.toDouble()
                 } else {
-                    val speed = player.playbackParameters.speed
-                    val baseDelta = (dt * speed).toLong()
-                    val correction = (error * 0.15f).toLong()
-                    val maxAdjustment = (baseDelta * 0.5f).toLong().coerceAtLeast(1L)
-                    val clampedCorrection = correction.coerceIn(-maxAdjustment, maxAdjustment)
-                    val step = maxOf(1L, baseDelta + clampedCorrection)
-                    smoothPositionMs += step
+                    // Gentle <= 8% proportional drift clamp eliminates the uneven speed-up/slow-down
+                    // wobble on individual words while staying locked to ExoPlayer's audio clock.
+                    val maxAdj = baseDelta * 0.08
+                    val adj = if (kotlin.math.abs(drift) > 25.0) {
+                        (drift * 0.05).coerceIn(-maxAdj, maxAdj)
+                    } else 0.0
+                    smoothPositionMs += (baseDelta + adj).coerceAtLeast(0.0)
                 }
-
-                currentPositionMs = smoothPositionMs
-                withFrameMillis { }
+                lastRawPos = rawPos
+                currentPositionMs = smoothPositionMs.toLong()
             }
         }
 

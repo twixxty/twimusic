@@ -150,6 +150,8 @@ internal fun MetroLyricsView(
     onUserScroll: () -> Unit,
     onScrollDirection: ((isScrollingDown: Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    textSizeScale: Float = 1f,
+    restingTopDp: Dp? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
@@ -185,6 +187,7 @@ internal fun MetroLyricsView(
 
     val center = PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center
     val restingDp: Dp = when {
+        restingTopDp != null && !center -> restingTopDp
         isLandscape && center -> 0.dp
         isLandscape -> 36.dp
         center -> 0.dp
@@ -302,7 +305,7 @@ internal fun MetroLyricsView(
                 PlayerPreferences.LyricsTextPosition.Center -> KaraokeAlignment.Center
                 PlayerPreferences.LyricsTextPosition.Right -> KaraokeAlignment.End
             }
-            val multiplier = (if (isLandscape) 28f else 34f) / Settings.shared.lyricsTextSize
+            val multiplier = ((if (isLandscape) 28f else 34f) * textSizeScale) / Settings.shared.lyricsTextSize
             val baseTypography = MaterialTheme.typography
             val bodyLarge = baseTypography.bodyLarge
             val typography = remember(baseTypography, bodyLarge, appFontFamily) {

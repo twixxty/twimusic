@@ -21,22 +21,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,17 +40,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.vitune.android.LocalPlayerAwareWindowInsets
 import app.vitune.android.R
 import app.vitune.android.lyrics.LyricsProviderRegistry
 import app.vitune.android.preferences.LyricsPreferences
 import app.vitune.android.preferences.LyricsPriorityMode
 import app.vitune.android.preferences.PlayerPreferences
-import app.vitune.android.ui.components.themed.Header
 import app.vitune.android.ui.components.themed.IconButton
 import app.vitune.android.ui.components.themed.SecondaryTextButton
 import app.vitune.android.ui.components.themed.Switch
-import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.utils.medium
 import app.vitune.android.utils.secondary
@@ -70,49 +59,15 @@ import kotlin.math.roundToInt
 @Composable
 fun LyricsSettings() = with(PlayerPreferences) {
     val (colorPalette, typography) = LocalAppearance.current
-    val scrollState = LocalSettingsScrollState.current ?: rememberScrollState()
-    val windowInsets = LocalPlayerAwareWindowInsets.current
 
-    Column(
-        modifier = Modifier
-            .background(colorPalette.background0)
-            .fillMaxSize()
-            .padding(
-                windowInsets
-                    .only(WindowInsetsSides.Top + WindowInsetsSides.End)
-                    .asPaddingValues()
-            )
-    ) {
-        Header(title = stringResource(R.string.lyrics))
-
-        BoxWithConstraints(
+    SettingsCategoryScreen(title = stringResource(R.string.lyrics)) {
+        LyricsSettingsPreview(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
-        ) {
-            val previewHeight = minOf(260.dp, maxHeight * 0.36f)
-            Column(modifier = Modifier.fillMaxSize()) {
-                LyricsSettingsPreview(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(previewHeight)
-                        .padding(horizontal = 16.dp)
-                )
+                .height(228.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        )
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .navigationBarsPadding()
-                        .padding(
-                            windowInsets
-                                .only(WindowInsetsSides.Bottom)
-                                .asPaddingValues()
-                                .withFabClearanceClippedToNavBar()
-                        )
-                        .padding(top = 12.dp)
-                ) {
         SettingsGroup(title = stringResource(R.string.lyrics_style_and_layout)) {
             EnumValueSelectorSettingsEntry(
                 title = stringResource(R.string.lyrics_animation_style),
@@ -514,9 +469,6 @@ fun LyricsSettings() = with(PlayerPreferences) {
                         isChecked = LyricsPreferences.lyricsPreloadWifiOnly,
                         onCheckedChange = { LyricsPreferences.lyricsPreloadWifiOnly = it }
                     )
-                }
-            }
-        }
                 }
             }
         }

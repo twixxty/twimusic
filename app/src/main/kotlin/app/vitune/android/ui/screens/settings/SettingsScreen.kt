@@ -73,7 +73,9 @@ import app.vitune.android.ui.components.themed.withFabClearanceClippedToNavBar
 import app.vitune.android.ui.components.themed.FloatingActionsContainerWithScrollToTop
 import app.vitune.android.ui.components.themed.Scaffold
 import app.vitune.android.ui.components.themed.Slider
+import app.vitune.android.preferences.AppearancePreferences
 import app.vitune.android.ui.components.themed.Switch
+import app.vitune.android.ui.components.themed.ValueSelectorDialog
 import app.vitune.android.ui.screens.GlobalRoutes
 import app.vitune.android.ui.screens.Route
 import app.vitune.android.utils.color
@@ -227,13 +229,6 @@ private fun DropdownCheckmark(
     }
 }
 
-private fun groupedDropdownItemShape(index: Int, count: Int): RoundedCornerShape = when {
-    count <= 1 -> RoundedCornerShape(14.dp)
-    index == 0 -> RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-    index == count - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
-    else -> RoundedCornerShape(4.dp)
-}
-
 @Composable
 inline fun <reified T : Enum<T>> EnumValueSelectorSettingsEntry(
     title: String,
@@ -270,10 +265,35 @@ fun <T> ValueSelectorSettingsEntry(
     valuePreview: (@Composable (T) -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
+    if (!AppearancePreferences.expressiveDropdownMenus) {
+        var isShowingDialog by remember { mutableStateOf(false) }
+
+        if (isShowingDialog) ValueSelectorDialog(
+            onDismiss = { isShowingDialog = false },
+            title = title,
+            selectedValue = selectedValue,
+            values = values,
+            onValueSelect = onValueSelect,
+            valueText = valueText
+        )
+
+        SettingsEntry(
+            modifier = modifier,
+            title = title,
+            text = text ?: valueText(selectedValue),
+            onClick = { isShowingDialog = true },
+            isEnabled = isEnabled,
+            trailingContent = trailingContent,
+            usePadding = usePadding
+        )
+        return
+    }
+
     val (colorPalette, typography) = LocalAppearance.current
     val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
     var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
+    val itemShape = remember { RoundedCornerShape(14.dp) }
 
     Box(
         modifier = modifier.pointerInput(isEnabled) {
@@ -332,9 +352,8 @@ fun <T> ValueSelectorSettingsEntry(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    values.forEachIndexed { index, value ->
+                    values.forEach { value ->
                         val isSelected = value == selectedValue
-                        val itemShape = groupedDropdownItemShape(index, values.size)
                         DropdownMenuItem(
                             text = {
                                 Text(

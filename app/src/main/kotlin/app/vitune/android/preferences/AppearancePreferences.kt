@@ -107,6 +107,7 @@ object AppearancePreferences : GlobalPreferencesHolder() {
     var backToQuickPicks by boolean(true)
     var expressiveColorPalette by boolean(true)
     var expressiveCardBackgrounds by boolean(true)
+    var expressiveDropdownMenus by boolean(true)
     var grainEnabled by boolean(false)
     var grainIntensity by float(0.12f)
     var grainScale by float(1.2f)

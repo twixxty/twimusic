@@ -724,6 +724,12 @@ fun ExpressiveElementsDialog(onDismiss: () -> Unit) {
                 onCheckedChange = { PlayerPreferences.expressiveMiniPlayerButtons = it }
             )
             SwitchSettingsEntry(
+                title = "Dropdown option menus",
+                text = "Use compact dropdown menus instead of pop-up dialogs for option selectors",
+                isChecked = AppearancePreferences.expressiveDropdownMenus,
+                onCheckedChange = { AppearancePreferences.expressiveDropdownMenus = it }
+            )
+            SwitchSettingsEntry(
                 title = stringResource(R.string.use_material_symbols),
                 text = stringResource(R.string.use_material_symbols_desc),
                 isChecked = AppearancePreferences.useMaterialSymbols,

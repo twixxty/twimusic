@@ -211,10 +211,45 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
         if (lifecycleState != Lifecycle.State.RESUMED) return@LaunchedEffect
         if (useCurrentLyrics) {
             val player = binder?.player ?: return@LaunchedEffect
+            var anchored = false
+            var smoothPosMs = 0.0
+            var lastFrameNanos = 0L
+            var lastRawPos = 0L
             while (isActive) {
-                withFrameNanos { }
-                currentPositionMs = (binder.currentPlaybackPositionMs - startOffset).coerceAtLeast(0L)
-                if (!player.isPlaying) delay(80L)
+                val nowNanos = withFrameNanos { it }
+                val rawPos = (binder.currentPlaybackPositionMs - startOffset).coerceAtLeast(0L)
+                if (!player.isPlaying) {
+                    anchored = false
+                    smoothPosMs = rawPos.toDouble()
+                    lastRawPos = rawPos
+                    currentPositionMs = rawPos
+                    delay(80L)
+                    continue
+                }
+                val speed = player.playbackParameters.speed.coerceAtLeast(0.1f).toDouble()
+                if (!anchored ||
+                    rawPos < lastRawPos - 100L ||
+                    kotlin.math.abs(rawPos.toDouble() - smoothPosMs) > 300.0
+                ) {
+                    anchored = true
+                    lastFrameNanos = nowNanos
+                    lastRawPos = rawPos
+                    smoothPosMs = rawPos.toDouble()
+                    currentPositionMs = rawPos
+                } else {
+                    val dtMs = ((nowNanos - lastFrameNanos) / 1_000_000.0).coerceIn(0.0, 100.0)
+                    lastFrameNanos = nowNanos
+                    lastRawPos = rawPos
+                    val baseDelta = dtMs * speed
+                    val drift = rawPos.toDouble() - (smoothPosMs + baseDelta)
+                    // Gentle <= 8% correction keeps wipes at a steady, even speed like Metrolist.
+                    val maxAdj = baseDelta * 0.08
+                    val adj = if (kotlin.math.abs(drift) > 25.0) {
+                        (drift * 0.05).coerceIn(-maxAdj, maxAdj)
+                    } else 0.0
+                    smoothPosMs += (baseDelta + adj).coerceAtLeast(0.0)
+                    currentPositionMs = smoothPosMs.toLong()
+                }
             }
         } else {
             var baseMs = sampleSeekBaseMs
@@ -248,11 +283,12 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
         BasicText(
             text = "Preview",
             style = typography.xs.semiBold.secondary,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)
+            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp)
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 4.dp)
                 .clipToBounds()
         ) {
             key(
@@ -273,9 +309,9 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                     }
                     val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
                     val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
-                        LyricsAnchor.Fraction(0.36f)
+                        LyricsAnchor.Fraction(0.38f)
                     } else {
-                        LyricsAnchor.Fixed(24.dp)
+                        LyricsAnchor.Fixed(20.dp)
                     }
                     val accompanistBlend = if (PlayerPreferences.lyricsShine && !lightBackdrop) {
                         BlendMode.Plus
@@ -285,7 +321,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                     val baseStyle = LocalTextStyle.current
                     val normalLineStyle = remember(baseStyle, appFont) {
                         baseStyle.copy(
-                            fontSize = 24.sp,
+                            fontSize = 19.sp,
                             lineHeight = TextUnit.Unspecified,
                             fontWeight = FontWeight.Bold,
                             fontFamily = appFont,
@@ -294,7 +330,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                     }
                     val translationStyle = remember(baseStyle, appFont) {
                         baseStyle.copy(
-                            fontSize = 14.sp,
+                            fontSize = 12.sp,
                             lineHeight = TextUnit.Unspecified,
                             fontWeight = FontWeight.Bold,
                             fontFamily = appFont,
@@ -303,7 +339,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                     }
                     val accompanimentStyle = remember(baseStyle, appFont) {
                         baseStyle.copy(
-                            fontSize = 16.sp,
+                            fontSize = 13.sp,
                             lineHeight = TextUnit.Unspecified,
                             fontWeight = FontWeight.Bold,
                             fontFamily = appFont,
@@ -312,7 +348,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                     }
                     val phoneticStyle = remember(normalLineStyle) {
                         normalLineStyle.copy(
-                            fontSize = 14.sp,
+                            fontSize = 12.sp,
                             lineHeight = TextUnit.Unspecified,
                             fontWeight = FontWeight.SemiBold,
                             textMotion = TextMotion.Static,
@@ -343,7 +379,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                         showPhonetic = PlayerPreferences.lyricsShowRomanization && !PlayerPreferences.lyricsRomanizedOnly,
                         anchor = accompanistAnchor,
                         blurDelta = PlayerPreferences.accompanistBlurDelta,
-                        itemSpacing = PlayerPreferences.accompanistItemSpacing.dp,
+                        itemSpacing = PlayerPreferences.accompanistItemSpacing.coerceAtLeast(14).dp,
                         scrollAnimationSpec = androidx.compose.animation.core.tween(
                             scrollDurationMs,
                             easing = androidx.compose.animation.core.FastOutSlowInEasing
@@ -372,6 +408,8 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                         },
                         onLineLongPress = { _, _ -> },
                         onUserScroll = {},
+                        textSizeScale = 0.60f,
+                        restingTopDp = 24.dp,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
