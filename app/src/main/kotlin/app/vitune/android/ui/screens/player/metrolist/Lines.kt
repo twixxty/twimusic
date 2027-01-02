@@ -443,7 +443,7 @@ internal fun InlineLyricsLine(
     val staggerDurationMs = (750 + staggerDelayMs).toInt()
     val scaleStaggerDurationMs = (800 + staggerDelayMs * 2).toInt()
     val targetScale =
-        if (isActive || !isAutoScrollEnabled || isSelectionMode) {
+        if (isActive || isSelectionMode) {
             1.0f
         } else if (isLrcSynced) {
             when (distance) {
@@ -731,6 +731,17 @@ internal fun InlineLyricsLine(
             val romanMainStyle = remember(bgStyle, romanMainText) { bgStyle.forDisplayedText(romanMainText) }
             val romanBgDisplayStyle = remember(romanBgStyle, romanBgText) { romanBgStyle.forDisplayedText(romanBgText) }
             val translatedStyle = remember(bgStyle, translated) { translated?.let { bgStyle.forDisplayedText(it) } }
+            val staticMainStyle = remember(mainStyle) { mainStyle.copy(textMotion = TextMotion.Static) }
+            val staticBgDisplayStyle = remember(bgDisplayStyle) { bgDisplayStyle.copy(textMotion = TextMotion.Static) }
+            val staticOrigDisplayStyle = remember(origDisplayStyle) { origDisplayStyle.copy(textMotion = TextMotion.Static) }
+            val staticRomanMainStyle = remember(romanMainStyle) { romanMainStyle.copy(textMotion = TextMotion.Static) }
+            val staticRomanBgDisplayStyle = remember(romanBgDisplayStyle) { romanBgDisplayStyle.copy(textMotion = TextMotion.Static) }
+            val staticTranslatedStyle = remember(translatedStyle, bgStyle) {
+                (translatedStyle ?: bgStyle).copy(textMotion = TextMotion.Static)
+            }
+            val staticBgTranslationStyle = remember(backgroundTranslationStyle, romanBgStyle) {
+                (backgroundTranslationStyle ?: romanBgStyle).copy(textMotion = TextMotion.Static)
+            }
 
             val isSyllableRomanizationActive =
                 hasWordAnimLayout &&
@@ -802,7 +813,7 @@ internal fun InlineLyricsLine(
                     } else {
                         Text(
                             text = mainText,
-                            style = mainStyle,
+                            style = staticMainStyle,
                             color = lineColor,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -857,7 +868,7 @@ internal fun InlineLyricsLine(
                                     } else {
                                         Text(
                                             text = bgText,
-                                            style = bgDisplayStyle,
+                                            style = staticBgDisplayStyle,
                                             color = lineColor,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
@@ -891,7 +902,7 @@ internal fun InlineLyricsLine(
                                     } else {
                                         Text(
                                             text = romanBgText,
-                                            style = romanBgDisplayStyle,
+                                            style = staticRomanBgDisplayStyle,
                                             color = lineColor,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
@@ -901,7 +912,7 @@ internal fun InlineLyricsLine(
                             if (backgroundTranslated != null) {
                                 Text(
                                     text = backgroundTranslated,
-                                    style = backgroundTranslationStyle ?: romanBgStyle,
+                                    style = staticBgTranslationStyle,
                                     color = translationColor,
                                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 )
@@ -959,7 +970,7 @@ internal fun InlineLyricsLine(
                             } else {
                                 Text(
                                     text = entry.text,
-                                    style = origDisplayStyle,
+                                    style = staticOrigDisplayStyle,
                                     color = lineColor,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -1003,7 +1014,7 @@ internal fun InlineLyricsLine(
                             } else {
                                 Text(
                                     text = romanMainText,
-                                    style = romanMainStyle,
+                                    style = staticRomanMainStyle,
                                     color = lineColor,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -1031,7 +1042,7 @@ internal fun InlineLyricsLine(
                     } else {
                         Text(
                             text = translated,
-                            style = translatedStyle ?: bgStyle,
+                            style = staticTranslatedStyle,
                             color = translationColor,
                             textAlign = visualAlignment,
                             modifier =

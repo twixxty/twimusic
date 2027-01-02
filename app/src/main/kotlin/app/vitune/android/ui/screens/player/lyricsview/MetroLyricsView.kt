@@ -76,6 +76,8 @@ private class MetroPreparedLyrics(
     val items: List<LyricsListItem>,
     val timeline: List<LyricsTimelineItem>,
     val timelineByRow: HashMap<Int, LyricsTimelineItem>,
+    val isTimelineSorted: Boolean,
+    val singleRowLists: Array<List<Int>>,
 )
 
 private object MetroLyricsPrepCache {
@@ -121,8 +123,24 @@ private fun prepareMetroLyrics(
     val items = buildLyricsListItems(merged)
     val timeline = buildLyricsTimelineItems(items, merged)
     val timelineByRow = HashMap<Int, LyricsTimelineItem>(timeline.size * 2)
-    for (t in timeline) timelineByRow[t.listIndex] = t
-    return MetroPreparedLyrics(merged, hasMultipleSingers, primaryAgent, items, timeline, timelineByRow)
+    var sorted = true
+    var prevStart = Long.MIN_VALUE
+    for (t in timeline) {
+        timelineByRow[t.listIndex] = t
+        if (t.startTimeMs < prevStart) sorted = false
+        prevStart = t.startTimeMs
+    }
+    val singleRowLists = Array(items.size) { listOf(it) }
+    return MetroPreparedLyrics(
+        merged,
+        hasMultipleSingers,
+        primaryAgent,
+        items,
+        timeline,
+        timelineByRow,
+        sorted,
+        singleRowLists
+    )
 }
 
 /** Hands the scroller to the caller so it can drive the "Sync" button / desync state. */
@@ -199,36 +217,86 @@ internal fun MetroLyricsView(
         else -> 0f
     }
 
-    val active by remember(timeline, timelineByRow) {
+    val isTimelineSorted = ready.isTimelineSorted
+    val singleRowLists = ready.singleRowLists
+    val active by remember(timeline, timelineByRow, isTimelineSorted, singleRowLists) {
         derivedStateOf {
             val p = position() + HIGHLIGHT_LOOK_AHEAD_MS
             var lastStarted = -1
             var firstActive = -1
             var extraRows: ArrayList<Int>? = null
-            for (i in timeline.indices) {
-                val t = timeline[i]
-                if (t.isGap) continue
-                if (t.startTimeMs <= p) {
-                    lastStarted = t.listIndex
-                    if (p < t.sourceEndTimeMs) {
-                        if (firstActive < 0) {
-                            firstActive = t.listIndex
-                        } else {
-                            val list = extraRows
-                            if (list == null) {
-                                extraRows = ArrayList<Int>(4).apply {
-                                    add(firstActive)
-                                    add(t.listIndex)
-                                }
+            if (isTimelineSorted && timeline.isNotEmpty()) {
+                var lo = 0
+                var hi = timeline.size - 1
+                var endIdx = -1
+                while (lo <= hi) {
+                    val mid = (lo + hi) ushr 1
+                    if (timeline[mid].startTimeMs <= p) {
+                        endIdx = mid
+                        lo = mid + 1
+                    } else {
+                        hi = mid - 1
+                    }
+                }
+                if (endIdx >= 0) {
+                    var i = endIdx
+                    while (i >= 0) {
+                        if (!timeline[i].isGap) {
+                            lastStarted = timeline[i].listIndex
+                            break
+                        }
+                        i--
+                    }
+                    // Scan a bounded window backward to capture overlapping main/background lines.
+                    val windowStart = (endIdx - 12).coerceAtLeast(0)
+                    for (j in windowStart..endIdx) {
+                        val t = timeline[j]
+                        if (t.isGap) continue
+                        if (p < t.sourceEndTimeMs) {
+                            if (firstActive < 0) {
+                                firstActive = t.listIndex
                             } else {
-                                list.add(t.listIndex)
+                                val list = extraRows
+                                if (list == null) {
+                                    extraRows = ArrayList<Int>(4).apply {
+                                        add(firstActive)
+                                        add(t.listIndex)
+                                    }
+                                } else {
+                                    list.add(t.listIndex)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (i in timeline.indices) {
+                    val t = timeline[i]
+                    if (t.isGap) continue
+                    if (t.startTimeMs <= p) {
+                        lastStarted = t.listIndex
+                        if (p < t.sourceEndTimeMs) {
+                            if (firstActive < 0) {
+                                firstActive = t.listIndex
+                            } else {
+                                val list = extraRows
+                                if (list == null) {
+                                    extraRows = ArrayList<Int>(4).apply {
+                                        add(firstActive)
+                                        add(t.listIndex)
+                                    }
+                                } else {
+                                    list.add(t.listIndex)
+                                }
                             }
                         }
                     }
                 }
             }
             val rows: List<Int> = extraRows
-                ?: if (firstActive >= 0) listOf(firstActive) else emptyList()
+                ?: if (firstActive in singleRowLists.indices) singleRowLists[firstActive]
+                else if (firstActive >= 0) listOf(firstActive)
+                else emptyList()
             // Keep an earlier active line anchored only while it still has meaningful singing time left;
             // once a newer overlapping line starts during its trailing tail, advance the anchor so
             // chained overlaps never fall behind and ride up into the top fade.
@@ -253,15 +321,40 @@ internal fun MetroLyricsView(
         }
     }
     // A running gap (interlude) is the scroll target while it is showing.
-    val targetRow by remember(timeline) {
+    val targetRow by remember(timeline, isTimelineSorted) {
         derivedStateOf {
             val p = position()
             var gapIdx = -1
-            for (i in timeline.indices) {
-                val t = timeline[i]
-                if (t.isGap && p >= t.startTimeMs && p < t.endTimeMs) {
-                    gapIdx = t.listIndex
-                    break
+            if (isTimelineSorted && timeline.isNotEmpty()) {
+                var lo = 0
+                var hi = timeline.size - 1
+                var endIdx = -1
+                while (lo <= hi) {
+                    val mid = (lo + hi) ushr 1
+                    if (timeline[mid].startTimeMs <= p) {
+                        endIdx = mid
+                        lo = mid + 1
+                    } else {
+                        hi = mid - 1
+                    }
+                }
+                if (endIdx >= 0) {
+                    val windowStart = (endIdx - 4).coerceAtLeast(0)
+                    for (j in endIdx downTo windowStart) {
+                        val t = timeline[j]
+                        if (t.isGap && p >= t.startTimeMs && p < t.endTimeMs) {
+                            gapIdx = t.listIndex
+                            break
+                        }
+                    }
+                }
+            } else {
+                for (i in timeline.indices) {
+                    val t = timeline[i]
+                    if (t.isGap && p >= t.startTimeMs && p < t.endTimeMs) {
+                        gapIdx = t.listIndex
+                        break
+                    }
                 }
             }
             if (gapIdx >= 0) gapIdx else active.anchorRow
@@ -329,8 +422,10 @@ internal fun MetroLyricsView(
                 object : NestedScrollConnection {
                     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                         if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 0.5f) {
-                            if (scroller.followPlayback) scroller.release()
-                            userScrollCallback()
+                            if (scroller.followPlayback) {
+                                scroller.release()
+                                userScrollCallback()
+                            }
                             when {
                                 available.y < -18f -> scrollDirectionCallback?.invoke(true)
                                 available.y > 18f -> scrollDirectionCallback?.invoke(false)
@@ -365,7 +460,17 @@ internal fun MetroLyricsView(
                         }
                         .then(if (fadeEdges) Modifier.lyricsEdgeFade(topFade, bottomFade, anchorDp) else Modifier),
                 ) {
-                    items(count = items.size + if (footer != null) 1 else 0, key = { it }) { row ->
+                    items(
+                        count = items.size + if (footer != null) 1 else 0,
+                        key = { it },
+                        contentType = { row ->
+                            when {
+                                row == footerRow -> 2
+                                items[row] is LyricsListItem.Indicator -> 1
+                                else -> 0
+                            }
+                        }
+                    ) { row ->
                         if (row == footerRow) {
                             footer?.invoke()
                             return@items

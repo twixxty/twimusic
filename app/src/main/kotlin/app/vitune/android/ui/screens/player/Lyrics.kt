@@ -169,6 +169,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.cancellable
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
@@ -508,17 +509,17 @@ fun Lyrics(
         )
     }
 
-    var interactionNonce by remember { mutableIntStateOf(0) }
+    val interactionNonce = remember { mutableIntStateOf(0) }
 
-    BoxWithConstraints(
+    Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.any { it.pressed }) {
-                            interactionNonce++
+                        if (event.changes.any { it.pressed && !it.previousPressed }) {
+                            interactionNonce.intValue++
                         }
                     }
                 }
@@ -532,11 +533,6 @@ fun Lyrics(
             .fillMaxSize()
             .background(Color.Transparent)
     ) {
-        val containerMaxHeight = this.maxHeight
-        val animatedHeight by animateDpAsState(
-            targetValue = containerMaxHeight,
-            label = ""
-        )
 
         AnimatedVisibility(
             visible = error,
@@ -803,27 +799,6 @@ fun Lyrics(
             }
         }
 
-        val activeIndex by remember(parsedEntries) {
-            derivedStateOf {
-                if (parsedEntries.isEmpty()) -1
-                else {
-                    var low = 0
-                    var high = parsedEntries.size - 1
-                    var ans = -1
-                    while (low <= high) {
-                        val mid = (low + high) ushr 1
-                        if (parsedEntries[mid].time <= currentPositionMs) {
-                            ans = mid
-                            low = mid + 1
-                        } else {
-                            high = mid - 1
-                        }
-                    }
-                    ans
-                }
-            }
-        }
-
         AnimatedContent(
             targetState = showSynchronizedLyrics && parsedEntries.isNotEmpty(),
             transitionSpec = {
@@ -853,7 +828,6 @@ fun Lyrics(
                 val desyncedNow by rememberUpdatedState(isDesynced)
 
                 LaunchedEffect(
-                    interactionNonce,
                     isFullscreen,
                     isPlayerPlaying,
                     shouldBePlaying,
@@ -867,12 +841,14 @@ fun Lyrics(
                     if (isFullscreen && !isActive) {
                         onSetFullscreen(false)
                     } else if (isActive && shouldAutoHideFullscreen && !isFullscreen && isPlayerPlaying) {
-                        delay(5000L)
-                        // A brief desync (the user is previewing) only postpones it, it does not
-                        // restart the 5 seconds from scratch every time it flickers.
-                        snapshotFlow { desyncedNow }.first { !it }
-                        if (isActive && isPlayerPlaying && !isFullscreen) {
-                            onSetFullscreen(true)
+                        snapshotFlow { interactionNonce.intValue }.collectLatest {
+                            delay(5000L)
+                            // A brief desync (the user is previewing) only postpones it, it does not
+                            // restart the 5 seconds from scratch every time it flickers.
+                            snapshotFlow { desyncedNow }.first { !it }
+                            if (isActive && isPlayerPlaying && !isFullscreen) {
+                                onSetFullscreen(true)
+                            }
                         }
                     }
                 }
@@ -1073,7 +1049,7 @@ fun Lyrics(
                                 onLyricLineLongPress(startMs, endMs)
                             },
                             onUserScroll = {
-                                interactionNonce++
+                                interactionNonce.intValue++
                             },
                             onScrollDirection = if (shouldAutoHideFullscreen) { isScrollingDown ->
                                 onSetFullscreen?.invoke(isScrollingDown)
