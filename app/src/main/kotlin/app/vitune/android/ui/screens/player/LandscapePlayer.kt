@@ -79,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -347,8 +348,17 @@ internal fun TvTopMiniPlayer(
                     )
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
+                val miniThumbContext = LocalContext.current
+                val miniThumbPx = with(androidx.compose.ui.platform.LocalDensity.current) { 34.dp.roundToPx() }
+                val miniThumbUri = metadata.artworkUri?.thumbnail(Dimensions.thumbnails.song.px)
+                val miniThumbRequest = remember(miniThumbContext, miniThumbUri, miniThumbPx) {
+                    coil3.request.ImageRequest.Builder(miniThumbContext)
+                        .data(miniThumbUri)
+                        .size(miniThumbPx)
+                        .build()
+                }
                 AsyncImage(
-                    model = metadata.artworkUri?.thumbnail(Dimensions.thumbnails.song.px),
+                    model = miniThumbRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -773,15 +783,22 @@ internal fun LandscapePlayerContent(
                                         alpha *= swipeCanvasReveal.value
                                         compositingStrategy = CompositingStrategy.Offscreen
                                     }
-                                    .drawWithContent {
-                                        drawContent()
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                0.0f to Color.Black,
-                                                0.84f to Color.Black,
-                                                1.0f to Color.Transparent
-                                            ),
-                                            blendMode = BlendMode.DstIn
+                                    .let {
+                                        it.then(
+                                            Modifier.drawWithCache {
+                                                val fadeBrush = Brush.horizontalGradient(
+                                                    0.0f to Color.Black,
+                                                    0.84f to Color.Black,
+                                                    1.0f to Color.Transparent
+                                                )
+                                                onDrawWithContent {
+                                                    drawContent()
+                                                    drawRect(
+                                                        brush = fadeBrush,
+                                                        blendMode = BlendMode.DstIn
+                                                    )
+                                                }
+                                            }
                                         )
                                     }
                             ) {

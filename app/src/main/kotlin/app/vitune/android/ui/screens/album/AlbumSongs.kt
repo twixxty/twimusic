@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -114,9 +115,10 @@ fun AlbumSongs(
                             }
                         },
                         {
-                            PlaylistDownloadIcon(
-                                songs = songs.map(Song::asMediaItem).toImmutableList()
-                            )
+                            val downloadItems = remember(songs) {
+                                songs.map(Song::asMediaItem).toImmutableList()
+                            }
+                            PlaylistDownloadIcon(songs = downloadItems)
                         }
                     )
 
@@ -127,7 +129,8 @@ fun AlbumSongs(
 
             itemsIndexed(
                 items = songs,
-                key = { _, song -> song.id }
+                key = { _, song -> song.id },
+                contentType = { _, _ -> "song" }
             ) { index, song ->
                 SongItem(
                     song = song,

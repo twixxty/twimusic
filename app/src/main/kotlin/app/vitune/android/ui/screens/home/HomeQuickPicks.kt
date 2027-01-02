@@ -749,7 +749,8 @@ fun QuickPicks(
                             ) {
                                 items(
                                     items = distinctItems,
-                                    key = { "${section.id}_${it.key}" }
+                                    key = { "${section.id}_${it.key}" },
+                                    contentType = { it::class }
                                 ) { item ->
                                     when (item) {
                                         is DynamicHomeItem.Album -> {

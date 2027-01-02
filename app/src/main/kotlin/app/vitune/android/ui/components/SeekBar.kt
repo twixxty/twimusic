@@ -747,17 +747,32 @@ private fun WavySeekBarBody(
     val rangeSpan = (range.endInclusive - range.start).coerceAtLeast(1L)
     val fraction = ((position - range.start).toFloat() / rangeSpan).coerceIn(0f, 1f)
     val phase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isActive, isDragging) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val cachedPath = remember { Path() }
+    val thicknessDp = PlayerPreferences.seekBarThickness.dp
+    val waveStroke = remember(density, thicknessDp) {
+        Stroke(
+            width = with(density) { thicknessDp.toPx() },
+            cap = StrokeCap.Round
+        )
+    }
+    LaunchedEffect(isActive, isDragging, view) {
         if (!isActive || isDragging) return@LaunchedEffect
-        var lastNanos = withFrameNanos { it }
+        var lastNanos = System.nanoTime()
         while (true) {
+            if (!view.isShown || SheetMotionState.isPlayerSheetMoving) {
+                delay(150L)
+                lastNanos = System.nanoTime()
+                continue
+            }
             val now = withFrameNanos { it }
             val deltaNanos = (now - lastNanos).coerceAtLeast(0L)
             lastNanos = now
             phase.floatValue = (phase.floatValue + deltaNanos / 2_000_000_000f) % 1f
         }
     }
-    val waveCanvasHeight = (PlayerPreferences.seekBarThickness.dp + 10.dp).coerceAtLeast(14.dp)
+    val waveCanvasHeight = (thicknessDp + 10.dp).coerceAtLeast(14.dp)
 
     Box(
         modifier = modifier
@@ -786,7 +801,7 @@ private fun WavySeekBarBody(
         ) {
             Spacer(
                 modifier = Modifier
-                    .height(PlayerPreferences.seekBarThickness.dp)
+                    .height(thicknessDp)
                     .fillMaxWidth(1f - fraction)
                     .background(
                         color = backgroundColor,
@@ -805,13 +820,11 @@ private fun WavySeekBarBody(
                     path = wavePath(
                         size = size,
                         progress = phase.floatValue,
-                        amplitudeFraction = amplitudeFraction
+                        amplitudeFraction = amplitudeFraction,
+                        target = cachedPath
                     ),
                     color = color,
-                    style = Stroke(
-                        width = PlayerPreferences.seekBarThickness.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
+                    style = waveStroke
                 )
             }
         }
@@ -1022,8 +1035,10 @@ private fun Density.wavePath(
     size: Size,
     progress: Float,
     amplitudeFraction: Float = 1f,
-    quality: Float = PlayerPreferences.wavySeekBarQuality.quality
-) = Path().apply {
+    quality: Float = PlayerPreferences.wavySeekBarQuality.quality,
+    target: Path = Path()
+): Path = target.apply {
+    rewind()
     val (width, height) = size
     if (width <= 0f || height <= 0f) return@apply
 

@@ -194,9 +194,12 @@ fun BuiltInPlaylistSongs(
 
                     Spacer(modifier = Modifier.weight(1f))
 
-                    if (builtInPlaylist != BuiltInPlaylist.Offline) PlaylistDownloadIcon(
-                        songs = songs.map(Song::asMediaItem).toImmutableList()
-                    )
+                    if (builtInPlaylist != BuiltInPlaylist.Offline) {
+                        val downloadItems = remember(songs) {
+                            songs.map(Song::asMediaItem).toImmutableList()
+                        }
+                        PlaylistDownloadIcon(songs = downloadItems)
+                    }
 
                     if (builtInPlaylist.sortable) HeaderSongSortBy(
                         sortBy = sortBy,
@@ -246,7 +249,7 @@ fun BuiltInPlaylistSongs(
             } else itemsIndexed(
                 items = songs,
                 key = { _, song -> song.id },
-                contentType = { _, song -> song }
+                contentType = { _, _ -> "song" }
             ) { index, song ->
                 SongItem(
                     modifier = Modifier

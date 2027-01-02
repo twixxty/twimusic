@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
@@ -304,6 +308,7 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
     var sampleSeekBaseMs by remember(usingFetchedPreview) { mutableLongStateOf(previewStartMs) }
     var sampleSeekVersion by remember(usingFetchedPreview) { mutableIntStateOf(0) }
     var currentPositionMs by remember { mutableLongStateOf(previewStartMs) }
+    var isPreviewVisible by remember { mutableStateOf(true) }
 
     androidx.compose.runtime.LaunchedEffect(
         useCurrentLyrics,
@@ -324,6 +329,11 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
             var lastFrameNanos = 0L
             var lastRawPos = 0L
             while (isActive) {
+                if (!isPreviewVisible) {
+                    anchored = false
+                    androidx.compose.runtime.snapshotFlow { isPreviewVisible }.first { it }
+                    continue
+                }
                 val nowNanos = withFrameNanos { it }
                 val rawPos = (binder.currentPlaybackPositionMs - startOffset).coerceAtLeast(0L)
                 if (!player.isPlaying) {
@@ -365,6 +375,13 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
             var startNanos = withFrameNanos { it }
             currentPositionMs = baseMs
             while (isActive) {
+                if (!isPreviewVisible) {
+                    val pausedAtMs = currentPositionMs
+                    androidx.compose.runtime.snapshotFlow { isPreviewVisible }.first { it }
+                    baseMs = pausedAtMs
+                    startNanos = withFrameNanos { it }
+                    continue
+                }
                 val nowNanos = withFrameNanos { it }
                 val elapsedMs = ((nowNanos - startNanos) / 1_000_000L).coerceAtLeast(0L)
                 val next = baseMs + elapsedMs
@@ -385,6 +402,9 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
 
     Column(
         modifier = modifier
+            .onGloballyPositioned { coords ->
+                isPreviewVisible = coords.isAttached && !coords.boundsInWindow().isEmpty
+            }
             .clip(RoundedCornerShape(20.dp))
             .background(colorPalette.background1)
     ) {

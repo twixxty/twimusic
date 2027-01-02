@@ -75,11 +75,17 @@ fun SquigglySlider(
         animationSpec = tween(durationMillis = 200, easing = LinearEasing),
         label = "heightFraction"
     )
-    LaunchedEffect(isPlaying, isDragging) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(isPlaying, isDragging, view) {
         if (!isPlaying || isDragging) return@LaunchedEffect
         val speedPxPerNs = phaseSpeed / 1_000_000_000f
-        var lastFrameNanos = withFrameNanos { it }
+        var lastFrameNanos = System.nanoTime()
         while (true) {
+            if (!view.isShown || SheetMotionState.isPlayerSheetMoving) {
+                kotlinx.coroutines.delay(150L)
+                lastFrameNanos = System.nanoTime()
+                continue
+            }
             val nowNanos = withFrameNanos { it }
             val dt = (nowNanos - lastFrameNanos).coerceIn(0L, 100_000_000L)
             lastFrameNanos = nowNanos
@@ -88,6 +94,10 @@ fun SquigglySlider(
     }
 
     val cachedPath = remember { Path() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val strokeWidthDp = PlayerPreferences.seekBarThickness
+    val strokeWidthPx = with(density) { strokeWidthDp.dp.toPx() }
+    val cachedStroke = remember(strokeWidthPx) { Stroke(width = strokeWidthPx, cap = StrokeCap.Round) }
 
     Box(
         modifier = modifier
@@ -136,7 +146,7 @@ fun SquigglySlider(
                 .fillMaxWidth()
                 .height(36.dp)
         ) {
-            val strokeWidth = app.vitune.android.preferences.PlayerPreferences.seekBarThickness.dp.toPx()
+            val strokeWidth = strokeWidthPx
             val progress = (position / duration).coerceIn(0f, 1f)
             val totalWidth = size.width
             val totalProgressPx = totalWidth * progress
@@ -190,7 +200,7 @@ fun SquigglySlider(
                     drawPath(
                         path = cachedPath,
                         color = activeColor,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                        style = cachedStroke,
                     )
                 }
             }
@@ -255,11 +265,17 @@ fun TaperedWaveSlider(
         animationSpec = tween(durationMillis = 200, easing = LinearEasing),
         label = "taperedHeightFraction"
     )
-    LaunchedEffect(isPlaying, isDragging) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(isPlaying, isDragging, view) {
         if (!isPlaying || isDragging) return@LaunchedEffect
         val speedRadPerNs = twoPi / 2_400_000_000f
-        var lastFrameNanos = withFrameNanos { it }
+        var lastFrameNanos = System.nanoTime()
         while (true) {
+            if (!view.isShown || SheetMotionState.isPlayerSheetMoving) {
+                kotlinx.coroutines.delay(150L)
+                lastFrameNanos = System.nanoTime()
+                continue
+            }
             val nowNanos = withFrameNanos { it }
             val dt = (nowNanos - lastFrameNanos).coerceIn(0L, 100_000_000L)
             lastFrameNanos = nowNanos
@@ -268,6 +284,10 @@ fun TaperedWaveSlider(
     }
 
     val cachedPath = remember { Path() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val strokeWidthDp = PlayerPreferences.seekBarThickness
+    val strokeWidthPx = with(density) { strokeWidthDp.dp.toPx() }
+    val cachedStroke = remember(strokeWidthPx) { Stroke(width = strokeWidthPx, cap = StrokeCap.Round) }
 
     Box(
         modifier = modifier
@@ -316,7 +336,7 @@ fun TaperedWaveSlider(
                 .fillMaxWidth()
                 .height(36.dp)
         ) {
-            val strokeWidth = app.vitune.android.preferences.PlayerPreferences.seekBarThickness.dp.toPx()
+            val strokeWidth = strokeWidthPx
             val progress = (position / duration).coerceIn(0f, 1f)
             val totalWidth = size.width
             val totalProgressPx = totalWidth * progress
@@ -367,7 +387,7 @@ fun TaperedWaveSlider(
                 drawPath(
                     path = cachedPath,
                     color = activeColor,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    style = cachedStroke
                 )
             }
 

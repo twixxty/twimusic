@@ -79,6 +79,33 @@ internal class CanvasBleedGlRenderer(
     private var blurProgram = 0
     private var screenProgram = 0
 
+    private var stitchVideoTexLoc = -1
+    private var stitchTexMatrixLoc = -1
+    private var stitchVideoAspectLoc = -1
+    private var stitchViewAspectLoc = -1
+    private var stitchSeamLoc = -1
+    private var stitchHorizontalLoc = -1
+    private var stitchPosLoc = -1
+    private var stitchUvLoc = -1
+
+    private var blurTexLoc = -1
+    private var blurStepLoc = -1
+    private var blurPosLoc = -1
+    private var blurUvLoc = -1
+
+    private var screenVideoTexLoc = -1
+    private val screenBlurLocs = IntArray(4) { -1 }
+    private var screenTexMatrixLoc = -1
+    private var screenVideoAspectLoc = -1
+    private var screenViewAspectLoc = -1
+    private var screenSeamLoc = -1
+    private var screenBlurStartLoc = -1
+    private var screenToneStartLoc = -1
+    private var screenGrainAlphaLoc = -1
+    private var screenHorizontalLoc = -1
+    private var screenPosLoc = -1
+    private var screenUvLoc = -1
+
     private val vertexBuffer: FloatBuffer = ByteBuffer
         .allocateDirect(QUAD_VERTICES.size * 4)
         .order(ByteOrder.nativeOrder())
@@ -221,6 +248,35 @@ internal class CanvasBleedGlRenderer(
             return
         }
 
+        stitchVideoTexLoc = GLES20.glGetUniformLocation(stitchProgram, "uVideoTex")
+        stitchTexMatrixLoc = GLES20.glGetUniformLocation(stitchProgram, "uTexMatrix")
+        stitchVideoAspectLoc = GLES20.glGetUniformLocation(stitchProgram, "uVideoAspect")
+        stitchViewAspectLoc = GLES20.glGetUniformLocation(stitchProgram, "uViewAspect")
+        stitchSeamLoc = GLES20.glGetUniformLocation(stitchProgram, "uSeam")
+        stitchHorizontalLoc = GLES20.glGetUniformLocation(stitchProgram, "uHorizontal")
+        stitchPosLoc = GLES20.glGetAttribLocation(stitchProgram, "aPos")
+        stitchUvLoc = GLES20.glGetAttribLocation(stitchProgram, "aUv")
+
+        blurTexLoc = GLES20.glGetUniformLocation(blurProgram, "uTex")
+        blurStepLoc = GLES20.glGetUniformLocation(blurProgram, "uStep")
+        blurPosLoc = GLES20.glGetAttribLocation(blurProgram, "aPos")
+        blurUvLoc = GLES20.glGetAttribLocation(blurProgram, "aUv")
+
+        screenVideoTexLoc = GLES20.glGetUniformLocation(screenProgram, "uVideoTex")
+        for (level in 0 until 4) {
+            screenBlurLocs[level] = GLES20.glGetUniformLocation(screenProgram, "uBlur$level")
+        }
+        screenTexMatrixLoc = GLES20.glGetUniformLocation(screenProgram, "uTexMatrix")
+        screenVideoAspectLoc = GLES20.glGetUniformLocation(screenProgram, "uVideoAspect")
+        screenViewAspectLoc = GLES20.glGetUniformLocation(screenProgram, "uViewAspect")
+        screenSeamLoc = GLES20.glGetUniformLocation(screenProgram, "uSeam")
+        screenBlurStartLoc = GLES20.glGetUniformLocation(screenProgram, "uBlurStart")
+        screenToneStartLoc = GLES20.glGetUniformLocation(screenProgram, "uToneStart")
+        screenGrainAlphaLoc = GLES20.glGetUniformLocation(screenProgram, "uGrainAlpha")
+        screenHorizontalLoc = GLES20.glGetUniformLocation(screenProgram, "uHorizontal")
+        screenPosLoc = GLES20.glGetAttribLocation(screenProgram, "aPos")
+        screenUvLoc = GLES20.glGetAttribLocation(screenProgram, "aUv")
+
         val texIds = IntArray(1)
         GLES20.glGenTextures(1, texIds, 0)
         videoTexId = texIds[0]
@@ -332,21 +388,19 @@ internal class CanvasBleedGlRenderer(
             GLES20.glUseProgram(stitchProgram)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexId)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(stitchProgram, "uVideoTex"), 0)
-            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(stitchProgram, "uTexMatrix"), 1, false, texMatrix, 0)
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uVideoAspect"), videoAspect)
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uViewAspect"), viewAspect)
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uSeam"), seam)
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(stitchProgram, "uHorizontal"), horizontal)
-            drawQuad(stitchProgram)
+            GLES20.glUniform1i(stitchVideoTexLoc, 0)
+            GLES20.glUniformMatrix4fv(stitchTexMatrixLoc, 1, false, texMatrix, 0)
+            GLES20.glUniform1f(stitchVideoAspectLoc, videoAspect)
+            GLES20.glUniform1f(stitchViewAspectLoc, viewAspect)
+            GLES20.glUniform1f(stitchSeamLoc, seam)
+            GLES20.glUniform1f(stitchHorizontalLoc, horizontal)
+            drawQuad(stitchPosLoc, stitchUvLoc)
 
             // 2. Multi-pass separable 9-tap (5-fetch bilinear) Gaussian pyramid (~14px -> 38px -> 115px -> 225px equiv).
             var srcTex = baseFbo.tex
             val strides = floatArrayOf(1.3f, 2.0f, 2.4f, 2.8f)
             val passes = intArrayOf(1, 2, 2, 3)
             GLES20.glUseProgram(blurProgram)
-            val blurTexLoc = GLES20.glGetUniformLocation(blurProgram, "uTex")
-            val blurStepLoc = GLES20.glGetUniformLocation(blurProgram, "uStep")
             for (level in 0 until 4) {
                 val dst = blurFbos[level]
                 val tmp = blurTmpFbos[level]
@@ -359,7 +413,7 @@ internal class CanvasBleedGlRenderer(
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, passSrc)
                     GLES20.glUniform1i(blurTexLoc, 0)
                     GLES20.glUniform2f(blurStepLoc, stride / dst.width.toFloat(), 0f)
-                    drawQuad(blurProgram)
+                    drawQuad(blurPosLoc, blurUvLoc)
 
                     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dst.fbo)
                     GLES20.glViewport(0, 0, dst.width, dst.height)
@@ -367,7 +421,7 @@ internal class CanvasBleedGlRenderer(
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tmp.tex)
                     GLES20.glUniform1i(blurTexLoc, 0)
                     GLES20.glUniform2f(blurStepLoc, 0f, stride / dst.height.toFloat())
-                    drawQuad(blurProgram)
+                    drawQuad(blurPosLoc, blurUvLoc)
 
                     passSrc = dst.tex
                 }
@@ -382,24 +436,24 @@ internal class CanvasBleedGlRenderer(
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, videoTexId)
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(screenProgram, "uVideoTex"), 0)
+        GLES20.glUniform1i(screenVideoTexLoc, 0)
 
         for (level in 0 until 4) {
             GLES20.glActiveTexture(GLES20.GL_TEXTURE1 + level)
             val tex = if (bleedActive) blurFbos[level].tex else 0
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(screenProgram, "uBlur$level"), 1 + level)
+            GLES20.glUniform1i(screenBlurLocs[level], 1 + level)
         }
 
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(screenProgram, "uTexMatrix"), 1, false, texMatrix, 0)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uVideoAspect"), videoAspect)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uViewAspect"), viewAspect)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uSeam"), seam)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uBlurStart"), blurStartFraction)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uToneStart"), toneStartFraction)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uGrainAlpha"), grainAlpha)
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(screenProgram, "uHorizontal"), horizontal)
-        drawQuad(screenProgram)
+        GLES20.glUniformMatrix4fv(screenTexMatrixLoc, 1, false, texMatrix, 0)
+        GLES20.glUniform1f(screenVideoAspectLoc, videoAspect)
+        GLES20.glUniform1f(screenViewAspectLoc, viewAspect)
+        GLES20.glUniform1f(screenSeamLoc, seam)
+        GLES20.glUniform1f(screenBlurStartLoc, blurStartFraction)
+        GLES20.glUniform1f(screenToneStartLoc, toneStartFraction)
+        GLES20.glUniform1f(screenGrainAlphaLoc, grainAlpha)
+        GLES20.glUniform1f(screenHorizontalLoc, horizontal)
+        drawQuad(screenPosLoc, screenUvLoc)
 
         if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
             hasFrame = false
@@ -413,9 +467,7 @@ internal class CanvasBleedGlRenderer(
         mainHandler.post { onSurfaceLost() }
     }
 
-    private fun drawQuad(program: Int) {
-        val posLoc = GLES20.glGetAttribLocation(program, "aPos")
-        val uvLoc = GLES20.glGetAttribLocation(program, "aUv")
+    private fun drawQuad(posLoc: Int, uvLoc: Int) {
         vertexBuffer.position(0)
         GLES20.glEnableVertexAttribArray(posLoc)
         GLES20.glVertexAttribPointer(posLoc, 2, GLES20.GL_FLOAT, false, 16, vertexBuffer)

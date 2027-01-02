@@ -463,8 +463,17 @@ fun MediaItemMenu(
                             .size(56.dp)
                             .clip(RoundedCornerShape(16.dp))
                     ) {
+                        val menuContext = androidx.compose.ui.platform.LocalContext.current
+                        val menuThumbPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
+                        val menuThumbUri = mediaItem.mediaMetadata.artworkUri?.thumbnail(Dimensions.thumbnails.song.px)
+                        val menuThumbRequest = remember(menuContext, menuThumbUri, menuThumbPx) {
+                            coil3.request.ImageRequest.Builder(menuContext)
+                                .data(menuThumbUri)
+                                .size(menuThumbPx)
+                                .build()
+                        }
                         AsyncImage(
-                            model = mediaItem.mediaMetadata.artworkUri?.thumbnail(Dimensions.thumbnails.song.px),
+                            model = menuThumbRequest,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

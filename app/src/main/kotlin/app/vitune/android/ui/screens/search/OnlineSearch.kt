@@ -127,6 +127,15 @@ fun OnlineSearch(
 
     val focusRequester = remember { FocusRequester() }
     val lazyListState = rememberLazyListState()
+    val normalizedQuery = textFieldValue.text.trim()
+    val rawSuggestions = suggestionsResult?.getOrNull()
+    val filteredSuggestions = remember(rawSuggestions, normalizedQuery) {
+        rawSuggestions
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() && !it.equals(normalizedQuery, ignoreCase = true) }
+            ?.distinctBy { it.lowercase() }
+            .orEmpty()
+    }
 
     LazyColumn(
         state = lazyListState,
@@ -279,13 +288,12 @@ fun OnlineSearch(
             }
         }
 
-        suggestionsResult?.getOrNull()?.let { suggestions ->
-            val normalizedQuery = textFieldValue.text.trim()
-            val filteredSuggestions = suggestions
-                .map { it.trim() }
-                .filter { it.isNotEmpty() && !it.equals(normalizedQuery, ignoreCase = true) }
-                .distinctBy { it.lowercase() }
-            items(items = filteredSuggestions) { suggestion ->
+        if (filteredSuggestions.isNotEmpty()) {
+            items(
+                items = filteredSuggestions,
+                key = { it },
+                contentType = { "suggestion" }
+            ) { suggestion ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier

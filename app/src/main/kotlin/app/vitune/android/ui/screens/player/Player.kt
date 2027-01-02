@@ -1364,7 +1364,10 @@ fun Player(
         }
 
         val allowCanvas = PlayerPreferences.enableCanvas
-        val isMobileBlocked = PlayerPreferences.canvasLoadOnlyWifi && context.isMobileData()
+        val canvasWifiOnly = PlayerPreferences.canvasLoadOnlyWifi
+        val isMobileBlocked = remember(context, canvasWifiOnly, mediaItem?.mediaId) {
+            canvasWifiOnly && context.isMobileData()
+        }
         val artworkSquareVideo = canvasArtwork?.animated ?: canvasArtwork?.videoUrl
         val artworkTallVideo = canvasArtwork?.animatedTall
 
@@ -2353,7 +2356,11 @@ fun Player(
                     }
             ) {
             val isBgVisible by remember(layoutState) {
-                derivedStateOf { layoutState.progress > 0.001f }
+                derivedStateOf {
+                    val wiping = isAppleBleedZoomWipe() &&
+                        canvasProgress.value > 0.0005f && canvasProgress.value < 0.9995f
+                    layoutState.progress > 0.001f && (!isBleedVisible || wiping || fullscreenBgAlpha() < 0.999f)
+                }
             }
             when (playerBackgroundStyle) {
                 PlayerPreferences.PlayerBackgroundStyle.Liquid -> {

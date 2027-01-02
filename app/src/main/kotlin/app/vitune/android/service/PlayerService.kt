@@ -1263,11 +1263,17 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                     continue
                 }
                 if (!player.isPlaying) {
-                    pollDelayMs = 200L
+                    pollDelayMs = 1000L
                     continue
                 }
-                if (player.repeatMode == Player.REPEAT_MODE_ONE) continue
-                if (listenTogetherManager.isGuestPlaybackLocked) continue
+                if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+                    pollDelayMs = 1000L
+                    continue
+                }
+                if (listenTogetherManager.isGuestPlaybackLocked) {
+                    pollDelayMs = 1000L
+                    continue
+                }
 
                 val nextIndex = player.nextMediaItemIndex
                 if (nextIndex == C.INDEX_UNSET) {
@@ -1555,11 +1561,15 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
     private fun startLyricsPreloadMonitor() {
         if (lyricsPreloadMonitorJob?.isActive == true) return
         lyricsPreloadMonitorJob = mainScope.launch {
+            var pollDelayMs = 1_000L
             while (isActive) {
-                delay(1_000L)
+                delay(pollDelayMs)
                 val count = LyricsPreferences.lyricsPreloadCount.coerceIn(0, 10)
-                if (count != 1 || !LyricsPreferences.lyricsPreloadAt75Percent) continue
-                if (!player.isPlaying) continue
+                if (count != 1 || !LyricsPreferences.lyricsPreloadAt75Percent || !player.isPlaying) {
+                    pollDelayMs = 3_000L
+                    continue
+                }
+                pollDelayMs = 1_000L
                 val currentItem = player.currentMediaItem ?: continue
                 if (lastPreloadedForSongId == currentItem.mediaId) continue
                 val durationMs = player.duration
@@ -1731,26 +1741,31 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
 
                         @Suppress("LoopWithTooManyJumpStatements")
                         do {
-                            if (lastSegmentEnd < posMillis()) {
-                                yield()
+                            val now = posMillis()
+                            if (lastSegmentEnd < now) {
+                                delay(500.milliseconds)
                                 continue
                             }
 
                             val nextSegment =
-                                segments.firstOrNull { posMillis() < it.end.inWholeMilliseconds }
-                                    ?: continue
-
-                            // Wait for next segment
-                            if (nextSegment.start.inWholeMilliseconds > posMillis()) {
-                                val timeNextSegment =
-                                    nextSegment.start.inWholeMilliseconds - posMillis()
-                                val speed = speed().toDouble()
-                                delay((timeNextSegment / speed).milliseconds)
+                                segments.firstOrNull { now < it.end.inWholeMilliseconds }
+                            if (nextSegment == null) {
+                                delay(500.milliseconds)
+                                continue
                             }
 
-                            if (posMillis().milliseconds !in nextSegment.start..nextSegment.end) {
-                                // Player is not in the segment for some reason, maybe the user seeked in the meantime
-                                yield()
+                            // Wait for next segment
+                            if (nextSegment.start.inWholeMilliseconds > now) {
+                                val timeNextSegment =
+                                    nextSegment.start.inWholeMilliseconds - now
+                                val speed = speed().toDouble().coerceAtLeast(0.1)
+                                delay((timeNextSegment / speed).milliseconds.coerceAtLeast(50.milliseconds))
+                            }
+
+                            val checkPos = posMillis()
+                            if (checkPos.milliseconds !in nextSegment.start..nextSegment.end) {
+                                // Player is not in the segment (e.g. paused or seeked away)
+                                delay(250.milliseconds)
                                 continue
                             }
 

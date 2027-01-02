@@ -283,27 +283,24 @@ private fun rememberFluidClock(
     val clock = remember { mutableFloatStateOf(startSeconds) }
     LaunchedEffect(motionEnabled, view) {
         if (!motionEnabled) return@LaunchedEffect
-        var previousFrame = withFrameNanos { it }
-        var pendingSeconds = 0f
+        var previousNs = System.nanoTime()
         while (true) {
             if (!view.isShown) {
                 delay(150L)
-                previousFrame = withFrameNanos { it }
-                pendingSeconds = 0f
+                previousNs = System.nanoTime()
                 continue
             }
             if (SheetMotionState.isPlayerSheetMoving) {
                 snapshotFlow { !SheetMotionState.isPlayerSheetMoving }.first { it }
-                previousFrame = withFrameNanos { it }
-                pendingSeconds = 0f
+                previousNs = System.nanoTime()
                 continue
             }
-            val frame = withFrameNanos { it }
-            pendingSeconds += (frame - previousFrame) / 1_000_000_000f
-            previousFrame = frame
-            if (pendingSeconds >= 1f / 30f) {
-                clock.floatValue += pendingSeconds
-                pendingSeconds = 0f
+            delay(33L)
+            if (view.isShown && !SheetMotionState.isPlayerSheetMoving) {
+                val nowNs = System.nanoTime()
+                val dt = ((nowNs - previousNs) / 1_000_000_000f).coerceIn(0f, 0.25f)
+                previousNs = nowNs
+                clock.floatValue += dt
             }
         }
     }

@@ -217,9 +217,10 @@ fun LocalPlaylistSongs(
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp))
                             }
 
-                            PlaylistDownloadIcon(
-                                songs = songs.map { it.asMediaItem }.toImmutableList()
-                            )
+                            val downloadItems = remember(songs) {
+                                songs.map { it.asMediaItem }.toImmutableList()
+                            }
+                            PlaylistDownloadIcon(songs = downloadItems)
 
                             HeaderIconButton(
                                 icon = R.drawable.ellipsis_horizontal,
@@ -337,7 +338,7 @@ fun LocalPlaylistSongs(
                 } else itemsIndexed(
                     items = songs,
                     key = { _, song -> song.id },
-                    contentType = { _, song -> song }
+                    contentType = { _, _ -> "song" }
                 ) { index, song ->
                     SongItem(
                         modifier = Modifier

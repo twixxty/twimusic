@@ -619,7 +619,7 @@ interface DatabaseAccessor {
     fun toggleBlacklist(songId: String)
 
     suspend fun filterBlacklistedSongs(songs: List<MediaItem>): List<MediaItem> {
-        val blacklistedIds = blacklistedIds()
+        val blacklistedIds = blacklistedIds().toHashSet()
         return songs.filter { it.mediaId !in blacklistedIds }
     }
 

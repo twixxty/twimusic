@@ -30,7 +30,7 @@ internal class LyricsRenderResources(
     private val rasterizationLock = LyricsResourceLock()
     private val displayUnitCache = DisplayUnitRasterCache()
     private val retainedLines = mutableMapOf<PreparedLine, Int>()
-    private val recentlyUsed = mutableListOf<PreparedLine>()
+    private val recentlyUsed = LinkedHashSet<PreparedLine>()
     private val maxCachedLines = 24
     private val maxCachedBytes = 16L * 1024 * 1024
     private val rasterBytes = mutableMapOf<PreparedLine, Long>()
@@ -99,12 +99,14 @@ internal class LyricsRenderResources(
     }
 
     private fun trim() {
-        while (recentlyUsed.size > maxCachedLines || cachedBytes > maxCachedBytes) {
-            val oldestUnused = recentlyUsed.indexOfFirst { (retainedLines[it] ?: 0) == 0 }
-            if (oldestUnused < 0) return
-            val line = recentlyUsed.removeAt(oldestUnused)
-            rasters.getValue(line).value = null
-            rasterBytes.remove(line)?.let { cachedBytes -= it }
+        val iterator = recentlyUsed.iterator()
+        while ((recentlyUsed.size > maxCachedLines || cachedBytes > maxCachedBytes) && iterator.hasNext()) {
+            val line = iterator.next()
+            if ((retainedLines[line] ?: 0) == 0) {
+                iterator.remove()
+                rasters.getValue(line).value = null
+                rasterBytes.remove(line)?.let { cachedBytes -= it }
+            }
         }
     }
 

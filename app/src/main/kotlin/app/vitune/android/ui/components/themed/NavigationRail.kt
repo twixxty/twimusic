@@ -436,14 +436,25 @@ inline fun NavigationRail(
                         val incognitoShape = RoundedCornerShape(incognitoCorner)
 
                         val customIconPath = app.vitune.android.preferences.DataPreferences.incognitoCustomIconPath
+                        val customIconFile = remember(customIconPath) {
+                            customIconPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                        }
+                        val customIconExists = remember(customIconFile) { customIconFile?.exists() == true }
                         val useCustomIcon = !incognitoEnabled &&
                             app.vitune.android.preferences.DataPreferences.incognitoButtonIcon != app.vitune.android.preferences.DataPreferences.IncognitoButtonIcon.Default &&
-                            customIconPath.isNotBlank() &&
-                            java.io.File(customIconPath).exists()
+                            customIconExists
 
-                        if (useCustomIcon) {
+                        if (useCustomIcon && customIconFile != null) {
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            val iconPx = with(androidx.compose.ui.platform.LocalDensity.current) { 46.dp.roundToPx() }
+                            val iconRequest = remember(context, customIconFile, iconPx) {
+                                coil3.request.ImageRequest.Builder(context)
+                                    .data(customIconFile)
+                                    .size(iconPx)
+                                    .build()
+                            }
                             coil3.compose.AsyncImage(
-                                model = java.io.File(customIconPath),
+                                model = iconRequest,
                                 contentDescription = stringResource(R.string.incognito_mode),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier
@@ -607,7 +618,9 @@ inline fun NavigationRail(
     }
     val railButtonsPinnedBottom = buttonsAtBottom && !forceHorizontalLayout && !bottomUp
     val railButtonsPinnedTop = !buttonsAtBottom && !forceHorizontalLayout && bottomUp
-    val railAtEdge = railScrollState.value <= 4
+    val railAtEdge by remember(railScrollState) {
+        androidx.compose.runtime.derivedStateOf { railScrollState.value <= 4 }
+    }
     val pinnedButtonsAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (railAtEdge) 1f else 0f,
         label = "railPinnedButtonsAlpha"

@@ -52,7 +52,8 @@ fun FadingRow(
     val overflows = autoScroll && containerWidthPx > 0 && contentWidthPx > containerWidthPx
     val singlePassPx = if (overflows) contentWidthPx + gapPx else 0
 
-    LaunchedEffect(overflows, singlePassPx, isDragged) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(overflows, singlePassPx, isDragged, view) {
         if (!overflows || isDragged || singlePassPx <= 0) return@LaunchedEffect
 
         // Wait for any manual fling to finish, then pause before starting/resuming the marquee.
@@ -62,6 +63,10 @@ fun FadingRow(
         delay(MarqueePauseMs)
 
         while (true) {
+            if (!view.isShown) {
+                delay(250L)
+                continue
+            }
             if (SheetMotionState.isPlayerSheetMoving) {
                 snapshotFlow { !SheetMotionState.isPlayerSheetMoving }.first { it }
             }

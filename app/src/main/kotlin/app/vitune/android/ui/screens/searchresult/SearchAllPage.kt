@@ -250,7 +250,8 @@ fun SearchAllPage(
                         if (relatedItems.isNotEmpty()) {
                             items(
                                 items = relatedItems,
-                                key = { "top_rel_${it.id}_${it::class.simpleName}" }
+                                key = { "top_rel_${it.id}_${it::class.simpleName}" },
+                                contentType = { it::class }
                             ) { ytItem ->
                                 SummaryItemRow(
                                     item = ytItem,
@@ -285,7 +286,8 @@ fun SearchAllPage(
 
                         items(
                             items = summary.items,
-                            key = { "sec_${sectionIndex}_${it.id}_${it::class.simpleName}" }
+                            key = { "sec_${sectionIndex}_${it.id}_${it::class.simpleName}" },
+                            contentType = { it::class }
                         ) { ytItem ->
                             SummaryItemRow(
                                 item = ytItem,
@@ -443,8 +445,18 @@ private fun BestMatchCard(
             )
             .padding(cardPadding)
     ) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val thumbWidthPx = with(density) { (if (isVideo) 112.dp else 72.dp).roundToPx() }
+        val thumbHeightPx = with(density) { (if (isVideo) 63.dp else 72.dp).roundToPx() }
+        val thumbRequest = remember(context, item.thumbnail, thumbWidthPx, thumbHeightPx) {
+            coil3.request.ImageRequest.Builder(context)
+                .data(item.thumbnail)
+                .size(thumbWidthPx, thumbHeightPx)
+                .build()
+        }
         AsyncImage(
-            model = item.thumbnail,
+            model = thumbRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = when {

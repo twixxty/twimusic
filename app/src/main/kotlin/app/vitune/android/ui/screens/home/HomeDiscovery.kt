@@ -208,6 +208,7 @@ fun HomeDiscovery(
                         )
                     }
 
+                    val sortedMoods = remember(page.moods) { page.moods.sortedBy { it.title } }
                     LazyHorizontalGrid(
                         state = moodGridState,
                         rows = GridCells.Fixed(4),
@@ -218,8 +219,9 @@ fun HomeDiscovery(
                             .height(4 * (Dimensions.items.moodHeight + 8.dp))
                     ) {
                         items(
-                            items = page.moods.sortedBy { it.title },
-                            key = { it.endpoint.params ?: it.title }
+                            items = sortedMoods,
+                            key = { it.endpoint.params ?: it.title },
+                            contentType = { "mood" }
                         ) {
                             MoodItem(
                                 mood = it,

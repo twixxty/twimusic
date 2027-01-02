@@ -727,7 +727,8 @@ fun Lyrics(
                 ((binder?.player?.currentPosition ?: 0L) - (lyrics?.startTime ?: 0L)).coerceAtLeast(0L)
             )
         }
-        LaunchedEffect(binder?.player, lyrics?.startTime, mediaId, isActive, loopCycle, usingGhost, ghostPeriodMs, ghostRepeats) {
+        LaunchedEffect(binder?.player, lyrics?.startTime, mediaId, isActive, loopCycle, usingGhost, ghostPeriodMs, ghostRepeats, view) {
+            if (!isActive) return@LaunchedEffect
             val player = binder?.player ?: return@LaunchedEffect
             val lyricsStart = lyrics?.startTime ?: 0L
             var lastPlayerPos = player.currentPosition
@@ -740,6 +741,12 @@ fun Lyrics(
             var wasPlaying = false
 
             while (coroutineContext[kotlinx.coroutines.Job]?.isActive != false) {
+                if (!view.isShown) {
+                    wasPlaying = false
+                    lastFrameNanos = 0L
+                    delay(250.milliseconds)
+                    continue
+                }
                 val isPlaying = player.isPlaying
                 if (!isPlaying) {
                     val playerPos = binder?.currentPlaybackPositionMs ?: player.currentPosition
@@ -942,7 +949,7 @@ fun Lyrics(
                                 lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 fontFamily = activeFont,
-                                textMotion = androidx.compose.ui.text.style.TextMotion.Animated,
+                                textMotion = androidx.compose.ui.text.style.TextMotion.Static,
                             )
                         }
                         val accompanimentStyle = remember(baseStyle, activeFont) {
@@ -1629,19 +1636,31 @@ fun MultiProviderSearchDialog(
                 )
             }
 
+            val lrcTimestampRegex = remember { Regex("""\[\d+:\d+(\.\d+)?\]""") }
+            val htmlTagRegex = remember { Regex("""<[^>]+>""") }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 350.dp)
             ) {
-                items(sortedResults.size) { i ->
+                items(
+                    count = sortedResults.size,
+                    key = { i ->
+                        val item = sortedResults[i]
+                        "${item.provider}|${item.artist}|${item.title}|$i"
+                    },
+                    contentType = { "lyrics_result" }
+                ) { i ->
                     val item = sortedResults[i]
-                    val previewLines = item.lyrics
-                        .lines()
-                        .map { it.replace(Regex("""\[\d+:\d+(\.\d+)?\]"""), "").replace(Regex("""<[^>]+>"""), "").trim() }
-                        .filter { it.isNotBlank() }
-                        .take(2)
-                        .joinToString(" • ")
+                    val previewLines = remember(item.lyrics) {
+                        item.lyrics
+                            .lines()
+                            .map { it.replace(lrcTimestampRegex, "").replace(htmlTagRegex, "").trim() }
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .joinToString(" • ")
+                    }
 
                     Row(
                         modifier = Modifier

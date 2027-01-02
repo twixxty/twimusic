@@ -159,6 +159,12 @@ fun HomeSongs(
     val lazyListState = rememberLazyListState()
 
     val [currentMediaId, playing] = playingSong(binder)
+    val playTimeBrush = remember(colorPalette.overlay) {
+        Brush.verticalGradient(colors = listOf(Color.Transparent, colorPalette.overlay))
+    }
+    val playTimeShape = remember(thumbnailShape) {
+        thumbnailShape.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp))
+    }
 
     Box(
         modifier = Modifier
@@ -302,7 +308,8 @@ fun HomeSongs(
                 )
             } else items(
                 items = filteredItems,
-                key = { song -> song.id }
+                key = { song -> song.id },
+                contentType = { "song" }
             ) { song ->
                 if (hidingSong == song.id) HideSongDialog(
                     song = song,
@@ -363,13 +370,8 @@ fun HomeSongs(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, colorPalette.overlay)
-                                        ),
-                                        shape = thumbnailShape.copy(
-                                            topStart = CornerSize(0.dp),
-                                            topEnd = CornerSize(0.dp)
-                                        )
+                                        brush = playTimeBrush,
+                                        shape = playTimeShape
                                     )
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                     .align(Alignment.BottomCenter)

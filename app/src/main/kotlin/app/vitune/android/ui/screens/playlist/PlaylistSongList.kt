@@ -179,8 +179,10 @@ fun PlaylistSongList(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            playlistPage?.songsPage?.items?.map(Innertube.SongItem::asMediaItem)
-                ?.let { PlaylistDownloadIcon(songs = it.toImmutableList()) }
+            val downloadItems = remember(playlistPage?.songsPage?.items) {
+                playlistPage?.songsPage?.items?.map(Innertube.SongItem::asMediaItem)?.toImmutableList()
+            }
+            downloadItems?.let { PlaylistDownloadIcon(songs = it) }
 
             HeaderIconButtonGroup {
                 HeaderIconButton(
@@ -250,7 +252,11 @@ fun PlaylistSongList(
                     }
                 }
 
-                itemsIndexed(items = playlistPage?.songsPage?.items ?: emptyList()) { index, song ->
+                itemsIndexed(
+                    items = playlistPage?.songsPage?.items ?: emptyList(),
+                    key = { index, song -> "${song.key}_$index" },
+                    contentType = { _, _ -> "song" }
+                ) { index, song ->
                     SongItem(
                         song = song,
                         thumbnailSize = Dimensions.thumbnails.song,

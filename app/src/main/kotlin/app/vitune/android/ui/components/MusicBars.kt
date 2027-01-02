@@ -34,12 +34,14 @@ fun MusicBars(
     modifier: Modifier = Modifier,
     barWidth: Dp = 4.dp,
     cornerRadius: Dp = 16.dp,
-    space: Dp = 4.dp
+    space: Dp = 4.dp,
+    active: Boolean = true
 ) {
     val view = androidx.compose.ui.platform.LocalView.current
     val animatables = remember { List(steps.size) { Animatable(0f) } }
 
-    LaunchedEffect(view) {
+    LaunchedEffect(view, active) {
+        if (!active) return@LaunchedEffect
         animatables.fastForEachIndexed { i, animatable ->
             launch {
                 var step = 0

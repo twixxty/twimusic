@@ -213,35 +213,35 @@ fun RichPresenceSettings() {
                 val player = binder?.player
                 var currentMediaItem by remember(player) { mutableStateOf<MediaItem?>(player?.currentMediaItem) }
                 var isPlaying by remember(player) { mutableStateOf(player?.isPlaying == true) }
-                var liveDurationMs by remember(player) {
+                val liveDurationState = remember(player) {
                     mutableLongStateOf(player?.duration?.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L)
                 }
-                var livePositionMs by remember(player) {
+                val livePositionState = remember(player) {
                     mutableLongStateOf(player?.currentPosition?.coerceAtLeast(0L) ?: 0L)
                 }
 
                 DisposableEffect(player) {
                     currentMediaItem = player?.currentMediaItem
                     isPlaying = player?.isPlaying == true
-                    liveDurationMs = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
-                    livePositionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                    liveDurationState.longValue = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                    livePositionState.longValue = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
                     if (player == null) return@DisposableEffect onDispose {}
                     val listener = object : Player.Listener {
                         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                             currentMediaItem = mediaItem
-                            liveDurationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
-                            livePositionMs = player.currentPosition.coerceAtLeast(0L)
+                            liveDurationState.longValue = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                            livePositionState.longValue = player.currentPosition.coerceAtLeast(0L)
                         }
 
                         override fun onIsPlayingChanged(playing: Boolean) {
                             isPlaying = playing
-                            livePositionMs = player.currentPosition.coerceAtLeast(0L)
+                            livePositionState.longValue = player.currentPosition.coerceAtLeast(0L)
                         }
 
                         override fun onPlaybackStateChanged(playbackState: Int) {
                             isPlaying = player.isPlaying
-                            liveDurationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
-                            livePositionMs = player.currentPosition.coerceAtLeast(0L)
+                            liveDurationState.longValue = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                            livePositionState.longValue = player.currentPosition.coerceAtLeast(0L)
                         }
 
                         override fun onPositionDiscontinuity(
@@ -249,7 +249,7 @@ fun RichPresenceSettings() {
                             newPosition: Player.PositionInfo,
                             reason: Int
                         ) {
-                            livePositionMs = newPosition.positionMs.coerceAtLeast(0L)
+                            livePositionState.longValue = newPosition.positionMs.coerceAtLeast(0L)
                         }
                     }
                     player.addListener(listener)
@@ -259,8 +259,8 @@ fun RichPresenceSettings() {
                 LaunchedEffect(player, currentMediaItem?.mediaId, isPlaying) {
                     if (player == null || currentMediaItem == null) return@LaunchedEffect
                     while (isActive) {
-                        livePositionMs = player.currentPosition.coerceAtLeast(0L)
-                        liveDurationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                        livePositionState.longValue = player.currentPosition.coerceAtLeast(0L)
+                        liveDurationState.longValue = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
                         if (!isPlaying) break
                         delay(500L)
                     }
@@ -310,8 +310,19 @@ fun RichPresenceSettings() {
                 } else {
                     "https://cdn-images.dzcdn.net/images/artist/ff1c8cf777db1efc2043b90d79dcbfc3/250x250-000000-80-0-0.jpg"
                 }
-                val durationMs = if (activeItem != null) liveDurationMs else 247_369L
-                val positionMs = if (activeItem != null) livePositionMs else 28_000L
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val artworkPx = with(density) { 96.dp.roundToPx() }
+                val artistBadgePx = with(density) { 28.dp.roundToPx() }
+                val artworkRequest = remember(context, artworkUri, artworkPx) {
+                    artworkUri?.let {
+                        coil3.request.ImageRequest.Builder(context).data(it).size(artworkPx).build()
+                    }
+                }
+                val artistBadgeRequest = remember(context, artistThumbnailUrl, artistBadgePx) {
+                    artistThumbnailUrl?.let {
+                        coil3.request.ImageRequest.Builder(context).data(it).size(artistBadgePx).build()
+                    }
+                }
 
                 SettingsGroup(title = stringResource(R.string.discord_presence_preview)) {
                     Surface(
@@ -331,9 +342,9 @@ fun RichPresenceSettings() {
                             ) {
                                 // Artwork with artist picture badge in bottom-right corner
                                 Box(modifier = Modifier.size(96.dp)) {
-                                    if (!artworkUri.isNullOrBlank()) {
+                                    if (artworkRequest != null) {
                                         AsyncImage(
-                                            model = artworkUri,
+                                            model = artworkRequest,
                                             contentDescription = null,
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -370,9 +381,9 @@ fun RichPresenceSettings() {
                                                 .background(colorPalette.background2),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            if (!artistThumbnailUrl.isNullOrBlank()) {
+                                            if (artistBadgeRequest != null) {
                                                 AsyncImage(
-                                                    model = artistThumbnailUrl,
+                                                    model = artistBadgeRequest,
                                                     contentDescription = null,
                                                     modifier = Modifier
                                                         .fillMaxSize()
@@ -419,15 +430,11 @@ fun RichPresenceSettings() {
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    BasicText(
-                                        text = if (durationMs > 0L) {
-                                            "${formatAsDuration(positionMs)} / ${formatAsDuration(durationMs)}"
-                                        } else {
-                                            formatAsDuration(positionMs)
-                                        },
-                                        style = typography.xs.secondary,
-                                        maxLines = 1,
-                                        softWrap = false
+                                    RichPresenceTimestampText(
+                                        positionState = livePositionState,
+                                        durationState = liveDurationState,
+                                        hasActiveItem = activeItem != null,
+                                        style = typography.xs.secondary
                                     )
                                 }
                             }
@@ -676,3 +683,25 @@ private fun launchCustomTab(context: android.content.Context, url: String) {
         runCatching { context.startActivity(fallbackIntent) }
     }
 }
+
+@Composable
+private fun RichPresenceTimestampText(
+    positionState: androidx.compose.runtime.LongState,
+    durationState: androidx.compose.runtime.LongState,
+    hasActiveItem: Boolean,
+    style: androidx.compose.ui.text.TextStyle,
+) {
+    val durationMs = if (hasActiveItem) durationState.longValue else 247_369L
+    val positionMs = if (hasActiveItem) positionState.longValue else 28_000L
+    BasicText(
+        text = if (durationMs > 0L) {
+            "${formatAsDuration(positionMs)} / ${formatAsDuration(durationMs)}"
+        } else {
+            formatAsDuration(positionMs)
+        },
+        style = style,
+        maxLines = 1,
+        softWrap = false
+    )
+}
+

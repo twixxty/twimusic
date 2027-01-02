@@ -209,22 +209,26 @@ private fun DropdownCheckmark(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val path = remember { Path() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val stroke = remember(density) {
+        Stroke(
+            width = with(density) { 2.dp.toPx() },
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    }
     Canvas(modifier = modifier.size(18.dp)) {
         val w = size.width
         val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.20f, h * 0.52f)
-            lineTo(w * 0.41f, h * 0.73f)
-            lineTo(w * 0.80f, h * 0.28f)
-        }
+        path.rewind()
+        path.moveTo(w * 0.20f, h * 0.52f)
+        path.lineTo(w * 0.41f, h * 0.73f)
+        path.lineTo(w * 0.80f, h * 0.28f)
         drawPath(
             path = path,
             color = color,
-            style = Stroke(
-                width = 2.dp.toPx(),
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
+            style = stroke
         )
     }
 }

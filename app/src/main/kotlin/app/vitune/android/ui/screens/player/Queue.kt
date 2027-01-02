@@ -473,7 +473,8 @@ fun Queue(
                                         ) {
                                             if (shouldBePlaying) MusicBars(
                                                 color = colorPalette.onOverlay,
-                                                modifier = Modifier.height(24.dp)
+                                                modifier = Modifier.height(24.dp),
+                                                active = !layoutState.collapsed
                                             ) else Image(
                                                 painter = painterResource(getAppIcon(R.drawable.play)),
                                                 contentDescription = null,
