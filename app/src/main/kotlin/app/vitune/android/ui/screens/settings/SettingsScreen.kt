@@ -293,7 +293,7 @@ fun <T> ValueSelectorSettingsEntry(
     val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
     var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
-    val itemShape = remember { RoundedCornerShape(14.dp) }
+    val itemShape = remember { RoundedCornerShape(12.dp) }
 
     Box(
         modifier = modifier.pointerInput(isEnabled) {
@@ -350,7 +350,8 @@ fun <T> ValueSelectorSettingsEntry(
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    // Material 3 DropdownMenu already applies 8.dp vertical padding internally.
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 ) {
                     values.forEach { value ->
                         val isSelected = value == selectedValue
