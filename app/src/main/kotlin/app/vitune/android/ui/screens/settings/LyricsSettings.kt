@@ -134,6 +134,17 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsGlow = it }
             )
 
+            AnimatedVisibility(
+                visible = lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.Accompanist
+            ) {
+                EnumValueSelectorSettingsEntry(
+                    title = "Scroll animation",
+                    selectedValue = lyricsScrollAnimation,
+                    onValueSelect = { lyricsScrollAnimation = it },
+                    valueText = { it.displayName() }
+                )
+            }
+
             var speedSlider by remember(lyricsScrollSpeed) { mutableFloatStateOf(lyricsScrollSpeed) }
             SliderSettingsEntry(
                 title = stringResource(R.string.lyrics_scroll_speed),

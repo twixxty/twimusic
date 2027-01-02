@@ -2348,6 +2348,8 @@ internal fun buildClusterStatics(
     lineStarts: FloatArray,
     lineWidths: FloatArray,
     computePivotY: ((vc: VisualCluster) -> Float)? = null,
+    alignment: TextAlign = TextAlign.Start,
+    canvasWidthPx: Float = 0f,
 ): ClusterStatics {
     val n = clusters.size
     val baseX = FloatArray(n)
@@ -2361,12 +2363,18 @@ internal fun buildClusterStatics(
     val pivotY = FloatArray(n)
     for (i in 0 until n) {
         val vc = clusters[i]
-        baseX[i] = vc.x + calculateGapShift(vc.syllableIndex, romanStartShift)
+        val lineL = lineLefts[vc.lineIdx]
+        val lineR = lineRights[vc.lineIdx]
+        val centerShift = if (alignment == TextAlign.Center && canvasWidthPx > 0f) {
+            val lineW = (lineR - lineL).coerceAtLeast(0f)
+            val desiredLeft = ((canvasWidthPx - lineW) * 0.5f).coerceAtLeast(0f)
+            val diff = desiredLeft - lineL
+            if (abs(diff) > 4f) diff else 0f
+        } else 0f
+        baseX[i] = vc.x + calculateGapShift(vc.syllableIndex, romanStartShift) + centerShift
         baseY[i] = vc.y + vc.lineIdx * lineExtraHeight
         val isRtl = lineIsRtl[vc.lineIdx]
         rtl[i] = isRtl
-        val lineL = lineLefts[vc.lineIdx]
-        val lineR = lineRights[vc.lineIdx]
         ls[i] = lineStarts[vc.lineIdx]
         lw[i] = lineWidths[vc.lineIdx]
         val lStart = if (isRtl) lineR - (vc.x + vc.width) else vc.x - lineL

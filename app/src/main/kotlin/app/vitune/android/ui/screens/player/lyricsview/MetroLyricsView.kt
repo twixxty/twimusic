@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
@@ -284,6 +285,7 @@ internal fun MetroLyricsView(
                 resetKey = merged,
                 onUserScroll = onUserScroll,
                 pauseAutoRecenter = suppressBlur,
+                scrollAnimation = PlayerPreferences.lyricsScrollAnimation,
             )
             SideEffect { handle.scroller = scroller }
 
@@ -401,13 +403,22 @@ internal fun MetroLyricsView(
                                                 t?.sourceEndTimeMs ?: item.entry.time,
                                                 item.entry.words?.lastOrNull()?.let { (it.endTime * 1000).toLong() } ?: 0L
                                             )
-                                            val tailRemainingMs = (lastWordEndMs - position()).coerceIn(0L, 400L)
-                                            delay(tailRemainingMs + 600L)
+                                            val tailRemainingMs = (lastWordEndMs - position()).coerceIn(0L, 1_500L)
+                                            delay(tailRemainingMs + 1_150L)
                                             wasActive = false
                                             colorSettled = true
                                         }
                                     }
                                 }
+                                var displayBlurDist by remember(item.entry) { mutableIntStateOf(distance) }
+                                LaunchedEffect(distance, optimizedBlur, scroller.followPlayback) {
+                                    if (optimizedBlur && scroller.followPlayback && distance != displayBlurDist) {
+                                        // Update blur state while scrolling instead of snapping before movement begins.
+                                        delay(180L)
+                                    }
+                                    displayBlurDist = distance
+                                }
+                                val effectiveBlurDist = if (optimizedBlur) displayBlurDist else distance
                                 val isRowReadyToBlur = !isActive &&
                                     !justDeactivated &&
                                     lineSettled &&
@@ -419,7 +430,7 @@ internal fun MetroLyricsView(
                                     scroller.followPlayback &&
                                     if (optimizedBlur) isRowReadyToBlur else !isActive
                                 ) {
-                                    with(density) { (distance.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
+                                    with(density) { (effectiveBlurDist.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
                                 } else 0f
                                 val shouldAnimateBlurIn =
                                     optimizedBlur && isInBlurViewport && isRowReadyToBlur && blurTarget > 0.5f && !blurFadeDone

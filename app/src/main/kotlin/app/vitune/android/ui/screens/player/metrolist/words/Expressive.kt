@@ -1131,6 +1131,8 @@ private fun OgRtlExpressiveWordAnimation(
                 lineRights,
                 lineStarts,
                 lineWidths,
+                alignment,
+                widthPx,
             ) {
                 buildClusterStatics(
                     clusters = clusters,
@@ -1145,6 +1147,8 @@ private fun OgRtlExpressiveWordAnimation(
                         it.subLayout.size.height
                             .toFloat()
                     },
+                    alignment = alignment,
+                    canvasWidthPx = widthPx.toFloat(),
                 )
             }
         val wipeScratch = remember { WipeResult() }

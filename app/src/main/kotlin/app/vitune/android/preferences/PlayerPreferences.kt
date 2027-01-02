@@ -94,6 +94,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsShareImageStyle by string("")
     /** Multiplier for the lyrics auto-scroll speed (1x = Mochy's default 950 ms recenter). */
     var lyricsScrollSpeed by float(1f)
+    var lyricsScrollAnimation by enum(LyricsScrollAnimation.Smooth)
     var lyricsShowTranslation by boolean(true)
     var lyricsShowRomanization by boolean(true)
     var lyricsRomanizedOnly by boolean(false)
@@ -316,6 +317,12 @@ object PlayerPreferences : GlobalPreferencesHolder() {
         Always(displayName = { "Always" }),
         WhileSeeking(displayName = { "While seeking" }),
         Never(displayName = { "Never" })
+    }
+
+    enum class LyricsScrollAnimation(val displayName: @Composable () -> String) {
+        Smooth(displayName = { "Smooth" }),
+        Precise(displayName = { "Precise" }),
+        Accompanist(displayName = { "Accompanist" })
     }
 
     @Suppress("unused")

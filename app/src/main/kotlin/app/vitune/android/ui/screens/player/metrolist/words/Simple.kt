@@ -170,6 +170,8 @@ internal fun SimpleWordAnimation(
                 lineRights,
                 lineStarts,
                 lineWidths,
+                alignment,
+                widthPx,
             ) {
                 buildClusterStatics(
                     clusters = clusters,
@@ -180,6 +182,8 @@ internal fun SimpleWordAnimation(
                     lineRights = lineRights,
                     lineStarts = lineStarts,
                     lineWidths = lineWidths,
+                    alignment = alignment,
+                    canvasWidthPx = widthPx.toFloat(),
                 )
             }
         val wipeScratch = remember { WipeResult() }

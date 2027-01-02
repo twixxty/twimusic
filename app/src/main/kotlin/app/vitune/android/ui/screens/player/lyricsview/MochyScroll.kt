@@ -145,6 +145,8 @@ internal fun rememberMochyScroller(
     resetKey: Any?,
     onUserScroll: () -> Unit,
     pauseAutoRecenter: Boolean = false,
+    scrollAnimation: app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation =
+        app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Smooth,
 ): MochyScroller {
     val stagger = remember { LyricsStagger() }
     val scroller = remember(listState) { MochyScroller(listState, stagger) }
@@ -200,16 +202,118 @@ internal fun rememberMochyScroller(
         }
     }
 
-    LaunchedEffect(targetRow, scroller.followPlayback, pauseAutoRecenter, restingOffsetPx, safeSpeed, resetKey) {
+    LaunchedEffect(targetRow, scroller.followPlayback, pauseAutoRecenter, restingOffsetPx, safeSpeed, scrollAnimation, resetKey) {
         if (!scroller.followPlayback || pauseAutoRecenter) return@LaunchedEffect
         scroller.autoScrolls++
         try {
-            recenter(listState, stagger, targetRow, restingOffsetPx, safeSpeed)
+            when (scrollAnimation) {
+                app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Precise ->
+                    recenterPrecise(listState, targetRow, restingOffsetPx, safeSpeed)
+                app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Accompanist ->
+                    recenterAccompanist(listState, targetRow, restingOffsetPx, safeSpeed)
+                app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Smooth ->
+                    recenter(listState, stagger, targetRow, restingOffsetPx, safeSpeed)
+            }
         } finally {
             scroller.autoScrolls--
         }
     }
     return scroller
+}
+
+private val LyPlusScrollEasing = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
+private const val PreciseScrollDurationMs = 500
+
+private suspend fun recenterAccompanist(
+    listState: LazyListState,
+    targetRow: Int,
+    restingPx: Float,
+    speed: Float,
+) {
+    val durationMs = (RecenterDurationMs / speed).toInt().coerceIn(150, 4000)
+    if (targetRow < 0) {
+        if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+            listState.animateScrollToItem(0)
+        }
+        return
+    }
+    val count = listState.layoutInfo.totalItemsCount
+    if (count == 0) return
+    val clampedTarget = targetRow.coerceIn(0, count - 1)
+    fun visibleTarget() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == clampedTarget }
+    if (visibleTarget() == null) {
+        listState.animateScrollToItem(clampedTarget, 0)
+        return
+    }
+    val info = listState.layoutInfo
+    val item = visibleTarget() ?: return
+    val targetOffset = if (info.beforeContentPadding > 0) info.beforeContentPadding.toFloat() else restingPx
+    val distance = (item.offset - info.viewportStartOffset) - targetOffset
+    if (abs(distance) < 1f) return
+    listState.scroll {
+        var done = 0f
+        animate(
+            0f,
+            distance,
+            animationSpec = tween(durationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        ) { value, _ ->
+            val delta = value - done
+            done = value
+            scrollBy(delta)
+        }
+    }
+}
+
+private suspend fun recenterPrecise(
+    listState: LazyListState,
+    targetRow: Int,
+    restingPx: Float,
+    speed: Float,
+) {
+    val durationMs = (PreciseScrollDurationMs / speed).toInt().coerceIn(150, 2000)
+    if (targetRow < 0) {
+        if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
+            listState.animateScrollToItem(0)
+        }
+        return
+    }
+    val count = listState.layoutInfo.totalItemsCount
+    if (count == 0) return
+    val clampedTarget = targetRow.coerceIn(0, count - 1)
+    fun visibleTarget() = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == clampedTarget }
+    if (visibleTarget() == null) {
+        val first = listState.firstVisibleItemIndex
+        val direction = if (clampedTarget >= first) 1f else -1f
+        val leadPx = direction * (listState.layoutInfo.viewportSize.height * 0.35f)
+        listState.scrollToItem(clampedTarget, 0)
+        val infoAfter = listState.layoutInfo
+        val itemAfter = visibleTarget() ?: return
+        val targetOffset = if (infoAfter.beforeContentPadding > 0) infoAfter.beforeContentPadding.toFloat() else restingPx
+        val centerOffset = (itemAfter.offset - infoAfter.viewportStartOffset) - targetOffset
+        listState.scroll {
+            scrollBy(centerOffset - leadPx)
+            var done = 0f
+            animate(0f, leadPx, animationSpec = tween(durationMs, easing = LyPlusScrollEasing)) { value, _ ->
+                val delta = value - done
+                done = value
+                scrollBy(delta)
+            }
+        }
+        return
+    }
+    val info = listState.layoutInfo
+    val item = visibleTarget() ?: return
+    val targetOffset = if (info.beforeContentPadding > 0) info.beforeContentPadding.toFloat() else restingPx
+    val distance = (item.offset - info.viewportStartOffset) - targetOffset
+    if (abs(distance) < 1f) return
+    listState.scroll {
+        var done = 0f
+        animate(0f, distance, animationSpec = tween(durationMs, easing = LyPlusScrollEasing)) { value, _ ->
+            val delta = value - done
+            done = value
+            scrollBy(delta)
+        }
+    }
 }
 
 private suspend fun recenter(

@@ -709,6 +709,8 @@ internal fun AppleWordAnimation(
                 lineStarts,
                 lineWidths,
                 fontSizePx,
+                alignment,
+                widthPx,
             ) {
                 buildClusterStatics(
                     clusters = clusters,
@@ -720,6 +722,8 @@ internal fun AppleWordAnimation(
                     lineStarts = lineStarts,
                     lineWidths = lineWidths,
                     computePivotY = { it.subLayout.size.height * 0.8f + fontSizePx * 0.3f },
+                    alignment = alignment,
+                    canvasWidthPx = widthPx.toFloat(),
                 )
             }
         val clusterMotionOff =

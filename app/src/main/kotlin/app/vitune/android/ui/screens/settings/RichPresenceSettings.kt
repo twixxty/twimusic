@@ -34,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,7 +51,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import coil3.compose.AsyncImage
+import app.vitune.android.Database
 import app.vitune.android.LocalPlayerServiceBinder
 import app.vitune.android.R
 import app.vitune.android.discord.DiscordDefaults
@@ -67,7 +72,13 @@ import app.vitune.android.utils.getAppIcon
 import app.vitune.android.utils.secondary
 import app.vitune.android.utils.semiBold
 import app.vitune.core.ui.LocalAppearance
+import app.vitune.core.ui.utils.songBundle
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun TextSettingsEntry(
@@ -198,17 +209,109 @@ fun RichPresenceSettings() {
             Column {
                 SettingsGroupSpacer()
 
-                // Rich Presence Live Preview Card matching Screenshot 4
-                val currentMediaItem = binder?.player?.currentMediaItem
+                // Rich Presence Live Preview Card
                 val player = binder?.player
-                val songTitle = currentMediaItem?.mediaMetadata?.title?.toString() ?: "Bad"
-                val artistName = currentMediaItem?.mediaMetadata?.artist?.toString() ?: "Michael Jackson"
-                val albumTitle = currentMediaItem?.mediaMetadata?.albumTitle?.toString() ?: "Bad"
-                val artworkUri = currentMediaItem?.mediaMetadata?.artworkUri?.toString()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/f7/be/db/f7bedbe7-8ef8-36ae-f227-d407e1cf0ec6/MichaelJackson_BadRemastered_G010002832827D_F_001_RGB.jpeg/600x600bb.jpg"
-                val durationMs = player?.duration?.takeIf { it > 0 } ?: 247_369L
-                val positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: (28 * 1000L)
+                var currentMediaItem by remember(player) { mutableStateOf<MediaItem?>(player?.currentMediaItem) }
+                var isPlaying by remember(player) { mutableStateOf(player?.isPlaying == true) }
+                var liveDurationMs by remember(player) {
+                    mutableLongStateOf(player?.duration?.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L)
+                }
+                var livePositionMs by remember(player) {
+                    mutableLongStateOf(player?.currentPosition?.coerceAtLeast(0L) ?: 0L)
+                }
+
+                DisposableEffect(player) {
+                    currentMediaItem = player?.currentMediaItem
+                    isPlaying = player?.isPlaying == true
+                    liveDurationMs = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                    livePositionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                    if (player == null) return@DisposableEffect onDispose {}
+                    val listener = object : Player.Listener {
+                        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                            currentMediaItem = mediaItem
+                            liveDurationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                            livePositionMs = player.currentPosition.coerceAtLeast(0L)
+                        }
+
+                        override fun onIsPlayingChanged(playing: Boolean) {
+                            isPlaying = playing
+                            livePositionMs = player.currentPosition.coerceAtLeast(0L)
+                        }
+
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            isPlaying = player.isPlaying
+                            liveDurationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                            livePositionMs = player.currentPosition.coerceAtLeast(0L)
+                        }
+
+                        override fun onPositionDiscontinuity(
+                            oldPosition: Player.PositionInfo,
+                            newPosition: Player.PositionInfo,
+                            reason: Int
+                        ) {
+                            livePositionMs = newPosition.positionMs.coerceAtLeast(0L)
+                        }
+                    }
+                    player.addListener(listener)
+                    onDispose { player.removeListener(listener) }
+                }
+
+                LaunchedEffect(player, currentMediaItem?.mediaId, isPlaying) {
+                    if (player == null || currentMediaItem == null) return@LaunchedEffect
+                    while (isActive) {
+                        livePositionMs = player.currentPosition.coerceAtLeast(0L)
+                        liveDurationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+                        if (!isPlaying) break
+                        delay(500L)
+                    }
+                }
+
+                val activeItem = currentMediaItem
+                val dbAlbumTitle by produceState<String?>(initialValue = null, activeItem?.mediaId) {
+                    val songId = activeItem?.mediaId ?: return@produceState
+                    value = withContext(Dispatchers.IO) {
+                        runCatching { Database.songAlbumTitle(songId)?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+                    }
+                }
+                val artistId = activeItem?.mediaMetadata?.extras?.songBundle?.artistIds?.firstOrNull().orEmpty()
+                val dbArtistThumbnail by produceState<String?>(initialValue = null, artistId) {
+                    if (artistId.isBlank()) {
+                        value = null
+                        return@produceState
+                    }
+                    value = withContext(Dispatchers.IO) {
+                        runCatching { Database.artist(artistId).first()?.thumbnailUrl?.takeIf { it.isNotBlank() } }.getOrNull()
+                    }
+                }
+
+                val songTitle = if (activeItem != null) {
+                    activeItem.mediaMetadata.title?.toString().orEmpty()
+                } else {
+                    "Bad"
+                }
+                val artistName = if (activeItem != null) {
+                    activeItem.mediaMetadata.artist?.toString().orEmpty()
+                } else {
+                    "Michael Jackson"
+                }
+                val albumTitle = if (activeItem != null) {
+                    activeItem.mediaMetadata.albumTitle?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: dbAlbumTitle.orEmpty()
+                } else {
+                    "Bad"
+                }
+                val artworkUri = if (activeItem != null) {
+                    activeItem.mediaMetadata.artworkUri?.toString()?.takeIf { it.isNotBlank() }
+                } else {
+                    "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/f7/be/db/f7bedbe7-8ef8-36ae-f227-d407e1cf0ec6/MichaelJackson_BadRemastered_G010002832827D_F_001_RGB.jpeg/600x600bb.jpg"
+                }
+                val artistThumbnailUrl = if (activeItem != null) {
+                    dbArtistThumbnail
+                } else {
+                    "https://cdn-images.dzcdn.net/images/artist/ff1c8cf777db1efc2043b90d79dcbfc3/250x250-000000-80-0-0.jpg"
+                }
+                val durationMs = if (activeItem != null) liveDurationMs else 247_369L
+                val positionMs = if (activeItem != null) livePositionMs else 28_000L
 
                 SettingsGroup(title = stringResource(R.string.discord_presence_preview)) {
                     Surface(
@@ -226,7 +329,7 @@ fun RichPresenceSettings() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                // Artwork with Discord logo badge in bottom-right corner
+                                // Artwork with artist picture badge in bottom-right corner
                                 Box(modifier = Modifier.size(96.dp)) {
                                     if (!artworkUri.isNullOrBlank()) {
                                         AsyncImage(
@@ -267,12 +370,23 @@ fun RichPresenceSettings() {
                                                 .background(colorPalette.background2),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(
-                                                painter = painterResource(getAppIcon(R.drawable.person)),
-                                                contentDescription = null,
-                                                tint = colorPalette.text,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            if (!artistThumbnailUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = artistThumbnailUrl,
+                                                    contentDescription = null,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(CircleShape),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            } else {
+                                                Icon(
+                                                    painter = painterResource(getAppIcon(R.drawable.person)),
+                                                    contentDescription = null,
+                                                    tint = colorPalette.text,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -285,21 +399,35 @@ fun RichPresenceSettings() {
                                     BasicText(
                                         text = songTitle,
                                         style = typography.m.bold.copy(color = colorPalette.text),
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    BasicText(
-                                        text = albumTitle,
-                                        style = typography.s.secondary,
-                                        maxLines = 1
-                                    )
+                                    if (albumTitle.isNotEmpty()) {
+                                        BasicText(
+                                            text = albumTitle,
+                                            style = typography.s.secondary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     BasicText(
                                         text = artistName,
                                         style = typography.s.secondary,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     BasicText(
-                                        text = "${formatAsDuration(positionMs)} / ${formatAsDuration(durationMs)}",
-                                        style = typography.xs.secondary
+                                        text = if (durationMs > 0L) {
+                                            "${formatAsDuration(positionMs)} / ${formatAsDuration(durationMs)}"
+                                        } else {
+                                            formatAsDuration(positionMs)
+                                        },
+                                        style = typography.xs.secondary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
