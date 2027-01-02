@@ -511,6 +511,8 @@ fun Player(
             }
             // The bar floats: it keeps a margin from the screen edges (and the system bars) and is
             // rounded all the way round, so it never looks boxy on round-cornered devices.
+            val isFloatingMiniPlayer = PlayerPreferences.floatingMiniPlayer
+            val miniNavBottomPadding = horizontalBottomPaddingValues.calculateBottomPadding()
             Box(
                 contentAlignment = if (alignMiniPlayerRight) Alignment.BottomEnd else Alignment.BottomCenter,
                 modifier = Modifier
@@ -520,7 +522,7 @@ fun Player(
                             floatingPlayerMargin,
                         end = horizontalBottomPaddingValues.calculateEndPadding(layoutDirection) +
                             floatingPlayerMargin,
-                        bottom = horizontalBottomPaddingValues.calculateBottomPadding() + floatingPlayerMargin
+                        bottom = if (isFloatingMiniPlayer) miniNavBottomPadding + floatingPlayerMargin else 0.dp
                     )
             ) {
             val isGuest = binder?.listenTogether?.guestPlaybackLocked?.collectAsState()?.value == true
@@ -652,6 +654,7 @@ fun Player(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .padding(bottom = if (isFloatingMiniPlayer) 0.dp else miniNavBottomPadding)
                     .height(Dimensions.items.collapsedPlayerHeight)
             ) {
                 Box(

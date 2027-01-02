@@ -2646,7 +2646,7 @@ class PlayerService : InvincibleService(), Player.Listener, PlaybackStatsListene
                             upstreamSpec
                         }
                     },
-                    shouldCache = { !readOnlyCache && !DataPreferences.incognitoMode && !it.isLocal }
+                    shouldCache = { !readOnlyCache && !PlayerPreferences.pauseCache && !DataPreferences.incognitoMode && !it.isLocal }
                 )
             ) { dataSpec ->
                 val mediaId = dataSpec.key?.removePrefix("https://youtube.com/watch?v=")

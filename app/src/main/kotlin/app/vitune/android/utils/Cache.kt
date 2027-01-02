@@ -28,7 +28,7 @@ class ConditionalReadOnlyCache(
     }
 
     override fun releaseHoleSpan(holeSpan: CacheSpan) {
-        stub()
+        // Releasing a hole span only frees its lock/temp state; throwing here leaks locks in SimpleCache.
         cache.releaseHoleSpan(holeSpan)
     }
 }
