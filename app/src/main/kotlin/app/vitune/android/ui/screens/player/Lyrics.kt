@@ -1141,35 +1141,40 @@ fun Lyrics(
                         PlayerPreferences.LyricsTextPosition.Center -> TextAlign.Center
                         PlayerPreferences.LyricsTextPosition.Right -> TextAlign.End
                     }
-                    Column(
-                        modifier = Modifier
-                            .verticalFadingEdge()
-                            .verticalScroll(rememberScrollState())
-                            .fillMaxWidth()
-                            .padding(vertical = containerMaxHeight * 0.3f, horizontal = 24.dp)
+                    BoxWithConstraints(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        BasicText(
-                            text = plainBody,
-                            style = TextStyle(
-                                fontSize = if (isLandscape) 17.sp else 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = if (isLandscape) 24.sp else 28.sp,
-                                letterSpacing = (-0.5).sp,
-                                textAlign = plainAlign,
-                                color = colorPalette.onOverlay,
-                                fontFamily = typography.m.fontFamily
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (lyricsCredits.writers != null || lyricsCredits.provider != null) {
-                            Spacer(modifier = Modifier.height(24.dp))
-                            LyricsCreditsFooter(
-                                credits = lyricsCredits,
-                                textAlign = plainAlign,
-                                color = colorPalette.onOverlay.copy(alpha = 0.6f),
-                                fontFamily = typography.m.fontFamily,
+                        Column(
+                            modifier = Modifier
+                                .verticalFadingEdge()
+                                .verticalScroll(rememberScrollState())
+                                .fillMaxWidth()
+                                .padding(vertical = maxHeight * 0.3f, horizontal = 24.dp)
+                        ) {
+                            BasicText(
+                                text = plainBody,
+                                style = TextStyle(
+                                    fontSize = if (isLandscape) 17.sp else 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = if (isLandscape) 24.sp else 28.sp,
+                                    letterSpacing = (-0.5).sp,
+                                    textAlign = plainAlign,
+                                    color = colorPalette.onOverlay,
+                                    fontFamily = typography.m.fontFamily
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (lyricsCredits.writers != null || lyricsCredits.provider != null) {
+                                Spacer(modifier = Modifier.height(24.dp))
+                                LyricsCreditsFooter(
+                                    credits = lyricsCredits,
+                                    textAlign = plainAlign,
+                                    color = colorPalette.onOverlay.copy(alpha = 0.6f),
+                                    fontFamily = typography.m.fontFamily,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
