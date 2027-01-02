@@ -239,12 +239,18 @@ fun KaraokeLyricsView(
                 playbackPosition = timeProvider,
             )
         // One shared animation, sampled only by graphics layers; no per-frame item recomposition.
+        // Skip animating focusBlurFactor with pre-blurred tiles so scroll start/stop doesn't flood CPU blur buckets.
+        val manualScrollBlurTarget = if (listState.isManualScrolling) 0f else 1f
         val focusBlurFactor =
-            animateFloatAsState(
-                targetValue = if (listState.isManualScrolling) 0f else 1f,
-                animationSpec = tween(if (listState.isManualScrolling) 100 else 300),
-                label = "manualScrollFocusBlur",
-            )
+            if (com.mocharealm.accompanist.lyrics.ui.internal.effects.tileBlurActive()) {
+                rememberUpdatedState(manualScrollBlurTarget)
+            } else {
+                animateFloatAsState(
+                    targetValue = manualScrollBlurTarget,
+                    animationSpec = tween(if (listState.isManualScrolling) 100 else 300),
+                    label = "manualScrollFocusBlur",
+                )
+            }
         CompositionLocalProvider(LocalLyricsCaptionTransitions provides captionTransitions) {
             LyricsLazyColumn(
                 items = listItems,
@@ -275,12 +281,17 @@ fun KaraokeLyricsView(
                         (focus.allIndices.firstOrNull() ?: focus.firstIndex) - index,
                         index - (focus.allIndices.lastOrNull() ?: focus.firstIndex),
                     )
+                val targetBlur = if (useBlurEffect && !suppressBlur) distance * blurDelta else 0f
                 val blurState =
-                    animateFloatAsState(
-                        targetValue = if (useBlurEffect && !suppressBlur) distance * blurDelta else 0f,
-                        animationSpec = tween(300),
-                        label = "blur"
-                    )
+                    if (com.mocharealm.accompanist.lyrics.ui.internal.effects.tileBlurActive()) {
+                        rememberUpdatedState(targetBlur)
+                    } else {
+                        animateFloatAsState(
+                            targetValue = targetBlur,
+                            animationSpec = tween(300),
+                            label = "blur"
+                        )
+                    }
                 Column {
                     if (index == 0 && focus.activeIntro)
                         KaraokeBreathingDots(

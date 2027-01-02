@@ -96,6 +96,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     /** Multiplier for the lyrics auto-scroll speed (1x = Mochy's default 950 ms recenter). */
     var lyricsScrollSpeed by float(1f)
     var lyricsScrollAnimation by enum(LyricsScrollAnimation.Smooth)
+    var lyricsAccompanistBounce by float(1f)
     var lyricsShowTranslation by boolean(true)
     var lyricsShowRomanization by boolean(true)
     var lyricsRomanizedOnly by boolean(false)

@@ -460,7 +460,6 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                             val syncedLyrics = remember(entries, textPosition) {
                                 entries.toSyncedLyrics(textPosition = textPosition)
                             }
-                            val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
                             val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
                                 LyricsAnchor.Fraction(0.38f)
                             } else {
@@ -538,6 +537,12 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                                     speed = PlayerPreferences.lyricsScrollSpeed,
                                     style = PlayerPreferences.lyricsScrollAnimation
                                 ),
+                                scrollChain = if (PlayerPreferences.lyricsScrollAnimation == PlayerPreferences.LyricsScrollAnimation.Accompanist) {
+                                    app.vitune.android.ui.screens.player.lyricsview.accompanistScrollChain(
+                                        bounce = PlayerPreferences.lyricsAccompanistBounce,
+                                        speed = PlayerPreferences.lyricsScrollSpeed
+                                    )
+                                } else null,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {

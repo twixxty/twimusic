@@ -5,7 +5,6 @@
 package app.vitune.android.ui.screens.player.lyricsview
 
 import android.os.Build
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -272,6 +271,7 @@ internal fun MetroLyricsView(
     val listState = rememberLazyListState()
     var restingPx = 0f
     val speed = PlayerPreferences.lyricsScrollSpeed
+    val scrollAnimation = PlayerPreferences.lyricsScrollAnimation
 
     Box(modifier = modifier.fillMaxSize()) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -285,7 +285,8 @@ internal fun MetroLyricsView(
                 resetKey = merged,
                 onUserScroll = onUserScroll,
                 pauseAutoRecenter = suppressBlur,
-                scrollAnimation = PlayerPreferences.lyricsScrollAnimation,
+                scrollAnimation = scrollAnimation,
+                accompanistBounce = PlayerPreferences.lyricsAccompanistBounce,
             )
             SideEffect { handle.scroller = scroller }
 
@@ -370,9 +371,6 @@ internal fun MetroLyricsView(
                             return@items
                         }
                         val st = active
-                        val isInBlurViewport by remember(listState, row) {
-                            derivedStateOf { row in visibleBlurRange }
-                        }
                         when (val item = items[row]) {
                             is LyricsListItem.Line -> {
                                 val t = timelineByRow[row]
@@ -382,18 +380,12 @@ internal fun MetroLyricsView(
                                 var lineSettled by remember(item.entry) { mutableStateOf(true) }
                                 var wasActive by remember(item.entry) { mutableStateOf(isActive) }
                                 var colorSettled by remember(item.entry) { mutableStateOf(true) }
-                                var blurFadeDone by remember(item.entry) { mutableStateOf(!isActive) }
-                                val blurAnimProgress = remember(item.entry) {
-                                    Animatable(if (!isActive) 1f else 0f)
-                                }
                                 val justDeactivated = wasActive && !isActive
                                 if (isActive || wasActive) {
                                     LaunchedEffect(isActive) {
                                         if (isActive) {
                                             wasActive = true
                                             colorSettled = false
-                                            blurFadeDone = false
-                                            blurAnimProgress.snapTo(0f)
                                         } else if (wasActive) {
                                             colorSettled = false
                                             // Wait for any long trailing word's remaining span plus the
@@ -410,39 +402,31 @@ internal fun MetroLyricsView(
                                         }
                                     }
                                 }
-                                var displayBlurDist by remember(item.entry) { mutableIntStateOf(distance) }
-                                LaunchedEffect(distance, optimizedBlur, scroller.followPlayback) {
-                                    if (optimizedBlur && scroller.followPlayback && distance != displayBlurDist) {
+                                val maxBlurDist = if (optimizedBlur) 2 else 4
+                                val cappedDistance = distance.coerceAtMost(maxBlurDist)
+                                var displayBlurDist by remember(item.entry) { mutableIntStateOf(cappedDistance) }
+                                LaunchedEffect(cappedDistance, optimizedBlur, scroller.followPlayback) {
+                                    if (optimizedBlur && scroller.followPlayback && cappedDistance != displayBlurDist) {
                                         // Update blur state while scrolling instead of snapping before movement begins.
                                         delay(180L)
                                     }
-                                    displayBlurDist = distance
+                                    displayBlurDist = cappedDistance
                                 }
-                                val effectiveBlurDist = if (optimizedBlur) displayBlurDist else distance
-                                val isRowReadyToBlur = !isActive &&
+                                val effectiveBlurDist = if (optimizedBlur) displayBlurDist else cappedDistance
+                                val isRowSettled = !isActive &&
                                     !justDeactivated &&
                                     lineSettled &&
                                     colorSettled
-                                val maxBlurDist = if (optimizedBlur) 2 else 4
                                 val blurTarget = if (
                                     blurEnabled &&
                                     !suppressBlur &&
                                     scroller.followPlayback &&
-                                    if (optimizedBlur) isRowReadyToBlur else !isActive
+                                    if (optimizedBlur) isRowSettled else !isActive
                                 ) {
                                     with(density) {
-                                        (effectiveBlurDist.coerceAtMost(maxBlurDist) * 1.5f * PlayerPreferences.lyricsBlurMultiplier).dp.toPx()
+                                        (effectiveBlurDist * 1.5f * PlayerPreferences.lyricsBlurMultiplier).dp.toPx()
                                     }
                                 } else 0f
-                                val shouldAnimateBlurIn =
-                                    optimizedBlur && isInBlurViewport && isRowReadyToBlur && blurTarget > 0.5f && !blurFadeDone
-                                LaunchedEffect(shouldAnimateBlurIn) {
-                                    if (shouldAnimateBlurIn) {
-                                        blurAnimProgress.snapTo(0f)
-                                        blurAnimProgress.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
-                                        blurFadeDone = true
-                                    }
-                                }
                                 // Keep animated blur State unread in composition so RenderEffect transitions
                                 // never recompose InlineLyricsLine at 60-120fps.
                                 val rawBlurState = if (!optimizedBlur) {
@@ -452,16 +436,13 @@ internal fun MetroLyricsView(
                                         label = "lyricBlur"
                                     )
                                 } else null
-                                val freezeStaticBlur =
-                                    optimizedBlur && isRowReadyToBlur && blurFadeDone && blurTarget > 0.5f
+                                // Freeze settled inactive rows both when pre-blurred and during manual scroll
+                                // so scrolling renders lightweight Text instead of mounting WordLevelLyrics.
+                                val shouldFreezeRow =
+                                    isRowSettled && (!scroller.followPlayback || (optimizedBlur && blurTarget > 0.5f))
                                 val frozenPosition = remember(item.entry.time) { { item.entry.time } }
-                                val rowModifier = Modifier
-                                    .fillMaxWidth()
-                                    .graphicsLayer {
-                                        // Translate on the outer layer so cached blurred RenderNodes cascade smoothly
-                                        // without dropping blur or forcing a re-blur during scroll.
-                                        translationY = scroller.stagger.lagOf(row)
-                                    }
+                                val usesStagger = scrollAnimation != PlayerPreferences.LyricsScrollAnimation.Precise
+                                val isSelected = isLineSelected(item.entry.time)
                                 val resolveLineAlign: (String?) -> TextAlign = { agent ->
                                     val normalized = agent?.trim()?.lowercase()
                                     if (!hasMultipleSingers || align == TextAlign.Center || normalized.isNullOrEmpty()) {
@@ -484,7 +465,7 @@ internal fun MetroLyricsView(
                                     isActive = isActive,
                                     signedDistance = signed,
                                     distance = distance,
-                                    currentPosition = if (freezeStaticBlur) frozenPosition else position,
+                                    currentPosition = if (shouldFreezeRow) frozenPosition else position,
                                     adjustedEndTimeMs = t?.sourceEndTimeMs,
                                     isAutoScrollEnabled = scroller.followPlayback,
                                     isLrcSynced = true,
@@ -496,8 +477,8 @@ internal fun MetroLyricsView(
                                     },
                                     alignment = lineAlign,
                                     hasMultipleSingers = hasMultipleSingers,
-                                    isSelected = isLineSelected(item.entry.time),
-                                    selectionShape = if (!isLineSelected(item.entry.time)) {
+                                    isSelected = isSelected,
+                                    selectionShape = if (!isSelected) {
                                         DefaultSelectionShape
                                     } else {
                                         val prevSelected = (items.getOrNull(row - 1) as? LyricsListItem.Line)
@@ -516,35 +497,30 @@ internal fun MetroLyricsView(
                                     textColor = textColor,
                                     textMeasurer = textMeasurer,
                                     isInteractive = true,
-                                    isPlaying = if (freezeStaticBlur) false else isPlaying,
-                                    isFrozen = freezeStaticBlur,
+                                    isPlaying = if (shouldFreezeRow) false else isPlaying,
+                                    isFrozen = shouldFreezeRow,
                                     isPlusLighter = shine,
                                     // Use constant blurTarget on Android 11- so each line blurs once instead of re-blurring per fade frame.
-                                    legacyBlurPx = if (optimizedBlur && isInBlurViewport && isRowReadyToBlur && blurTarget > 0.5f) blurTarget else 0f,
+                                    legacyBlurPx = if (optimizedBlur && isRowSettled && blurTarget > 0.5f) blurTarget else 0f,
                                     onSettledChanged = { lineSettled = it },
-                                    modifier = rowModifier.graphicsLayer {
-                                        renderEffect = if (!optimizedBlur && (row in visibleBlurRange)) {
-                                            val currentBlur = if (optimizedBlur) {
-                                                when {
-                                                    !isRowReadyToBlur -> 0f
-                                                    shouldAnimateBlurIn -> blurTarget * blurAnimProgress.value
-                                                    blurFadeDone -> blurTarget
-                                                    else -> 0f
-                                                }
-                                            } else {
-                                                rawBlurState?.value ?: 0f
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            if (usesStagger) {
+                                                translationY = scroller.stagger.lagOf(row)
                                             }
-                                            if (currentBlur > 0.5f) {
-                                                val step = if (optimizedBlur) 1f else 4f
-                                                val quantized = (currentBlur * step).toInt().coerceAtLeast(1)
-                                                val radius = quantized / step
-                                                val cacheKey = quantized * 2 + (if (optimizedBlur) 1 else 0)
-                                                blurEffectCache.getOrPut(cacheKey) {
-                                                    BlurEffect(radius, radius, TileMode.Decal)
-                                                }
+                                            renderEffect = if (!optimizedBlur && (row in visibleBlurRange)) {
+                                                val currentBlur = rawBlurState?.value ?: 0f
+                                                if (currentBlur > 0.5f) {
+                                                    val quantized = (currentBlur * 4f).toInt().coerceAtLeast(1)
+                                                    val radius = quantized / 4f
+                                                    val cacheKey = quantized * 2
+                                                    blurEffectCache.getOrPut(cacheKey) {
+                                                        BlurEffect(radius, radius, TileMode.Decal)
+                                                    }
+                                                } else null
                                             } else null
-                                        } else null
-                                    },
+                                        },
                                 )
                             }
                             is LyricsListItem.Indicator -> {

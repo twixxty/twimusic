@@ -889,7 +889,7 @@ fun Lyrics(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (isExpressiveSync) {
+                                if (isExpressiveSync && !PlayerPreferences.lyricsFade) {
                                     Modifier
                                         .graphicsLayer {
                                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
@@ -939,7 +939,6 @@ fun Lyrics(
                         val syncedLyrics = remember(parsedEntries, metadataRevision, textPosition) {
                             parsedEntries.toSyncedLyrics(textPosition = textPosition)
                         }
-                        val scrollDurationMs = (950f / PlayerPreferences.lyricsScrollSpeed.coerceIn(0.5f, 2f)).toInt()
                         val accompanistAnchor = if (PlayerPreferences.lyricsLocation == PlayerPreferences.LyricsLocation.Center) {
                             com.mocharealm.accompanist.lyrics.ui.composable.lyrics.LyricsAnchor.Fraction(if (isLandscape) 0.32f else 0.34f)
                         } else {
@@ -1031,6 +1030,12 @@ fun Lyrics(
                                 speed = PlayerPreferences.lyricsScrollSpeed,
                                 style = PlayerPreferences.lyricsScrollAnimation
                             ),
+                            scrollChain = if (PlayerPreferences.lyricsScrollAnimation == PlayerPreferences.LyricsScrollAnimation.Accompanist) {
+                                app.vitune.android.ui.screens.player.lyricsview.accompanistScrollChain(
+                                    bounce = PlayerPreferences.lyricsAccompanistBounce,
+                                    speed = PlayerPreferences.lyricsScrollSpeed
+                                )
+                            } else null,
                             footer = footerContent,
                             modifier = Modifier.fillMaxSize()
                         )

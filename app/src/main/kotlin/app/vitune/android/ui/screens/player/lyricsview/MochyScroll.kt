@@ -24,8 +24,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.pow
 import androidx.compose.foundation.interaction.DragInteraction
 
 internal const val RecenterDurationMs = 950
@@ -37,24 +39,45 @@ private const val StagingRows = 4
 
 internal val LyricsSmoothRecenterEasing = CubicBezierEasing(0.42f, 0f, 0.16f, 1f)
 
-/** Critically damped per-row lag; rows further from the anchor follow more slowly. */
+/** Per-row cascade lag: critically damped in Smooth mode, coupled spring bounce in Accompanist mode. */
 @Stable
 internal class LyricsStagger {
     private var lag = FloatArray(0)
+    private var vel = FloatArray(0)
     private val tick = mutableIntStateOf(0)
     var isAnyLagging by mutableStateOf(false)
         private set
     var anchorRow: Int = 0
     var perRowMs: Float = StaggerLagPerRowMs
+    var bounce: Float = 0f
+    var speed: Float = 1f
+    var maxLagPx: Float = 1200f
 
     private fun ensure(row: Int) {
-        if (row >= lag.size) lag = lag.copyOf(max(row + 1, lag.size * 2))
+        if (row >= lag.size) {
+            val nextSize = max(row + 1, max(16, lag.size * 2))
+            lag = lag.copyOf(nextSize)
+            vel = vel.copyOf(nextSize)
+        }
+    }
+
+    fun clear() {
+        var hadAny = isAnyLagging
+        for (i in lag.indices) {
+            if (lag[i] != 0f || vel[i] != 0f) {
+                lag[i] = 0f
+                vel[i] = 0f
+                hadAny = true
+            }
+        }
+        if (isAnyLagging) isAnyLagging = false
+        if (hadAny) tick.intValue++
     }
 
     fun holdBack(row: Int, px: Float) {
         if (row < 0) return
         ensure(row)
-        lag[row] += px
+        lag[row] = (lag[row] + px).coerceIn(-maxLagPx, maxLagPx)
         if (!isAnyLagging && abs(lag[row]) >= 0.3f) isAnyLagging = true
         tick.intValue++
     }
@@ -66,9 +89,8 @@ internal class LyricsStagger {
     }
 
     suspend fun run() {
-        val vel = HashMap<Int, Float>()
         while (true) {
-            if (!isAnyLagging && vel.isEmpty()) {
+            if (!isAnyLagging) {
                 snapshotFlow { isAnyLagging }.first { it }
             }
             var last = 0L
@@ -77,32 +99,78 @@ internal class LyricsStagger {
                 val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
                 last = now
                 var changed = false
-                for (i in lag.indices) {
-                    val x = lag[i]
-                    val v = vel[i] ?: 0f
-                    if (x == 0f && v == 0f) continue
-                    val k = (i - anchorRow).coerceIn(1, StaggerMaxRows)
-                    val omega = 1000f / (perRowMs * k)
-                    // exact critically damped step
-                    val e = exp(-omega * dt)
-                    val rawNx = (x + (v + omega * x) * dt) * e
-                    val rawNv = (v - omega * (v + omega * x) * dt) * e
-                    // Holdback is strictly downward (+px); never overshoot negative and lift a row above resting.
-                    val nx = rawNx.coerceAtLeast(0f)
-                    val nv = if (rawNx < 0f) 0f else rawNv
-                    if (abs(nx) < 0.3f && abs(nv) < 2f) {
-                        lag[i] = 0f
-                        vel.remove(i)
-                    } else {
-                        lag[i] = nx
-                        vel[i] = nv
+                var stillMoving = false
+                val activeBounce = bounce.coerceIn(0f, 2f)
+                if (activeBounce > 0.01f) {
+                    val safeSpeed = speed.coerceIn(0.5f, 2f)
+                    val baseStiffness = 100f * safeSpeed * safeSpeed
+                    val baseDamping = (12f * (1.6f - 0.6f * activeBounce)).coerceIn(1f, 100f) * safeSpeed
+                    val steps = ceil(dt / (1f / 240f)).toInt().coerceAtLeast(1)
+                    val step = dt / steps
+                    val limit = maxLagPx.coerceAtLeast(1f)
+                    repeat(steps) {
+                        for (i in lag.lastIndex downTo 0) {
+                            val x = lag[i]
+                            val v = vel[i]
+                            val neighbour = if (i > anchorRow + 1) lag[i - 1] else 0f
+                            val target = neighbour * 0.65f
+                            if (x == 0f && v == 0f && target == 0f) continue
+                            val distance = (i - anchorRow).coerceAtLeast(0)
+                            val response = (1f - distance * 0.25f).coerceIn(0.35f, 1f)
+                            val stiffness = baseStiffness * response
+                            val damping = baseDamping * response.pow(0.3f)
+                            val accel = -stiffness * (x - target) - damping * v
+                            var nv = v + accel * step
+                            var nx = x + nv * step
+                            if (abs(nx) > limit) {
+                                nx = nx.coerceIn(-limit, limit)
+                                nv = 0f
+                            }
+                            lag[i] = nx
+                            vel[i] = nv
+                            changed = true
+                        }
                     }
-                    changed = true
+                    for (i in lag.indices) {
+                        val nx = lag[i]
+                        val nv = vel[i]
+                        if (nx == 0f && nv == 0f) continue
+                        if (abs(nx) < 0.2f && abs(nv) < 1.5f) {
+                            lag[i] = 0f
+                            vel[i] = 0f
+                            changed = true
+                        } else {
+                            stillMoving = true
+                        }
+                    }
+                } else {
+                    for (i in lag.indices) {
+                        val x = lag[i]
+                        val v = vel[i]
+                        if (x == 0f && v == 0f) continue
+                        val k = (i - anchorRow).coerceIn(1, StaggerMaxRows)
+                        val omega = 1000f / (perRowMs * k)
+                        // exact critically damped step
+                        val e = exp(-omega * dt)
+                        val rawNx = (x + (v + omega * x) * dt) * e
+                        val rawNv = (v - omega * (v + omega * x) * dt) * e
+                        // Holdback is strictly downward (+px); never overshoot negative and lift a row above resting.
+                        val nx = rawNx.coerceAtLeast(0f)
+                        val nv = if (rawNx < 0f) 0f else rawNv
+                        if (abs(nx) < 0.3f && abs(nv) < 2f) {
+                            lag[i] = 0f
+                            vel[i] = 0f
+                        } else {
+                            lag[i] = nx
+                            vel[i] = nv
+                            stillMoving = true
+                        }
+                        changed = true
+                    }
                 }
-                val stillLagging = changed || vel.isNotEmpty()
-                if (isAnyLagging != stillLagging) isAnyLagging = stillLagging
+                if (isAnyLagging != stillMoving) isAnyLagging = stillMoving
                 if (changed) tick.intValue++
-                if (!stillLagging) break
+                if (!stillMoving) break
             }
         }
     }
@@ -147,13 +215,28 @@ internal fun rememberMochyScroller(
     pauseAutoRecenter: Boolean = false,
     scrollAnimation: app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation =
         app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Smooth,
+    accompanistBounce: Float = 1f,
 ): MochyScroller {
     val stagger = remember { LyricsStagger() }
     val scroller = remember(listState) { MochyScroller(listState, stagger) }
     val onUser by rememberUpdatedState(onUserScroll)
     val safeSpeed = speed.coerceIn(0.25f, 4f)
+    val activeBounce = if (scrollAnimation == app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Accompanist) {
+        accompanistBounce.coerceIn(0f, 2f)
+    } else 0f
     stagger.perRowMs = StaggerLagPerRowMs / safeSpeed
+    stagger.speed = safeSpeed
+    stagger.bounce = activeBounce
     stagger.anchorRow = targetRow.coerceAtLeast(0)
+    stagger.maxLagPx = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }?.toFloat() ?: 1200f
+
+    LaunchedEffect(scrollAnimation, activeBounce) {
+        if (scrollAnimation == app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Precise ||
+            (scrollAnimation == app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Accompanist && activeBounce <= 0.01f)
+        ) {
+            stagger.clear()
+        }
+    }
 
     LaunchedEffect(stagger) { stagger.run() }
 
@@ -193,6 +276,7 @@ internal fun rememberMochyScroller(
     // New song / new lyrics: jump straight to the active line so opening lyrics mid-song never
     // inflates row 0 and then runs a far-jump staging animation while fading in.
     LaunchedEffect(resetKey) {
+        stagger.clear()
         scroller.resume()
         scroller.autoScrolls++
         try {
@@ -202,7 +286,7 @@ internal fun rememberMochyScroller(
         }
     }
 
-    LaunchedEffect(targetRow, scroller.followPlayback, pauseAutoRecenter, restingOffsetPx, safeSpeed, scrollAnimation, resetKey) {
+    LaunchedEffect(targetRow, scroller.followPlayback, pauseAutoRecenter, restingOffsetPx, safeSpeed, scrollAnimation, activeBounce, resetKey) {
         if (!scroller.followPlayback || pauseAutoRecenter) return@LaunchedEffect
         scroller.autoScrolls++
         try {
@@ -210,7 +294,7 @@ internal fun rememberMochyScroller(
                 app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Precise ->
                     recenterPrecise(listState, targetRow, restingOffsetPx, safeSpeed)
                 app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Accompanist ->
-                    recenterAccompanist(listState, targetRow, restingOffsetPx, safeSpeed)
+                    recenterAccompanist(listState, stagger, targetRow, restingOffsetPx, safeSpeed, activeBounce)
                 app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Smooth ->
                     recenter(listState, stagger, targetRow, restingOffsetPx, safeSpeed)
             }
@@ -239,11 +323,27 @@ internal fun lyricsScrollAnimationSpec(
     }
 }
 
+internal fun accompanistScrollChain(
+    bounce: Float,
+    speed: Float,
+): com.mocharealm.accompanist.lyrics.ui.composable.list.LyricsScrollChain? {
+    val safeBounce = bounce.coerceIn(0f, 2f)
+    if (safeBounce <= 0.01f) return null
+    val safeSpeed = speed.coerceIn(0.5f, 2f)
+    val baseDamping = (12f * (1.6f - 0.6f * safeBounce)).coerceIn(1f, 100f)
+    return com.mocharealm.accompanist.lyrics.ui.composable.list.LyricsScrollChain(
+        stiffness = (100f * safeSpeed * safeSpeed).coerceIn(1f, 1000f),
+        damping = (baseDamping * safeSpeed).coerceIn(1f, 100f),
+    )
+}
+
 private suspend fun recenterAccompanist(
     listState: LazyListState,
+    stagger: LyricsStagger,
     targetRow: Int,
     restingPx: Float,
     speed: Float,
+    bounce: Float,
 ) {
     val durationMs = (RecenterDurationMs / speed).toInt().coerceIn(150, 4000)
     if (targetRow < 0) {
@@ -274,7 +374,12 @@ private suspend fun recenterAccompanist(
         ) { value, _ ->
             val delta = value - done
             done = value
-            scrollBy(delta)
+            val consumed = scrollBy(delta)
+            if (consumed != 0f && bounce > 0.01f) {
+                for (vi in listState.layoutInfo.visibleItemsInfo) {
+                    if (vi.index > clampedTarget) stagger.holdBack(vi.index, consumed)
+                }
+            }
         }
     }
 }

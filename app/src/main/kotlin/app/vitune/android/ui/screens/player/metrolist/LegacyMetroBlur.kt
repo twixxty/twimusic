@@ -37,7 +37,10 @@ import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
 private object LegacyMetroBlurCache {
-    private val cache = LruCache<String, ImageBitmap>(48)
+    private val cache = object : LruCache<String, ImageBitmap>(4 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4 / 1024).coerceAtLeast(1)
+    }
 
     fun get(key: String): ImageBitmap? = cache.get(key)
     fun put(key: String, bitmap: ImageBitmap) {

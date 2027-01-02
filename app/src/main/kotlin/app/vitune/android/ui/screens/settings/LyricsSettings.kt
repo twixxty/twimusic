@@ -156,6 +156,23 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 valueText = { it.displayName() }
             )
 
+            AnimatedVisibility(visible = lyricsScrollAnimation == PlayerPreferences.LyricsScrollAnimation.Accompanist) {
+                var bounceSlider by remember(lyricsAccompanistBounce) { mutableFloatStateOf(lyricsAccompanistBounce) }
+                SliderSettingsEntry(
+                    title = "Scroll bounce",
+                    text = "Adjust spring bounce when scrolling with Accompanist",
+                    state = bounceSlider,
+                    onSlide = { bounceSlider = it },
+                    onSlideComplete = { lyricsAccompanistBounce = bounceSlider },
+                    toDisplay = {
+                        if (it <= 0.01f) "Off" else String.format(java.util.Locale.US, "%.1fx", it)
+                    },
+                    range = 0f..2f,
+                    steps = 19,
+                    defaultValue = 1f
+                )
+            }
+
             var speedSlider by remember(lyricsScrollSpeed) { mutableFloatStateOf(lyricsScrollSpeed) }
             SliderSettingsEntry(
                 title = stringResource(R.string.lyrics_scroll_speed),
