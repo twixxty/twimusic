@@ -216,6 +216,7 @@ internal fun rememberMochyScroller(
     scrollAnimation: app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation =
         app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Smooth,
     accompanistBounce: Float = 1f,
+    viewportHeightPx: Float = 1200f,
 ): MochyScroller {
     val stagger = remember { LyricsStagger() }
     val scroller = remember(listState) { MochyScroller(listState, stagger) }
@@ -228,7 +229,7 @@ internal fun rememberMochyScroller(
     stagger.speed = safeSpeed
     stagger.bounce = activeBounce
     stagger.anchorRow = targetRow.coerceAtLeast(0)
-    stagger.maxLagPx = listState.layoutInfo.viewportSize.height.takeIf { it > 0 }?.toFloat() ?: 1200f
+    stagger.maxLagPx = viewportHeightPx.takeIf { it > 0f } ?: 1200f
 
     LaunchedEffect(scrollAnimation, activeBounce) {
         if (scrollAnimation == app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Precise ||

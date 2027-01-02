@@ -348,6 +348,7 @@ internal fun InlineLyricsLine(
     translationShimmer: State<Float>? = null,
     backgroundTranslationShimmer: State<Float>? = null,
     legacyBlurPx: Float = 0f,
+    fadeBlurFromSharp: Boolean = false,
     onSettledChanged: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -765,6 +766,7 @@ internal fun InlineLyricsLine(
                             color = lineColorProvider,
                             alignment = visualAlignment,
                             blurPx = legacyBlurPx,
+                            fadeFromSharp = fadeBlurFromSharp,
                             textMeasurer = textMeasurer,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -938,6 +940,7 @@ internal fun InlineLyricsLine(
                                     color = lineColorProvider,
                                     alignment = visualAlignment,
                                     blurPx = legacyBlurPx,
+                                    fadeFromSharp = fadeBlurFromSharp,
                                     textMeasurer = textMeasurer,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -991,6 +994,7 @@ internal fun InlineLyricsLine(
                                     color = lineColorProvider,
                                     alignment = visualAlignment,
                                     blurPx = legacyBlurPx,
+                                    fadeFromSharp = fadeBlurFromSharp,
                                     textMeasurer = textMeasurer,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -1034,6 +1038,7 @@ internal fun InlineLyricsLine(
                             color = { translationColor() },
                             alignment = visualAlignment,
                             blurPx = legacyBlurPx,
+                            fadeFromSharp = fadeBlurFromSharp,
                             textMeasurer = textMeasurer,
                             modifier = Modifier
                                 .fillMaxWidth()

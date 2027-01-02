@@ -380,6 +380,7 @@ internal fun MetroLyricsView(
                 pauseAutoRecenter = suppressBlur,
                 scrollAnimation = scrollAnimation,
                 accompanistBounce = PlayerPreferences.lyricsAccompanistBounce,
+                viewportHeightPx = heightPx,
             )
             SideEffect { handle.scroller = scroller }
 
@@ -485,12 +486,14 @@ internal fun MetroLyricsView(
                                 var lineSettled by remember(item.entry) { mutableStateOf(true) }
                                 var wasActive by remember(item.entry) { mutableStateOf(isActive) }
                                 var colorSettled by remember(item.entry) { mutableStateOf(true) }
+                                var justSettled by remember(item.entry) { mutableStateOf(false) }
                                 val justDeactivated = wasActive && !isActive
                                 if (isActive || wasActive) {
                                     LaunchedEffect(isActive) {
                                         if (isActive) {
                                             wasActive = true
                                             colorSettled = false
+                                            justSettled = false
                                         } else if (wasActive) {
                                             colorSettled = false
                                             // Wait for any long trailing word's remaining span plus the
@@ -504,20 +507,12 @@ internal fun MetroLyricsView(
                                             delay(tailRemainingMs + 1_150L)
                                             wasActive = false
                                             colorSettled = true
+                                            justSettled = true
                                         }
                                     }
                                 }
                                 val maxBlurDist = if (optimizedBlur) 2 else 4
                                 val cappedDistance = distance.coerceAtMost(maxBlurDist)
-                                var displayBlurDist by remember(item.entry) { mutableIntStateOf(cappedDistance) }
-                                LaunchedEffect(cappedDistance, optimizedBlur, scroller.followPlayback) {
-                                    if (optimizedBlur && scroller.followPlayback && cappedDistance != displayBlurDist) {
-                                        // Update blur state while scrolling instead of snapping before movement begins.
-                                        delay(180L)
-                                    }
-                                    displayBlurDist = cappedDistance
-                                }
-                                val effectiveBlurDist = if (optimizedBlur) displayBlurDist else cappedDistance
                                 val isRowSettled = !isActive &&
                                     !justDeactivated &&
                                     lineSettled &&
@@ -529,7 +524,7 @@ internal fun MetroLyricsView(
                                     if (optimizedBlur) isRowSettled else !isActive
                                 ) {
                                     with(density) {
-                                        (effectiveBlurDist * 1.5f * PlayerPreferences.lyricsBlurMultiplier).dp.toPx()
+                                        (cappedDistance * 1.5f * PlayerPreferences.lyricsBlurMultiplier).dp.toPx()
                                     }
                                 } else 0f
                                 // Keep animated blur State unread in composition so RenderEffect transitions
@@ -605,8 +600,9 @@ internal fun MetroLyricsView(
                                     isPlaying = if (shouldFreezeRow) false else isPlaying,
                                     isFrozen = shouldFreezeRow,
                                     isPlusLighter = shine,
-                                    // Use constant blurTarget on Android 11- so each line blurs once instead of re-blurring per fade frame.
+                                    // LegacyBlurredText crossfades between cached blur levels purely on the GPU.
                                     legacyBlurPx = if (optimizedBlur && isRowSettled && blurTarget > 0.5f) blurTarget else 0f,
+                                    fadeBlurFromSharp = justSettled,
                                     onSettledChanged = { lineSettled = it },
                                     modifier = Modifier
                                         .fillMaxWidth()
