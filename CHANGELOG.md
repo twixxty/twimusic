@@ -49,6 +49,7 @@ All notable releases of **TwiMusic** are documented in this file.
 - **Accompanist Opening Scroll Jump**: Fixed **Accompanist** scrolling from item `0` down to the current line when opening lyrics mid-song by snapping directly to the initial target line before starting follow animations.
 - **Song Cache Stuck / Paused Cache Leak**: Included `!PlayerPreferences.pauseCache` in `PlayerService`'s `shouldCache` check so pausing cache bypasses `CacheDataSource` cleanly, and stopped `ConditionalReadOnlyCache.releaseHoleSpan` from throwing `ReadOnlyException` and leaking `SimpleCache` span locks.
 - **Non-Floating Miniplayer Nav Bar**: Extended the non-floating miniplayer background and progress bar behind the Android navigation bar while keeping its cover and buttons padded above the nav bar.
+- **Japanese Lyrics Romanization**: Fixed Japanese lyrics containing Kanji inside mostly English or mixed-language songs (e.g., *My Ordinary Life*) being misclassified as Chinese and converted to Pinyin (`行` → `xing`) while leaving Kana untouched, and enabled line-level Japanese detection for both line and word romanization.
 - **Uneven / Stuttery Lyrics Word Wipe Speed**: Replaced raw audio polling in **Lyrics Settings Preview** and the integer `±50%` drift correction in `Lyrics.kt` with a steady `Double`-precision `withFrameNanos` clock (`<= 8%` gentle drift correction) so word wipes advance evenly without speeding up or slowing down mid-word.
 
 ## [1.3.8.1] - 2026-12-30

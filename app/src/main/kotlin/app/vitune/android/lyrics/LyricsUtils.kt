@@ -1364,11 +1364,26 @@ object LyricsUtils {
         }
     }
 
+    private fun hasKana(text: String): Boolean {
+        return text.any { char ->
+            (char in '\u3040'..'\u309F') || // Hiragana
+                    (char in '\u30A0'..'\u30FF') || // Katakana
+                    (char in '\uFF66'..'\uFF9F') // Half-width Katakana
+        }
+    }
+
+    private fun isJapaneseLine(line: String, contextIsJapanese: Boolean): Boolean {
+        if (!isJapanese(line)) return false
+        if (hasKana(line) && !isChinese(line)) return true
+        return contextIsJapanese
+    }
+
     fun isJapanese(text: String): Boolean {
         return text.any { char ->
             (char in '\u3040'..'\u309F') || // Hiragana
                     (char in '\u30A0'..'\u30FF') || // Katakana
-                    (char in '\u4E00'..'\u9FFF') // CJK Unified Ideographs
+                    (char in '\u4E00'..'\u9FFF') || // CJK Unified Ideographs
+                    (char in '\uFF66'..'\uFF9F') // Half-width Katakana
         }
     }
 
@@ -1381,8 +1396,13 @@ object LyricsUtils {
     fun isChinese(text: String): Boolean {
         if (text.isEmpty()) return false
         val cjkCharCount = text.count { char -> char in '\u4E00'..'\u9FFF' }
-        val hiraganaKatakanaCount = text.count { char -> (char in '\u3040'..'\u309F') || (char in '\u30A0'..'\u30FF') }
-        return cjkCharCount > 0 && (hiraganaKatakanaCount.toDouble() / text.length.toDouble()) < 0.1
+        val hiraganaKatakanaCount = text.count { char ->
+            (char in '\u3040'..'\u309F') ||
+                    (char in '\u30A0'..'\u30FF') ||
+                    (char in '\uFF66'..'\uFF9F')
+        }
+        val totalCjkAndKana = cjkCharCount + hiraganaKatakanaCount
+        return cjkCharCount > 0 && (hiraganaKatakanaCount.toDouble() / totalCjkAndKana.toDouble()) < 0.1
     }
 
     fun isHindi(text: String): Boolean {
@@ -1470,10 +1490,12 @@ object LyricsUtils {
         romanizeCyrillicByLine: Boolean
     ): String? {
         val detectionText = if (romanizeCyrillicByLine) line else text
+        val contextIsChinese = isChinese(detectionText)
+        val contextIsJapanese = isJapanese(detectionText) && !contextIsChinese
         return when {
-            "Japanese" in enabledLanguages && isJapanese(detectionText) && !isChinese(detectionText) -> romanizeJapanese(line)
+            "Japanese" in enabledLanguages && isJapaneseLine(line, contextIsJapanese) -> romanizeJapanese(line)
             "Korean" in enabledLanguages && isKorean(detectionText) -> romanizeKorean(line)
-            "Chinese" in enabledLanguages && isChinese(detectionText) -> romanizeChinese(line)
+            "Chinese" in enabledLanguages && isChinese(line) && (contextIsChinese || !isJapanese(detectionText)) -> romanizeChinese(line)
             "Hindi" in enabledLanguages && isHindi(detectionText) -> romanizeHindi(line)
             "Ukrainian" in enabledLanguages && isUkrainian(detectionText) -> romanizeCyrillic(line, "Ukrainian")
             "Russian" in enabledLanguages && isRussian(detectionText) -> romanizeCyrillic(line, "Russian")
@@ -1528,7 +1550,7 @@ object LyricsUtils {
             if (entry.text.isBlank()) continue
             val needsLineRomanization = entry.romanizedTextFlow.value.isNullOrBlank()
             val words = entry.words
-            val needsWordRomanization = isJapaneseLyrics &&
+            val needsWordRomanization = isJapaneseLine(entry.text, isJapaneseLyrics) &&
                 !words.isNullOrEmpty() &&
                 entry.wordRomanizationsFlow.value == null
             if (!needsLineRomanization && !needsWordRomanization) continue
