@@ -1025,9 +1025,12 @@ fun Lyrics(
                             showTranslation = PlayerPreferences.lyricsShowTranslation,
                             showPhonetic = PlayerPreferences.lyricsShowRomanization && !PlayerPreferences.lyricsRomanizedOnly,
                             anchor = accompanistAnchor,
-                            blurDelta = PlayerPreferences.accompanistBlurDelta,
+                            blurDelta = PlayerPreferences.accompanistBlurDelta * PlayerPreferences.lyricsBlurMultiplier,
                             itemSpacing = PlayerPreferences.accompanistItemSpacing.dp,
-                            scrollAnimationSpec = tween(scrollDurationMs, easing = FastOutSlowInEasing),
+                            scrollAnimationSpec = app.vitune.android.ui.screens.player.lyricsview.lyricsScrollAnimationSpec(
+                                speed = PlayerPreferences.lyricsScrollSpeed,
+                                style = PlayerPreferences.lyricsScrollAnimation
+                            ),
                             footer = footerContent,
                             modifier = Modifier.fillMaxSize()
                         )

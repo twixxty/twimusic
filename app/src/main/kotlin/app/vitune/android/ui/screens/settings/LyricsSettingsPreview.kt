@@ -532,11 +532,11 @@ internal fun LyricsSettingsPreview(modifier: Modifier = Modifier) {
                                 showTranslation = PlayerPreferences.lyricsShowTranslation,
                                 showPhonetic = PlayerPreferences.lyricsShowRomanization && !PlayerPreferences.lyricsRomanizedOnly,
                                 anchor = accompanistAnchor,
-                                blurDelta = PlayerPreferences.accompanistBlurDelta,
+                                blurDelta = PlayerPreferences.accompanistBlurDelta * PlayerPreferences.lyricsBlurMultiplier,
                                 itemSpacing = PlayerPreferences.accompanistItemSpacing.coerceAtLeast(14).dp,
-                                scrollAnimationSpec = androidx.compose.animation.core.tween(
-                                    scrollDurationMs,
-                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                scrollAnimationSpec = app.vitune.android.ui.screens.player.lyricsview.lyricsScrollAnimationSpec(
+                                    speed = PlayerPreferences.lyricsScrollSpeed,
+                                    style = PlayerPreferences.lyricsScrollAnimation
                                 ),
                                 modifier = Modifier.fillMaxSize()
                             )

@@ -70,6 +70,7 @@ object PlayerPreferences : GlobalPreferencesHolder() {
     var lyricsAnimationStyle by enum(LyricsAnimationStyle.Apple)
     var lyricsLocation by enum(LyricsLocation.Top)
     var lyricsLineBlur by boolean(true)
+    var lyricsBlurMultiplier by float(1f)
     var lyricsOptimizedAndroid12 by boolean(true)
     var lyricsShine by boolean(true)
     var lyricsFade by boolean(true)

@@ -221,8 +221,23 @@ internal fun rememberMochyScroller(
     return scroller
 }
 
-private val LyPlusScrollEasing = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
+internal val LyPlusScrollEasing = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
 private const val PreciseScrollDurationMs = 500
+
+internal fun lyricsScrollAnimationSpec(
+    speed: Float,
+    style: app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation,
+): androidx.compose.animation.core.AnimationSpec<Float> {
+    val safeSpeed = speed.coerceIn(0.5f, 2f)
+    return when (style) {
+        app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Smooth ->
+            tween((RecenterDurationMs / safeSpeed).toInt(), easing = LyricsSmoothRecenterEasing)
+        app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Precise ->
+            tween((PreciseScrollDurationMs / safeSpeed).toInt(), easing = LyPlusScrollEasing)
+        app.vitune.android.preferences.PlayerPreferences.LyricsScrollAnimation.Accompanist ->
+            tween((RecenterDurationMs / safeSpeed).toInt(), easing = androidx.compose.animation.core.FastOutSlowInEasing)
+    }
+}
 
 private suspend fun recenterAccompanist(
     listState: LazyListState,

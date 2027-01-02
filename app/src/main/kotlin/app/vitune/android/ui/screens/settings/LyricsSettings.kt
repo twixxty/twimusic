@@ -106,6 +106,21 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsLineBlur = it }
             )
 
+            AnimatedVisibility(visible = lyricsLineBlur) {
+                var blurSlider by remember(lyricsBlurMultiplier) { mutableFloatStateOf(lyricsBlurMultiplier) }
+                SliderSettingsEntry(
+                    title = "Blur radius",
+                    text = "Multiply progressive blur strength on inactive lines",
+                    state = blurSlider,
+                    onSlide = { blurSlider = it },
+                    onSlideComplete = { lyricsBlurMultiplier = blurSlider },
+                    toDisplay = { String.format(java.util.Locale.US, "%.1fx", it) },
+                    range = 0.5f..3f,
+                    steps = 24,
+                    defaultValue = 1f
+                )
+            }
+
             SwitchSettingsEntry(
                 title = stringResource(R.string.lyrics_shine),
                 text = stringResource(R.string.lyrics_shine_description),
@@ -134,16 +149,12 @@ fun LyricsSettings() = with(PlayerPreferences) {
                 onCheckedChange = { lyricsGlow = it }
             )
 
-            AnimatedVisibility(
-                visible = lyricsAnimationStyle != PlayerPreferences.LyricsAnimationStyle.Accompanist
-            ) {
-                EnumValueSelectorSettingsEntry(
-                    title = "Scroll animation",
-                    selectedValue = lyricsScrollAnimation,
-                    onValueSelect = { lyricsScrollAnimation = it },
-                    valueText = { it.displayName() }
-                )
-            }
+            EnumValueSelectorSettingsEntry(
+                title = "Scroll animation",
+                selectedValue = lyricsScrollAnimation,
+                onValueSelect = { lyricsScrollAnimation = it },
+                valueText = { it.displayName() }
+            )
 
             var speedSlider by remember(lyricsScrollSpeed) { mutableFloatStateOf(lyricsScrollSpeed) }
             SliderSettingsEntry(

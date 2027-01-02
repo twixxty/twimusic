@@ -176,6 +176,8 @@ class LyricsLazyListState(
      * Keeps one scroll mutation alive while following changing targets. A new target retargets the
      * same scroll actor, preserving position, velocity and the last sampled frame time.
      */
+    private var hasSnappedInitial = false
+
     internal suspend fun animateFollowRequests(
         requests: ReceiveChannel<LyricsFollowRequest>,
         animationSpec: AnimationSpec<Float>,
@@ -198,6 +200,15 @@ class LyricsLazyListState(
                     initial = pending
                 }
                 if (initial.index < 0) continue
+                if (!hasSnappedInitial) {
+                    hasSnappedInitial = true
+                    scroll {
+                        position = heights.top(initial.index.coerceIn(0, items.lastIndex)).coerceIn(0.0, maxPosition)
+                        chain.reset(position)
+                        remeasurement?.forceRemeasure()
+                    }
+                    continue
+                }
 
                 val scrollJob =
                     launch {

@@ -430,7 +430,9 @@ internal fun MetroLyricsView(
                                     scroller.followPlayback &&
                                     if (optimizedBlur) isRowReadyToBlur else !isActive
                                 ) {
-                                    with(density) { (effectiveBlurDist.coerceAtMost(maxBlurDist) * 1.5f).dp.toPx() }
+                                    with(density) {
+                                        (effectiveBlurDist.coerceAtMost(maxBlurDist) * 1.5f * PlayerPreferences.lyricsBlurMultiplier).dp.toPx()
+                                    }
                                 } else 0f
                                 val shouldAnimateBlurIn =
                                     optimizedBlur && isInBlurViewport && isRowReadyToBlur && blurTarget > 0.5f && !blurFadeDone
